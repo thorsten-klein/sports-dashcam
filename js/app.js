@@ -870,6 +870,35 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
         });
     }
 
+    /**
+     * Rename the video of the player (tag or full video): the list item, the
+     * player title and the Editor (if it has this video open).
+     * Its date stays: the lists and "delete this date" use the time, not the name.
+     */
+    async renameItem(item) {
+        const name = await Modal.prompt('', { title: 'Rename video', value: item.filename, ok: 'Rename' });
+        const filename = name === null ? '' : name.trim();
+        if (!filename || filename === item.filename) return;
+        if (item.isFullVideo) {
+            const video = this.playerRecord(item);
+            video.filename = filename;
+            this.fullVideoManager.saveToStorage();
+            const el = document.getElementById(`fullvideo-${video.id}`);
+            if (el) el.replaceWith(this.fullVideoUI.createFullVideoItem(video));
+            this.fullVideoUI.applyLabelFilters();
+        } else {
+            this.tagManager.updateTag(item.id, { filename });
+            const el = document.getElementById(`tag-${item.id}`);
+            if (el) el.replaceWith(this.tagUI.createTagItem(this.tagManager.getTag(item.id)));
+            this.tagUI.applyTagFilters();
+        }
+        item.filename = filename;
+        const title = document.querySelector('#videoPlayerTitle .player-title-name');
+        if (title) title.textContent = filename;
+        this.editorUI.renamed(item.clipId, filename);
+        this.showToast(`Renamed to ${filename}`);
+    }
+
     /** Save labels, then update the list item, the filters and the player. */
     setLabels(item, labels) {
         if (item.isFullVideo) {
@@ -1014,11 +1043,12 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
                 </div>`;
         titleElement.innerHTML = `
             <div style="display: flex; align-items: center; gap: 12px;">${badge}
-                <span>${Utils.escapeHtml(tag.filename)}</span>
+                <span class="player-title-name" title="Click to rename">${Utils.escapeHtml(tag.filename)}</span>
             </div>
         `;
         const badgeEl = titleElement.querySelector('.tag-category-indicator');
         if (badgeEl) badgeEl.addEventListener('click', () => this.openTagLabelDialog(tag));
+        titleElement.querySelector('.player-title-name').addEventListener('click', () => this.renameItem(tag));
 
         const date = new Date(tag.timestamp);
         const playerContent = document.querySelector('.video-player-content');

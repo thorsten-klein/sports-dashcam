@@ -237,6 +237,14 @@ class EditorUI {
         this.drawing.render(); // new picture size
     }
 
+    /** A video was renamed: show the new name if it is the open one. */
+    renamed(clipId, filename) {
+        if (!this.item || this.item.clipId !== clipId) return;
+        this.item.filename = filename;
+        this.title.textContent = filename;
+        this.saveItem(this.item);
+    }
+
     togglePlay() {
         if (this.runner.active) this.runner.stop();
         else this.runner.play();

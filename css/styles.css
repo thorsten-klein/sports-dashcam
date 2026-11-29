@@ -1155,6 +1155,24 @@ body {
     z-index: 3000;
 }
 
+.modal-field {
+    margin: 0;
+}
+
+.modal-input {
+    width: 100%;
+}
+
+/* Player title: click to rename */
+.player-title-name {
+    cursor: pointer;
+    border-bottom: 1px dashed transparent;
+}
+
+.player-title-name:hover {
+    border-bottom-color: var(--on-surface-variant);
+}
+
 .modal-message {
     margin: 0;
     color: var(--on-surface);

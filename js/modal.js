@@ -4,6 +4,7 @@
  *
  *   if (!(await Modal.confirm('Delete "x"?', { ok: 'Delete', danger: true }))) return;
  *   await Modal.alert('Done', { title: 'Thumbnails' });
+ *   const name = await Modal.prompt('', { title: 'Rename', value: 'old' }); // text, or null
  *
  * Enter: OK. Escape, ×, Cancel or a click beside the dialog: Cancel.
  */
@@ -20,17 +21,31 @@ const Modal = {
         return this.open({ title, message, ok, cancel: null, danger: false }).then(() => undefined);
     },
 
-    open({ title, message, ok, cancel, danger }) {
+    /** Ask for a text, filled with `value`. Resolves the text (OK, Enter) or null (Cancel). */
+    prompt(message, { title = 'Please enter', value = '', ok = 'OK', cancel = 'Cancel' } = {}) {
+        return this.open({ title, message, ok, cancel, danger: false, input: value })
+            .then(yes => (yes ? this.input.value : null));
+    },
+
+    open({ title, message, ok, cancel, danger, input = null }) {
         this.init();
         this.close(false); // an open one counts as cancelled
         this.title.textContent = title;
         this.message.textContent = message.trim();
+        this.message.classList.toggle('hidden', !message.trim());
+        this.input.classList.toggle('hidden', input === null);
+        if (input !== null) this.input.value = input;
         this.okButton.textContent = ok;
         this.okButton.className = `btn ${danger ? 'btn-danger' : 'btn-primary'}`;
         this.cancelButton.textContent = cancel || '';
         this.cancelButton.classList.toggle('hidden', !cancel);
         this.overlay.classList.add('active');
-        this.okButton.focus();
+        if (input !== null) {
+            this.input.focus();
+            this.input.select();
+        } else {
+            this.okButton.focus();
+        }
         return new Promise(resolve => { this.resolve = resolve; });
     },
 
@@ -47,6 +62,7 @@ const Modal = {
         this.overlay = document.getElementById('modalDialog');
         this.title = document.getElementById('modalTitle');
         this.message = document.getElementById('modalMessage');
+        this.input = document.getElementById('modalInput');
         this.okButton = document.getElementById('modalOk');
         this.cancelButton = document.getElementById('modalCancel');
         this.okButton.addEventListener('click', () => this.close(true));

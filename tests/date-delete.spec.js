@@ -74,6 +74,64 @@ test.describe('Date Delete Functionality', () => {
       .toEqual([false, false, true]);
   });
 
+  test('a renamed tag (name without a date) is still deleted with its date', async ({ page }) => {
+    await seed(page);
+    await page.locator('#tagsTab').click();
+    const tag = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.filename === 'today-1'));
+    // The same video is open in the Editor (in the background)
+    await page.evaluate((t) => window.sportsDashcamApp.editorUI.open(t, { show: false }), tag);
+
+    // Click on the name in the player: rename
+    await page.locator(`#tag-${tag.id}`).click({ position: { x: 300, y: 20 } });
+    await page.locator('#videoPlayerTitle .player-title-name').click();
+    await expect(page.locator('#modalInput')).toHaveValue('today-1');
+    await page.locator('#modalInput').fill('Corner kick');
+    await page.locator('#modalOk').click();
+    await expect(page.locator('#videoPlayerTitle .player-title-name')).toHaveText('Corner kick');
+    await expect(page.locator(`#tag-${tag.id} .tag-title`)).toHaveText('Corner kick');
+    await expect(page.locator('#editorTitle')).toHaveText('Corner kick');
+    expect(await page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id).filename, tag.id)).toBe('Corner kick');
+    // Still listed under its date
+    const under = await page.evaluate(() => Utils.itemsUnderDate(document.getElementById('tagsList'), '2026-11-29').map(el => el.id));
+    expect(under).toContain(`tag-${tag.id}`);
+
+    // An empty name or Cancel changes nothing
+    await page.locator('#videoPlayerTitle .player-title-name').click();
+    await page.locator('#modalInput').fill('   ');
+    await page.locator('#modalOk').click();
+    await page.locator('#videoPlayerTitle .player-title-name').click();
+    await page.locator('#modalCancel').click();
+    await expect(page.locator(`#tag-${tag.id} .tag-title`)).toHaveText('Corner kick');
+    await page.locator('#closeVideoPlayer').click();
+
+    // Delete the date: the renamed tag goes too
+    await page.locator('#tagsList .date-delete-btn[data-date="2026-11-29"]').click();
+    await page.locator('#confirmDeleteDate').click();
+    await expect(page.locator('#tagsList .tag-item')).toHaveCount(2);
+    const left = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().map(t => t.filename).sort());
+    expect(left).toEqual(['older-0', 'older-1']);
+    expect(await stored(page, ['clip_today_1'])).toEqual([false]);
+  });
+
+  test('a renamed full video is still deleted with its date', async ({ page }) => {
+    await seed(page);
+    await page.locator('#fullVideosTab').click();
+    const older = new Date(2026, 10, 27, 23, 30).getTime();
+    const id = `fullvideo_cam1_${older}`;
+    await page.locator(`#fullvideo-${id}`).click({ position: { x: 20, y: 20 } });
+    await page.locator('#videoPlayerTitle .player-title-name').click();
+    await page.locator('#modalInput').fill('Second half');
+    await page.locator('#modalInput').press('Enter');
+    await expect(page.locator(`#fullvideo-${id} .tag-title`)).toHaveText('Second half');
+    expect(await page.evaluate((vid) => window.sportsDashcamApp.fullVideoManager.getAllFullVideos().find(v => v.id === vid).filename, id)).toBe('Second half');
+    await page.locator('#closeVideoPlayer').click();
+
+    await page.locator('#fullVideosList .date-delete-btn[data-date="2026-11-27"]').click();
+    await page.locator('#confirmDeleteDate').click();
+    await expect(page.locator('#fullVideosList .tag-item')).toHaveCount(2);
+    expect(await stored(page, [id])).toEqual([false]);
+  });
+
   test('deleting a date also removes items without data and survives storage errors', async ({ page }) => {
     await seed(page);
     await page.evaluate(() => {
