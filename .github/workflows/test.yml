@@ -81,6 +81,10 @@ jobs:
       - name: Show merged coverage summary
         run: npx nyc report --reporter=text-summary
 
+      # Both browsers together must cover every line, branch and function
+      - name: Require 100% coverage
+        run: npx nyc check-coverage --lines 100 --functions 100 --branches 100 --statements 100
+
       - name: Generate lcov report
         run: npx nyc report --reporter=lcov --report-dir=coverage
 
