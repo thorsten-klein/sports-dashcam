@@ -177,20 +177,6 @@ class RecordingController {
         this.app.tagUI.updateTagFilterVisibility();
     }
 
-    showDisabledTagButton(message = 'Camera Error') {
-        const tagButton = document.getElementById('tagButton');
-
-        // Show tag button as disabled
-        tagButton.classList.remove('hidden');
-        tagButton.disabled = true;
-        tagButton.style.opacity = '0.5';
-        tagButton.style.cursor = 'not-allowed';
-        tagButton.innerHTML = `
-            <span class="material-icons">bookmark</span>
-            <span>Tag (${message})</span>
-        `;
-    }
-
     async saveVideoClip(cameraId, label = 'A') {
         const recorder = this.app.videoRecorders.get(cameraId);
         const camera = this.app.cameraManager.getCamera(cameraId);

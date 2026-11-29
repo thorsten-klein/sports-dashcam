@@ -440,89 +440,6 @@ class SportsDashcamApp {
 
     // ========== Tags Management ==========
 
-    /**
-     * Regenerate thumbnails for all tags and full videos
-     * Useful for fixing missing thumbnails on existing videos
-     * @param {boolean} force - If true, regenerate even if thumbnail already exists
-     */
-    async regenerateAllThumbnails(force = false) {
-
-        const tags = this.tagManager.getAllTags();
-        const fullVideos = this.fullVideoManager.getAllFullVideos();
-
-        let tagsProcessed = 0;
-        let tagsSuccess = 0;
-        let tagsSkipped = 0;
-        let tagsFailed = 0;
-        let videosProcessed = 0;
-        let videosSuccess = 0;
-        let videosSkipped = 0;
-        let videosFailed = 0;
-
-        // Process tags
-        for (const tag of tags) {
-            tagsProcessed++;
-            if (!force && tag.thumbnail) {
-                tagsSkipped++;
-                continue;
-            }
-
-            // Temporarily clear thumbnail if forcing regeneration
-            if (force && tag.thumbnail) {
-                tag.thumbnail = null;
-            }
-
-            await this.tagUI.generateMissingThumbnail(tag, 'tag');
-
-            // Check if thumbnail was generated
-            const updatedTag = this.tagManager.getTag(tag.id);
-            if (updatedTag && updatedTag.thumbnail) {
-                tagsSuccess++;
-            } else {
-                tagsFailed++;
-            }
-        }
-
-        // Process full videos
-        for (const video of fullVideos) {
-            videosProcessed++;
-            if (!force && video.thumbnail) {
-                videosSkipped++;
-                continue;
-            }
-
-            // Temporarily clear thumbnail if forcing regeneration
-            if (force && video.thumbnail) {
-                video.thumbnail = null;
-            }
-
-            await this.tagUI.generateMissingThumbnail(video, 'fullvideo');
-
-            // Check if thumbnail was generated
-            const videos = this.fullVideoManager.getAllFullVideos();
-            const updatedVideo = videos.find(v => v.id === video.id);
-            if (updatedVideo && updatedVideo.thumbnail) {
-                videosSuccess++;
-            } else {
-                videosFailed++;
-            }
-        }
-
-        const report = `Tags: ${tagsSuccess} generated, ${tagsSkipped} skipped, ${tagsFailed} failed (${tagsProcessed} total)
-Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} failed (${videosProcessed} total)`;
-
-        await Modal.alert(report, { title: 'Thumbnails done' });
-
-        // Reload the UI to show updated thumbnails
-        this.tagUI.loadTags();
-        this.fullVideoUI.loadFullVideos();
-
-        return {
-            tags: { processed: tagsProcessed, success: tagsSuccess, skipped: tagsSkipped, failed: tagsFailed },
-            videos: { processed: videosProcessed, success: videosSuccess, skipped: videosSkipped, failed: videosFailed }
-        };
-    }
-
 
     async confirmDeleteByDate() {
         if (!this.tagUI.deleteDateValue || !this.tagUI.deleteDateType) return;
@@ -1850,6 +1767,7 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
                 };
 
                 mediaRecorder.onstop = () => {
+                    if (signal && signal.aborted) return; // cancelled: no file
                     if (onProgress) onProgress(100);
                     const blob = new Blob(chunks, { type: 'video/webm' });
                     const url = URL.createObjectURL(blob);
@@ -1921,34 +1839,6 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
             img.onerror = reject;
             img.src = URL.createObjectURL(blob);
         });
-    }
-
-    /**
-     * Capture a snapshot from an MJPEG stream
-     */
-    async captureSnapshot(imgElement) {
-        try {
-            const canvas = document.createElement('canvas');
-            canvas.width = imgElement.naturalWidth || imgElement.width || 640;
-            canvas.height = imgElement.naturalHeight || imgElement.height || 480;
-
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(imgElement, 0, 0, canvas.width, canvas.height);
-
-            // Convert to blob URL
-            return new Promise((resolve) => {
-                canvas.toBlob((blob) => {
-                    if (blob) {
-                        resolve(URL.createObjectURL(blob));
-                    } else {
-                        resolve(null);
-                    }
-                }, 'image/jpeg', 0.9);
-            });
-        } catch (error) {
-            console.error('Error capturing snapshot:', error);
-            return null;
-        }
     }
 
     // ========== Sidebar Tabs ==========
