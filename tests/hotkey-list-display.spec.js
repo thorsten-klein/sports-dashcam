@@ -28,11 +28,12 @@ test.describe('Hotkey List Display', () => {
         ]
       };
       localStorage.setItem('sportsDashcam_settings', JSON.stringify(settings));
-      location.reload();
     });
 
-    // Wait for reload and app initialization
-    await page.waitForLoadState('load');
+    // Reload from Playwright: it waits for the new page (in-page reload raced)
+    await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.waitForFunction(() => window.sportsDashcamApp && window.sportsDashcamApp.ready);
 
     // Open settings again
@@ -77,10 +78,12 @@ test.describe('Hotkey List Display', () => {
         ]
       };
       localStorage.setItem('sportsDashcam_settings', JSON.stringify(settings));
-      location.reload();
     });
 
-    await page.waitForLoadState('load');
+    // Reload from Playwright: it waits for the new page (in-page reload raced)
+    await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.locator('#settingsBtn').click();
     await page.locator('#hotkeySettingsTab').click();
 
@@ -107,10 +110,12 @@ test.describe('Hotkey List Display', () => {
         ]
       };
       localStorage.setItem('sportsDashcam_settings', JSON.stringify(settings));
-      location.reload();
     });
 
-    await page.waitForLoadState('load');
+    // Reload from Playwright: it waits for the new page (in-page reload raced)
+    await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.locator('#settingsBtn').click();
     await page.locator('#hotkeySettingsTab').click();
 
@@ -135,10 +140,12 @@ test.describe('Hotkey List Display', () => {
         ]
       };
       localStorage.setItem('sportsDashcam_settings', JSON.stringify(settings));
-      location.reload();
     });
 
-    await page.waitForLoadState('load');
+    // Reload from Playwright: it waits for the new page (in-page reload raced)
+    await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.locator('#settingsBtn').click();
     await page.locator('#hotkeySettingsTab').click();
 
@@ -160,10 +167,12 @@ test.describe('Hotkey List Display', () => {
         ]
       };
       localStorage.setItem('sportsDashcam_settings', JSON.stringify(settings));
-      location.reload();
     });
 
-    await page.waitForLoadState('load');
+    // Reload from Playwright: it waits for the new page (in-page reload raced)
+    await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.locator('#settingsBtn').click();
     await page.locator('#hotkeySettingsTab').click();
 
@@ -189,10 +198,12 @@ test.describe('Hotkey List Display', () => {
         ]
       };
       localStorage.setItem('sportsDashcam_settings', JSON.stringify(settings));
-      location.reload();
     });
 
-    await page.waitForLoadState('load');
+    // Reload from Playwright: it waits for the new page (in-page reload raced)
+    await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.locator('#settingsBtn').click();
     await page.locator('#hotkeySettingsTab').click();
 

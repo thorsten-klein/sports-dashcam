@@ -88,7 +88,9 @@ test.describe('Cameras: timing paths', () => {
         expect(await page.evaluate((cid) => window.sportsDashcamApp.cameraReady.get(cid), id)).toBe(false);
     });
 
-    test('reconnect: the wait loop marks the camera ready when the probe hangs', async ({ page }) => {
+    test('reconnect: the wait loop marks the camera ready when the probe hangs', async ({ page, browserName }) => {
+        // Firefox reports no picture width for MJPEG streams (only the load event); coverage is measured in Chromium
+        test.skip(browserName === 'firefox', 'Firefox has no MJPEG picture width');
         const id = await addCamera(page, STREAM);
         await expect(status(page, id)).toHaveText('Connected (MJPEG)', { timeout: 10000 });
         await noLoadEvent(page);
