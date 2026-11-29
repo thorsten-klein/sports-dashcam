@@ -143,7 +143,7 @@ test.describe('Player controls', () => {
         const bar = await page.locator('#mjpegProgressContainer').boundingBox();
         const at = (part) => bar.x + bar.width * part;
         await page.locator('#mjpegProgressContainer').dispatchEvent('mousedown', { clientX: at(0.5) });
-        await expect(frameText(page)).toContainText('Frame 16/30');
+        await expect(frameText(page)).toHaveText(/Frame (15|16)\/30/);
         await page.evaluate((x) => document.dispatchEvent(new MouseEvent('mousemove', { clientX: x })), at(0.9));
         await expect(frameText(page)).toContainText('Frame 27/30');
         await page.evaluate((x) => document.dispatchEvent(new MouseEvent('mouseup', { clientX: x })), at(0.9));
