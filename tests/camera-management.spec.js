@@ -167,3 +167,27 @@ test.describe('Camera Management', () => {
     await expect(settingsDialog).toContainText('Camera Settings');
   });
 });
+
+test.describe('Add Camera on a touch screen', () => {
+  test('opening the dialog does not focus the name (no keyboard pops up)', async ({ page }) => {
+    // A touch screen: no fine pointer (mouse)
+    await page.addInitScript(() => {
+      const original = window.matchMedia.bind(window);
+      window.matchMedia = (query) => (query === '(pointer: fine)'
+        ? { matches: false, media: query, addEventListener() {}, removeEventListener() {} }
+        : original(query));
+    });
+    await page.goto('/');
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.locator('#addFirstCamera').click();
+    await expect(page.locator('#addCameraDialog')).toHaveClass(/active/);
+    await expect(page.locator('#cameraName')).not.toBeFocused();
+  });
+
+  test('with a mouse the name still gets the focus', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.locator('#addFirstCamera').click();
+    await expect(page.locator('#cameraName')).toBeFocused();
+  });
+});
