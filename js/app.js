@@ -290,10 +290,9 @@ class SportsDashcamApp {
         void this.cameraUrlInput.offsetHeight;
         this.cameraController.setAddSource('phone');
         this.addCameraDialog.classList.add('active');
-        // Focus the name input synchronously so the focus is set before any external
-        // interaction (e.g. automated tests) starts filling inputs.  A delayed focus
-        // races with fill() sequences and can steal focus mid-fill.
-        this.cameraNameInput.focus();
+        // Focus the name only with a mouse: on a touch screen it would open the keyboard.
+        // Synchronously, so it is set before any input starts (a late focus could steal it).
+        if (window.matchMedia('(pointer: fine)').matches) this.cameraNameInput.focus();
     }
 
     closeAddCameraDialog() {
