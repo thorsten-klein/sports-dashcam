@@ -684,11 +684,6 @@ class HotkeyController {
                 return;
             }
 
-            // Allow hotkeys when locked
-            if (!this.app.isLocked && document.querySelector('.dialog-overlay.active')) {
-                return;
-            }
-
             // The Editor tab has its own keys (tools, undo)
             if (!this.app.isLocked && !document.getElementById('editorTabContent').classList.contains('hidden')) {
                 return;
@@ -846,12 +841,8 @@ class HotkeyController {
         let lastTapTime = 0;
 
         // Handle both mouse and touch events with the same logic
+        // Only called while locked (see gestureHandlers)
         const handleGestureStart = (x, y, target) => {
-            // Skip if clicking inside a dialog (unless locked, then still allow)
-            if (!this.app.isLocked && target.closest('.dialog-overlay.active')) {
-                return;
-            }
-
             // Allow unlock button when locked
             if (this.app.isLocked && target.closest('#unlockBtn')) {
                 return;
@@ -864,11 +855,6 @@ class HotkeyController {
         };
 
         const handleGestureEnd = (x, y, target, eventSource) => {
-            // Skip if clicking inside a dialog (unless locked)
-            if (!this.app.isLocked && target.closest('.dialog-overlay.active')) {
-                return;
-            }
-
             // Allow unlock button when locked
             if (this.app.isLocked && target.closest('#unlockBtn')) {
                 return;
