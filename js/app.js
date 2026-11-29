@@ -931,6 +931,68 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
         this.showToast(`Category changed to ${label}`);
     }
 
+    /**
+     * Full videos: the Download buttons go below the video info, so the
+     * actions (with the tag buttons) take less room. Else: in the actions.
+     */
+    placeDownloadButtons(belowInfo) {
+        const buttons = ['downloadVideo', 'downloadMjpeg'].map(id => document.getElementById(id));
+        if (belowInfo) {
+            const box = document.createElement('div');
+            box.className = 'player-downloads';
+            box.append(...buttons);
+            document.querySelector('.video-player-content').appendChild(box);
+        } else {
+            const openInEditor = document.getElementById('openInEditor');
+            buttons.forEach(button => openInEditor.before(button));
+        }
+    }
+
+    /**
+     * Play a tag once in fullscreen, with the same controls as the player
+     * (e.g. click on the video: pause). The player dialog opens hidden, its
+     * video goes fullscreen and plays. At the end, or when the user leaves
+     * fullscreen, the dialog closes again. Without fullscreen: the dialog shows.
+     */
+    async playInFullscreen(tag) {
+        const dialog = this.videoPlayerDialog;
+        dialog.classList.add('fullscreen-only');
+        await this.openVideoPlayer(tag);
+        const video = document.getElementById('videoPlayer');
+        const mjpeg = document.getElementById('mjpegPlayerContainer');
+        const entered = new Promise(resolve => {
+            const timer = setTimeout(() => resolve(false), 1500);
+            document.addEventListener('fullscreenchange', () => {
+                clearTimeout(timer);
+                resolve(Boolean(document.fullscreenElement));
+            }, { once: true });
+        });
+        if (mjpeg) document.getElementById('mjpegFullscreenBtn').click(); // the player's own fullscreen
+        else if (video) video.requestFullscreen().catch(() => {});
+        if (!(video || mjpeg) || !(await entered)) {
+            dialog.classList.remove('fullscreen-only');
+            return;
+        }
+
+        const done = () => {
+            document.removeEventListener('fullscreenchange', onChange);
+            if (video) video.removeEventListener('ended', done);
+            if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+            this.closeVideoPlayer();
+            dialog.classList.remove('fullscreen-only');
+        };
+        const onChange = () => { if (!document.fullscreenElement) done(); };
+        document.addEventListener('fullscreenchange', onChange);
+        if (video) {
+            video.addEventListener('ended', done);
+            video.play().catch(() => {});
+        } else {
+            this.onPlayerEnded = done;
+            const playButton = document.getElementById('mjpegPlayPause');
+            if (playButton.title === 'Play') playButton.click();
+        }
+    }
+
     async openVideoPlayer(tag) {
         if (!tag.clipId) {
             console.warn('No clip ID available for this tag');
@@ -959,6 +1021,7 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
 
         const date = new Date(tag.timestamp);
         const playerContent = document.querySelector('.video-player-content');
+        this.placeDownloadButtons(false); // back in the actions before the content is replaced
 
         // Show loading
         playerContent.innerHTML = `
@@ -1014,6 +1077,7 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
                 this.setupVideoSpeedControl();
             }
             this.renderPlayerLabels(tag);
+            if (tag.isFullVideo) this.placeDownloadButtons(true);
         } catch (error) {
             console.error('Error loading clip:', error);
             playerContent.innerHTML = `
@@ -1293,6 +1357,7 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
                         currentFrame = frames.length - 1;
                         showFrame(currentFrame);
                         togglePlayPause(); // This will pause playback
+                        if (this.onPlayerEnded) this.onPlayerEnded();
                     } else {
                         showFrame(currentFrame);
                     }
@@ -1456,6 +1521,7 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
     }
 
     closeVideoPlayer() {
+        this.onPlayerEnded = null;
         this.videoPlayerDialog.classList.remove('active');
         if (this.videoPlayer && this.videoPlayer.pause) {
             this.videoPlayer.pause();

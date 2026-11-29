@@ -1,0 +1,124 @@
+const { test, expect } = require('./test-config');
+
+// Play button on a tag: plays the video once in fullscreen, then closes. No dialog.
+
+test.describe('Play a tag in fullscreen', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.goto('/');
+        await page.evaluate(() => localStorage.clear());
+        await page.reload();
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+    });
+
+    // A tag of 1 s: MJPEG frames, or a WebM without sound
+    // (headless Firefox stalls videos with sound after the first one)
+    const addTag = (page, kind) => page.evaluate(async (kind) => {
+        const app = window.sportsDashcamApp;
+        const canvas = document.createElement('canvas');
+        canvas.width = 160;
+        canvas.height = 90;
+        const ctx = canvas.getContext('2d');
+        let data;
+        let metadata;
+        if (kind === 'mjpeg') {
+            data = [];
+            for (let i = 0; i < 10; i++) {
+                ctx.fillStyle = `hsl(${i * 30}, 80%, 50%)`;
+                ctx.fillRect(0, 0, 160, 90);
+                data.push(await new Promise(r => canvas.toBlob(r, 'image/jpeg')));
+            }
+            metadata = { type: 'mjpeg-sequence', frameCount: 10, duration: 1 };
+        } else {
+            let n = 0;
+            const timer = setInterval(() => { ctx.fillStyle = `hsl(${n++ * 9}, 80%, 50%)`; ctx.fillRect(0, 0, 160, 90); }, 33);
+            const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/webm' });
+            const chunks = [];
+            recorder.ondataavailable = e => chunks.push(e.data);
+            recorder.start();
+            await new Promise(r => setTimeout(r, 1000));
+            await new Promise(r => { recorder.onstop = r; recorder.stop(); });
+            clearInterval(timer);
+            data = await WebmJoin.join([new Blob(chunks, { type: 'video/webm' })], 'video/webm');
+            metadata = { type: 'video' };
+        }
+        await app.cacheManager.storeClip('clip_fs', 'cam1', data, metadata);
+        const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Scene', clipId: 'clip_fs', label: 'A', isMjpeg: kind === 'mjpeg', frameCount: 10, duration: 1 });
+        app.tagUI.renderTag(tag);
+        app.tagUI.updateTagsEmptyState();
+    }, kind);
+
+    const hiddenDialog = (page) => page.evaluate(() => {
+        const d = document.getElementById('videoPlayerDialog');
+        return d.classList.contains('active') && getComputedStyle(d).opacity === '0';
+    });
+    const fullscreenId = (page) => page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id);
+
+    for (const [kind, element] of [['mjpeg', 'mjpegPlayerContainer'], ['webm', 'videoPlayer']]) {
+        test(`${kind}: plays once in fullscreen with the player controls, then closes; no dialog`, async ({ page }) => {
+            await addTag(page, kind);
+            await page.locator('#tagsTab').click();
+            const button = page.locator('#tagsList .tag-item .tag-play-fullscreen');
+            await expect(button).toBeVisible();
+
+            // Bottom right of the item
+            const item = await page.locator('#tagsList .tag-item').boundingBox();
+            const box = await button.boundingBox();
+            expect(box.x + box.width).toBeGreaterThan(item.x + item.width - 20);
+            expect(box.y + box.height).toBeGreaterThan(item.y + item.height - 20);
+
+            await button.click();
+            // The player's video is fullscreen; the dialog itself is not seen
+            await expect.poll(() => fullscreenId(page)).toBe(element);
+            expect(await hiddenDialog(page)).toBe(true);
+            if (kind === 'webm') expect(await page.locator('#videoPlayer').getAttribute('controls')).not.toBeNull();
+            else await expect(page.locator('#mjpegPlayPause')).toHaveAttribute('title', 'Pause'); // playing
+
+            // At the end: out of fullscreen, dialog closed
+            await expect.poll(() => fullscreenId(page), { timeout: 5000 }).toBeNull();
+            await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
+            await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/fullscreen-only/);
+        });
+    }
+
+    test('MJPEG: a click on the video pauses it, like in the player; leaving fullscreen closes', async ({ page }) => {
+        await addTag(page, 'mjpeg');
+        await page.locator('#tagsTab').click();
+        await page.locator('.tag-play-fullscreen').click();
+        await expect.poll(() => fullscreenId(page)).toBe('mjpegPlayerContainer');
+        await page.locator('#mjpegPlayer').click();
+        await expect(page.locator('#mjpegPlayPause')).toHaveAttribute('title', 'Play'); // paused
+        await page.waitForTimeout(1500); // paused: it does not end and close
+        expect(await fullscreenId(page)).toBe('mjpegPlayerContainer');
+
+        // Leave fullscreen (like Escape): the dialog closes, it never shows
+        await page.evaluate(() => document.exitFullscreen());
+        await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
+    });
+
+    test('the Editor button left of it opens the tag in the Editor', async ({ page }) => {
+        await addTag(page, 'mjpeg');
+        await page.locator('#tagsTab').click();
+        const editorButton = page.locator('#tagsList .tag-item .tag-open-editor');
+        await expect(editorButton.locator('.material-icons')).toHaveText('video_settings'); // as on the Editor tab
+        await expect(page.locator('#editorTab .material-icons')).toHaveText('video_settings');
+        const left = await editorButton.boundingBox();
+        const right = await page.locator('#tagsList .tag-item .tag-play-fullscreen').boundingBox();
+        expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+        expect(Math.abs(left.y - right.y)).toBeLessThan(2);
+
+        await editorButton.click();
+        await expect(page.locator('#editorTab')).toHaveClass(/active/);
+        await expect(page.locator('#editorTitle')).toHaveText('Scene');
+        await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
+    });
+
+    test('a normal click on the tag still opens the player dialog', async ({ page }) => {
+        await addTag(page, 'mjpeg');
+        await page.locator('#tagsTab').click();
+        await page.locator('#tagsList .tag-item').click({ position: { x: 300, y: 20 } });
+        await expect(page.locator('#videoPlayerDialog')).toHaveClass(/active/);
+        await expect.poll(() => hiddenDialog(page)).toBe(false); // it fades in
+        expect(await fullscreenId(page)).toBeNull();
+    });
+});

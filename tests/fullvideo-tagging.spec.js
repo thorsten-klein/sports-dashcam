@@ -59,6 +59,10 @@ test.describe('Tag scenes from full videos', () => {
         await openFullVideo(page);
         const buttons = page.locator('#playerTagButtons .player-tag-btn');
         await expect(buttons).toHaveText(['A', 'B', 'C', 'D']); // default label count
+        // Full video: Download below the info, not in the actions
+        await expect(page.locator('.video-player-content .player-downloads #downloadVideo')).toBeVisible();
+        const info = await page.locator('.video-player-content .video-player-info').boundingBox();
+        expect((await page.locator('#downloadVideo').boundingBox()).y).toBeGreaterThan(info.y);
         await expect(buttons.first()).toBeEnabled();
 
         await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
@@ -91,8 +95,9 @@ test.describe('Tag scenes from full videos', () => {
         await page.locator('#tagsTab').click();
         await page.locator('#tagsList .tag-item').first().click({ position: { x: 300, y: 20 } });
         await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
-        // Tag clips have no tag buttons
+        // Tag clips have no tag buttons; Download is back in the actions
         await expect(page.locator('#playerTagButtons')).toBeHidden();
+        await expect(page.locator('#videoPlayerDialog .dialog-actions #downloadVideo')).toBeVisible();
     });
 
     test('tags an MJPEG scene by frames', async ({ page }) => {

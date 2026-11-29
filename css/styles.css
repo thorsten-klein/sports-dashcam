@@ -505,6 +505,53 @@ body {
     user-select: none;
 }
 
+/* Open in Editor and Play in fullscreen: bottom right of a tag item */
+.tag-item {
+    position: relative;
+}
+
+.tag-item-actions {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    display: flex;
+    gap: 6px;
+}
+
+.tag-open-editor,
+.tag-play-fullscreen {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: rgba(14, 165, 233, 0.15);
+    color: var(--primary-light);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.tag-open-editor:hover,
+.tag-play-fullscreen:hover {
+    background: rgba(14, 165, 233, 0.35);
+}
+
+.tag-open-editor .material-icons {
+    font-size: 22px;
+}
+
+.tag-play-fullscreen .material-icons {
+    font-size: 32px;
+}
+
+.tag-play-fullscreen .tag-play-icon {
+    position: absolute;
+    font-size: 16px;
+}
+
 .tag-item:hover {
     background: rgba(30, 41, 59, 0.8);
     border-color: rgba(14, 165, 233, 0.25);
@@ -1078,6 +1125,11 @@ body {
 }
 
 /* Confirm and message dialog: above all other dialogs */
+/* Player dialog when a tag plays in fullscreen: only the fullscreen video shows */
+.dialog-overlay.active.fullscreen-only {
+    opacity: 0;
+}
+
 #modalDialog {
     z-index: 3000;
 }
@@ -1173,6 +1225,15 @@ body {
 .video-player-content video {
     border-radius: var(--border-radius-sm);
     margin-bottom: 16px;
+}
+
+/* Full videos: Download below the info */
+.player-downloads {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
 }
 
 .video-player-info {
@@ -2407,13 +2468,14 @@ input[type="range"]::-moz-range-thumb {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 16px;
+    padding: 0 16px 16px; /* no space above the title */
 }
 
 .editor-title {
-    margin-bottom: 12px;
-    font-size: 16px;
+    margin-bottom: 6px;
+    font-size: 13px;
     font-weight: 500;
+    color: var(--on-surface-variant);
     word-break: break-all;
 }
 
