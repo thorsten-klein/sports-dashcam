@@ -52,6 +52,7 @@ test.describe('Project export and open', () => {
         page.on('dialog', d => d.accept());
 
         await page.locator('#settingsBtn').click();
+        await page.locator('#projectSettingsTab').click();
         const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#exportProject').click()]);
         expect(download.suggestedFilename()).toMatch(/^sports-dashcam-\d{8}-\d{6}\.zip$/);
         await expect(page.locator('.toast')).toContainText('Exported 2 videos');
@@ -68,6 +69,7 @@ test.describe('Project export and open', () => {
 
         // Open the project
         await page.locator('#settingsBtn').click();
+        await page.locator('#projectSettingsTab').click();
         await page.locator('#openProjectInput').setInputFiles(path);
         await expect(page.locator('.toast')).toContainText('Opened project with 2 videos');
         await page.waitForEvent('load');
@@ -112,6 +114,7 @@ test.describe('Project export and open', () => {
         await page.evaluate(() => window.sportsDashcamApp.tagManager.clearAll());
         page.on('dialog', d => d.dismiss());
         await page.locator('#settingsBtn').click();
+        await page.locator('#projectSettingsTab').click();
         await page.locator('#openProjectInput').setInputFiles({ name: 'p.zip', mimeType: 'application/zip', buffer: Buffer.from(blob) });
         await page.waitForTimeout(300);
         expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().length)).toBe(0);
@@ -120,6 +123,7 @@ test.describe('Project export and open', () => {
     test('wrong files show an error', async ({ page }) => {
         page.on('dialog', d => d.accept());
         await page.locator('#settingsBtn').click();
+        await page.locator('#projectSettingsTab').click();
         await page.locator('#openProjectInput').setInputFiles({ name: 'x.zip', mimeType: 'application/zip', buffer: Buffer.alloc(200, 1) });
         await expect(page.locator('.toast')).toContainText('Could not open project: Not a project ZIP of this app');
 
@@ -158,6 +162,37 @@ test.describe('Project export and open', () => {
             tab: 'tags', // per-browser: kept
             tags: ['Goal-tag']
         });
+    });
+
+    test('New removes everything after asking', async ({ page }) => {
+        await seed(page);
+        await page.locator('#settingsBtn').click();
+        await page.locator('#projectSettingsTab').click();
+        await expect(page.locator('#projectSettingsContent')).toBeVisible();
+        await expect(page.locator('#generalSettingsContent')).toBeHidden();
+
+        // Cancel: nothing happens
+        page.once('dialog', d => d.dismiss());
+        await page.locator('#newProject').click();
+        expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().length)).toBe(1);
+
+        // Confirm: all gone after the reload
+        page.once('dialog', d => d.accept());
+        await page.locator('#newProject').click();
+        await expect(page.locator('.toast')).toContainText('New project');
+        await page.waitForEvent('load');
+        await ready(page);
+        const state = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            return {
+                tags: app.tagManager.getAllTags().length,
+                videos: app.fullVideoManager.getAllFullVideos().length,
+                cameras: app.cameraManager.getAllCameras().length,
+                clips: (await app.cacheManager.getAllClips()).length,
+                pre: app.settings.preTagDuration
+            };
+        });
+        expect(state).toEqual({ tags: 0, videos: 0, cameras: 0, clips: 0, pre: 10 });
     });
 
     test('helpers: checksum, file endings, skipped keys', async ({ page }) => {

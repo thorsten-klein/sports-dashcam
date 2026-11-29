@@ -81,6 +81,10 @@
                             <span class="material-icons">video_library</span>
                             <span>Full Videos</span>
                         </button>
+                        <button class="main-tab" id="editorTab">
+                            <span class="material-icons">video_settings</span>
+                            <span>Editor</span>
+                        </button>
                     </div>
                 </div>
                 <div class="main-content-area">
@@ -220,6 +224,116 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- Editor Tab Content: look at one video closely -->
+                    <div class="tab-content hidden" id="editorTabContent">
+                        <div class="editor">
+                            <div class="tags-empty" id="editorEmpty">
+                                <span class="material-icons">video_settings</span>
+                                <p>No video open</p>
+                                <small id="editorEmptyText">Open a video and click "Open in Editor".</small>
+                            </div>
+                            <div class="editor-main hidden" id="editorMain">
+                                <div class="editor-title" id="editorTitle"></div>
+                                <div class="editor-tools" id="editorTools">
+                                    <button class="icon-button editor-tool" data-tool="select" title="Select and move (Space)">
+                                        <span class="material-icons">near_me</span>
+                                    </button>
+                                    <span class="editor-tool-separator"></span>
+                                    <button class="icon-button editor-tool" data-tool="pen" title="Draw (D)">
+                                        <span class="material-icons">gesture</span>
+                                    </button>
+                                    <button class="icon-button editor-tool" data-tool="text" title="Text (T)">
+                                        <span class="material-icons">title</span>
+                                    </button>
+                                    <button class="icon-button editor-tool" data-tool="arrow" title="Arrow (A)">
+                                        <span class="material-icons">north_east</span>
+                                    </button>
+                                    <button class="icon-button editor-tool" data-tool="line" title="Line (L)">
+                                        <span class="material-icons">horizontal_rule</span>
+                                    </button>
+                                    <button class="icon-button editor-tool" data-tool="rect" title="Rectangle (R)">
+                                        <span class="material-icons">crop_square</span>
+                                    </button>
+                                    <button class="icon-button editor-tool" data-tool="circle" title="Circle on the pitch (C)">
+                                        <span class="material-icons">radio_button_unchecked</span>
+                                    </button>
+                                    <span class="editor-colors" id="editorColors"></span>
+                                    <button class="icon-button" id="editorUndo" title="Undo (Ctrl+Z)">
+                                        <span class="material-icons">undo</span>
+                                    </button>
+                                    <button class="icon-button" id="editorRedo" title="Redo (Ctrl+Y)">
+                                        <span class="material-icons">redo</span>
+                                    </button>
+                                    <button class="icon-button" id="editorClear" title="Remove the drawings of this moment">
+                                        <span class="material-icons">delete_sweep</span>
+                                    </button>
+                                    <button class="icon-button" id="editorSettingsBtn" title="Editor settings: place the field on the video">
+                                        <span class="material-icons">settings</span>
+                                    </button>
+                                    <button class="btn btn-secondary btn-small" id="editorFreeze" title="The video stops here. Draw on this moment. (F)">
+                                        <span class="material-icons">pause_presentation</span>
+                                        Freeze here
+                                    </button>
+                                    <button class="btn btn-secondary btn-small editor-export-btn" id="editorExportFrame" title="Save this frame with its drawings as a picture">
+                                        <span class="material-icons">photo_camera</span>
+                                        Export frame
+                                    </button>
+                                    <button class="btn btn-primary btn-small" id="editorExport" title="Make a video with the freeze moments and drawings">
+                                        <span class="material-icons">movie</span>
+                                        Export video
+                                    </button>
+                                </div>
+                                <div class="editor-stage">
+                                    <video id="editorVideo" class="hidden" playsinline></video>
+                                    <img id="editorImage" class="hidden" alt="">
+                                    <canvas class="editor-canvas" id="editorCanvas"></canvas>
+                                    <input type="text" class="editor-text-input hidden" id="editorTextInput" placeholder="Text, then Enter">
+                                    <div class="editor-size-controls hidden" id="editorSizeControls">
+                                        <button data-scale="0.8" title="Smaller">−</button>
+                                        <button data-scale="1.25" title="Bigger">+</button>
+                                    </div>
+                                    <div class="editor-freeze-badge hidden" id="editorFreezeBadge">
+                                        <span class="material-icons">pause_presentation</span> Freeze
+                                    </div>
+                                    <div class="editor-export-overlay hidden" id="editorExportOverlay">
+                                        <div class="spinner"></div>
+                                        <p>Exporting video... <span id="editorExportProgress">0%</span></p>
+                                        <small>This runs in real time. Keep this tab open.</small>
+                                        <button class="btn btn-secondary" id="editorExportCancel">Cancel</button>
+                                    </div>
+                                </div>
+                                <div class="editor-timeline">
+                                    <input type="range" class="editor-seek" id="editorSeek" min="0" max="0" step="0.01" value="0">
+                                    <div class="editor-markers" id="editorMarkers"></div>
+                                </div>
+                                <div class="editor-controls">
+                                    <button class="icon-button" id="editorBack" title="One frame back">
+                                        <span class="material-icons">skip_previous</span>
+                                    </button>
+                                    <button class="icon-button editor-play" id="editorPlay" title="Play">
+                                        <span class="material-icons">play_arrow</span>
+                                    </button>
+                                    <button class="icon-button" id="editorForward" title="One frame forward">
+                                        <span class="material-icons">skip_next</span>
+                                    </button>
+                                    <span class="editor-time" id="editorTime">0:00.00 / 0:00.00</span>
+                                    <label class="editor-speed">
+                                        Speed
+                                        <select id="editorSpeed">
+                                            <option value="0.1">0.1×</option>
+                                            <option value="0.25">0.25×</option>
+                                            <option value="0.5">0.5×</option>
+                                            <option value="1" selected>1×</option>
+                                            <option value="1.5">1.5×</option>
+                                            <option value="2">2×</option>
+                                        </select>
+                                    </label>
+                                </div>
+                                <div class="editor-freeze-list" id="editorFreezeList"></div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </main>
         </div>
@@ -307,6 +421,42 @@
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="cancelPhoneSettings">Cancel</button>
                 <button class="btn btn-primary" id="savePhoneSettings">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Editor settings: the field on the video and its real size -->
+    <div class="dialog-overlay" id="editorFieldDialog">
+        <div class="dialog dialog-large">
+            <div class="dialog-header">
+                <h2>Editor Settings</h2>
+                <button class="icon-button" id="closeEditorField">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="form-group">
+                    <label>Field on the video</label>
+                    <canvas class="field-canvas" id="editorFieldCanvas"></canvas>
+                    <small class="form-hint">Drag the 4 corners onto the corners of the field. 1 → 2 is the length, 2 → 3 the width. The halfway line and the center circle help to check it.</small>
+                    <small class="form-hint" id="fieldInfo"></small>
+                </div>
+                <div class="field-size">
+                    <div class="form-group">
+                        <label for="fieldLength">Field length (m)</label>
+                        <input type="number" id="fieldLength" min="1" max="500" step="0.5">
+                    </div>
+                    <div class="form-group">
+                        <label for="fieldWidth">Field width (m)</label>
+                        <input type="number" id="fieldWidth" min="1" max="500" step="0.5">
+                    </div>
+                </div>
+                <small class="form-hint">With a field, circles and rectangles get the true perspective everywhere on the pitch. Without one, the view angle from Settings → Editor is used.</small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary field-remove" id="removeEditorField">Remove field</button>
+                <button class="btn btn-secondary" id="cancelEditorField">Cancel</button>
+                <button class="btn btn-primary" id="saveEditorField">Save</button>
             </div>
         </div>
     </div>
@@ -446,6 +596,8 @@
             <div class="settings-tabs">
                 <button class="settings-tab active" id="generalSettingsTab">General</button>
                 <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
+                <button class="settings-tab" id="projectSettingsTab">Project</button>
+                <button class="settings-tab" id="editorSettingsTab">Editor</button>
             </div>
 
             <!-- Tag Selection and Detect Buttons (anchored below tabs) -->
@@ -509,21 +661,7 @@
                             </button>
                         </div>
                         <small class="form-hint">How many tag buttons to display (1-10)</small>
-                    </div>
-                    <div class="form-group">
-                        <label>Project</label>
-                        <div class="rotation-controls">
-                            <button class="btn btn-secondary" id="exportProject">
-                                <span class="material-icons">save_alt</span>
-                                Export project
-                            </button>
-                            <button class="btn btn-secondary" id="openProject">
-                                <span class="material-icons">folder_open</span>
-                                Open project
-                            </button>
-                        </div>
-                        <input type="file" id="openProjectInput" accept=".zip,application/zip" hidden>
-                        <small class="form-hint">A ZIP file with all videos, tags, full videos, cameras and settings. Opening a project replaces the current one.</small>
+                        <div class="tag-count-preview" id="tagCountPreview"></div>
                     </div>
                 </div>
 
@@ -543,6 +681,50 @@
                         <div class="tag-hotkeys-list" id="tagHotkeysList">
                             <!-- Tag hotkey items will be rendered here -->
                         </div>
+                    </div>
+                </div>
+
+                <!-- Editor Settings Tab -->
+                <div class="settings-tab-content hidden" id="editorSettingsContent">
+                    <div class="form-group">
+                        <label for="editorViewAngle">View angle: <span id="editorViewAngleValue">17°</span></label>
+                        <input type="range" id="editorViewAngle" min="5" max="90" step="1" value="17">
+                        <canvas class="editor-angle-preview" id="editorAnglePreview" width="280" height="100"></canvas>
+                        <small class="form-hint">How steep the camera looks down on the pitch (5° to 90°). It assumes a camera on the middle line of the field. 90° = from straight above: circles stay round. Lower = flatter, and smaller far away. Used for videos without a field (Editor → settings button).</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="editorFreezeSeconds">Default freeze time (seconds)</label>
+                        <input type="number" id="editorFreezeSeconds" min="0.5" max="60" step="0.5" value="2">
+                        <small class="form-hint">How long the video stops at a new freeze moment. Each freeze moment can change it.</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="editorLineWidth">Line width</label>
+                        <input type="number" id="editorLineWidth" min="1" max="20" step="1" value="4">
+                    </div>
+                </div>
+
+                <!-- Project Settings Tab -->
+                <div class="settings-tab-content hidden" id="projectSettingsContent">
+                    <div class="form-group">
+                        <label>Project</label>
+                        <div class="rotation-controls">
+                            <button class="btn btn-secondary" id="newProject">
+                                <span class="material-icons">note_add</span>
+                                New
+                            </button>
+                            <button class="btn btn-secondary" id="exportProject">
+                                <span class="material-icons">save_alt</span>
+                                Export
+                            </button>
+                            <button class="btn btn-secondary" id="openProject">
+                                <span class="material-icons">folder_open</span>
+                                Open
+                            </button>
+                        </div>
+                        <input type="file" id="openProjectInput" accept=".zip,application/zip" hidden>
+                        <small class="form-hint"><strong>New:</strong> removes all videos, tags, full videos, cameras and settings.</small>
+                        <small class="form-hint"><strong>Export:</strong> a ZIP file with everything.</small>
+                        <small class="form-hint"><strong>Open:</strong> loads such a ZIP. It replaces the current project.</small>
                     </div>
                 </div>
             </div>
@@ -615,6 +797,10 @@
                 <button class="btn btn-secondary hidden" id="downloadMjpeg">
                     <span class="material-icons">download</span>
                     Download (mjpeg)
+                </button>
+                <button class="btn btn-secondary" id="openInEditor">
+                    <span class="material-icons">video_settings</span>
+                    Open in Editor
                 </button>
                 <button class="btn btn-secondary" id="deleteVideoPlayer">
                     <span class="material-icons">delete</span>
@@ -721,6 +907,10 @@
     <script src="js/camera-controller.js"></script>
     <script src="js/hotkey-controller.js"></script>
     <script src="js/recording-controller.js"></script>
+    <script src="js/editor-field.js"></script>
+    <script src="js/editor-drawing.js"></script>
+    <script src="js/editor-ui.js"></script>
+    <script src="js/editor-export.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

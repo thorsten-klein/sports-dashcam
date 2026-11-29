@@ -33,6 +33,7 @@ class SportsDashcamApp {
         this.wakeLock = null;
         this.tagUI = new TagUI(this);
         this.fullVideoUI = new FullVideoUI(this);
+        this.editorUI = new EditorUI(this);
         this.cameraController = new CameraController(this);
         this.hotkeyController = new HotkeyController(this);
         this.recordingController = new RecordingController(this);
@@ -53,6 +54,7 @@ class SportsDashcamApp {
             this.cameraController.loadCameras();
             this.tagUI.loadTags();
             this.fullVideoUI.loadFullVideos();
+            this.editorUI.init();
             this.restoreTab();
             this.requestWakeLock();
 
@@ -131,8 +133,12 @@ class SportsDashcamApp {
         // Settings Tabs
         document.getElementById('generalSettingsTab').addEventListener('click', () => this.switchSettingsTab('general'));
         document.getElementById('hotkeySettingsTab').addEventListener('click', () => this.switchSettingsTab('hotkey'));
+        document.getElementById('projectSettingsTab').addEventListener('click', () => this.switchSettingsTab('project'));
+        document.getElementById('editorSettingsTab').addEventListener('click', () => this.switchSettingsTab('editor'));
+        this.tagLabelCountInput.addEventListener('input', () => this.settingsController.renderTagCountPreview());
 
-        // Export and open the whole project
+        // New, export and open the whole project
+        document.getElementById('newProject').addEventListener('click', () => this.newProject());
         document.getElementById('exportProject').addEventListener('click', () => this.exportProject());
         const projectInput = document.getElementById('openProjectInput');
         document.getElementById('openProject').addEventListener('click', () => projectInput.click());
@@ -225,6 +231,7 @@ class SportsDashcamApp {
         document.getElementById('camerasTab').addEventListener('click', () => this.switchTab('cameras'));
         document.getElementById('tagsTab').addEventListener('click', () => this.switchTab('tags'));
         document.getElementById('fullVideosTab').addEventListener('click', () => this.switchTab('fullVideos'));
+        document.getElementById('editorTab').addEventListener('click', () => this.switchTab('editor'));
 
         // Start/Stop Recording button
         document.getElementById('startRecordingBtn').addEventListener('click', () => this.recordingController.toggleRecordingAll());
@@ -249,6 +256,11 @@ class SportsDashcamApp {
         // Video Player Dialog
         document.getElementById('closeVideoPlayer').addEventListener('click', () => this.closeVideoPlayer());
         document.getElementById('closeTagLabelDialog').addEventListener('click', () => this.closeTagLabelDialog());
+        document.getElementById('openInEditor').addEventListener('click', () => {
+            const item = this.currentVideoBlob; // cleared by closeVideoPlayer()
+            this.closeVideoPlayer();
+            this.editorUI.open(item);
+        });
         document.getElementById('tagLabelDialog').addEventListener('click', (e) => {
             if (e.target.id === 'tagLabelDialog') this.closeTagLabelDialog();
         });
@@ -299,6 +311,14 @@ class SportsDashcamApp {
     tagAllRecordingCameras(label) { return this.recordingController.tagAllRecordingCameras(label); }
 
     saveSettings() { this.settingsController.save(); }
+
+    /** Remove everything and start fresh. */
+    async newProject() {
+        if (!confirm('Start a new project? This removes all videos, tags, full videos, cameras and settings.')) return;
+        await ProjectFile.reset(this.cacheManager);
+        this.showToast('New project. Reloading...');
+        setTimeout(() => window.location.reload(), 1000);
+    }
 
     async exportProject() {
         this.showToast('Exporting project...');
@@ -1806,7 +1826,7 @@ Thumbnail Regeneration Complete:
         } catch (error) {
             // No storage (e.g. private mode): start on Cameras
         }
-        if (['cameras', 'tags', 'fullVideos'].includes(tab)) this.switchTab(tab);
+        if (['cameras', 'tags', 'fullVideos', 'editor'].includes(tab)) this.switchTab(tab);
     }
 
     static TAB_KEY = 'sportsDashcam_activeTab';
@@ -1822,11 +1842,14 @@ Thumbnail Regeneration Complete:
         document.getElementById('camerasTab').classList.remove('active');
         document.getElementById('tagsTab').classList.remove('active');
         document.getElementById('fullVideosTab').classList.remove('active');
+        document.getElementById('editorTab').classList.remove('active');
 
         // Hide all tab contents
         document.getElementById('camerasTabContent').classList.add('hidden');
         document.getElementById('tagsTabContent').classList.add('hidden');
         document.getElementById('fullVideosTabContent').classList.add('hidden');
+        document.getElementById('editorTabContent').classList.add('hidden');
+        if (tab !== 'editor') this.editorUI.pause();
 
         // Activate the selected tab
         if (tab === 'cameras') {
@@ -1838,6 +1861,9 @@ Thumbnail Regeneration Complete:
         } else if (tab === 'fullVideos') {
             document.getElementById('fullVideosTab').classList.add('active');
             document.getElementById('fullVideosTabContent').classList.remove('hidden');
+        } else if (tab === 'editor') {
+            document.getElementById('editorTab').classList.add('active');
+            document.getElementById('editorTabContent').classList.remove('hidden');
         }
     }
 }

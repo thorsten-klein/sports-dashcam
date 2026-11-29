@@ -166,6 +166,10 @@ class CacheManager {
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').clear());
     }
 
+    async clearRecordings() {
+        await this._req(this.db.transaction(['recordings'], 'readwrite').objectStore('recordings').clear());
+    }
+
     /**
      * Delete a clip. Throws if DB not ready.
      */
