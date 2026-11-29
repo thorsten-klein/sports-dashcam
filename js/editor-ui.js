@@ -43,7 +43,6 @@ class EditorUI {
         this.playBtn.addEventListener('click', () => this.togglePlay());
         document.getElementById('editorBack').addEventListener('click', () => this.step(-1));
         document.getElementById('editorForward').addEventListener('click', () => this.step(1));
-        document.getElementById('editorFreeze').addEventListener('click', () => this.drawing.addFreeze(this.player.time));
         document.getElementById('editorExport').addEventListener('click', () => this.exportVideo());
         document.getElementById('editorExportFrame').addEventListener('click', () => this.exportFrame());
         document.getElementById('editorExportCancel').addEventListener('click', () => this.exporter.cancel());

@@ -133,11 +133,10 @@ test.describe('Camera Management', () => {
     await cameraCard.waitFor({ state: 'visible' });
     await page.waitForTimeout(200);
 
-    // Setup dialog handler for confirmation
-    page.once('dialog', dialog => dialog.accept());
-
-    // Remove the camera
+    // Remove the camera: our dialog asks first
     await cameraCard.locator('button[data-action="remove"]').click();
+    await expect(page.locator('#modalMessage')).toHaveText('Remove camera "Camera to Remove"?');
+    await page.locator('#modalOk').click();
 
     // Camera should be removed (only count actual cameras, not the add-camera-card)
     await expect(page.locator('.camera-card[id^="camera-"]')).toHaveCount(0);

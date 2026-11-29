@@ -127,21 +127,142 @@ test.describe('Tag scenes from full videos', () => {
         expect(result).toEqual({ frames: 10, type: 'mjpeg-sequence', isMjpeg: true, duration: 1 });
     });
 
-    test('buttons are disabled for videos that cannot be cut, and follow the label count', async ({ page }) => {
+    test('MP4 cut: from the key frame before, with sound, without encoding again', async ({ page }) => {
+        const r = await page.evaluate(async () => {
+            // 6 s, 30 fps, a key frame each second, B-frames, AAC sound
+            const blob = await (await fetch('/tests/fixtures/camera.mp4')).blob();
+            const started = performance.now();
+            const cut = await Mp4Cut.cut(blob, 1.5, 4.5);
+            const ms = performance.now() - started;
+            const movie = Mp4Cut.parseMovie(await Mp4Cut.readMoov(cut.blob));
+            const [video] = movie.tracks;
+            return {
+                ms,
+                start: cut.start,
+                duration: cut.duration,
+                type: cut.blob.type,
+                tracks: movie.tracks.map(t => t.handler),
+                frames: video.samples.length,
+                firstIsKey: video.samples[0].sync,
+                played: await Utils.videoDuration(cut.blob)
+            };
+        });
+        expect(r.ms).toBeLessThan(1000);
+        expect(r.start).toBeCloseTo(1, 5); // key frame at 1 s
+        expect(r.duration).toBeCloseTo(3.5, 1);
+        expect(r.type).toBe('video/mp4');
+        expect(r.tracks).toEqual(['vide', 'soun']);
+        expect(r.frames).toBeGreaterThanOrEqual(105); // + a P-frame that B-frames need
+        expect(r.frames).toBeLessThanOrEqual(106);
+        expect(r.firstIsKey).toBe(true);
+        expect(r.played).toBeGreaterThan(3.3);
+        expect(r.played).toBeLessThan(3.7);
+
+        // Not an MP4: throws, so the caller can record instead
+        const error = await page.evaluate(() => Mp4Cut.cut(new Blob(['not a video']), 0, 1).catch(e => e.message));
+        expect(error).toBe('No MP4 index (moov)');
+    });
+
+    test('tags a scene of an imported MP4 at once', async ({ page }) => {
+        await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
+            const sessionId = 'fullvideo_imported_cam';
+            await app.cacheManager.storeClip(sessionId, 'imported', file, { type: 'imported', mimeType: file.type });
+            const video = app.fullVideoManager.addFullVideo('imported', 'Imported', { sessionId, duration: 6, type: 'imported' }, Date.now());
+            app.fullVideoUI.renderFullVideo(video);
+            app.fullVideoUI.updateFullVideosEmptyState();
+        });
+        await openFullVideo(page);
+        await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
+        await page.evaluate(async () => {
+            const v = document.getElementById('videoPlayer');
+            v.pause();
+            v.currentTime = 3.5;
+            await new Promise(r => { v.onseeked = r; });
+        });
+        await page.locator('#playerTagButtons .player-tag-btn').nth(1).click();
+        await expect(page.locator('.toast')).toContainText('Tagged B: Imported-', { timeout: 2000 });
+        const r = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const tag = app.tagManager.getAllTags()[0];
+            const clip = await app.cacheManager.getClip(tag.clipId);
+            return { type: clip.data.type, duration: tag.duration, filename: tag.filename };
+        });
+        expect(r.type).toBe('video/mp4');
+        expect(r.duration).toBe(3.5); // key frame at 1 s to 3.5 + 1 s
+        expect(r.filename).toMatch(/-at-3s$/);
+    });
+
+    test('a video without an MP4 index is recorded again, and the buttons follow the label count', async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             app.settings.tagLabelCount = 6;
+            // A 5 s video with sound. Real MP4 if this browser can record it.
+            const mimeType = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm';
+            const canvas = document.createElement('canvas');
+            canvas.width = 160;
+            canvas.height = 90;
+            const ctx = canvas.getContext('2d');
+            let n = 0;
+            const timer = setInterval(() => { ctx.fillStyle = `hsl(${n++ * 9}, 80%, 50%)`; ctx.fillRect(0, 0, 160, 90); }, 33);
+            const stream = canvas.captureStream(30);
+            const ac = new AudioContext();
+            const osc = ac.createOscillator();
+            const dest = ac.createMediaStreamDestination();
+            osc.connect(dest);
+            osc.start();
+            dest.stream.getAudioTracks().forEach(track => stream.addTrack(track));
+            const rec = new MediaRecorder(stream, { mimeType });
+            const chunks = [];
+            rec.ondataavailable = e => chunks.push(e.data);
+            rec.start();
+            await new Promise(r => setTimeout(r, 5000));
+            await new Promise(r => { rec.onstop = r; rec.stop(); });
+            clearInterval(timer);
+            // Stored as MP4, but it is a WebM: no MP4 index, so it is recorded again
+            const file = new Blob(chunks, { type: 'video/mp4' });
             const sessionId = 'fullvideo_imported_mp4';
-            await app.cacheManager.storeClip(sessionId, 'imported', new Blob(['x'], { type: 'video/mp4' }), { type: 'imported' });
-            const video = app.fullVideoManager.addFullVideo('imported', 'Imported', { sessionId, duration: 1, type: 'imported' }, Date.now());
+            await app.cacheManager.storeClip(sessionId, 'imported', file, { type: 'imported', mimeType: file.type });
+            const video = app.fullVideoManager.addFullVideo('imported', 'Imported', { sessionId, duration: 5, type: 'imported' }, Date.now());
             app.fullVideoUI.renderFullVideo(video);
             app.fullVideoUI.updateFullVideosEmptyState();
         });
         await openFullVideo(page);
         const buttons = page.locator('#playerTagButtons .player-tag-btn');
         await expect(buttons).toHaveCount(6);
-        await expect(buttons.first()).toBeDisabled();
-        await expect(buttons.first()).toHaveAttribute('title', 'Tagging needs a WebM or MJPEG video');
+        await expect(buttons.first()).toBeEnabled();
+
+        await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
+        await page.evaluate(async () => {
+            const v = document.getElementById('videoPlayer');
+            v.pause();
+            v.currentTime = 3;
+            await new Promise(r => { v.onseeked = r; });
+        });
+        await buttons.first().click();
+        // While recording: all buttons off, the pressed one shows the progress
+        await expect(page.locator('.toast')).toContainText('Recording scene A');
+        await expect(buttons.nth(1)).toBeDisabled();
+        await expect(buttons.first()).toContainText('%');
+        await expect(page.locator('.toast')).toContainText('Tagged A: Imported-', { timeout: 15000 });
+        await expect(buttons.first()).toHaveText('A');
+        await expect(buttons.nth(1)).toBeEnabled();
+
+        // 2 s before and 1 s after the position, as a WebM with sound
+        const result = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const tag = app.tagManager.getAllTags()[0];
+            const clip = await app.cacheManager.getClip(tag.clipId);
+            const duration = await Utils.videoDuration(clip.data);
+            return { label: tag.label, type: clip.data.type, duration, tagDuration: tag.duration, filename: tag.filename };
+        });
+        expect(result.label).toBe('A');
+        expect(result.type).toContain('webm');
+        expect(result.filename).toMatch(/-at-2s$/);
+        expect(result.duration).toBeGreaterThan(2.5);
+        expect(result.duration).toBeLessThan(3.6);
+        expect(result.tagDuration).toBeGreaterThan(2.5);
     });
 
     test('cut starts at a key frame and keeps the right clusters', async ({ page }) => {

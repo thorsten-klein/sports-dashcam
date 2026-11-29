@@ -289,6 +289,7 @@ class TagUI {
         // Attach delete event listener
         item.querySelector('.tag-delete').addEventListener('click', async (e) => {
             e.stopPropagation();
+            if (!(await Modal.confirm(`Delete "${tag.filename}"?`, { ok: 'Delete', danger: true }))) return;
             await this.removeTag(tag.id);
         });
 
@@ -333,7 +334,7 @@ class TagUI {
     }
 
     async clearAllTags() {
-        if (!confirm('Clear all saved video tags? This cannot be undone.')) return;
+        if (!(await Modal.confirm('Clear all saved video tags? This cannot be undone.', { ok: 'Clear all', danger: true }))) return;
         const tags = this.tagManager.getAllTags();
 
         this.tagManager.clearAll();

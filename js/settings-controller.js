@@ -62,6 +62,15 @@ class SettingsController {
         this.freezeInput = document.getElementById('editorFreezeSeconds');
         this.lineWidthInput = document.getElementById('editorLineWidth');
         this.viewAngleInput.addEventListener('input', () => this.renderAnglePreview());
+        this.angleModeButtons = document.querySelectorAll('[data-angle-mode]');
+        this.angleModeButtons.forEach(button => button.addEventListener('click', () => this.setAngleMode(button.dataset.angleMode)));
+    }
+
+    /** View angle: 'basic' (17°, same shape everywhere), 'none' (from above, 90°) or 'custom' (slider and preview). */
+    setAngleMode(mode) {
+        this.angleMode = mode;
+        this.angleModeButtons.forEach(button => button.classList.toggle('active', button.dataset.angleMode === mode));
+        document.getElementById('editorViewAngleCustom').classList.toggle('hidden', mode !== 'custom');
     }
 
     /** Show how a circle on the pitch looks at the chosen view angle. */
@@ -104,8 +113,9 @@ class SettingsController {
             tagLabelCount: 4,
             enabledTags: ['A', 'B', 'C', 'D'],
             // Editor drawing
+            editorViewAngleMode: 'basic', // 'basic': 17°, same shape everywhere; 'none': from above (90°); 'custom'
             editorViewAngle: 17, // default camera on the middle line, looking down 17°
-            editorFreezeSeconds: 2,
+            editorFreezeSeconds: 3,
             editorLineWidth: 4
         };
 
@@ -140,6 +150,7 @@ class SettingsController {
         this.tagLabelCountInput.value = this.app.settings.tagLabelCount;
         this.renderTagCountPreview();
         this.viewAngleInput.value = this.app.settings.editorViewAngle;
+        this.setAngleMode(this.app.settings.editorViewAngleMode || 'basic');
         this.freezeInput.value = this.app.settings.editorFreezeSeconds;
         this.lineWidthInput.value = this.app.settings.editorLineWidth;
         this.renderAnglePreview();
@@ -195,6 +206,7 @@ class SettingsController {
         this.app.settings.postTagDuration = postTagDuration;
         this.app.settings.tagLabelCount = tagLabelCount;
         this.app.settings.enabledTags = allTags.slice(0, tagLabelCount);
+        this.app.settings.editorViewAngleMode = this.angleMode;
         this.app.settings.editorViewAngle = viewAngle;
         this.app.settings.editorFreezeSeconds = freeze;
         this.app.settings.editorLineWidth = lineWidth;

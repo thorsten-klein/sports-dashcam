@@ -169,7 +169,7 @@ test.describe('Editor', () => {
         expect(await page.evaluate(() => localStorage.getItem('sportsDashcam_editorItem'))).toBeNull();
     });
 
-    test('drawing tools: circle on the pitch, arrow, line, pen, undo, clear', async ({ page }) => {
+    test('drawing tools: circle on the pitch, arrow, line, pen, undo, remove the moment', async ({ page }) => {
         await addMjpegTag(page);
         await openInEditor(page, 'clip_ed_m');
         await page.locator('#editorForward').click(); // frame 2, at 0.1 s
@@ -241,14 +241,14 @@ test.describe('Editor', () => {
         await page.locator('#editorRedo').click(); // nothing left to redo
         await expect(count()).toHaveText('4 drawings');
 
-        // Clear is one step too
-        await page.locator('#editorClear').click();
-        await expect(count()).toHaveText('0 drawings');
-        await page.locator('#editorClear').click(); // nothing to clear
+        // Removing the freeze moment (with its drawings) is one step too
+        await expect(page.locator('#editorClear')).toHaveCount(0); // no extra "clear" button
+        await page.locator('.editor-freeze-remove').click();
+        await expect(page.locator('.editor-freeze')).toHaveCount(0);
         await page.keyboard.press('Control+z');
         await expect(count()).toHaveText('4 drawings');
         await page.keyboard.press('Control+Shift+Z');
-        await expect(count()).toHaveText('0 drawings');
+        await expect(page.locator('.editor-freeze')).toHaveCount(0);
 
         // Keys do nothing in a text field, or on another tab
         await page.locator('#editorSpeed').focus();
@@ -258,7 +258,7 @@ test.describe('Editor', () => {
         await page.keyboard.press('Control+z');
         await page.keyboard.press('z'); // without Ctrl
         await page.locator('#editorTab').click();
-        await expect(count()).toHaveText('0 drawings');
+        await expect(page.locator('.editor-freeze')).toHaveCount(0);
 
         // Undo all: the first undo step of the circle also removes its freeze
         for (let i = 0; i < 10; i++) await page.locator('#editorUndo').click();
@@ -305,34 +305,70 @@ test.describe('Editor', () => {
         expect(r.cached).toBe(true);
     });
 
+    test('Basic view angle: a circle has the same flat shape everywhere; Custom changes it', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            const rect = { x: 0, y: 0, w: 1600, h: 900 };
+            // Width and height of a circle around this picture point
+            const shape = (field, center) => {
+                const g = PitchField.toGround(field, center);
+                const d = { tool: 'circle', points: [center, PitchField.toPicture(field, [g[0] + 0.05, g[1]])] };
+                const outline = EditorDrawing.outline(d, rect, { field });
+                const xs = outline.map(p => p[0]);
+                const ys = outline.map(p => p[1]);
+                return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
+            };
+            const basic = EditorDrawing.basicField(17, 16 / 9);
+            const custom = EditorDrawing.defaultField(17, 16 / 9);
+            const places = [[0.5, 0.5], [0.15, 0.5], [0.85, 0.5], [0.5, 0.2]];
+            return {
+                basic: places.map(p => shape(basic, p)),
+                custom: places.map(p => shape(custom, p)),
+                affine: basic.H[6] === 0 && basic.H[7] === 0
+            };
+        });
+        expect(r.affine).toBe(true);
+        // Basic: the same everywhere, and like Custom 17° in the middle
+        r.basic.forEach(([w, h]) => {
+            expect(w).toBeCloseTo(r.basic[0][0], 3);
+            expect(h).toBeCloseTo(r.basic[0][1], 3);
+        });
+        expect(r.basic[0][0]).toBeCloseTo(r.custom[0][0], 0);
+        expect(r.basic[0][1]).toBeCloseTo(r.custom[0][1], 0);
+        expect(r.basic[0][1] / r.basic[0][0]).toBeLessThan(0.5); // flat
+        // Custom: smaller far away (top)
+        expect(r.custom[3][0]).toBeLessThan(r.custom[0][0] * 0.9);
+    });
+
     test('freeze moments: add, change time in 0.5 s steps, remove, jump', async ({ page }) => {
         await addMjpegTag(page);
         await openInEditor(page, 'clip_ed_m');
         await page.locator('#editorSeek').fill('0.5');
-        await page.locator('#editorFreeze').click();
-        await page.locator('#editorFreeze').click(); // same moment: no second one
+        await page.keyboard.press('f');
+        await page.keyboard.press('f'); // same moment: no second one
         await page.locator('#editorSeek').fill('1.5');
-        await page.locator('#editorFreeze').click();
+        await page.keyboard.press('f');
         await expect(page.locator('.editor-freeze')).toHaveCount(2);
         await expect(page.locator('.editor-freeze-time')).toHaveText(['0:00.50', '0:01.50']);
 
-        // Freeze Duration: − Default +  (default 2 s, 0.5 s steps, at least 0.5 s)
+        // Freeze Duration: − Default +  (default 3 s, 0.5 s steps, at least 0.5 s)
         const first = page.locator('.editor-freeze').first();
         const value = first.locator('.editor-freeze-value');
         await expect(first.locator('.editor-freeze-duration')).toContainText('Freeze Duration:');
         await expect(value).toHaveText('Default');
         await first.locator('[data-step="-0.5"]').click();
-        await expect(value).toHaveText('1.5s');
+        await expect(value).toHaveText('2.5s');
         await first.locator('[data-step="0.5"]').click();
-        await expect(value).toHaveText('2.0s');
-        for (let i = 0; i < 5; i++) await first.locator('[data-step="-0.5"]').click();
+        await expect(value).toHaveText('Default'); // back to the default time
+        await first.locator('[data-step="0.5"]').click();
+        await expect(value).toHaveText('3.5s');
+        for (let i = 0; i < 6; i++) await first.locator('[data-step="-0.5"]').click();
         await expect(value).toHaveText('0.5s');
         await page.locator('.editor-freeze').nth(1).locator('[data-step="0.5"]').click();
-        await expect(page.locator('.editor-freeze-value').nth(1)).toHaveText('2.5s');
+        await expect(page.locator('.editor-freeze-value').nth(1)).toHaveText('3.5s');
         // A freeze with "Default" follows the default time
         await page.keyboard.press('Control+z');
-        await page.evaluate(() => { window.sportsDashcamApp.settings.editorFreezeSeconds = 3; });
-        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.effectiveFreezes().map(f => f.duration))).toEqual([0.5, 3]);
+        await page.evaluate(() => { window.sportsDashcamApp.settings.editorFreezeSeconds = 4; });
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.effectiveFreezes().map(f => f.duration))).toEqual([0.5, 4]);
 
         // Jump by list and by timeline marker
         await page.locator('.editor-freeze-time').first().click();
@@ -558,10 +594,10 @@ test.describe('Editor tools and keys', () => {
         const moved = await groundSize();
         expect(moved[0]).toBeCloseTo(before[0], 5);
         expect(moved[1]).toBeCloseTo(before[1], 5);
-        await page.locator('#editorSizeControls [data-scale="1.25"]').click();
+        await page.locator('#editorSizeControls [data-step="1"]').click();
         const bigger = await groundSize();
-        expect(bigger[0]).toBeCloseTo(before[0] * 1.25, 5);
-        expect(bigger[1]).toBeCloseTo(before[1] * 1.25, 5);
+        expect(bigger[0]).toBeCloseTo(before[0] * 1.1, 5);
+        expect(bigger[1]).toBeCloseTo(before[1] * 1.1, 5);
     });
 
     test('select finds lines, pens and circles', async ({ page }) => {
@@ -609,11 +645,11 @@ test.describe('Editor tools and keys', () => {
         const length = (p) => p[1][0] - p[0][0];
         await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.5);
         await expect(controls).toBeVisible();
-        await controls.locator('[data-scale="1.25"]').click();
+        await controls.locator('[data-step="1"]').click();
         let line = await get(0);
-        expect(length(line.points)).toBeCloseTo(length(original) * 1.25, 5);
+        expect(length(line.points)).toBeCloseTo(length(original) * 1.1, 5);
         expect(mid(line.points)).toBeCloseTo(mid(original), 5);
-        await controls.locator('[data-scale="0.8"]').click();
+        await controls.locator('[data-step="-1"]').click();
         line = await get(0);
         expect(line.points[0][0]).toBeCloseTo(original[0][0], 5); // − after + : the old size
 
@@ -626,23 +662,293 @@ test.describe('Editor tools and keys', () => {
         const before = (await get(1)).points;
         const radiusBefore = await groundRadius();
         await page.mouse.click(box.x + box.width * 0.7, box.y + box.height * 0.3);
-        await controls.locator('[data-scale="1.25"]').click();
+        await controls.locator('[data-step="1"]').click();
         const circle = (await get(1)).points;
         expect(circle[0][0]).toBeCloseTo(before[0][0], 9);
         expect(circle[0][1]).toBeCloseTo(before[0][1], 9);
-        expect(await groundRadius()).toBeCloseTo(radiusBefore * 1.25, 9);
+        expect(await groundRadius()).toBeCloseTo(radiusBefore * 1.1, 9);
 
         // Text: font size
         const widthBefore = (await get(2)).width;
         await page.mouse.click(box.x + box.width * 0.2 + 8, box.y + box.height * 0.8 + 8);
-        await controls.locator('[data-scale="1.25"]').click();
-        expect((await get(2)).width).toBeCloseTo(widthBefore * 1.25);
+        await controls.locator('[data-step="1"]').click();
+        expect((await get(2)).width).toBeCloseTo(widthBefore * 1.1);
 
         // One undo step per click; nothing selected: hidden
         await page.keyboard.press('Control+z');
         expect((await get(2)).width).toBeCloseTo(widthBefore);
         await expect(controls).toBeHidden();
         await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.resizeSelected(2)); // no selection: nothing
+    });
+
+    test('toolbar: tools on the left, actions on the right; export below the freezes', async ({ page }) => {
+        await expect(page.locator('#editorFreeze')).toHaveCount(0); // F key instead
+        const bar = await page.locator('#editorTools').boundingBox();
+        const actions = await page.locator('.editor-tools-actions').boundingBox();
+        const tools = await page.locator('.editor-tools-drawing').boundingBox();
+        expect(Math.abs(actions.y + actions.height / 2 - (tools.y + tools.height / 2))).toBeLessThan(4); // same line
+        expect(tools.x).toBeCloseTo(bar.x, 0);
+        expect(actions.x + actions.width).toBeCloseTo(bar.x + bar.width, 0);
+
+        await page.keyboard.press('f');
+        const list = await page.locator('#editorFreezeList').boundingBox();
+        for (const id of ['#editorExportFrame', '#editorExport']) {
+            expect((await page.locator(id).boundingBox()).y).toBeGreaterThanOrEqual(list.y + list.height);
+        }
+    });
+
+    test('Remove next to the selected drawing deletes it', async ({ page }) => {
+        const controls = page.locator('#editorSizeControls');
+        await page.keyboard.press('l');
+        await drag(page, [0.3, 0.5], [0.5, 0.5]);
+        await page.keyboard.press('Space');
+        const box = await page.locator('#editorCanvas').boundingBox();
+        await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.5);
+        await page.locator('#editorRemoveDrawing').click();
+        expect(await drawings(page)).toEqual([]);
+        await expect(controls).toBeHidden();
+        await page.keyboard.press('Control+z');
+        expect(await drawings(page)).toEqual(['line']);
+    });
+
+    test('select: drag the start or the head of an arrow and a line', async ({ page }) => {
+        const points = (i) => page.evaluate((n) => window.sportsDashcamApp.editorUI.drawing.drawings[n].points, i);
+        await page.keyboard.press('a');
+        await drag(page, [0.2, 0.3], [0.5, 0.3]);
+        await page.keyboard.press('l');
+        await drag(page, [0.2, 0.7], [0.5, 0.7]);
+        await page.keyboard.press('Space');
+        const box = await page.locator('#editorCanvas').boundingBox();
+        const at = (x, y) => [box.x + box.width * x, box.y + box.height * y];
+
+        // Arrow: select it, then drag its head; the start stays
+        const arrow = await points(0);
+        await page.mouse.click(...at(0.35, 0.3));
+        await page.mouse.move(...at(0.5, 0.3));
+        await page.mouse.down();
+        await page.mouse.move(...at(0.55, 0.2));
+        await page.mouse.move(...at(0.6, 0.1));
+        await page.mouse.up();
+        let moved = await points(0);
+        expect(moved[0]).toEqual(arrow[0]);
+        expect(moved[1][0]).toBeGreaterThan(arrow[1][0] + 0.05);
+        expect(moved[1][1]).toBeLessThan(arrow[1][1] - 0.1);
+        // One undo step
+        await page.keyboard.press('Control+z');
+        expect(await points(0)).toEqual(arrow);
+
+        // Line: drag its start; the end stays
+        const line = await points(1);
+        await page.mouse.click(...at(0.35, 0.7));
+        await page.mouse.move(...at(0.2, 0.7));
+        await page.mouse.down();
+        await page.mouse.move(...at(0.15, 0.8));
+        await page.mouse.up();
+        moved = await points(1);
+        expect(moved[1]).toEqual(line[1]);
+        expect(moved[0][1]).toBeGreaterThan(line[0][1] + 0.05);
+
+        // Drag in the middle still moves the whole line
+        await page.mouse.move(...at(0.35, 0.75));
+        const before = await points(1);
+        await page.mouse.down();
+        await page.mouse.move(...at(0.4, 0.75));
+        await page.mouse.up();
+        const after = await points(1);
+        expect(after[0][0] - before[0][0]).toBeCloseTo(after[1][0] - before[1][0], 5);
+        expect(after[0][0]).toBeGreaterThan(before[0][0]);
+    });
+
+    test('text tool: a click on a text edits it; a click outside is like Enter', async ({ page }) => {
+        const input = page.locator('#editorTextInput');
+        const texts = () => page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.drawings.map(d => d.text));
+        const box = await page.locator('#editorCanvas').boundingBox();
+        await page.keyboard.press('t');
+
+        // Type, then click outside: the text is added, no new text field
+        await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.3);
+        await input.fill('Press');
+        await page.mouse.click(box.x + box.width * 0.7, box.y + box.height * 0.7);
+        await expect(input).toBeHidden();
+        expect(await texts()).toEqual(['Press']);
+
+        // Click on the text: edit it with its old text
+        await page.mouse.click(box.x + box.width * 0.3 + 10, box.y + box.height * 0.3 + 8);
+        await expect(input).toBeVisible();
+        await expect(input).toHaveValue('Press');
+        await input.fill('Press high');
+        await input.press('Enter');
+        expect(await texts()).toEqual(['Press high']);
+        await page.keyboard.press('Control+z');
+        expect(await texts()).toEqual(['Press']);
+
+        // Escape keeps the old text; an empty text removes it
+        await page.mouse.click(box.x + box.width * 0.3 + 10, box.y + box.height * 0.3 + 8);
+        await input.fill('nope');
+        await input.press('Escape');
+        expect(await texts()).toEqual(['Press']);
+        await page.mouse.click(box.x + box.width * 0.3 + 10, box.y + box.height * 0.3 + 8);
+        await input.fill('');
+        await input.press('Enter');
+        expect(await texts()).toEqual([]);
+    });
+
+    test('arrows next to a selected rectangle move only that side, in small steps', async ({ page }) => {
+        await page.keyboard.press('r');
+        await drag(page, [0.3, 0.4], [0.6, 0.7]);
+        await page.keyboard.press('Space');
+        const box = await page.locator('#editorCanvas').boundingBox();
+        await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.55);
+        await expect(page.locator('#editorSideControls [data-side="top"]')).toBeVisible();
+
+        // Middle of each side on the picture, and the ground values of the rectangle
+        const sides = () => page.evaluate(() => {
+            const d = window.sportsDashcamApp.editorUI.drawing;
+            const field = d.view().field;
+            const { points, sides } = EditorDrawing.rectSides(d.drawings[0], field);
+            const at = (name) => EditorDrawing.sideAt(sides, name).middle;
+            return { top: at('top')[1], bottom: at('bottom')[1], left: at('left')[0], right: at('right')[0], ground: points.flat() };
+        });
+        const changed = (a, b) => a.ground.filter((v, i) => Math.abs(v - b.ground[i]) > 1e-9).length;
+
+        let before = await sides();
+        const checks = [['top', '-1', 'top', -1], ['bottom', '1', 'bottom', 1], ['left', '-1', 'left', -1], ['right', '1', 'right', 1]];
+        for (const [side, move, key, sign] of checks) {
+            await page.locator(`#editorSideControls [data-side="${side}"] [data-move="${move}"]`).click();
+            const after = await sides();
+            const step = (after[key] - before[key]) * sign;
+            expect(step).toBeGreaterThan(0.004);
+            expect(step).toBeLessThan(0.006);
+            expect(changed(after, before)).toBe(1); // one ground value: one side
+            before = after;
+        }
+
+        // Each click is one undo step
+        await page.keyboard.press('Control+z');
+        const undone = await sides();
+        expect(undone.right).toBeLessThan(before.right);
+    });
+
+    test('colors: selecting a drawing makes its color active; a color click recolors it', async ({ page }) => {
+        const swatches = page.locator('#editorColors .editor-color');
+        await expect(swatches).toHaveCount(7); // yellow, red, white, blue, orange, green, black
+        const active = () => page.locator('#editorColors .editor-color.active').getAttribute('data-color');
+        const colors = () => page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.drawings.map(d => d.color));
+
+        await page.locator('#editorColors [data-color="#F44336"]').click(); // red
+        await page.keyboard.press('l');
+        await drag(page, [0.2, 0.3], [0.5, 0.3]);
+        await page.locator('#editorColors [data-color="#4CAF50"]').click(); // green
+        await page.keyboard.press('a');
+        await drag(page, [0.2, 0.7], [0.5, 0.7]);
+        expect(await colors()).toEqual(['#F44336', '#4CAF50']);
+
+        // Select the red line: red is active
+        await page.keyboard.press('Space');
+        const box = await page.locator('#editorCanvas').boundingBox();
+        await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.3);
+        expect(await active()).toBe('#F44336');
+
+        // Click black: the line is black, one undo step
+        await page.locator('#editorColors [data-color="#000000"]').click();
+        expect(await colors()).toEqual(['#000000', '#4CAF50']);
+        expect(await active()).toBe('#000000');
+        await page.keyboard.press('Control+z');
+        expect(await colors()).toEqual(['#F44336', '#4CAF50']);
+
+        // Select the green arrow: green is active; nothing selected: a color click changes no drawing
+        await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.7);
+        expect(await active()).toBe('#4CAF50');
+        await page.mouse.click(box.x + box.width * 0.9, box.y + box.height * 0.5);
+        await page.locator('#editorColors [data-color="#FF9800"]').click();
+        expect(await colors()).toEqual(['#F44336', '#4CAF50']);
+    });
+
+    test('player: a click puts a turning ring on the pitch; drag sets its size', async ({ page }) => {
+        const box = await page.locator('#editorCanvas').boundingBox();
+        await page.keyboard.press('p');
+        expect(await tool(page)).toBe('player');
+        await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.6);
+        await drag(page, [0.3, 0.5], [0.4, 0.5]);
+        const players = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.drawings);
+        expect(players.map(d => d.tool)).toEqual(['player', 'player']);
+        expect(players[0].points[1][0] - players[0].points[0][0]).toBeCloseTo(0.025, 5);
+        expect(players[1].points[1][0]).toBeGreaterThan(players[1].points[0][0] + 0.025);
+
+        // It moves: the picture changes over time without any input
+        const picture = () => page.evaluate(() => {
+            const c = document.getElementById('editorCanvas');
+            return c.toDataURL();
+        });
+        const first = await picture();
+        await page.waitForTimeout(300);
+        expect(await picture()).not.toBe(first);
+
+        // Select it on its ring and make it bigger around its center
+        await page.keyboard.press('Space');
+        await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.6);
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.selected.tool)).toBe('player');
+        await page.locator('#editorSizeControls [data-step="1"]').click();
+        const bigger = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.drawings[0].points);
+        expect(bigger[0][0]).toBeCloseTo(players[0].points[0][0], 9);
+        expect(bigger[0][1]).toBeCloseTo(players[0].points[0][1], 9);
+    });
+
+    test('a side arrow group on top of − / + / Remove is hidden', async ({ page }) => {
+        // A flat, wide rectangle: the top arrows are right below the buttons
+        await page.keyboard.press('r');
+        await drag(page, [0.3, 0.45], [0.7, 0.5]);
+        await page.keyboard.press('Space');
+        const box = await page.locator('#editorCanvas').boundingBox();
+        await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.47);
+        await expect(page.locator('#editorSizeControls')).toBeVisible();
+
+        // Move the size buttons onto the top arrows, as it can happen near the edge
+        const state = await page.evaluate(() => {
+            const d = window.sportsDashcamApp.editorUI.drawing;
+            const top = d.sideControls.querySelector('[data-side="top"]');
+            const original = d.placeSideControls.bind(d);
+            d.placeSideControls = (...args) => {
+                d.sizeControls.style.left = top.style.left;
+                d.sizeControls.style.top = top.style.top;
+                original(...args);
+            };
+            d.render();
+            const hidden = (side) => d.sideControls.querySelector(`[data-side="${side}"]`).classList.contains('hidden');
+            const result = { top: hidden('top'), bottom: hidden('bottom') };
+            d.placeSideControls = original;
+            d.render();
+            result.topAfter = hidden('top');
+            return result;
+        });
+        expect(state).toEqual({ top: true, bottom: false, topAfter: false });
+
+        // Never on top of each other in a normal layout
+        const overlaps = await page.evaluate(() => {
+            const d = window.sportsDashcamApp.editorUI.drawing;
+            const buttons = EditorDrawing.box(d.sizeControls);
+            return [...d.sideControls.querySelectorAll('[data-side]:not(.hidden)')]
+                .some(g => EditorDrawing.overlap(EditorDrawing.box(g), buttons));
+        });
+        expect(overlaps).toBe(false);
+    });
+
+    test('the ring handle of a circle or player changes its size; the center stays', async ({ page }) => {
+        await page.keyboard.press('c');
+        await drag(page, [0.5, 0.5], [0.56, 0.5]);
+        await page.keyboard.press('Space');
+        const box = await page.locator('#editorCanvas').boundingBox();
+        const before = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.drawings[0].points);
+        await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5); // select
+        const r = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.pictureRect());
+        const handle = [box.x + r.x + before[1][0] * r.w, box.y + r.y + before[1][1] * r.h];
+        await page.mouse.move(...handle);
+        await page.mouse.down();
+        await page.mouse.move(handle[0] + 40, handle[1]);
+        await page.mouse.up();
+        const after = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.drawings[0].points);
+        expect(after[0]).toEqual(before[0]);
+        expect(after[1][0]).toBeGreaterThan(before[1][0] + 0.02);
     });
 
     test('Export frame saves the frame with its drawings as PNG', async ({ page }) => {
@@ -699,9 +1005,27 @@ test.describe('Editor settings', () => {
         await page.locator('#settingsBtn').click();
         await page.locator('#editorSettingsTab').click();
         await expect(page.locator('#editorSettingsContent')).toBeVisible();
+        // View angle: Basic at first (17°, no slider); None hides the slider and means 90°
+        await expect(page.locator('[data-angle-mode="basic"]')).toHaveClass(/active/);
+        await expect(page.locator('#editorViewAngle')).toBeHidden();
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.settings().angle)).toBe(17);
+        await page.locator('[data-angle-mode="none"]').click();
+        await expect(page.locator('[data-angle-mode="none"]')).toHaveClass(/active/);
+        await expect(page.locator('#editorViewAngle')).toBeHidden();
+        await expect(page.locator('#editorAnglePreview')).toBeHidden();
+        await page.locator('#saveSettings').click();
+        expect(await page.evaluate(() => window.sportsDashcamApp.settings.editorViewAngleMode)).toBe('none');
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.settings().angle)).toBe(90);
+
+        // Custom again: the old angle is back
+        await page.locator('#settingsBtn').click();
+        await page.locator('#editorSettingsTab').click();
+        await expect(page.locator('[data-angle-mode="none"]')).toHaveClass(/active/);
+        await page.locator('[data-angle-mode="custom"]').click();
+        await expect(page.locator('#editorViewAngle')).toBeVisible();
         await expect(page.locator('#editorViewAngleValue')).toHaveText('17°');
         await expect(page.locator('#editorViewAngle')).toHaveAttribute('min', '5');
-        await expect(page.locator('#editorFreezeSeconds')).toHaveValue('2');
+        await expect(page.locator('#editorFreezeSeconds')).toHaveValue('3');
 
         await page.locator('#editorViewAngle').fill('60');
         await expect(page.locator('#editorViewAngleValue')).toHaveText('60°');
@@ -709,7 +1033,8 @@ test.describe('Editor settings', () => {
         await page.locator('#editorLineWidth').fill('6');
         await page.locator('#saveSettings').click();
         const s = await page.evaluate(() => window.sportsDashcamApp.settings);
-        expect([s.editorViewAngle, s.editorFreezeSeconds, s.editorLineWidth]).toEqual([60, 1.5, 6]);
+        expect([s.editorViewAngleMode, s.editorViewAngle, s.editorFreezeSeconds, s.editorLineWidth]).toEqual(['custom', 60, 1.5, 6]);
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.settings().angle)).toBe(60);
 
         // Bad value: not saved
         await page.locator('#settingsBtn').click();
@@ -763,47 +1088,98 @@ test.describe('Editor field (true perspective)', () => {
         expect(r.twisted).toBeNull();
     });
 
-    test('settings button: drag corners, enter size, save, remove', async ({ page }) => {
+    test('math: bows bend the sides, corners stay, ground and picture still map back', async ({ page }) => {
+        const r = await page.evaluate((side) => {
+            const bows = [[0, -0.04], [0.02, 0], [0, 0.03], [0, 0]];
+            const straight = PitchField.create(side);
+            const bent = PitchField.create({ ...side, bows });
+            const g = [30, 20];
+            return {
+                none: PitchField.create({ ...side, bows: [[0, 0], [0, 0], [0, 0], [0, 0]] }).bows,
+                corner: PitchField.toPicture(bent, [100, 0]),
+                cornerStraight: PitchField.toPicture(straight, [100, 0]),
+                topMiddle: PitchField.toPicture(bent, [50, 0]),
+                topStraight: PitchField.toPicture(straight, [50, 0]),
+                back: PitchField.toGround(bent, PitchField.toPicture(bent, g))
+            };
+        }, SIDE_VIEW);
+        expect(r.none).toBeNull(); // no bows: plain homography
+        expect(r.corner[0]).toBeCloseTo(r.cornerStraight[0], 9);
+        expect(r.corner[1]).toBeCloseTo(r.cornerStraight[1], 9);
+        expect(r.topMiddle[1] - r.topStraight[1]).toBeCloseTo(-0.04, 9);
+        expect(r.back[0]).toBeCloseTo(30, 4);
+        expect(r.back[1]).toBeCloseTo(20, 4);
+    });
+
+    test('settings: field type, drag corners, enter size, save, None removes it', async ({ page }) => {
         await addMjpegTag(page);
         await openInEditor(page, 'clip_ed_m');
         await page.locator('#editorSettingsBtn').click();
         const dialog = page.locator('#editorFieldDialog');
+        const type = (t) => page.locator(`.choice-btn[data-type="${t}"]`);
         await expect(dialog).toHaveClass(/active/);
+
+        // No field yet: None, nothing to place
+        await expect(type('none')).toHaveClass(/active/);
+        await expect(page.locator('#fieldSetup')).toBeHidden();
+
+        // Soccer: its size, and the field to place
+        await type('soccer').click();
+        await expect(type('soccer')).toHaveClass(/active/);
+        await expect(page.locator('#fieldSetup')).toBeVisible();
         await expect(page.locator('#fieldLength')).toHaveValue('105');
         await expect(page.locator('#fieldWidth')).toHaveValue('68');
         await expect(page.locator('#fieldInfo')).toContainText('View angle at the center of the field');
 
-        // Drag corner 1 (default at 0.15, 0.35)
-        const box = await page.locator('#editorFieldCanvas').boundingBox();
-        await page.mouse.move(box.x + box.width * 0.15, box.y + box.height * 0.35);
+        // Drag corner 1 by 0.05 of the video, to the right and up (after the dialog grew in)
+        await page.locator('#editorFieldDialog .dialog').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        const screen = (p) => page.evaluate((point) => {
+            const d = window.sportsDashcamApp.editorUI.fieldDialog;
+            const box = d.canvas.getBoundingClientRect();
+            const [x, y] = d.zoomed(d.toCanvas(point));
+            return [box.left + x * box.width / d.canvas.width, box.top + y * box.height / d.canvas.height];
+        }, p);
+        const from = await screen([0.15, 0.35]);
+        const to = await screen([0.2, 0.3]);
+        await page.mouse.move(...from);
         await page.mouse.down();
-        await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.4);
-        await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3);
+        await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2);
+        await page.mouse.move(...to);
         await page.mouse.up();
-        // Click away from all corners: nothing moves
-        await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.6);
+        // Click away from all points: nothing moves
+        await page.mouse.click(...await screen([0.5, 0.6]));
 
-        // A wrong size is not saved
+        // Indoor: its size and its 3 m center circle
+        await type('indoor').click();
+        await expect(page.locator('#fieldLength')).toHaveValue('40');
+        await expect(page.locator('#fieldWidth')).toHaveValue('20');
+        const dialogValue = (fn) => page.evaluate(fn);
+        expect(await dialogValue(() => window.sportsDashcamApp.editorUI.fieldDialog.centerCircleRadius())).toBe(3);
+
+        // Another size: Custom; a wrong size is not saved
         await page.locator('#fieldLength').fill('0');
+        await expect(type('custom')).toHaveClass(/active/);
         await expect(page.locator('#fieldInfo')).toContainText('do not make a field');
         await page.locator('#saveEditorField').click();
         await expect(page.locator('#fieldInfo')).toContainText('Not saved');
         await expect(dialog).toHaveClass(/active/);
 
+        // Typing a preset size picks the preset
         await page.locator('#fieldLength').fill('40');
-        await page.locator('#fieldWidth').fill('20');
+        await expect(type('indoor')).toHaveClass(/active/);
         await page.locator('#saveEditorField').click();
         await expect(dialog).not.toHaveClass(/active/);
         const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_editor')).clip_ed_m.calibration);
         expect(saved.length).toBe(40);
         expect(saved.width).toBe(20);
-        expect(saved.corners[0][0]).toBeCloseTo(0.2, 1);
-        expect(saved.corners[0][1]).toBeCloseTo(0.3, 1);
+        expect(saved.corners[0][0]).toBeCloseTo(0.2, 2);
+        expect(saved.corners[0][1]).toBeCloseTo(0.3, 2);
         expect(saved.corners[1]).toEqual([0.85, 0.35]);
         expect(await page.evaluate(() => Boolean(window.sportsDashcamApp.editorUI.drawing.field))).toBe(true);
 
         // Open again: the saved field; cancel and close keep it
         await page.locator('#editorSettingsBtn').click();
+        await expect(type('indoor')).toHaveClass(/active/);
         await expect(page.locator('#fieldLength')).toHaveValue('40');
         await page.locator('#cancelEditorField').click();
         await page.locator('#editorSettingsBtn').click();
@@ -815,11 +1191,77 @@ test.describe('Editor field (true perspective)', () => {
         await ready(page);
         await page.waitForFunction(() => window.sportsDashcamApp.editorUI.drawing.field);
 
-        // Remove
+        // None and Save: no field
         await page.locator('#editorSettingsBtn').click();
-        await page.locator('#removeEditorField').click();
+        await type('none').click();
+        await page.locator('#saveEditorField').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.calibration)).toBeNull();
         expect(await page.evaluate(() => localStorage.getItem('sportsDashcam_editor'))).toBe('{}');
+    });
+
+    test('settings: zoom, corners outside the video, bow a side, loupe while dragging', async ({ page }) => {
+        await addMjpegTag(page);
+        await openInEditor(page, 'clip_ed_m');
+        await page.locator('#editorSettingsBtn').click();
+        await page.locator('.choice-btn[data-type="soccer"]').click();
+        const level = page.locator('#fieldZoomLevel');
+        await expect(level).toHaveText('100%');
+        await page.locator('#fieldZoomOut').click();
+        await expect(level).toHaveText('80%');
+        await page.locator('#fieldZoomIn').click();
+        await page.locator('#fieldZoomIn').click();
+        await expect(level).toHaveText('120%');
+
+        await page.locator('#editorFieldDialog .dialog').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        const screen = (p) => page.evaluate((point) => {
+            const d = window.sportsDashcamApp.editorUI.fieldDialog;
+            const box = d.canvas.getBoundingClientRect();
+            const [x, y] = d.zoomed(d.toCanvas(point));
+            return [box.left + x * box.width / d.canvas.width, box.top + y * box.height / d.canvas.height];
+        }, p);
+        const dialog = () => page.evaluate(() => {
+            const d = window.sportsDashcamApp.editorUI.fieldDialog;
+            return { corners: d.corners, bows: d.bows, middle: d.middle(0), dragging: d.dragging };
+        });
+
+        // Corner 3 below the video (zoomed in: the drag still lands right)
+        await page.locator('#fieldZoomReset').click();
+        const corner = await screen([0.95, 0.9]);
+        const below = await screen([1.05, 1.2]);
+        await page.mouse.move(...corner);
+        await page.mouse.down();
+        await page.mouse.move(...below);
+        // The loupe shows while dragging: white rim above the point
+        const rim = await page.evaluate(([x, y]) => {
+            const d = window.sportsDashcamApp.editorUI.fieldDialog;
+            const box = d.canvas.getBoundingClientRect();
+            const cx = (x - box.left) * d.canvas.width / box.width;
+            const cy = (y - box.top) * d.canvas.height / box.height;
+            const { radius } = EditorFieldDialog.LOUPE;
+            const ly = cy - 80 - radius > 0 ? cy - 80 : cy + 80;
+            return Array.from(d.ctx.getImageData(Math.round(cx), Math.round(ly - radius), 1, 1).data);
+        }, below);
+        expect(rim.slice(0, 3)).toEqual([255, 255, 255]);
+        await page.mouse.up();
+        let state = await dialog();
+        expect(state.dragging).toBe(-1);
+        expect(state.corners[2][0]).toBeCloseTo(1.05, 2);
+        expect(state.corners[2][1]).toBeCloseTo(1.2, 2);
+
+        // Bow the top side: drag its middle point up
+        await page.locator('#fieldZoomIn').click();
+        const middle = await screen(state.middle);
+        const up = await screen([state.middle[0], state.middle[1] - 0.05]);
+        await page.mouse.move(...middle);
+        await page.mouse.down();
+        await page.mouse.move(...up);
+        await page.mouse.up();
+        state = await dialog();
+        expect(state.bows[0][1]).toBeCloseTo(-0.05, 2);
+
+        await page.locator('#saveEditorField').click();
+        const field = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.field);
+        expect(field.bows[0][1]).toBeCloseTo(-0.05, 2);
     });
 
     test('with a field: circles are smaller far away, rectangles follow the field lines', async ({ page }) => {
@@ -852,5 +1294,73 @@ test.describe('Editor field (true perspective)', () => {
         expect(await page.evaluate(() => (window.sportsDashcamApp.editorUI.drawing.selected || {}).tool)).toBe('circle');
         await page.mouse.click(box.x + box.width * 0.05, box.y + box.height * 0.05);
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.selected)).toBeNull();
+    });
+});
+
+test.describe('Editor on a touch screen', () => {
+    test.use({ hasTouch: true });
+
+    test.beforeEach(async ({ page, browserName }) => {
+        test.skip(browserName !== 'chromium', 'Finger drags are sent with the Chromium DevTools protocol');
+        await page.goto('/');
+        await page.evaluate(() => localStorage.clear());
+        await page.reload();
+        await ready(page);
+        await addMjpegTag(page);
+        await openInEditor(page, 'clip_ed_m');
+    });
+
+    // Real touch events: fingers are lists of [x, y] steps in page pixels, all moving together
+    async function touch(page, fingers) {
+        const cdp = await page.context().newCDPSession(page);
+        const at = (k) => fingers.map((steps, id) => ({ x: steps[Math.min(k, steps.length - 1)][0], y: steps[Math.min(k, steps.length - 1)][1], id }));
+        const count = Math.max(...fingers.map(f => f.length));
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+        for (let k = 1; k < count; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(k) });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await cdp.detach();
+    }
+    const line = (from, to, steps = 6) => Array.from({ length: steps + 1 }, (_, k) => [from[0] + (to[0] - from[0]) * k / steps, from[1] + (to[1] - from[1]) * k / steps]);
+    const drawings = (page) => page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.drawings);
+
+    test('a finger draws an arrow, picks it a bit beside the line, and drags its head', async ({ page }) => {
+        const box = await page.locator('#editorCanvas').boundingBox();
+        const p = (x, y) => [box.x + box.width * x, box.y + box.height * y];
+        await page.keyboard.press('a');
+        await touch(page, [line(p(0.3, 0.5), p(0.6, 0.5))]);
+        let [arrow] = await drawings(page);
+        expect(arrow.tool).toBe('arrow');
+
+        // 15 px beside the line: too far for a mouse, near enough for a finger
+        await page.keyboard.press('Space');
+        const [mx, my] = p(0.45, 0.5);
+        await touch(page, [[[mx, my + 15]]]);
+        expect(await page.evaluate(() => (window.sportsDashcamApp.editorUI.drawing.selected || {}).tool)).toBe('arrow');
+
+        // The buttons do not cover the head
+        const r = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.pictureRect());
+        const head = [box.x + r.x + arrow.points[1][0] * r.w, box.y + r.y + arrow.points[1][1] * r.h];
+        const controls = await page.locator('#editorSizeControls').boundingBox();
+        const covered = head[0] > controls.x - 12 && head[0] < controls.x + controls.width + 12
+            && head[1] > controls.y - 12 && head[1] < controls.y + controls.height + 12;
+        expect(covered).toBe(false);
+
+        // Drag the head, starting 15 px away from it: only the head moves
+        await touch(page, [line([head[0] - 15, head[1] + 10], [head[0] + 20, head[1] + 80])]);
+        const [moved] = await drawings(page);
+        expect(moved.points[0]).toEqual(arrow.points[0]);
+        expect(moved.points[1][1]).toBeGreaterThan(arrow.points[1][1] + 0.05);
+    });
+
+    test('a second finger while drawing is ignored', async ({ page }) => {
+        const box = await page.locator('#editorCanvas').boundingBox();
+        const p = (x, y) => [box.x + box.width * x, box.y + box.height * y];
+        await page.keyboard.press('l');
+        await touch(page, [line(p(0.2, 0.3), p(0.5, 0.3)), line(p(0.8, 0.8), p(0.7, 0.9))]);
+        const all = await drawings(page);
+        expect(all.length).toBe(1);
+        const r = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.pictureRect());
+        // The line follows the first finger only
+        expect(box.y + r.y + all[0].points[1][1] * r.h).toBeCloseTo(p(0.5, 0.3)[1], -1);
     });
 });

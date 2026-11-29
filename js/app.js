@@ -314,7 +314,7 @@ class SportsDashcamApp {
 
     /** Remove everything and start fresh. */
     async newProject() {
-        if (!confirm('Start a new project? This removes all videos, tags, full videos, cameras and settings.')) return;
+        if (!(await Modal.confirm('Start a new project? This removes all videos, tags, full videos, cameras and settings.', { ok: 'New project', danger: true }))) return;
         await ProjectFile.reset(this.cacheManager);
         this.showToast('New project. Reloading...');
         setTimeout(() => window.location.reload(), 1000);
@@ -335,7 +335,7 @@ class SportsDashcamApp {
     }
 
     async openProject(file) {
-        if (!confirm('Open this project? It replaces all current videos, tags, full videos, cameras and settings.')) return;
+        if (!(await Modal.confirm('Open this project? It replaces all current videos, tags, full videos, cameras and settings.', { ok: 'Open project', danger: true }))) return;
         try {
             const { clips } = await ProjectFile.open(file, this.cacheManager);
             this.showToast(`Opened project with ${clips} videos. Reloading...`);
@@ -392,7 +392,7 @@ class SportsDashcamApp {
             }
 
             // Confirm restore
-            if (!confirm('This will overwrite all settings, e.g. cameras and hotkeys. Continue?')) {
+            if (!(await Modal.confirm('This will overwrite all settings, e.g. cameras and hotkeys. Continue?', { ok: 'Restore', danger: true }))) {
                 event.target.value = ''; // Reset file input
                 return;
             }
@@ -509,13 +509,10 @@ class SportsDashcamApp {
             }
         }
 
-        const report = `
-Thumbnail Regeneration Complete:
-  Tags: ${tagsSuccess} generated, ${tagsSkipped} skipped, ${tagsFailed} failed (${tagsProcessed} total)
-  Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} failed (${videosProcessed} total)
-        `;
+        const report = `Tags: ${tagsSuccess} generated, ${tagsSkipped} skipped, ${tagsFailed} failed (${tagsProcessed} total)
+Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} failed (${videosProcessed} total)`;
 
-        alert(report);
+        await Modal.alert(report, { title: 'Thumbnails done' });
 
         // Reload the UI to show updated thumbnails
         this.tagUI.loadTags();
@@ -718,7 +715,7 @@ Thumbnail Regeneration Complete:
 
     /**
      * Full videos: show tag buttons A, B, ... to tag the scene at the
-     * playback position. Only WebM and MJPEG can be cut without re-encoding.
+     * playback position. Works for every video the browser can play.
      */
     showPlayerTagButtons(tag, clip) {
         const container = document.getElementById('playerTagButtons');
@@ -726,21 +723,23 @@ Thumbnail Regeneration Complete:
         container.innerHTML = '';
         if (!tag.isFullVideo) return;
 
-        const canCut = clip.metadata.type === 'mjpeg-full-video' || String(clip.data.type).includes('webm');
         const count = this.settings.tagLabelCount || 4;
         Object.entries(SportsDashcamApp.TAG_COLORS).slice(0, count).forEach(([label, color]) => {
             const button = document.createElement('button');
             button.className = 'player-tag-btn';
             button.textContent = label;
             button.style.backgroundColor = color;
-            button.disabled = !canCut;
-            button.title = canCut ? `Tag this scene as ${label}` : 'Tagging needs a WebM or MJPEG video';
+            button.title = `Tag this scene as ${label}`;
             button.addEventListener('click', () => this.tagFullVideoScene(tag, clip, label));
             container.appendChild(button);
         });
     }
 
-    /** Cut the scene around the playback position into a new tag. */
+    /**
+     * Cut the scene around the playback position into a new tag.
+     * MJPEG, WebM and MP4 / MOV are cut at once. Other videos (like
+     * fragmented MP4) are recorded again, which takes as long as the scene.
+     */
     async tagFullVideoScene(source, clip, label) {
         const isMjpeg = clip.metadata.type === 'mjpeg-full-video';
         const time = isMjpeg ? this.mjpegTime() : this.videoPlayer.currentTime;
@@ -758,7 +757,10 @@ Thumbnail Regeneration Complete:
             metadata = { type: 'mjpeg-sequence', frameCount: data.length, duration: data.length / fps };
             thumbnail = await this.tagUI.generateThumbnailFromFrame(data[0]);
         } else {
-            const cut = await WebmJoin.cut(clip.data, Math.max(0, time - pre), time + post);
+            const cut = String(clip.data.type).includes('webm')
+                ? await WebmJoin.cut(clip.data, Math.max(0, time - pre), time + post)
+                : await this.cutOrRecordScene(clip.data, Math.max(0, time - pre), time + post, label);
+            if (!cut) return null;
             data = cut.blob;
             start = cut.start;
             metadata = { type: 'video', mimeType: data.type, duration: cut.duration };
@@ -794,6 +796,39 @@ Thumbnail Regeneration Complete:
         this.tagUI.updateTagsEmptyState();
         this.showToast(`Tagged ${label}: ${filename}`);
         return tag;
+    }
+
+    /** MP4 / MOV: cut at once. If that does not work: record the scene again. */
+    async cutOrRecordScene(blob, from, to, label) {
+        try {
+            return await Mp4Cut.cut(blob, from, to);
+        } catch (error) {
+            console.log('No MP4 cut, recording the scene instead:', error.message);
+            return this.recordScene(blob, from, to, label);
+        }
+    }
+
+    /**
+     * Record a scene with SceneRecorder. The tag buttons are off meanwhile,
+     * and the pressed one shows the progress. null if it failed.
+     */
+    async recordScene(blob, from, to, label) {
+        const buttons = [...document.querySelectorAll('#playerTagButtons .player-tag-btn')];
+        const pressed = buttons.find(b => b.textContent === label);
+        buttons.forEach(b => { b.disabled = true; });
+        this.showToast(`Recording scene ${label}...`);
+        try {
+            return await SceneRecorder.record(blob, from, to, (part) => {
+                if (pressed) pressed.textContent = `${label} ${Math.round(part * 100)}%`;
+            });
+        } catch (error) {
+            console.error('Could not record the scene:', error);
+            this.showToast('Could not tag this scene');
+            return null;
+        } finally {
+            buttons.forEach(b => { b.disabled = false; });
+            if (pressed) pressed.textContent = label;
+        }
     }
 
     /** The tag or full video record behind the player. */
@@ -1519,7 +1554,7 @@ Thumbnail Regeneration Complete:
         const video = this.currentVideoBlob;
 
         // Confirm deletion
-        if (!confirm(`Delete "${video.filename}"?`)) {
+        if (!(await Modal.confirm(`Delete "${video.filename}"?`, { ok: 'Delete', danger: true }))) {
             return;
         }
 
@@ -1542,7 +1577,7 @@ Thumbnail Regeneration Complete:
             this.closeVideoPlayer();
         } catch (error) {
             console.error('Error deleting video:', error);
-            alert('Failed to delete video');
+            this.showToast('Failed to delete video');
         }
     }
 
@@ -1592,7 +1627,7 @@ Thumbnail Regeneration Complete:
             const clip = await this.cacheManager.getClip(tag.clipId);
 
             if (!clip) {
-                alert('Video clip not found in cache');
+                this.showToast('Video clip not found in cache');
                 return;
             }
 
@@ -1606,7 +1641,7 @@ Thumbnail Regeneration Complete:
                         progressText.textContent = `Processing frames: ${Math.round(progress)}%`;
                     }, signal);
                 } else {
-                    alert('No frames available for download');
+                    this.showToast('No frames available for download');
                 }
             } else {
                 // Regular video - download the blob
@@ -1636,7 +1671,7 @@ Thumbnail Regeneration Complete:
             console.error('Error downloading video:', error);
             // Don't show alert if download was aborted
             if (error.message !== 'Download aborted') {
-                alert('Failed to download video');
+                this.showToast('Failed to download video');
             }
             progressContainer.classList.add('hidden');
         } finally {
@@ -1660,7 +1695,7 @@ Thumbnail Regeneration Complete:
             const clip = await this.cacheManager.getClip(tag.clipId);
 
             if (!clip || !clip.data || clip.data.length === 0) {
-                alert('No frames available for download');
+                this.showToast('No frames available for download');
                 return;
             }
 
@@ -1676,7 +1711,7 @@ Thumbnail Regeneration Complete:
             URL.revokeObjectURL(url);
         } catch (error) {
             console.error('Error downloading MJPEG:', error);
-            alert('Failed to download MJPEG');
+            this.showToast('Failed to download MJPEG');
         }
     }
 
@@ -1770,7 +1805,7 @@ Thumbnail Regeneration Complete:
                 drawFrame();
             } catch (error) {
                 console.error('Error creating video from frames:', error);
-                alert('Failed to create video from frames');
+                this.showToast('Failed to create video from frames');
                 reject(error);
             }
         });

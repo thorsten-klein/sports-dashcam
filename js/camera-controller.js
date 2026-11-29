@@ -377,11 +377,11 @@ class CameraController {
         }
     }
 
-    removeCamera(cameraId) {
+    async removeCamera(cameraId) {
         const camera = this.app.cameraManager.getCamera(cameraId);
         if (!camera) return;
 
-        if (confirm(`Remove camera "${camera.name}"?`)) {
+        if (await Modal.confirm(`Remove camera "${camera.name}"?`, { ok: 'Remove', danger: true })) {
             // Stop and cleanup recorder
             const recorder = this.app.videoRecorders.get(cameraId);
             if (recorder) {
@@ -880,7 +880,7 @@ class CameraController {
         if (videoContainer) {
             videoContainer.addEventListener('click', () => {
                 if (errorDetails) {
-                    alert(errorDetails);
+                    Modal.alert(errorDetails, { title: `Camera "${camera.name}"` });
                 }
             });
         }

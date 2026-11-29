@@ -163,6 +163,8 @@ class FullVideoUI {
             // Attach delete event listener
             item.querySelector('.tag-delete').addEventListener('click', async (e) => {
                 e.stopPropagation();
+                const name = video.filename || video.cameraName;
+                if (!(await Modal.confirm(`Delete "${name}"?`, { ok: 'Delete', danger: true }))) return;
                 await this.removeFullVideo(video.id);
             });
 
@@ -238,7 +240,7 @@ class FullVideoUI {
     }
 
     async clearAllFullVideos() {
-        if (!confirm('Clear all full videos?')) return;
+        if (!(await Modal.confirm('Clear all full videos? This cannot be undone.', { ok: 'Clear all', danger: true }))) return;
         const videos = this.fullVideoManager.getAllFullVideos();
 
         this.fullVideoManager.clearAll();

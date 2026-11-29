@@ -49,7 +49,6 @@ test.describe('Project export and open', () => {
 
     test('export, wipe, open: everything is back', async ({ page }) => {
         await seed(page);
-        page.on('dialog', d => d.accept());
 
         await page.locator('#settingsBtn').click();
         await page.locator('#projectSettingsTab').click();
@@ -71,6 +70,7 @@ test.describe('Project export and open', () => {
         await page.locator('#settingsBtn').click();
         await page.locator('#projectSettingsTab').click();
         await page.locator('#openProjectInput').setInputFiles(path);
+        await page.locator('#modalOk').click();
         await expect(page.locator('.toast')).toContainText('Opened project with 2 videos');
         await page.waitForEvent('load');
         await ready(page);
@@ -112,19 +112,19 @@ test.describe('Project export and open', () => {
             return Array.from(new Uint8Array(await blob.arrayBuffer()));
         });
         await page.evaluate(() => window.sportsDashcamApp.tagManager.clearAll());
-        page.on('dialog', d => d.dismiss());
         await page.locator('#settingsBtn').click();
         await page.locator('#projectSettingsTab').click();
         await page.locator('#openProjectInput').setInputFiles({ name: 'p.zip', mimeType: 'application/zip', buffer: Buffer.from(blob) });
+        await page.locator('#modalCancel').click();
         await page.waitForTimeout(300);
         expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().length)).toBe(0);
     });
 
     test('wrong files show an error', async ({ page }) => {
-        page.on('dialog', d => d.accept());
         await page.locator('#settingsBtn').click();
         await page.locator('#projectSettingsTab').click();
         await page.locator('#openProjectInput').setInputFiles({ name: 'x.zip', mimeType: 'application/zip', buffer: Buffer.alloc(200, 1) });
+        await page.locator('#modalOk').click();
         await expect(page.locator('.toast')).toContainText('Could not open project: Not a project ZIP of this app');
 
         // Our ZIP format, but without project.json
@@ -133,6 +133,7 @@ test.describe('Project export and open', () => {
             return Array.from(new Uint8Array(await blob.arrayBuffer()));
         });
         await page.locator('#openProjectInput').setInputFiles({ name: 'y.zip', mimeType: 'application/zip', buffer: Buffer.from(zip) });
+        await page.keyboard.press('Enter'); // Enter is OK
         await expect(page.locator('.toast')).toContainText('No project.json in this ZIP');
     });
 
@@ -172,13 +173,13 @@ test.describe('Project export and open', () => {
         await expect(page.locator('#generalSettingsContent')).toBeHidden();
 
         // Cancel: nothing happens
-        page.once('dialog', d => d.dismiss());
         await page.locator('#newProject').click();
+        await page.keyboard.press('Escape'); // Escape is Cancel
         expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().length)).toBe(1);
 
         // Confirm: all gone after the reload
-        page.once('dialog', d => d.accept());
         await page.locator('#newProject').click();
+        await page.locator('#modalOk').click();
         await expect(page.locator('.toast')).toContainText('New project');
         await page.waitForEvent('load');
         await ready(page);
