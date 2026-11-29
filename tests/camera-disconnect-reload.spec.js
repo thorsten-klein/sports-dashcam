@@ -82,6 +82,7 @@ test.describe('Camera Disconnect-Reload-Reconnect', () => {
     // Step 1: Add camera
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').fill('Test Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').fill(streamUrl);
     await page.locator('#confirmAddCamera').click();
 

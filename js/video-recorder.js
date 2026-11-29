@@ -98,8 +98,13 @@ class BaseRecorder {
  * VideoRecorder - MediaRecorder-based recording for regular video streams.
  */
 class VideoRecorder extends BaseRecorder {
-    constructor(videoElement, cameraId, settings, cacheManager) {
+    /**
+     * `sourceStream` is optional. Phone cameras pass their WebRTC stream,
+     * so the recording keeps its audio.
+     */
+    constructor(videoElement, cameraId, settings, cacheManager, sourceStream = null) {
         super(videoElement, cameraId, settings, cacheManager);
+        this.sourceStream = sourceStream;
         this.isMjpeg = false;
         this.segmentDuration = 2000; // ms per segment
         this._intervalMs = this.segmentDuration;
@@ -114,6 +119,12 @@ class VideoRecorder extends BaseRecorder {
             let stream;
             if (this.rotation !== 0 || this.mirrored) {
                 stream = await this._createRotatedCanvasStream();
+                // The canvas has no sound. Add the audio of the source.
+                if (this.sourceStream) {
+                    this.sourceStream.getAudioTracks().forEach(track => stream.addTrack(track));
+                }
+            } else if (this.sourceStream) {
+                stream = this.sourceStream;
             } else {
                 stream = this.videoElement.captureStream
                     ? this.videoElement.captureStream()
@@ -125,7 +136,7 @@ class VideoRecorder extends BaseRecorder {
                 return;
             }
 
-            const options = this._getMediaRecorderOptions();
+            const options = this._getMediaRecorderOptions(stream.getAudioTracks().length > 0);
             this.mediaRecorder = new MediaRecorder(stream, options);
             this.mediaRecorder.ondataavailable = (event) => {
                 if (event.data && event.data.size > 0) this.recordedChunks.push(event.data);
@@ -160,8 +171,10 @@ class VideoRecorder extends BaseRecorder {
             this.rotationCanvas.height = sourceHeight;
         }
 
+        // Note: isRecording is still false here. It is set after this returns.
+        // So only stop when stop() has removed the canvas.
         const drawFrame = () => {
-            if (!this.isRecording || !this.rotationCanvas) return;
+            if (!this.rotationCanvas) return;
             ctx.save();
             ctx.clearRect(0, 0, this.rotationCanvas.width, this.rotationCanvas.height);
             ctx.translate(this.rotationCanvas.width / 2, this.rotationCanvas.height / 2);
@@ -173,8 +186,9 @@ class VideoRecorder extends BaseRecorder {
         return this.rotationCanvas.captureStream(30);
     }
 
-    _getMediaRecorderOptions() {
-        const mimeTypes = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+    _getMediaRecorderOptions(hasAudio = false) {
+        const withAudio = hasAudio ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'] : [];
+        const mimeTypes = [...withAudio, 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
         for (const mimeType of mimeTypes) {
             if (MediaRecorder.isTypeSupported(mimeType)) {
                 return { mimeType };

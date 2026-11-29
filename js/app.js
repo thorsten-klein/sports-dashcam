@@ -113,6 +113,8 @@ class SportsDashcamApp {
         document.getElementById('closeAddDialog').addEventListener('click', () => this.closeAddCameraDialog());
         document.getElementById('cancelAddCamera').addEventListener('click', () => this.closeAddCameraDialog());
         document.getElementById('confirmAddCamera').addEventListener('click', () => this.cameraController.addCamera());
+        document.getElementById('sourceUrlBtn').addEventListener('click', () => this.cameraController.setAddSource('url'));
+        document.getElementById('sourcePhoneBtn').addEventListener('click', () => this.cameraController.setAddSource('phone'));
 
         // Settings Dialog
         document.getElementById('settingsBtn').addEventListener('click', () => this.openSettingsDialog());
@@ -248,6 +250,7 @@ class SportsDashcamApp {
         // Force a reflow to ensure the cleared values are committed
         void this.cameraNameInput.offsetHeight;
         void this.cameraUrlInput.offsetHeight;
+        this.cameraController.setAddSource('phone');
         this.addCameraDialog.classList.add('active');
         // Focus the name input synchronously so the focus is set before any external
         // interaction (e.g. automated tests) starts filling inputs.  A delayed focus
@@ -257,6 +260,7 @@ class SportsDashcamApp {
 
     closeAddCameraDialog() {
         this.addCameraDialog.classList.remove('active');
+        this.cameraController.stopPendingPhone();
     }
 
     openSettingsDialog() { this.settingsController.open(); }
@@ -1579,19 +1583,22 @@ Thumbnail Regeneration Complete:
     }
 }
 
-// Initialize app when DOM is ready
+// Initialize app when DOM is ready.
+// "?send=<peerId>" means a phone scanned the QR code: show the sender page instead.
+const startApp = async () => {
+    const sendTo = new URLSearchParams(location.search).get('send');
+    if (sendTo) {
+        window.phoneSenderPage = new PhoneSenderPage(sendTo);
+        return;
+    }
+    const app = new SportsDashcamApp();
+    window.sportsDashcamApp = app; // Make accessible immediately for debugging/tests
+    await app.ready; // Wait for initialization to complete
+    console.log('SportsDashcamApp ready');
+};
+
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', async () => {
-        const app = new SportsDashcamApp();
-        window.sportsDashcamApp = app; // Make accessible immediately for debugging/tests
-        await app.ready; // Wait for initialization to complete
-        console.log('SportsDashcamApp ready');
-    });
+    document.addEventListener('DOMContentLoaded', startApp);
 } else {
-    (async () => {
-        const app = new SportsDashcamApp();
-        window.sportsDashcamApp = app; // Make accessible immediately for debugging/tests
-        await app.ready; // Wait for initialization to complete
-        console.log('SportsDashcamApp ready');
-    })();
+    startApp();
 }

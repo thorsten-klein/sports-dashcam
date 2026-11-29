@@ -33,6 +33,7 @@ test.describe('Backup and Restore Settings', () => {
     // Add a camera first
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').fill('Test Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').fill('http://localhost:9999/stream');
     await page.locator('#confirmAddCamera').click();
 
@@ -296,6 +297,7 @@ test.describe('Backup and Restore Settings', () => {
     // Add camera and start recording
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').fill('Tag Test Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').fill(streamUrl);
     await page.locator('#confirmAddCamera').click();
     await page.waitForTimeout(1000);

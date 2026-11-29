@@ -82,6 +82,7 @@ test.describe('MJPEG Stream Reconnection', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test MJPEG Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill(streamUrl);
     await page.locator('#confirmAddCamera').click();
