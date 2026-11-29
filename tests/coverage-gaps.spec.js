@@ -439,3 +439,198 @@ test.describe('Cameras: formats, errors, reload, reconnect', () => {
         await expect(page.locator(`#overlay-${id}`)).toBeHidden();
     });
 });
+
+test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', () => {
+    test.beforeEach(async ({ page }) => {
+        await ready(page);
+        await catchLogs(page);
+    });
+
+    // An MJPEG tag with `frames` frames, open in the Editor
+    const openInEditor = (page, frames = 5) => page.evaluate(async (n) => {
+        const app = window.sportsDashcamApp;
+        const c = document.createElement('canvas');
+        c.width = 32;
+        c.height = 18;
+        const data = [];
+        for (let i = 0; i < n; i++) {
+            c.getContext('2d').fillStyle = `hsl(${i * 40}, 80%, 50%)`;
+            c.getContext('2d').fillRect(0, 0, 32, 18);
+            data.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+        }
+        await app.cacheManager.storeClip('ed', 'cam1', data, { type: 'mjpeg-sequence', frameCount: n, duration: n / 10 });
+        const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Ed', clipId: 'ed', label: 'A', isMjpeg: true, frameCount: n, duration: n / 10 });
+        await app.editorUI.open(tag);
+    }, frames);
+
+    test('editor export: without the length step the file is still saved; a failed export shows a message', async ({ page }) => {
+        await openInEditor(page, 3);
+        await page.evaluate(() => { WebmJoin.join = async () => { throw new Error('cannot join'); }; });
+        const [download] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.locator('#editorExport').click()]);
+        expect(download.suggestedFilename()).toMatch(/\.webm$/);
+        await page.evaluate(() => { EditorExport.prototype.run = async () => { throw new Error('no export'); }; });
+        await page.locator('#editorExport').click();
+        await expect(page.locator('.toast')).toContainText('Export failed: no export');
+    });
+
+    test('editor storage: a broken saved item and a full storage', async ({ page }) => {
+        const result = await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI;
+            localStorage.setItem(EditorUI.ITEM_KEY, '{broken');
+            const loaded = ui.loadItem();
+            const set = Storage.prototype.setItem;
+            Storage.prototype.setItem = () => { throw new Error('full'); };
+            ui.saveItem({ clipId: 'x' }); // no error
+            Storage.prototype.setItem = set;
+            return loaded;
+        });
+        expect(result).toBeNull();
+    });
+
+    test('field dialog: typed size, an invalid field is drawn red and not saved', async ({ page }) => {
+        await openInEditor(page);
+        await page.locator('#editorSettingsBtn').click();
+        await page.locator('.choice-btn[data-type="soccer"]').click();
+        await page.locator('#fieldLength').fill('40');
+        await page.locator('#fieldWidth').fill('20');
+        await expect(page.locator('.choice-btn[data-type="indoor"]')).toHaveClass(/active/);
+        await page.locator('#fieldLength').fill('0');
+        await expect(page.locator('#fieldInfo')).toContainText('do not make a field');
+        await page.locator('#saveEditorField').click();
+        await expect(page.locator('#fieldInfo')).toContainText('Not saved');
+    });
+
+    test('scene recorder: blocked sound records the picture only', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
+            SceneRecorder.audioContext = async () => null;
+            const cut = await SceneRecorder.record(file, 1, 1.6);
+            return { size: cut.blob.size, type: cut.blob.type };
+        });
+        expect(result.size).toBeGreaterThan(0);
+        expect(result.type).toContain('webm');
+    });
+
+    test('tags: an MJPEG clip without frames gets no thumbnail; a new duration shows the frames', async ({ page }) => {
+        await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            await app.cacheManager.storeClip('noframes', 'cam1', [], { type: 'mjpeg-sequence' });
+            await app.tagUI.generateMissingThumbnail({ id: 't1', clipId: 'noframes' }, 'tag');
+            await app.cacheManager.storeClip('longer', 'cam1', [new Blob(['x'])], { type: 'mjpeg-sequence', duration: 9, frameCount: 90 });
+            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Long', clipId: 'longer', label: 'A', isMjpeg: true, duration: 2, thumbnail: 'data:,' });
+            app.tagUI.renderTag(tag);
+            window.__tagId = tag.id;
+        });
+        expect(await logs(page)).toEqual(expect.arrayContaining([
+            expect.stringContaining('MJPEG clip has no frames'),
+            expect.stringContaining('Failed to generate thumbnail')
+        ]));
+        await expect(page.locator('#tagsList .tag-item').first()).toContainText('9.0s (90 frames)');
+    });
+
+    test('utils: a WebM without length, a stray element in a list, a new date on top', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            // A WebM straight from the recorder has no length in its header
+            const c = document.createElement('canvas');
+            c.width = 16;
+            c.height = 16;
+            const ctx = c.getContext('2d');
+            const timer = setInterval(() => { ctx.fillStyle = `hsl(${Math.random() * 360}, 80%, 50%)`; ctx.fillRect(0, 0, 16, 16); }, 30);
+            const rec = new MediaRecorder(c.captureStream(30), { mimeType: 'video/webm' });
+            const chunks = [];
+            rec.ondataavailable = e => chunks.push(e.data);
+            rec.start();
+            await new Promise(r => setTimeout(r, 800));
+            await new Promise(r => { rec.onstop = r; rec.stop(); });
+            clearInterval(timer);
+            const seconds = await Utils.videoDuration(new Blob(chunks, { type: 'video/webm' }));
+
+            // A list: separator, a stray element, then the next separator
+            const list = document.createElement('div');
+            const sep = Utils.createDateSeparator('2026-11-29');
+            const stray = document.createElement('p');
+            list.append(sep, stray, Utils.createDateSeparator('2026-11-28'));
+            Utils.cleanupEmptyDateSeparator(list, '2026-11-29');
+            const removed = !list.contains(sep);
+
+            // A new date goes on top of a list with items
+            const item = document.createElement('div');
+            Utils.renderItemIntoDateList(list, '2026-11-30', item);
+            return { seconds, removed, first: list.firstChild.dataset.date, second: list.children[1] === item };
+        });
+        expect(result.seconds).toBeGreaterThan(0.3);
+        expect(result.removed).toBe(true);
+        expect(result.first).toBe('2026-11-30');
+        expect(result.second).toBe(true);
+    });
+
+    test('recorders: errors and fallbacks', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const cm = window.sportsDashcamApp.cacheManager;
+            const settings = { preTagDuration: 1, postTagDuration: 1 };
+            const video = document.createElement('video');
+            const rec = new VideoRecorder(video, 'camX', settings, cm);
+            const out = {};
+
+            // Reading the cache fails
+            const read = cm.getRecordingChunks;
+            cm.getRecordingChunks = async () => { throw new Error('read failed'); };
+            out.full = (await rec.createFullVideo('s', Date.now())).error;
+            out.clip = (await rec.createClipFromCache(Date.now(), 'c')).error;
+            cm.getRecordingChunks = read;
+
+            // Firefox's capture name; no capture at all; the recorder cannot start
+            const moz = document.createElement('video');
+            moz.captureStream = undefined;
+            moz.mozCaptureStream = () => null;
+            await new VideoRecorder(moz, 'm', settings, cm)._startRecording();
+            const bad = document.createElement('video');
+            bad.captureStream = () => ({ getAudioTracks: () => [] });
+            await new VideoRecorder(bad, 'b', settings, cm)._startRecording();
+
+            // Turned by 180°: the canvas keeps the size
+            const turned = new VideoRecorder(video, 't', settings, cm);
+            turned.rotation = 180;
+            await turned._createRotatedCanvasStream();
+            out.canvas = [turned.rotationCanvas.width, turned.rotationCanvas.height];
+            turned.rotationCanvas = null;
+
+            // No type supported
+            const supported = MediaRecorder.isTypeSupported;
+            MediaRecorder.isTypeSupported = () => false;
+            out.options = rec._getMediaRecorderOptions(true);
+            MediaRecorder.isTypeSupported = supported;
+
+            // Segment without a recorder: nothing happens
+            rec.mediaRecorder = null;
+            rec._startSegmentRecording();
+
+            // Storing a segment fails: kept in memory anyway
+            rec.mediaRecorder = { mimeType: 'video/webm' };
+            rec.recordedChunks = [new Blob(['x'])];
+            const store = cm.storeRecordingChunk;
+            cm.storeRecordingChunk = async () => { throw new Error('full'); };
+            await rec._processSegment();
+            cm.storeRecordingChunk = store;
+            out.segments = rec.segments.length;
+
+            // Joining fails
+            rec._joinSegments = async () => { throw new Error('join failed'); };
+            out.blob = (await rec.getClipBlob()).error;
+
+            // MJPEG capture fails (not a cross-origin picture): logged
+            const img = document.createElement('img');
+            const mjpeg = new MjpegRecorder(img, 'mj', settings, cm);
+            mjpeg._captureFrame = async () => { throw new Error('broken frame'); };
+            await mjpeg._startRecording();
+            await new Promise(r => setTimeout(r, 150));
+            clearInterval(mjpeg.segmentTimer);
+            return out;
+        });
+        expect(result).toEqual({ full: 'read failed', clip: 'read failed', canvas: [result.canvas[0], result.canvas[1]], options: {}, segments: 1, blob: 'join failed' });
+        expect(await logs(page)).toEqual(expect.arrayContaining([
+            'Error creating full video:', 'Error creating clip from cache:', 'captureStream not supported for this stream',
+            'MediaRecorder error:', 'Error storing chunk to cache:', 'Error in MJPEG capture loop:'
+        ]));
+    });
+});

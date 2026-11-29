@@ -82,45 +82,40 @@ const Utils = {
     },
 
     thumbnailFromVideoBlob(videoBlob) {
-        try {
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d');
-            const maxWidth = 120, maxHeight = 90;
-            const video = document.createElement('video');
-            video.muted = true;
-            video.playsInline = true;
-            video.preload = 'metadata';
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        const maxWidth = 120, maxHeight = 90;
+        const video = document.createElement('video');
+        video.muted = true;
+        video.playsInline = true;
+        video.preload = 'metadata';
 
-            return new Promise((resolve, reject) => {
-                let generated = false;
-                const capture = () => {
-                    if (generated) return;
-                    generated = true;
-                    let w = video.videoWidth, h = video.videoHeight;
-                    if (w > maxWidth) { h = (h * maxWidth) / w; w = maxWidth; }
-                    if (h > maxHeight) { w = (w * maxHeight) / h; h = maxHeight; }
-                    canvas.width = w; canvas.height = h;
-                    ctx.drawImage(video, 0, 0, w, h);
-                    const thumb = canvas.toDataURL('image/jpeg', 0.7);
-                    URL.revokeObjectURL(video.src);
-                    resolve(thumb);
-                };
-                video.onloadeddata = () => { video.currentTime = 0.1; };
-                video.onseeked = capture;
-                video.onloadedmetadata = () => {
-                    setTimeout(() => { if (!generated && video.readyState >= 2) capture(); }, 200);
-                };
-                video.onerror = (e) => {
-                    URL.revokeObjectURL(video.src);
-                    reject(new Error('Failed to load video: ' + (e.message || 'Unknown error')));
-                };
-                video.src = URL.createObjectURL(videoBlob);
-                video.load();
-            });
-        } catch (error) {
-            console.error('Error generating video thumbnail:', error);
-            return Promise.resolve(null);
-        }
+        return new Promise((resolve, reject) => {
+            let generated = false;
+            const capture = () => {
+                if (generated) return;
+                generated = true;
+                let w = video.videoWidth, h = video.videoHeight;
+                if (w > maxWidth) { h = (h * maxWidth) / w; w = maxWidth; }
+                if (h > maxHeight) { w = (w * maxHeight) / h; h = maxHeight; }
+                canvas.width = w; canvas.height = h;
+                ctx.drawImage(video, 0, 0, w, h);
+                const thumb = canvas.toDataURL('image/jpeg', 0.7);
+                URL.revokeObjectURL(video.src);
+                resolve(thumb);
+            };
+            video.onloadeddata = () => { video.currentTime = 0.1; };
+            video.onseeked = capture;
+            video.onloadedmetadata = () => {
+                setTimeout(() => { if (!generated && video.readyState >= 2) capture(); }, 200);
+            };
+            video.onerror = (e) => {
+                URL.revokeObjectURL(video.src);
+                reject(new Error('Failed to load video: ' + (e.message || 'Unknown error')));
+            };
+            video.src = URL.createObjectURL(videoBlob);
+            video.load();
+        });
     },
 
     /**
