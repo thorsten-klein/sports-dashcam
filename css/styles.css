@@ -966,6 +966,20 @@ body {
 }
 
 /* Red styling for record button */
+/* Record button: icon + text "Record" / "Stop" */
+#startRecordingBtn {
+    width: auto;
+    padding: 0 14px 0 10px;
+    gap: 6px;
+    border-radius: 20px;
+}
+
+.record-btn-label {
+    font-size: 14px;
+    font-weight: 400;
+    color: #ffffff;
+}
+
 #startRecordingBtn:not(:disabled) {
     color: #f44336;
     box-shadow: none;
@@ -2193,10 +2207,72 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* Video Tags: Import button at the end of the filter row */
-.tag-filters .tags-import-btn {
+.tag-filters .tags-import-btn,
+.list-toolbar .tags-import-btn {
     flex: 0 0 auto;
     width: auto;
     margin-left: auto;
+}
+
+/* Full Videos: row with the Import button, like the tag filter row */
+.list-toolbar {
+    display: flex;
+    padding: 0 0 12px 0;
+    border-bottom: 1px solid var(--outline);
+    flex-shrink: 0;
+}
+
+/* Video player: tag buttons for full videos */
+.player-tag-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    flex: 1 1 200px;
+    gap: 6px;
+    margin-right: auto;
+}
+
+/* Change Label dialog */
+.tag-label-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+}
+
+.tag-label-options .player-tag-btn {
+    min-width: 48px;
+    height: 48px;
+}
+
+.tag-label-options .player-tag-btn.current {
+    outline: 3px solid #ffffff;
+    outline-offset: 2px;
+}
+
+/* Opens on top of the video player */
+#tagLabelDialog {
+    z-index: 1100;
+}
+
+/* Badge in the player title opens "Change Label" */
+#videoPlayerTitle .tag-category-indicator {
+    cursor: pointer;
+}
+
+.player-tag-btn {
+    min-width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: var(--border-radius-sm);
+    color: #ffffff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.player-tag-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
 }
 
 /* Camera Settings: small live preview */
@@ -2218,4 +2294,75 @@ input[type="range"]::-moz-range-thumb {
 .settings-preview-empty {
     font-size: 13px;
     color: var(--on-surface-variant);
+}
+
+/* Free-text labels: chips in lists, filters and the player */
+.label-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.label-filters:empty {
+    display: none;
+}
+
+.label-filter {
+    padding: 4px 10px;
+    border: 1px dashed var(--outline-solid);
+    border-radius: 14px;
+    background: transparent;
+    color: var(--on-surface-variant);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.label-filter.active {
+    border-style: solid;
+    border-color: var(--primary-color);
+    background: rgba(14, 165, 233, 0.2);
+    color: var(--on-surface);
+}
+
+.label-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    margin-right: 4px;
+    border-radius: 10px;
+    background: rgba(14, 165, 233, 0.15);
+    color: var(--primary-light);
+    font-size: 12px;
+}
+
+.label-remove {
+    margin-left: 4px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.player-labels {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0;
+}
+
+.label-input {
+    width: 140px;
+    padding: 4px 8px;
+    border: 1px solid var(--outline-solid);
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.8);
+    color: var(--on-surface);
+    font: inherit;
+    font-size: 13px;
 }

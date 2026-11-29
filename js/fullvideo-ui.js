@@ -62,6 +62,12 @@ class FullVideoUI {
     }
 
     createFullVideoItem(video, isInProgress = false) {
+        const item = this.buildFullVideoItem(video, isInProgress);
+        Utils.appendItemLabels(item, video.labels);
+        return item;
+    }
+
+    buildFullVideoItem(video, isInProgress) {
         const item = document.createElement('div');
         item.className = 'tag-item';
         item.id = `fullvideo-${video.id}`;
@@ -116,7 +122,7 @@ class FullVideoUI {
             `;
 
             // Don't attach click event for in-progress videos
-            return item;
+        return item;
         } else {
             // Completed recording
             const durationMin = Math.floor(video.duration / 60);
@@ -206,13 +212,17 @@ class FullVideoUI {
             timestamp: video.timestamp,
             cameraName: video.cameraName,
             duration: video.duration,
-            isMjpeg: video.type === 'mjpeg-full-video'
+            isMjpeg: video.type === 'mjpeg-full-video',
+            isFullVideo: true, // no tag category
+            fullVideoId: video.id,
+            labels: video.labels || []
         };
 
         await this.app.openVideoPlayer(fullVideoData);
     }
 
     updateFullVideosEmptyState() {
+        this.refreshLabelFilters();
         const hasVideos = this.fullVideoManager.getCount() > 0;
         const clearAllContainer = document.getElementById('clearAllFullVideosContainer');
 
@@ -245,6 +255,41 @@ class FullVideoUI {
 
         this.fullVideosList.innerHTML = '';
         this.updateFullVideosEmptyState();
+    }
+
+    /** Filter chips for all labels used by full videos. */
+    refreshLabelFilters() {
+        Utils.renderLabelFilters(document.getElementById('fullVideoLabelFilters'),
+            Utils.allLabels(this.fullVideoManager.getAllFullVideos()), () => this.applyLabelFilters());
+    }
+
+    applyLabelFilters() {
+        const selected = Utils.selectedLabels(document.getElementById('fullVideoLabelFilters'));
+        this.fullVideosList.querySelectorAll('.tag-item').forEach(item => {
+            item.style.display = Utils.matchesLabels(item, selected) ? '' : 'none';
+        });
+        Utils.updateSeparatorVisibility(this.fullVideosList);
+    }
+
+    /** Import video files as full videos under today's date. */
+    async importVideos(files) {
+        const taken = this.fullVideoManager.getAllFullVideos().map(v => v.filename);
+        const imported = await Utils.importVideoFiles(files, taken, this.cacheManager, 'fullvideo_imported');
+        for (const video of imported) {
+            const fullVideo = this.fullVideoManager.addFullVideo('imported', 'Imported', {
+                sessionId: video.id,
+                duration: video.duration,
+                type: 'imported',
+                size: video.size,
+                mimeType: video.mimeType,
+                thumbnail: video.thumbnail
+            }, Date.now());
+            fullVideo.filename = video.filename;
+            this.fullVideoManager.saveToStorage();
+            this.renderFullVideo(fullVideo);
+        }
+        this.updateFullVideosEmptyState();
+        this.app.showToast(Utils.importedText(imported.length));
     }
 
     /** Delete every full video listed under this date. */

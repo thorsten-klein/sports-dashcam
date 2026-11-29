@@ -140,44 +140,26 @@ class TagUI {
     }
 
     applyTagFilters() {
-        const filters = document.querySelectorAll('.tag-filter');
         const enabledCategories = new Set();
+        document.querySelectorAll('.tag-filter').forEach(filter => {
+            if (filter.classList.contains('active')) enabledCategories.add(filter.dataset.category);
+        });
+        const selectedLabels = Utils.selectedLabels(document.getElementById('tagLabelFilters'));
 
-        filters.forEach(filter => {
-            if (filter.classList.contains('active')) {
-                enabledCategories.add(filter.dataset.category);
-            }
+        // Show a tag if its category is on and it has a selected label (if any)
+        this.tagsList.querySelectorAll('.tag-item').forEach(tagItem => {
+            const show = enabledCategories.has(tagItem.dataset.category) && Utils.matchesLabels(tagItem, selectedLabels);
+            tagItem.style.display = show ? '' : 'none';
         });
 
-        // Show/hide tags based on enabled categories
-        const tagItems = this.tagsList.querySelectorAll('.tag-item');
-        tagItems.forEach(tagItem => {
-            const category = tagItem.dataset.category;
-            if (enabledCategories.has(category)) {
-                tagItem.style.display = '';
-            } else {
-                tagItem.style.display = 'none';
-            }
-        });
-
-        // Hide date separators that have no visible tags
-        const dateSeparators = this.tagsList.querySelectorAll('.date-separator');
-        dateSeparators.forEach(separator => {
-            let nextElement = separator.nextElementSibling;
-            let hasVisibleTags = false;
-
-            while (nextElement && !nextElement.classList.contains('date-separator')) {
-                if (nextElement.classList.contains('tag-item') && nextElement.style.display !== 'none') {
-                    hasVisibleTags = true;
-                    break;
-                }
-                nextElement = nextElement.nextElementSibling;
-            }
-
-            separator.style.display = hasVisibleTags ? '' : 'none';
-        });
-
+        Utils.updateSeparatorVisibility(this.tagsList);
         this.updateTagsEmptyState();
+    }
+
+    /** Filter chips for all labels used by tags. */
+    refreshLabelFilters() {
+        Utils.renderLabelFilters(document.getElementById('tagLabelFilters'),
+            Utils.allLabels(this.tagManager.getAllTags()), () => this.applyTagFilters());
     }
 
     updateTagFilterVisibility() {
@@ -317,6 +299,7 @@ class TagUI {
             this.app.openVideoPlayer(tag);
         });
 
+        Utils.appendItemLabels(item, tag.labels);
         return item;
     }
 
@@ -385,36 +368,23 @@ class TagUI {
         this.deleteDateValue = null;
     }
 
-    /**
-     * Import video files as tags under today's date.
-     * Name: Imported-<date>-<time>-<original name>, e.g. Imported-20261129-131020-goal.
-     */
+    /** Import video files as tags under today's date. */
     async importVideos(files) {
-        const stamp = Utils.formatTimestamp(new Date());
-        const names = new Set(this.tagManager.getAllTags().map(t => t.filename));
-        let count = 0;
-
-        for (const file of files) {
-            const base = `Imported-${stamp}-${file.name.replace(/\.[^.]+$/, '')}`;
-            let filename = base;
-            for (let n = 2; names.has(filename); n++) filename = `${base}-${n}`;
-            names.add(filename);
-
-            const clipId = `clip_imported_${Date.now()}_${count}`;
-            const duration = await Utils.videoDuration(file);
-            const thumbnail = await Utils.thumbnailFromVideoBlob(file).catch(() => null);
-            await this.cacheManager.storeClip(clipId, 'imported', file, {
-                type: 'imported', mimeType: file.type, duration, originalName: file.name
-            });
+        const taken = this.tagManager.getAllTags().map(t => t.filename);
+        const imported = await Utils.importVideoFiles(files, taken, this.cacheManager, 'clip_imported');
+        for (const video of imported) {
             const tag = this.tagManager.addTag('imported', 'Imported', {
-                filename, clipId, duration, size: file.size, thumbnail, label: 'A'
+                filename: video.filename,
+                clipId: video.id,
+                duration: video.duration,
+                size: video.size,
+                thumbnail: video.thumbnail,
+                label: 'A'
             });
             this.renderTag(tag);
-            count++;
         }
-
         this.updateTagsEmptyState();
-        this.app.showToast(`Imported ${count} video${count !== 1 ? 's' : ''}`);
+        this.app.showToast(Utils.importedText(imported.length));
     }
 
     /** Delete every tag listed under this date. */
@@ -463,6 +433,7 @@ class TagUI {
     }
 
     updateTagsEmptyState() {
+        this.refreshLabelFilters();
         const hasTags = this.tagManager.getCount() > 0;
         const clearAllContainer = document.getElementById('clearAllTagsContainer');
 

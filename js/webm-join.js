@@ -22,6 +22,10 @@ const WebmJoin = {
         TIMECODE: 0xE7,
         BLOCK_GROUP: 0xA0,
         BLOCK: 0xA1,
+        REFERENCE_BLOCK: 0xFB,
+        TRACK_ENTRY: 0xAE,
+        TRACK_NUMBER: 0xD7,
+        TRACK_TYPE: 0x83,
         DURATION: 0x4489,
         TIMECODE_SCALE: 0x2AD7B1
     },
@@ -49,60 +53,140 @@ const WebmJoin = {
     /** Join WebM files. Returns the parts of the new file. */
     joinBuffers(buffers) {
         let header = null;
-        let scale = 1000000; // ns per time unit (default 1 ms)
         let offset = 0; // time where the next file starts
         const clusters = [];
 
         for (const bytes of buffers) {
-            const top = this.elements(bytes, 0, bytes.length);
-            const segment = top.find(e => e.id === this.ID.SEGMENT);
-            const children = this.elements(bytes, segment.dataStart, segment.dataEnd);
-
-            if (!header) {
-                const ebml = top.find(e => e.id === this.ID.EBML);
-                const info = children.find(e => e.id === this.ID.INFO);
-                const tracks = children.find(e => e.id === this.ID.TRACKS);
-                const infoChildren = this.elements(bytes, info.dataStart, info.dataEnd);
-                const scaleEl = infoChildren.find(e => e.id === this.ID.TIMECODE_SCALE);
-                if (scaleEl) scale = this.readUint(bytes, scaleEl.dataStart, scaleEl.dataEnd);
-                header = {
-                    ebml: bytes.subarray(ebml.start, ebml.dataEnd),
-                    // Old duration is wrong for the joined file. A new one is added below.
-                    info: infoChildren.filter(e => e.id !== this.ID.DURATION).map(e => bytes.subarray(e.start, e.dataEnd)),
-                    tracks: bytes.subarray(tracks.start, tracks.dataEnd)
-                };
+            const file = this.parse(bytes);
+            header = header || file;
+            for (const cluster of file.clusters) {
+                clusters.push({ ...cluster, time: cluster.time + offset });
             }
-
-            let fileEnd = 0;
-            for (const cluster of children.filter(e => e.id === this.ID.CLUSTER)) {
-                const parts = this.elements(bytes, cluster.dataStart, cluster.dataEnd);
-                const timeEl = parts.find(e => e.id === this.ID.TIMECODE);
-                const time = timeEl ? this.readUint(bytes, timeEl.dataStart, timeEl.dataEnd) : 0;
-                const blocks = parts.filter(e => e.id !== this.ID.TIMECODE);
-                for (const block of blocks) {
-                    fileEnd = Math.max(fileEnd, time + this.blockTime(bytes, block));
-                }
-                clusters.push(this.element(this.ID.CLUSTER, [
-                    this.element(this.ID.TIMECODE, [this.uint(time + offset)]),
-                    ...blocks.map(e => bytes.subarray(e.start, e.dataEnd))
-                ]));
-            }
-            offset += fileEnd + Math.round(this.FRAME_GAP_NS / scale);
+            offset += file.end + Math.round(this.FRAME_GAP_NS / header.scale);
         }
+        return this.build(header, clusters, offset);
+    },
 
-        const info = this.element(this.ID.INFO, [...header.info, this.element(this.ID.DURATION, [this.float(offset)])]);
-        const segment = this.element(this.ID.SEGMENT, [info, header.tracks, ...clusters]);
+    /**
+     * Cut the part from `fromSeconds` to `toSeconds` out of a WebM blob.
+     * Starts at the last key frame at or before `fromSeconds`, so the clip
+     * can be decoded. Returns { blob, start, duration } in seconds.
+     */
+    async cut(blob, fromSeconds, toSeconds) {
+        const file = this.parse(new Uint8Array(await blob.arrayBuffer()));
+        const unitsPerSecond = 1e9 / file.scale;
+        const from = fromSeconds * unitsPerSecond;
+        const to = toSeconds * unitsPerSecond;
+
+        let first = 0;
+        file.clusters.forEach((cluster, i) => {
+            if (cluster.key && cluster.time <= from) first = i;
+        });
+        const picked = file.clusters.filter((c, i) => i >= first && (i === first || c.time < to));
+        const base = picked[0].time;
+        const end = Math.max(...picked.map(c => c.end)) - base + Math.round(this.FRAME_GAP_NS / file.scale);
+        const parts = this.build(file, picked.map(c => ({ ...c, time: c.time - base })), end);
+        return {
+            blob: new Blob(parts, { type: blob.type }),
+            start: base / unitsPerSecond,
+            duration: end / unitsPerSecond
+        };
+    },
+
+    /**
+     * Read the parts of a WebM file that we need.
+     * Clusters: { time, end, key, blocks }. "key" means it starts with a video key frame.
+     */
+    parse(bytes) {
+        const top = this.elements(bytes, 0, bytes.length);
+        const segment = top.find(e => e.id === this.ID.SEGMENT);
+        const children = this.elements(bytes, segment.dataStart, segment.dataEnd);
+        const ebml = top.find(e => e.id === this.ID.EBML);
+        const info = children.find(e => e.id === this.ID.INFO);
+        const tracks = children.find(e => e.id === this.ID.TRACKS);
+        const infoChildren = this.elements(bytes, info.dataStart, info.dataEnd);
+        const scaleEl = infoChildren.find(e => e.id === this.ID.TIMECODE_SCALE);
+        const videoTrack = this.videoTrackNumber(bytes, tracks);
+
+        let fileEnd = 0;
+        const clusters = children.filter(e => e.id === this.ID.CLUSTER).map(cluster => {
+            const parts = this.elements(bytes, cluster.dataStart, cluster.dataEnd);
+            const timeEl = parts.find(e => e.id === this.ID.TIMECODE);
+            const time = timeEl ? this.readUint(bytes, timeEl.dataStart, timeEl.dataEnd) : 0;
+            const blocks = parts.filter(e => e.id !== this.ID.TIMECODE);
+            let end = time;
+            for (const block of blocks) end = Math.max(end, time + this.blockTime(bytes, block));
+            fileEnd = Math.max(fileEnd, end);
+            const firstVideo = blocks.find(b => videoTrack === null || this.blockTrack(bytes, b) === videoTrack);
+            return {
+                time,
+                end,
+                key: Boolean(firstVideo && this.isKeyFrame(bytes, firstVideo)),
+                blocks: blocks.map(e => bytes.subarray(e.start, e.dataEnd))
+            };
+        });
+
+        return {
+            ebml: bytes.subarray(ebml.start, ebml.dataEnd),
+            // Old duration is wrong for the new file. build() adds a new one.
+            info: infoChildren.filter(e => e.id !== this.ID.DURATION).map(e => bytes.subarray(e.start, e.dataEnd)),
+            scale: scaleEl ? this.readUint(bytes, scaleEl.dataStart, scaleEl.dataEnd) : 1000000, // ns per unit
+            tracks: bytes.subarray(tracks.start, tracks.dataEnd),
+            clusters,
+            end: fileEnd
+        };
+    },
+
+    /** Write a WebM file from a parsed header and clusters. */
+    build(header, clusters, duration) {
+        const info = this.element(this.ID.INFO, [...header.info, this.element(this.ID.DURATION, [this.float(duration)])]);
+        const segment = this.element(this.ID.SEGMENT, [
+            info,
+            header.tracks,
+            ...clusters.map(c => this.element(this.ID.CLUSTER, [this.element(this.ID.TIMECODE, [this.uint(c.time)]), ...c.blocks]))
+        ]);
         return [header.ebml, ...segment];
+    },
+
+    /** Number of the first video track, or null. */
+    videoTrackNumber(bytes, tracks) {
+        for (const entry of this.elements(bytes, tracks.dataStart, tracks.dataEnd)) {
+            if (entry.id !== this.ID.TRACK_ENTRY) continue;
+            const fields = this.elements(bytes, entry.dataStart, entry.dataEnd);
+            const type = fields.find(e => e.id === this.ID.TRACK_TYPE);
+            const number = fields.find(e => e.id === this.ID.TRACK_NUMBER);
+            if (type && number && this.readUint(bytes, type.dataStart, type.dataEnd) === 1) {
+                return this.readUint(bytes, number.dataStart, number.dataEnd);
+            }
+        }
+        return null;
+    },
+
+    /** Start of the block data (inside a BlockGroup: of its Block). */
+    blockData(bytes, element) {
+        if (element.id !== this.ID.BLOCK_GROUP) return element.dataStart;
+        const block = this.elements(bytes, element.dataStart, element.dataEnd).find(e => e.id === this.ID.BLOCK);
+        return block ? block.dataStart : null;
+    },
+
+    blockTrack(bytes, element) {
+        const start = this.blockData(bytes, element);
+        return start === null ? null : this.readSize(bytes, start).value;
+    },
+
+    /** SimpleBlock: key frame flag. BlockGroup: key frame if it points to no other frame. */
+    isKeyFrame(bytes, element) {
+        if (element.id === this.ID.BLOCK_GROUP) {
+            return !this.elements(bytes, element.dataStart, element.dataEnd).some(e => e.id === this.ID.REFERENCE_BLOCK);
+        }
+        const track = this.readSize(bytes, element.dataStart);
+        return (bytes[element.dataStart + track.length + 2] & 0x80) !== 0;
     },
 
     /** Time of a block, relative to its cluster. */
     blockTime(bytes, element) {
-        let start = element.dataStart;
-        if (element.id === this.ID.BLOCK_GROUP) {
-            const block = this.elements(bytes, element.dataStart, element.dataEnd).find(e => e.id === this.ID.BLOCK);
-            if (!block) return 0;
-            start = block.dataStart;
-        }
+        const start = this.blockData(bytes, element);
+        if (start === null) return 0;
         // Block data: track number (vint), then a signed 16-bit time
         const track = this.readSize(bytes, start);
         const view = new DataView(bytes.buffer, bytes.byteOffset);

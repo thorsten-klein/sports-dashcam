@@ -22,6 +22,37 @@ const Utils = {
      * Returns null on failure.
      */
     /**
+     * Store video files for import. Name: Imported-<date>-<time>-<original name>.
+     * A name that is already taken gets -2, -3, ...
+     * Returns one entry per file: { id, filename, duration, thumbnail, size, mimeType }.
+     */
+    async importVideoFiles(files, takenNames, cacheManager, idPrefix) {
+        const stamp = Utils.formatTimestamp(new Date());
+        const names = new Set(takenNames);
+        const imported = [];
+
+        for (const file of files) {
+            const base = `Imported-${stamp}-${file.name.replace(/\.[^.]+$/, '')}`;
+            let filename = base;
+            for (let n = 2; names.has(filename); n++) filename = `${base}-${n}`;
+            names.add(filename);
+
+            const id = `${idPrefix}_${Date.now()}_${imported.length}`;
+            const duration = await Utils.videoDuration(file);
+            const thumbnail = await Utils.thumbnailFromVideoBlob(file).catch(() => null);
+            await cacheManager.storeClip(id, 'imported', file, {
+                type: 'imported', mimeType: file.type, duration, originalName: file.name
+            });
+            imported.push({ id, filename, duration, thumbnail, size: file.size, mimeType: file.type });
+        }
+        return imported;
+    },
+
+    importedText(count) {
+        return `Imported ${count} video${count !== 1 ? 's' : ''}`;
+    },
+
+    /**
      * Length of a video file in seconds (one decimal), or 0 if unknown.
      * Some WebM files report no length until the end is read, so seek there.
      */
@@ -205,6 +236,64 @@ const Utils = {
      * Remove the date-separator for dateString from containerElement if no
      * sibling tag-item / fullvideo-item remains under it.
      */
+    /** Sorted unique labels of all items. */
+    allLabels(items) {
+        const labels = new Set();
+        items.forEach(item => (item.labels || []).forEach(l => labels.add(l)));
+        return [...labels].sort((a, b) => a.localeCompare(b));
+    },
+
+    /** Show the labels of an item in the list and keep them for filtering. */
+    appendItemLabels(itemEl, labels) {
+        const list = labels || [];
+        itemEl.dataset.labels = JSON.stringify(list);
+        if (list.length === 0) return;
+        const row = document.createElement('div');
+        row.className = 'tag-info-row item-labels';
+        row.innerHTML = list.map(l => `<span class="label-chip">${Utils.escapeHtml(l)}</span>`).join('');
+        itemEl.querySelector('.tag-info').appendChild(row);
+    },
+
+    /**
+     * Label filter chips. Keeps the chips that were selected.
+     * Nothing selected: show all. Else: items with at least one selected label.
+     */
+    renderLabelFilters(container, labels, onToggle) {
+        const selected = Utils.selectedLabels(container);
+        container.innerHTML = '';
+        labels.forEach(label => {
+            const chip = document.createElement('button');
+            chip.className = 'label-filter' + (selected.has(label) ? ' active' : '');
+            chip.dataset.label = label;
+            chip.textContent = label;
+            chip.title = `Show only videos with label "${label}"`;
+            chip.addEventListener('click', () => {
+                chip.classList.toggle('active');
+                onToggle();
+            });
+            container.appendChild(chip);
+        });
+    },
+
+    selectedLabels(container) {
+        return new Set([...container.querySelectorAll('.label-filter.active')].map(c => c.dataset.label));
+    },
+
+    /** True if the item has one of the selected labels, or nothing is selected. */
+    matchesLabels(itemEl, selected) {
+        if (selected.size === 0) return true;
+        return JSON.parse(itemEl.dataset.labels || '[]').some(l => selected.has(l));
+    },
+
+    /** Hide date separators without visible items below them. */
+    updateSeparatorVisibility(listEl) {
+        listEl.querySelectorAll('.date-separator').forEach(separator => {
+            const visible = Utils.itemsUnderDate(listEl, separator.dataset.date)
+                .some(item => item.classList.contains('tag-item') && item.style.display !== 'none');
+            separator.style.display = visible ? '' : 'none';
+        });
+    },
+
     /**
      * All item elements listed under the date separator for dateString,
      * up to the next separator. Hidden (filtered) items are included.
