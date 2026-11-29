@@ -290,10 +290,9 @@ class SportsDashcamApp {
         void this.cameraUrlInput.offsetHeight;
         this.cameraController.setAddSource('phone');
         this.addCameraDialog.classList.add('active');
-        // Focus the name input synchronously so the focus is set before any external
-        // interaction (e.g. automated tests) starts filling inputs.  A delayed focus
-        // races with fill() sequences and can steal focus mid-fill.
-        this.cameraNameInput.focus();
+        // No focus on a touch screen: it would open the keyboard.
+        // Synchronously, so it is set before any input starts (a late focus could steal it).
+        if (!window.matchMedia('(pointer: coarse)').matches) this.cameraNameInput.focus();
     }
 
     closeAddCameraDialog() {
@@ -574,11 +573,13 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
     /**
      * Toggle fullscreen mode
      */
+    // Fullscreen calls ask for { navigationUI: 'hide' }: the browser keeps its bars
+    // (e.g. the status bar on tablets) hidden as much as it can.
     async toggleFullscreen() {
         try {
             if (!document.fullscreenElement) {
                 // Enter fullscreen
-                await document.documentElement.requestFullscreen();
+                await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
             } else {
                 // Exit fullscreen
                 await document.exitFullscreen();
@@ -869,6 +870,35 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
         });
     }
 
+    /**
+     * Rename the video of the player (tag or full video): the list item, the
+     * player title and the Editor (if it has this video open).
+     * Its date stays: the lists and "delete this date" use the time, not the name.
+     */
+    async renameItem(item) {
+        const name = await Modal.prompt('', { title: 'Rename video', value: item.filename, ok: 'Rename' });
+        const filename = name === null ? '' : name.trim();
+        if (!filename || filename === item.filename) return;
+        if (item.isFullVideo) {
+            const video = this.playerRecord(item);
+            video.filename = filename;
+            this.fullVideoManager.saveToStorage();
+            const el = document.getElementById(`fullvideo-${video.id}`);
+            if (el) el.replaceWith(this.fullVideoUI.createFullVideoItem(video));
+            this.fullVideoUI.applyLabelFilters();
+        } else {
+            this.tagManager.updateTag(item.id, { filename });
+            const el = document.getElementById(`tag-${item.id}`);
+            if (el) el.replaceWith(this.tagUI.createTagItem(this.tagManager.getTag(item.id)));
+            this.tagUI.applyTagFilters();
+        }
+        item.filename = filename;
+        const title = document.querySelector('#videoPlayerTitle .player-title-name');
+        if (title) title.textContent = filename;
+        this.editorUI.renamed(item.clipId, filename);
+        this.showToast(`Renamed to ${filename}`);
+    }
+
     /** Save labels, then update the list item, the filters and the player. */
     setLabels(item, labels) {
         if (item.isFullVideo) {
@@ -968,7 +998,7 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
             }, { once: true });
         });
         if (mjpeg) document.getElementById('mjpegFullscreenBtn').click(); // the player's own fullscreen
-        else if (video) video.requestFullscreen().catch(() => {});
+        else if (video) video.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
         if (!(video || mjpeg) || !(await entered)) {
             dialog.classList.remove('fullscreen-only');
             return;
@@ -1013,11 +1043,12 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
                 </div>`;
         titleElement.innerHTML = `
             <div style="display: flex; align-items: center; gap: 12px;">${badge}
-                <span>${Utils.escapeHtml(tag.filename)}</span>
+                <span class="player-title-name" title="Click to rename">${Utils.escapeHtml(tag.filename)}</span>
             </div>
         `;
         const badgeEl = titleElement.querySelector('.tag-category-indicator');
         if (badgeEl) badgeEl.addEventListener('click', () => this.openTagLabelDialog(tag));
+        titleElement.querySelector('.player-title-name').addEventListener('click', () => this.renameItem(tag));
 
         const date = new Date(tag.timestamp);
         const playerContent = document.querySelector('.video-player-content');
@@ -1242,7 +1273,7 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
         // Fullscreen functionality
         const toggleFullscreen = () => {
             if (!document.fullscreenElement) {
-                playerContainer.requestFullscreen().then(() => {
+                playerContainer.requestFullscreen({ navigationUI: 'hide' }).then(() => {
                     isFullscreen = true;
                     fullscreenBtn.querySelector('.material-icons').textContent = 'fullscreen_exit';
                     rotateBtn.style.display = 'block';
@@ -1807,7 +1838,7 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
                 // Create video stream from canvas
                 const stream = canvas.captureStream(15); // 15 FPS
                 const mediaRecorder = new MediaRecorder(stream, {
-                    mimeType: 'video/webm;codecs=vp9',
+                    mimeType: 'video/webm;codecs=vp8', // fast, and every browser has it
                     videoBitsPerSecond: 2500000
                 });
 
@@ -1954,6 +1985,9 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
         document.getElementById('fullVideosTabContent').classList.add('hidden');
         document.getElementById('editorTabContent').classList.add('hidden');
         if (tab !== 'editor') this.editorUI.pause();
+        this.activeTab = tab;
+        // Tag buttons while recording: not in the Editor
+        if (this.recordingController) this.updateTagButtonVisibility();
 
         // Activate the selected tab
         if (tab === 'cameras') {

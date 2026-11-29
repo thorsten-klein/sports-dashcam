@@ -60,6 +60,7 @@ class EditorDrawing {
         this.redoStack = []; // undone states, for Ctrl+Y
         this.changing = false;
         this.pointerId = null; // the one pointer (finger) in use
+        this.viewOnly = false; // only watching (video fullscreen): a tap plays or pauses
         this.hitSize = EditorDrawing.HIT; // grab area of the last pointer: bigger for touch
         this.onChange = () => {};
     }
@@ -99,6 +100,10 @@ class EditorDrawing {
             if (this.pointerId !== null) return;
             // No browser default: it would take the focus from the text field
             e.preventDefault();
+            if (this.viewOnly) {
+                this.editor.togglePlay();
+                return;
+            }
             this.pointerId = e.pointerId;
             this.canvas.setPointerCapture(e.pointerId); // its "up" comes here, even outside
             this.hitSize = e.pointerType === 'mouse' ? EditorDrawing.HIT : EditorDrawing.HIT_TOUCH;
@@ -747,7 +752,7 @@ class EditorDrawing {
         const view = this.view();
         this.drawAll(this.ctx, r, this.time());
         if (this.current) EditorDrawing.drawShape(this.ctx, this.current, r, view);
-        const showSelected = this.selected && this.visible().includes(this.selected);
+        const showSelected = !this.viewOnly && this.selected && this.visible().includes(this.selected);
         this.sizeControls.classList.toggle('hidden', !showSelected);
         const showSides = showSelected && this.selected.tool === 'rect';
         this.sideControls.classList.toggle('hidden', !showSides);

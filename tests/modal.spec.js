@@ -56,6 +56,37 @@ test.describe('Modal dialog', () => {
         await page.waitForFunction(() => window.__closed);
     });
 
+    test('prompt: a text field with the value; OK or Enter gives the text, Cancel or Escape null', async ({ page }) => {
+        const ask = () => page.evaluate(() => {
+            window.__answer = undefined;
+            Modal.prompt('', { title: 'Rename', value: 'old name' }).then(a => { window.__answer = a; });
+        });
+        const answer = () => page.waitForFunction(() => window.__answer !== undefined).then(() => page.evaluate(() => window.__answer));
+        const input = page.locator('#modalInput');
+
+        await ask();
+        await expect(input).toBeVisible();
+        await expect(input).toHaveValue('old name');
+        await expect(page.locator('#modalMessage')).toBeHidden(); // no message given
+        await input.fill('new name');
+        await page.locator('#modalOk').click();
+        expect(await answer()).toBe('new name');
+
+        await ask();
+        await input.fill('by enter');
+        await input.press('Enter');
+        expect(await answer()).toBe('by enter');
+
+        await ask();
+        await input.press('Escape');
+        expect(await answer()).toBeNull();
+
+        // A confirm afterwards has no text field
+        await page.evaluate(() => { Modal.confirm('Sure?'); });
+        await expect(input).toBeHidden();
+        await expect(page.locator('#modalMessage')).toHaveText('Sure?');
+    });
+
     test('delete in the video player asks in our dialog, on top of the player', async ({ page }) => {
         let browserDialogs = 0;
         page.on('dialog', d => { browserDialogs++; d.dismiss(); });

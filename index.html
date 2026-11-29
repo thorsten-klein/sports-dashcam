@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <!-- Dark status bar (also when it shows in fullscreen on phones and tablets) -->
+    <meta name="theme-color" content="#080c18">
+    <meta name="color-scheme" content="dark">
     <title>Sports-Dashcam</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%234CAF50'%3E%3Cpath d='M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4zM14 13h-3v3H9v-3H6v-2h3V8h2v3h3v2z'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="css/styles.css">
@@ -274,12 +277,29 @@
                                         <button class="icon-button" id="editorSettingsBtn" title="Editor settings: place the field on the video">
                                             <span class="material-icons">settings</span>
                                         </button>
+                                        <button class="icon-button" id="editorFullscreen" title="Play in fullscreen">
+                                            <span class="material-icons">fullscreen</span>
+                                        </button>
                                     </div>
                                 </div>
-                                <div class="editor-stage">
+                                <div class="editor-stage" id="editorStage">
                                     <video id="editorVideo" class="hidden" playsinline></video>
                                     <img id="editorImage" class="hidden" alt="">
                                     <canvas class="editor-canvas" id="editorCanvas"></canvas>
+                                    <button class="editor-stage-fullscreen" id="editorStageFullscreen" title="Play only the video in fullscreen">
+                                        <span class="material-icons">fullscreen</span>
+                                    </button>
+                                    <!-- Player controls, only when the video alone is fullscreen -->
+                                    <div class="editor-stage-bar" id="editorStageBar">
+                                        <button class="editor-stage-btn" id="editorStagePlay" title="Play">
+                                            <span class="material-icons">play_arrow</span>
+                                        </button>
+                                        <span class="editor-stage-time" id="editorStageTime">0:00.00 / 0:00.00</span>
+                                        <input type="range" class="editor-stage-seek" id="editorStageSeek" min="0" max="0" step="0.01" value="0">
+                                        <button class="editor-stage-btn" id="editorStageExit" title="Exit fullscreen">
+                                            <span class="material-icons">fullscreen_exit</span>
+                                        </button>
+                                    </div>
                                     <input type="text" class="editor-text-input hidden" id="editorTextInput" placeholder="Text, then Enter">
                                     <div class="editor-size-controls hidden" id="editorSizeControls">
                                         <button data-step="-1" title="Smaller">−</button>
@@ -417,6 +437,9 @@
             </div>
             <div class="dialog-content">
                 <p class="modal-message" id="modalMessage"></p>
+                <div class="form-group modal-field">
+                    <input type="text" class="modal-input hidden" id="modalInput" aria-labelledby="modalTitle">
+                </div>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="modalCancel">Cancel</button>
@@ -438,6 +461,7 @@
                 <div class="form-group">
                     <label for="phoneResolution">Resolution</label>
                     <select id="phoneResolution">
+                        <option value="480">480p</option>
                         <option value="720">720p (HD)</option>
                         <option value="1080">1080p (Full HD)</option>
                         <option value="1440">1440p (QHD)</option>
@@ -447,8 +471,13 @@
                 <div class="form-group">
                     <label for="phoneFrameRate">Frame rate</label>
                     <select id="phoneFrameRate">
+                        <option value="10">10 fps</option>
+                        <option value="15">15 fps</option>
+                        <option value="20">20 fps</option>
                         <option value="24">24 fps</option>
+                        <option value="25">25 fps</option>
                         <option value="30">30 fps</option>
+                        <option value="50">50 fps</option>
                         <option value="60">60 fps</option>
                     </select>
                 </div>

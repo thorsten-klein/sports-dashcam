@@ -24,7 +24,10 @@
 
     --border-radius: 16px;
     --border-radius-sm: 10px;
-    --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    /* Not "all": animating sizes makes the browser lay out the page each frame (slow on tablets) */
+    --transition: background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+        color 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+        transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Reset and base styles */
@@ -38,13 +41,36 @@
     display: none !important;
 }
 
+/* Dark behind everything, also behind the system bars in fullscreen: no white strip.
+   With viewport-fit=cover the page starts at the very top of the display, so the
+   top bar is directly at the top (no space kept for the status bar). */
+html,
+body {
+    /* No pull-down at the top: on tablets it shows the browser's light background
+       or the status bar above the page */
+    overscroll-behavior: none;
+}
+
+html {
+    background-color: var(--background);
+    color-scheme: dark;
+}
+
+:fullscreen,
+::backdrop {
+    background-color: #000000;
+}
+
+html:fullscreen {
+    background-color: var(--background);
+}
+
 body {
     font-family: 'Inter', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     background-color: var(--background);
     background-image:
         radial-gradient(ellipse at 20% 0%, rgba(14, 165, 233, 0.08) 0%, transparent 50%),
         radial-gradient(ellipse at 80% 100%, rgba(129, 140, 248, 0.06) 0%, transparent 50%);
-    background-attachment: fixed;
     color: var(--on-surface);
     line-height: 1.6;
     overflow-x: hidden;
@@ -202,10 +228,10 @@ body {
     overflow: hidden;
 }
 
+/* No backdrop-filter (blur) anywhere: it is slow on tablets, above all over live video */
 .main-header {
     padding: 0;
-    background: rgba(15, 23, 42, 0.8);
-    backdrop-filter: blur(12px);
+    background: rgba(15, 23, 42, 0.96);
     border-bottom: 1px solid var(--outline);
     display: flex;
     justify-content: space-between;
@@ -521,11 +547,11 @@ body {
 .tag-open-editor,
 .tag-play-fullscreen {
     position: relative;
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     padding: 0;
     border: none;
-    border-radius: 6px;
+    border-radius: 8px;
     background: rgba(14, 165, 233, 0.15);
     color: var(--primary-light);
     display: flex;
@@ -539,17 +565,31 @@ body {
     background: rgba(14, 165, 233, 0.35);
 }
 
-.tag-open-editor .material-icons {
-    font-size: 22px;
-}
-
-.tag-play-fullscreen .material-icons {
-    font-size: 32px;
-}
-
-.tag-play-fullscreen .tag-play-icon {
+/* A fullscreen frame with a small icon inside: Editor or Play */
+/* "Fullscreen": four corner marks around the icon, drawn with CSS */
+.tag-open-editor::before,
+.tag-play-fullscreen::before {
+    --corner: 9px;
+    --stroke: 2.5px;
+    content: '';
     position: absolute;
-    font-size: 16px;
+    inset: 5px;
+    background:
+        linear-gradient(currentColor, currentColor) top left / var(--corner) var(--stroke),
+        linear-gradient(currentColor, currentColor) top left / var(--stroke) var(--corner),
+        linear-gradient(currentColor, currentColor) top right / var(--corner) var(--stroke),
+        linear-gradient(currentColor, currentColor) top right / var(--stroke) var(--corner),
+        linear-gradient(currentColor, currentColor) bottom left / var(--corner) var(--stroke),
+        linear-gradient(currentColor, currentColor) bottom left / var(--stroke) var(--corner),
+        linear-gradient(currentColor, currentColor) bottom right / var(--corner) var(--stroke),
+        linear-gradient(currentColor, currentColor) bottom right / var(--stroke) var(--corner);
+    background-repeat: no-repeat;
+    pointer-events: none;
+}
+
+.tag-open-editor .material-icons,
+.tag-play-fullscreen .material-icons {
+    font-size: 22px;
 }
 
 .tag-item:hover {
@@ -681,8 +721,6 @@ body {
 /* Camera Card */
 .camera-card {
     background: var(--surface-glass);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     border-radius: var(--border-radius);
     border: 1px solid rgba(148, 163, 184, 0.12);
     box-shadow: var(--elevation-1), inset 0 1px 0 rgba(255,255,255,0.04);
@@ -703,8 +741,6 @@ body {
 /* Add Camera Card */
 .add-camera-card {
     background: rgba(14, 165, 233, 0.03);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     border-radius: var(--border-radius);
     overflow: hidden;
     transition: var(--transition);
@@ -1104,8 +1140,7 @@ body {
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(4px);
+    background: rgba(0, 0, 0, 0.8);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1132,6 +1167,24 @@ body {
 
 #modalDialog {
     z-index: 3000;
+}
+
+.modal-field {
+    margin: 0;
+}
+
+.modal-input {
+    width: 100%;
+}
+
+/* Player title: click to rename */
+.player-title-name {
+    cursor: pointer;
+    border-bottom: 1px dashed transparent;
+}
+
+.player-title-name:hover {
+    border-bottom-color: var(--on-surface-variant);
 }
 
 .modal-message {
@@ -1282,7 +1335,7 @@ input[type="range"]::-moz-range-thumb {
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
 }
 
 .mjpeg-control-btn:hover {
@@ -1519,7 +1572,7 @@ input[type="range"]::-moz-range-thumb {
     color: white;
     cursor: pointer;
     border: 3px solid transparent;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
     flex-shrink: 0;
     opacity: 0.3;
     filter: grayscale(50%);
@@ -1580,7 +1633,7 @@ input[type="range"]::-moz-range-thumb {
     font-size: 14px;
     color: white;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
     flex-shrink: 0;
 }
 
@@ -1811,7 +1864,6 @@ input[type="range"]::-moz-range-thumb {
     left: 50%;
     transform: translateX(-50%);
     background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.95));
-    backdrop-filter: blur(16px);
     color: var(--on-surface);
     padding: 12px 24px;
     border-radius: 24px;
@@ -1842,7 +1894,6 @@ input[type="range"]::-moz-range-thumb {
     right: 0;
     bottom: 0;
     background: rgba(8, 12, 24, 0.95);
-    backdrop-filter: blur(20px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1945,9 +1996,7 @@ input[type="range"]::-moz-range-thumb {
     max-width: 1400px;
     z-index: 90;
     padding: 16px 20px;
-    background: rgba(8, 12, 24, 0.7);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: rgba(8, 12, 24, 0.9);
     border-radius: 50px;
     border: 1px solid rgba(148, 163, 184, 0.1);
     box-shadow: 0 8px 40px rgba(0,0,0,0.5), 0 0 0 1px rgba(14, 165, 233, 0.08);
@@ -2037,7 +2086,6 @@ input[type="range"]::-moz-range-thumb {
     transform: translate(-50%, -50%);
     padding: 24px 32px;
     background: linear-gradient(145deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.95));
-    backdrop-filter: blur(16px);
     border: 1px solid rgba(14, 165, 233, 0.2);
     border-radius: var(--border-radius-sm);
     box-shadow: var(--elevation-3);
@@ -2500,6 +2548,126 @@ input[type="range"]::-moz-range-thumb {
     width: 100%;
     margin: 12px 0 8px;
     accent-color: var(--primary-color);
+}
+
+/* Button on the picture: only the video (with its drawings) in fullscreen */
+.editor-stage-fullscreen {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    z-index: 6;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.editor-stage-fullscreen:hover {
+    background: rgba(0, 0, 0, 0.8);
+}
+
+.editor-stage:fullscreen {
+    height: 100%;
+    border-radius: 0;
+}
+
+.editor-stage:fullscreen .editor-stage-fullscreen {
+    display: none; /* the controls have their own exit button */
+}
+
+/* Player controls of the video fullscreen, like a video player */
+.editor-stage-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 7;
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 24px 16px 12px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+    color: #ffffff;
+    transition: opacity 0.3s ease;
+}
+
+.editor-stage:fullscreen .editor-stage-bar {
+    display: flex;
+}
+
+/* Playing and nobody moves: hide the controls and the pointer */
+.editor-stage.idle .editor-stage-bar {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.editor-stage.idle .editor-canvas {
+    cursor: none;
+}
+
+.editor-stage-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.editor-stage-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+.editor-stage-btn .material-icons {
+    font-size: 28px;
+}
+
+.editor-stage-time {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.editor-stage-seek {
+    flex: 1;
+    accent-color: var(--primary-color);
+}
+
+.editor-stage:fullscreen .editor-canvas {
+    cursor: pointer; /* a tap plays or pauses */
+}
+
+/* Editor in fullscreen: the picture takes all room left by the tools and controls */
+.editor-main:fullscreen {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    background: var(--background);
+}
+
+.editor-main:fullscreen .editor-stage {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+}
+
+.editor-main:fullscreen .editor-title,
+.editor-main:fullscreen .editor-freeze-list,
+.editor-main:fullscreen .editor-export-actions {
+    display: none;
 }
 
 .editor-controls {

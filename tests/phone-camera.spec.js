@@ -864,6 +864,7 @@ test.describe('Phone camera (phone side)', () => {
         await expect(page.locator('#phoneSettingsDialog')).toHaveClass(/active/);
         await expect(page.locator('#phoneResolution')).toHaveValue('1080');
         await expect(page.locator('#phoneFrameRate')).toHaveValue('30');
+        await expect(page.locator('#phoneFrameRate option')).toHaveText(['10 fps', '15 fps', '20 fps', '24 fps', '25 fps', '30 fps', '50 fps', '60 fps']);
         await expect(page.locator('#phoneAudio')).toBeChecked();
         await page.locator('#cancelPhoneSettings').click();
         await expect(page.locator('#phoneSettingsDialog')).not.toHaveClass(/active/);

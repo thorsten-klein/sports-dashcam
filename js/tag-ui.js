@@ -255,12 +255,11 @@ class TagUI {
                 </div>
             </div>
             <div class="tag-item-actions">
-                <button class="tag-open-editor" title="Open in Editor">
+                <button class="tag-open-editor" title="Open in the Editor, in fullscreen">
                     <span class="material-icons">video_settings</span>
                 </button>
                 <button class="tag-play-fullscreen" title="Play in fullscreen">
-                    <span class="material-icons">fullscreen</span>
-                    <span class="material-icons tag-play-icon">play_arrow</span>
+                    <span class="material-icons">play_arrow</span>
                 </button>
             </div>
         `;
@@ -302,10 +301,11 @@ class TagUI {
             await this.removeTag(tag.id);
         });
 
-        // Open in the Editor (switches to the Editor tab)
-        item.querySelector('.tag-open-editor').addEventListener('click', (e) => {
+        // Open in the Editor (switches to the Editor tab), in fullscreen
+        item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
             e.stopPropagation();
-            this.app.editorUI.open(tag);
+            await this.app.editorUI.open(tag);
+            this.app.editorUI.toggleFullscreen();
         });
 
         // Play once in fullscreen, with the player's controls, without the dialog

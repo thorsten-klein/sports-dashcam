@@ -431,6 +431,14 @@ class PhoneSenderPage {
         this.cameraInfo.textContent = [this.cameraLabel, video].filter(Boolean).join(' · ');
     }
 
+    storeSettings(settings) {
+        try {
+            localStorage.setItem(PhoneSenderPage.SETTINGS_KEY, JSON.stringify(settings));
+        } catch (error) {
+            console.warn('Could not save settings:', error);
+        }
+    }
+
     loadSettings() {
         try {
             return JSON.parse(localStorage.getItem(PhoneSenderPage.SETTINGS_KEY)) || {};
@@ -458,11 +466,7 @@ class PhoneSenderPage {
             audio: document.getElementById('phoneAudio').checked
         };
         this.closeSettings();
-        try {
-            localStorage.setItem(PhoneSenderPage.SETTINGS_KEY, JSON.stringify(settings));
-        } catch (error) {
-            console.warn('Could not save settings:', error);
-        }
+        this.storeSettings(settings);
         try {
             await this.sender.applySettings(settings);
         } catch (error) {
@@ -512,7 +516,7 @@ class PhoneSenderPage {
             if (document.fullscreenElement) {
                 await document.exitFullscreen();
             } else {
-                await document.documentElement.requestFullscreen();
+                await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
             }
         } catch (error) {
             console.warn('Fullscreen failed:', error);
