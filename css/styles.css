@@ -38,6 +38,23 @@
     display: none !important;
 }
 
+/* Dark behind everything, also behind the system bars in fullscreen: no white strip.
+   With viewport-fit=cover the page starts at the very top of the display, so the
+   top bar is directly at the top (no space kept for the status bar). */
+html {
+    background-color: var(--background);
+    color-scheme: dark;
+}
+
+:fullscreen,
+::backdrop {
+    background-color: #000000;
+}
+
+html:fullscreen {
+    background-color: var(--background);
+}
+
 body {
     font-family: 'Inter', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     background-color: var(--background);
