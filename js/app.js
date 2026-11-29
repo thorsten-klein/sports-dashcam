@@ -466,9 +466,6 @@ class SportsDashcamApp {
             if ('wakeLock' in navigator) {
                 this.wakeLock = await navigator.wakeLock.request('screen');
 
-                this.wakeLock.addEventListener('release', () => {
-                });
-
                 // Re-request wake lock when page becomes visible again
                 document.addEventListener('visibilitychange', async () => {
                     if (document.visibilityState === 'visible' && this.wakeLock !== null) {
@@ -1635,11 +1632,6 @@ class SportsDashcamApp {
             progressBar.style.width = '0%';
             progressText.textContent = 'Preparing download...';
 
-            // Check if aborted
-            if (signal.aborted) {
-                throw new Error('Download aborted');
-            }
-
             // Load clip from cache
             const clip = await this.cacheManager.getClip(tag.clipId);
 
@@ -1910,8 +1902,5 @@ const startApp = async () => {
     console.log('SportsDashcamApp ready');
 };
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startApp);
-} else {
-    startApp();
-}
+// The scripts are at the end of the page (not "defer"): the page is still loading here.
+document.addEventListener('DOMContentLoaded', startApp);
