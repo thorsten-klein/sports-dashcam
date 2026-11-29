@@ -3,6 +3,9 @@ const { test, expect } = require('./test-config');
 test.describe('Gesture Icon', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
+    // Buttons work only after the app has started
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
   test('detect gesture button should use gesture icon', async ({ page }) => {

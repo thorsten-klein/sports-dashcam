@@ -3,6 +3,9 @@ const { test, expect } = require('./test-config');
 test.describe('Lock Screen Functionality', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
+    // Buttons work only after the app has started
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
   test('should have lock screen button', async ({ page }) => {
@@ -56,6 +59,9 @@ test.describe('Lock Screen Functionality - touch input', () => {
 
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
+    // Buttons work only after the app has started
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
   test('should unlock screen via touch tap on unlock button', async ({ page }) => {
