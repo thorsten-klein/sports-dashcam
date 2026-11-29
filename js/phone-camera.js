@@ -512,7 +512,7 @@ class PhoneSenderPage {
             if (document.fullscreenElement) {
                 await document.exitFullscreen();
             } else {
-                await document.documentElement.requestFullscreen();
+                await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
             }
         } catch (error) {
             console.warn('Fullscreen failed:', error);

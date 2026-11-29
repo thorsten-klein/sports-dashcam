@@ -41,6 +41,13 @@
 /* Dark behind everything, also behind the system bars in fullscreen: no white strip.
    With viewport-fit=cover the page starts at the very top of the display, so the
    top bar is directly at the top (no space kept for the status bar). */
+html,
+body {
+    /* No pull-down at the top: on tablets it shows the browser's light background
+       or the status bar above the page */
+    overscroll-behavior: none;
+}
+
 html {
     background-color: var(--background);
     color-scheme: dark;

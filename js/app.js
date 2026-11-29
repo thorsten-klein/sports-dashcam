@@ -573,11 +573,13 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
     /**
      * Toggle fullscreen mode
      */
+    // Fullscreen calls ask for { navigationUI: 'hide' }: the browser keeps its bars
+    // (e.g. the status bar on tablets) hidden as much as it can.
     async toggleFullscreen() {
         try {
             if (!document.fullscreenElement) {
                 // Enter fullscreen
-                await document.documentElement.requestFullscreen();
+                await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
             } else {
                 // Exit fullscreen
                 await document.exitFullscreen();
@@ -967,7 +969,7 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
             }, { once: true });
         });
         if (mjpeg) document.getElementById('mjpegFullscreenBtn').click(); // the player's own fullscreen
-        else if (video) video.requestFullscreen().catch(() => {});
+        else if (video) video.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
         if (!(video || mjpeg) || !(await entered)) {
             dialog.classList.remove('fullscreen-only');
             return;
@@ -1241,7 +1243,7 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
         // Fullscreen functionality
         const toggleFullscreen = () => {
             if (!document.fullscreenElement) {
-                playerContainer.requestFullscreen().then(() => {
+                playerContainer.requestFullscreen({ navigationUI: 'hide' }).then(() => {
                     isFullscreen = true;
                     fullscreenBtn.querySelector('.material-icons').textContent = 'fullscreen_exit';
                     rotateBtn.style.display = 'block';

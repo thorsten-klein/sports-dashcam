@@ -29,8 +29,22 @@ test.describe('Fullscreen Functionality', () => {
     expect((await page.locator('.app-header').boundingBox()).y).toBe(0);
     expect(await page.locator('.app-header').evaluate(el => getComputedStyle(el).paddingTop)).toBe('0px');
 
+    // No pull-down at the top (it shows the browser's light background on tablets)
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)).toBe('none');
+    expect(await page.evaluate(() => getComputedStyle(document.body).overscrollBehaviorY)).toBe('none');
+
+    // Fullscreen asks the browser to hide its bars
+    await page.evaluate(() => {
+      const original = Element.prototype.requestFullscreen;
+      Element.prototype.requestFullscreen = function (options) {
+        window.__fullscreenOptions = options;
+        return original.call(this, options);
+      };
+    });
+
     // The whole page in fullscreen stays dark too
     await page.locator('#fullscreenBtn').click();
+    await expect.poll(() => page.evaluate(() => window.__fullscreenOptions)).toEqual({ navigationUI: 'hide' });
     await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
     expect(await background()).toBe('rgb(8, 12, 24)');
     await page.evaluate(() => document.exitFullscreen());
