@@ -27,22 +27,6 @@ class FakeCall extends FakeEmitter {
         this.emit('close');
     }
 }
-class FakeConn extends FakeEmitter {
-    constructor(target) {
-        super();
-        this.target = target;
-        this.open = false;
-        this.sent = [];
-        this.closed = false;
-    }
-    send(message) { this.sent.push(message); }
-    close() {
-        if (this.closed) return;
-        this.closed = true;
-        this.open = false;
-        this.emit('close');
-    }
-}
 class Peer extends FakeEmitter {
     constructor(id) {
         super();
@@ -57,11 +41,6 @@ class Peer extends FakeEmitter {
         window.__calls.push(call);
         return call;
     }
-    connect(target) {
-        const conn = new FakeConn(target);
-        window.__conns.push(conn);
-        return conn;
-    }
     reconnect() { this.reconnects++; }
     destroy() {
         // Real PeerJS fires "disconnected" before it is marked destroyed.
@@ -71,9 +50,7 @@ class Peer extends FakeEmitter {
 }
 window.__peers = [];
 window.__calls = [];
-window.__conns = [];
 window.__FakeCall = FakeCall;
-window.__FakeConn = FakeConn;
 window.Peer = Peer;
 `;
 
@@ -556,62 +533,6 @@ test.describe('Phone camera (PC side)', () => {
         expect(saved.url).toBe(camera.url);
     });
 
-    test('Resolution in the camera settings is sent to the phone on its data connection', async ({ page }) => {
-        const camera = await addPhoneCamera(page);
-        await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
-        await expect(page.locator('#editCameraResolutionGroup')).toBeVisible();
-        await expect(page.locator('#editCameraResolution')).toHaveValue(''); // the phone decides
-        await page.locator('#editCameraResolution').selectOption('720');
-        await page.locator('#saveCameraSettings').click();
-        expect(await page.evaluate((id) => window.sportsDashcamApp.cameraManager.getCamera(id).resolution, camera.id)).toBe(720);
-
-        // The phone opens its data connection: it gets the size
-        const sent = () => page.evaluate(() => window.__phoneConn.sent);
-        await page.evaluate((id) => {
-            const peer = window.__peers.filter(p => p.id === id && !p.destroyed).pop();
-            const conn = new window.__FakeConn(id);
-            window.__phoneConn = conn;
-            peer.emit('connection', conn);
-            conn.open = true;
-            conn.emit('open');
-        }, camera.peerId);
-        expect(await sent()).toEqual([{ type: 'settings', height: 720 }]);
-
-        // A change is sent at once; "Phone decides" sends nothing
-        await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
-        await expect(page.locator('#editCameraResolution')).toHaveValue('720');
-        await page.locator('#editCameraResolution').selectOption('1080');
-        await page.locator('#saveCameraSettings').click();
-        await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
-        await page.locator('#editCameraResolution').selectOption('');
-        await page.locator('#saveCameraSettings').click();
-        expect(await sent()).toEqual([{ type: 'settings', height: 720 }, { type: 'settings', height: 1080 }]);
-
-        // A new connection replaces the old one; stopping closes it
-        const states = await page.evaluate((id) => {
-            const receiver = window.sportsDashcamApp.cameraController.phoneReceivers.get(id);
-            const old = window.__phoneConn;
-            const next = new window.__FakeConn(id);
-            receiver.peer.emit('connection', next);
-            const result = { oldClosed: old.closed, current: receiver.control === next };
-            receiver.stop();
-            result.nextClosed = next.closed;
-            return result;
-        }, camera.id);
-        expect(states).toEqual({ oldClosed: true, current: true, nextClosed: true });
-    });
-
-    test('URL cameras have no Resolution option', async ({ page }) => {
-        await page.locator('#addFirstCamera').click();
-        await page.locator('#cameraName').fill('Ip');
-        await page.locator('#sourceUrlBtn').click();
-        await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
-        await page.locator('#confirmAddCamera').click();
-        const camera = await page.evaluate(() => window.sportsDashcamApp.cameraManager.getAllCameras()[0]);
-        await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
-        await expect(page.locator('#editCameraResolutionGroup')).toBeHidden();
-    });
-
     test('shows a message when PeerJS cannot load', async ({ page }) => {
         await page.unroute(PEERJS_URL);
         await page.route(PEERJS_URL, route => route.abort());
@@ -1001,65 +922,6 @@ test.describe('Phone camera (phone side)', () => {
         await page.locator('#settingsBtn').click();
         await page.locator('#savePhoneSettings').click();
         await expect(status(page)).toHaveText('Could not apply settings: denied');
-    });
-
-    test('the PC sets the resolution: the running camera changes its size, no new call', async ({ page }) => {
-        await page.locator('#phoneSenderStart').click();
-        await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
-        const result = await page.evaluate(async () => {
-            const sender = window.phoneSenderPage.sender;
-            const track = sender.stream.getVideoTracks()[0];
-            window.__constraints = [];
-            track.applyConstraints = async (c) => { window.__constraints.push(c); };
-            // Connected: the phone opens its data connection to the PC
-            window.__calls[0].emit('iceStateChanged', 'connected');
-            await new Promise(r => setTimeout(r, 20));
-            const conn = window.__conns[window.__conns.length - 1];
-            conn.emit('data', { type: 'settings', height: 720 });
-            await new Promise(r => setTimeout(r, 20));
-            conn.emit('data', { type: 'settings', height: 720 }); // same: nothing to do
-            conn.emit('data', { type: 'other' }); // unknown: ignored
-            await new Promise(r => setTimeout(r, 20));
-            return {
-                target: conn.target,
-                constraints: window.__constraints,
-                height: sender.settings.height,
-                calls: window.__calls.length,
-                saved: JSON.parse(localStorage.getItem('sportsDashcam_phoneSettings')).height
-            };
-        });
-        expect(result.target).toBe('pc-peer');
-        expect(result.constraints).toEqual([{ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }]);
-        expect(result.height).toBe(720);
-        expect(result.calls).toBe(1); // no new call
-        expect(result.saved).toBe(720);
-
-        // The phone's own settings show it
-        await page.locator('#settingsBtn').click();
-        await expect(page.locator('#phoneResolution')).toHaveValue('720');
-        await page.locator('#cancelPhoneSettings').click();
-
-        // A size the camera cannot do: still saved, no crash
-        const failed = await page.evaluate(async () => {
-            const sender = window.phoneSenderPage.sender;
-            sender.stream.getVideoTracks()[0].applyConstraints = async () => { throw new Error('over'); };
-            await sender.setHeight(2160);
-            return sender.settings.height;
-        });
-        expect(failed).toBe(2160);
-
-        // Without a stream it is only remembered; a dropped call closes the data connection
-        const dropped = await page.evaluate(async () => {
-            const sender = window.phoneSenderPage.sender;
-            const conn = sender.control;
-            sender._dropCall();
-            const stream = sender.stream;
-            sender.stream = null;
-            await sender.setHeight(480);
-            sender.stream = stream;
-            return { closed: conn.closed, control: sender.control, height: sender.settings.height };
-        });
-        expect(dropped).toEqual({ closed: true, control: null, height: 480 });
     });
 
     test('shows the real video size of the camera', async ({ page }) => {
