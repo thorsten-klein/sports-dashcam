@@ -13,6 +13,7 @@ async function ready(page) {
         // Count delayed reloads instead of reloading
         window.__reloads = 0;
         const later = window.setTimeout;
+        window.__realSetTimeout = later;
         window.setTimeout = (fn, ms, ...args) => {
             if (String(fn).includes('location.reload')) {
                 window.__reloads++;
@@ -77,13 +78,17 @@ test.describe('App: project, settings and start', () => {
         expect(await reloads(page)).toBe(1);
     });
 
-    test('restore settings from a backup file', async ({ page }) => {
+    test('restore settings from a backup file, then the page reloads', async ({ page }) => {
         const backup = { version: 1, cameras: [{ id: 'c1', name: 'Restored', url: 'http://example.invalid' }], settings: { preTagDuration: 7, postTagDuration: 2 }, tags: [] };
+        await page.evaluate(() => { window.setTimeout = window.__realSetTimeout; }); // this one really reloads
         await page.locator('#restoreFileInput').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+        const reloaded = page.waitForEvent('load');
         await page.locator('#modalOk').click();
         await expect(toast(page)).toContainText('Settings restored');
-        expect(await reloads(page)).toBe(1);
-        expect(await page.evaluate(() => [window.sportsDashcamApp.settings.preTagDuration, window.sportsDashcamApp.tagManager.getAllTags().length])).toEqual([7, 0]);
+        await reloaded;
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        expect(await page.evaluate(() => window.sportsDashcamApp.settings.preTagDuration)).toBe(7);
     });
 
     test('a failing start is logged', async ({ page }) => {

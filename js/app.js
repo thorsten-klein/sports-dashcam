@@ -278,7 +278,6 @@ class SportsDashcamApp {
     }
 
 
-    loadSettings() { return this.settingsController.load(); }
     saveSettingsToStorage() { this.settingsController.saveToStorage(); }
 
     openAddCameraDialog() {
@@ -435,8 +434,6 @@ class SportsDashcamApp {
     showToast(message, duration = 3000) {
         this.toastController.show(message, duration);
     }
-
-    escapeHtml(text) { return Utils.escapeHtml(text); }
 
     // ========== Tags Management ==========
 

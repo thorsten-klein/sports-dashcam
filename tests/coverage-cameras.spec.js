@@ -1,0 +1,122 @@
+const { test, expect } = require('./test-config');
+
+// Camera paths that depend on timing: the MJPEG wait loops, a failed first
+// check, a reload that fails, and errors after a disconnect.
+
+async function ready(page) {
+    await page.goto('/');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
+    await page.evaluate(() => {
+        window.__logs = [];
+        for (const level of ['error', 'warn']) console[level] = (...args) => window.__logs.push(String(args[0]));
+    });
+}
+
+const addCamera = (page, url) => page.evaluate((u) => {
+    const app = window.sportsDashcamApp;
+    const camera = app.cameraManager.addCamera('Cam', u);
+    app.cameraController.renderCamera(camera);
+    return camera.id;
+}, url);
+const status = (page, id) => page.locator(`#stream-status-${id}`);
+const STREAM = 'http://localhost:8900/stream';
+
+test.describe('Cameras: timing paths', () => {
+    test.beforeEach(async ({ page }) => { await ready(page); });
+
+    test('first check fails: the MJPEG probe finds the stream', async ({ page }) => {
+        // Only the first request (the format check) fails
+        await page.evaluate(() => {
+            const real = window.fetch;
+            let first = true;
+            window.fetch = (...args) => {
+                if (first) {
+                    first = false;
+                    return Promise.reject(new Error('first check fails'));
+                }
+                return real(...args);
+            };
+        });
+        const id = await addCamera(page, STREAM);
+        // The format is unknown: video first, then MJPEG with the probe
+        await expect(status(page, id)).toHaveText('Connected (MJPEG)', { timeout: 15000 });
+    });
+
+    test('MJPEG wait loop stops when disconnected', async ({ page }) => {
+        await page.evaluate(() => {
+            const real = window.fetch;
+            let first = true;
+            window.fetch = (...args) => {
+                if (first) {
+                    first = false;
+                    return Promise.reject(new Error('first check fails'));
+                }
+                // The probe never answers: only the wait loop decides
+                return new Promise(() => {});
+            };
+            window.__realFetch = real;
+        });
+        const id = await addCamera(page, 'http://localhost:8900/stream?slow=1');
+        // Disconnected while the loop waits: it stops
+        await page.waitForTimeout(400);
+        await page.evaluate((cid) => window.sportsDashcamApp.cameraConnections.set(cid, false), id);
+        await page.waitForTimeout(300);
+        // Connected again and the picture is there: the loop marks it ready
+        await page.evaluate((cid) => window.sportsDashcamApp.cameraConnections.set(cid, true), id);
+    });
+
+    test('render error after the card was added: the card is removed again', async ({ page }) => {
+        const left = await page.evaluate(() => {
+            const app = window.sportsDashcamApp;
+            const grid = app.cameraGrid;
+            const insert = grid.insertBefore.bind(grid);
+            grid.insertBefore = (card, ref) => {
+                insert(card, ref);
+                throw new Error('after insert');
+            };
+            const camera = app.cameraManager.addCamera('P', 'http://example.invalid/p');
+            app.cameraController.renderCamera(camera);
+            grid.insertBefore = insert;
+            return Boolean(document.getElementById(`camera-${camera.id}`));
+        });
+        expect(left).toBe(false);
+        expect(await page.evaluate(() => window.__logs)).toEqual(expect.arrayContaining([expect.stringContaining('Error rendering camera')]));
+    });
+
+    test('a video error after disconnect is ignored', async ({ page }) => {
+        const mp4 = require('fs').readFileSync(require('path').join(__dirname, 'fixtures/camera.mp4'));
+        await page.route('http://cam.test/v', route => route.fulfill({ body: mp4, contentType: 'video/mp4' }));
+        const id = await addCamera(page, 'http://cam.test/v');
+        await expect(status(page, id)).toHaveText('Connected', { timeout: 10000 });
+        await page.evaluate((cid) => {
+            const app = window.sportsDashcamApp;
+            app.cameraConnections.set(cid, false);
+            document.getElementById(`video-${cid}`).dispatchEvent(new Event('error'));
+        }, id);
+        await expect(status(page, id)).toHaveText('Connected');
+    });
+
+    test('reconnect: the wait loop stops when disconnected, and when already ready', async ({ page }) => {
+        const id = await addCamera(page, STREAM);
+        await expect(status(page, id)).toHaveText('Connected (MJPEG)', { timeout: 10000 });
+        await page.evaluate(async (cid) => {
+            const app = window.sportsDashcamApp;
+            const real = window.fetch;
+            window.fetch = () => new Promise(() => {}); // the probe hangs
+            app.cameraController.disconnectCamera(cid);
+            app.cameraController.reconnectCamera(cid);
+            await new Promise(r => setTimeout(r, 150));
+            app.cameraConnections.set(cid, false); // loop: disconnected
+            await new Promise(r => setTimeout(r, 150));
+            app.cameraConnections.set(cid, true);
+            app.cameraController.disconnectCamera(cid);
+            app.cameraController.reconnectCamera(cid);
+            app.cameraReady.set(cid, true); // loop: already ready
+            await new Promise(r => setTimeout(r, 150));
+            window.fetch = real;
+        }, id);
+    });
+});

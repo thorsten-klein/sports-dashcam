@@ -634,3 +634,100 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
         ]));
     });
 });
+
+test.describe('Last gaps: storage errors, small callbacks', () => {
+    test.beforeEach(async ({ page }) => {
+        await ready(page);
+        await catchLogs(page);
+    });
+
+    test('storage: a failing request and a failing cursor reject', async ({ page }) => {
+        const errors = await page.evaluate(async () => {
+            const cm = window.sportsDashcamApp.cacheManager;
+            const out = [];
+            const request = {};
+            const pending = cm._req(request).catch(e => out.push(e.message));
+            request.error = new Error('request failed');
+            request.onerror();
+            await pending;
+            // A cursor that fails while cleaning old recordings
+            const db = cm.db;
+            cm.db = {
+                transaction: () => ({
+                    objectStore: () => ({
+                        index: () => ({
+                            openCursor: () => {
+                                const r = {};
+                                setTimeout(() => { r.error = new Error('cursor failed'); r.onerror(); }, 0);
+                                return r;
+                            }
+                        })
+                    })
+                })
+            };
+            await cm.cleanOldRecordings().catch(e => out.push(e.message));
+            cm.db = db;
+            return out;
+        });
+        expect(errors).toContain('request failed');
+        expect(errors).toContain('cursor failed');
+    });
+
+    test('editor export: a picture that cannot load rejects', async ({ page }) => {
+        const message = await page.evaluate(async () => {
+            const img = document.createElement('img');
+            const waiting = new EditorExport(window.sportsDashcamApp.editorUI, () => {}).ready(img);
+            img.src = 'data:image/png;base64,broken';
+            return waiting.then(() => 'loaded', e => e.message);
+        });
+        expect(message).toBe('Could not load the video');
+    });
+
+    test('editor: speed of a normal video', async ({ page }) => {
+        await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
+            await app.cacheManager.storeClip('sp', 'cam1', file, { type: 'video' });
+            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Sp', clipId: 'sp', label: 'A', duration: 6 });
+            await app.editorUI.open(tag);
+        });
+        await page.locator('#editorSpeed').selectOption('0.5');
+        expect(await page.locator('#editorVideo').evaluate(v => v.playbackRate)).toBe(0.5);
+    });
+
+    test('scene recorder without manual frames (like Firefox) still records', async ({ page }) => {
+        const size = await page.evaluate(async () => {
+            const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
+            const proto = window.CanvasCaptureMediaStreamTrack && CanvasCaptureMediaStreamTrack.prototype;
+            const keep = proto && Object.getOwnPropertyDescriptor(proto, 'requestFrame');
+            if (keep) delete proto.requestFrame;
+            try {
+                return (await SceneRecorder.record(file, 1, 1.5)).blob.size;
+            } finally {
+                if (keep) Object.defineProperty(proto, 'requestFrame', keep);
+            }
+        });
+        expect(size).toBeGreaterThan(0);
+    });
+
+    test('video length that is known only later; an empty segment is skipped', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            // The length is unknown at first, then the "durationchange" brings it
+            const proto = HTMLMediaElement.prototype;
+            const duration = Object.getOwnPropertyDescriptor(proto, 'duration');
+            let reads = 0;
+            Object.defineProperty(proto, 'duration', { configurable: true, get() { reads++; return reads === 1 ? Infinity : 2.5; } });
+            Object.defineProperty(proto, 'ondurationchange', { configurable: true, set(fn) { setTimeout(fn, 10); } });
+            const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
+            const seconds = await Utils.videoDuration(file);
+            Object.defineProperty(proto, 'duration', duration);
+            delete proto.ondurationchange; // the inherited handler property again
+
+            const rec = new VideoRecorder(document.createElement('video'), 'e', {}, window.sportsDashcamApp.cacheManager);
+            rec.recordedChunks = [];
+            await rec._processSegment();
+            return { seconds, segments: rec.segments.length };
+        });
+        expect(result).toEqual({ seconds: 2.5, segments: 0 });
+    });
+});

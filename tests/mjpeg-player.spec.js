@@ -146,7 +146,19 @@ test.describe('Player controls', () => {
         await expect(frameText(page)).toHaveText(/Frame (15|16)\/30/);
         await page.evaluate((x) => document.dispatchEvent(new MouseEvent('mousemove', { clientX: x })), at(0.9));
         await expect(frameText(page)).toContainText('Frame 27/30');
-        await page.evaluate((x) => document.dispatchEvent(new MouseEvent('mouseup', { clientX: x })), at(0.9));
+        // Right after the drag, a click is held back (it must not close the dialog)
+        const stopped = await page.evaluate((x) => {
+            document.dispatchEvent(new MouseEvent('mouseup', { clientX: x }));
+            let reached = false;
+            const dialog = document.getElementById('videoPlayerDialog');
+            const mark = () => { reached = true; };
+            dialog.addEventListener('click', mark);
+            dialog.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            dialog.removeEventListener('click', mark);
+            return !reached;
+        }, at(0.9));
+        expect(stopped).toBe(true);
+        await page.waitForTimeout(150); // the hold ends after 100 ms
         await expect(page.locator('#videoPlayerDialog')).toHaveClass(/active/);
         // Moving without a drag changes nothing
         await page.evaluate((x) => document.dispatchEvent(new MouseEvent('mousemove', { clientX: x })), at(0.1));

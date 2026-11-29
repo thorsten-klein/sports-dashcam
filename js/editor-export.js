@@ -10,7 +10,7 @@
 class EditorExport {
     static MAX_WIDTH = 1920;
 
-    constructor(editor, onProgress = () => {}) {
+    constructor(editor, onProgress) {
         this.editor = editor;
         this.onProgress = onProgress;
         this.cancelled = false;
