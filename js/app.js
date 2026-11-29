@@ -1459,7 +1459,10 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
         this.videoPlayerDialog.classList.remove('active');
         if (this.videoPlayer && this.videoPlayer.pause) {
             this.videoPlayer.pause();
-            this.videoPlayer.src = '';
+            // Free the video and its sound. (src = '' would load the page itself as a video,
+            // and Firefox then does not play the next video.)
+            this.videoPlayer.removeAttribute('src');
+            this.videoPlayer.load();
         }
         this.currentVideoBlob = null;
 

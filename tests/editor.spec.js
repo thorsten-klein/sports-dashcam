@@ -29,9 +29,10 @@ async function addMjpegTag(page, { frames = 20, duration = 2 } = {}) {
     }, { frames, duration });
 }
 
-// WebM tag of about 1.5 s with sound.
-async function addWebmTag(page) {
-    return page.evaluate(async () => {
+// WebM tag of about 1.5 s, with sound unless `sound` is false.
+// Headless Firefox (no sound device) stalls videos with sound after the first one.
+async function addWebmTag(page, { sound = true } = {}) {
+    return page.evaluate(async (sound) => {
         const app = window.sportsDashcamApp;
         const c = document.createElement('canvas');
         c.width = 160;
@@ -45,7 +46,7 @@ async function addWebmTag(page) {
         const dest = ac.createMediaStreamDestination();
         osc.connect(dest);
         osc.start();
-        dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+        if (sound) dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
         const rec = new MediaRecorder(stream, { mimeType: 'video/webm' });
         const chunks = [];
         rec.ondataavailable = e => chunks.push(e.data);
@@ -59,7 +60,7 @@ async function addWebmTag(page) {
         app.tagUI.renderTag(tag);
         app.tagUI.updateTagsEmptyState();
         return tag.id;
-    });
+    }, sound);
 }
 
 const openInEditor = (page, clipId) => page.evaluate((id) => {
@@ -93,7 +94,7 @@ test.describe('Editor', () => {
         await expect(page.locator('#editorEmpty')).toBeVisible();
         await expect(page.locator('#editorMain')).toBeHidden();
 
-        await addWebmTag(page);
+        await addWebmTag(page, { sound: false });
         await page.locator('#tagsTab').click();
         await page.locator('#tagsList .tag-item').first().click({ position: { x: 300, y: 20 } });
         await page.locator('#openInEditor').click();

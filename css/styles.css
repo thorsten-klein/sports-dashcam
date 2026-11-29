@@ -72,7 +72,7 @@ body {
 .header-content {
     max-width: 1400px;
     margin: 0 auto;
-    padding: 16px 24px;
+    padding: 6px 16px; /* low, to leave room for the content */
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -81,8 +81,8 @@ body {
 .app-title {
     display: flex;
     align-items: center;
-    gap: 12px;
-    font-size: 22px;
+    gap: 10px;
+    font-size: 18px;
     font-weight: 700;
     letter-spacing: 1px;
     text-transform: uppercase;
@@ -93,7 +93,7 @@ body {
 }
 
 .app-title .material-icons {
-    font-size: 32px;
+    font-size: 24px;
     -webkit-text-fill-color: #38bdf8;
     filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.6));
 }
@@ -222,7 +222,7 @@ body {
 .main-tab {
     flex: 1;
     max-width: 300px;
-    padding: 16px 12px;
+    padding: 8px 12px;
     background: transparent;
     border: none;
     border-bottom: 2px solid transparent;
@@ -1123,7 +1123,7 @@ body {
 }
 
 .dialog-header {
-    padding: 24px 24px 16px;
+    padding: 12px 16px 10px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -1133,8 +1133,13 @@ body {
     flex-shrink: 0;
 }
 
+.dialog-header .icon-button {
+    width: 32px;
+    height: 32px;
+}
+
 .dialog-header h2 {
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 600;
     letter-spacing: 0.5px;
     color: var(--on-surface);
@@ -1824,12 +1829,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 @media (max-width: 768px) {
-    .header-content {
-        padding: 12px 16px;
-    }
-
     .app-title {
-        font-size: 20px;
+        font-size: 16px;
     }
 
     .tag-button {
