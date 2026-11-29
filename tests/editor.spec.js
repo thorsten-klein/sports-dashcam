@@ -952,6 +952,24 @@ test.describe('Editor tools and keys', () => {
         expect(after[1][0]).toBeGreaterThan(before[1][0] + 0.02);
     });
 
+    test('fullscreen button: the Editor fills the screen and plays; again: back', async ({ page }) => {
+        const stageBefore = await page.locator('.editor-stage').boundingBox();
+        await page.locator('#editorFullscreen').click();
+        await expect.poll(() => page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id)).toBe('editorMain');
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active)).toBe(true); // plays
+        await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('fullscreen_exit');
+        // Tools and controls stay; the picture is bigger; the freeze list is hidden
+        await expect(page.locator('#editorTools')).toBeVisible();
+        await expect(page.locator('#editorPlay')).toBeVisible();
+        await expect(page.locator('#editorFreezeList')).toBeHidden();
+        const stage = await page.locator('.editor-stage').boundingBox();
+        expect(stage.height).toBeGreaterThan(stageBefore.height);
+
+        await page.locator('#editorFullscreen').click();
+        await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+        await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('fullscreen');
+    });
+
     test('Export frame saves the frame with its drawings as PNG', async ({ page }) => {
         await page.locator('#editorSeek').fill('0.5');
         await page.keyboard.press('r');

@@ -26,6 +26,9 @@ class CameraController {
         document.getElementById('editCameraName').value = camera.name;
         document.getElementById('editCameraUrl').value = camera.url;
         document.getElementById('editCameraUrlGroup').classList.toggle('hidden', this.isPhoneCamera(camera));
+        // Phone cameras: the size the phone sends
+        document.getElementById('editCameraResolutionGroup').classList.toggle('hidden', !this.isPhoneCamera(camera));
+        document.getElementById('editCameraResolution').value = String(camera.resolution || '');
 
         // Update rotation display
         const rotation = camera.rotation || 0;
@@ -105,6 +108,14 @@ class CameraController {
         }
 
         const oldUrl = camera.url;
+
+        // Phone cameras: tell the phone the new size at once
+        if (this.isPhoneCamera(camera)) {
+            const resolution = Number(document.getElementById('editCameraResolution').value) || null;
+            this.app.cameraManager.updateCamera(this.currentCameraId, { resolution });
+            const receiver = this.phoneReceivers.get(this.currentCameraId);
+            if (receiver) receiver.setResolution(resolution);
+        }
 
         // Update camera in manager
         this.app.cameraManager.updateCamera(this.currentCameraId, {
@@ -1205,11 +1216,13 @@ class CameraController {
         if (handover) {
             // Camera was just added from the dialog: keep its connection.
             const receiver = Object.assign(handover.receiver, callbacks);
+            receiver.setResolution(camera.resolution);
             this.phoneReceivers.set(camera.id, receiver);
             if (receiver.lastStatus) callbacks.onStatus(receiver.lastStatus);
             if (handover.stream) this.attachPhoneStream(camera.id, handover.stream);
         } else {
             const receiver = new PhoneReceiver(camera.peerId, callbacks);
+            receiver.setResolution(camera.resolution);
             this.phoneReceivers.set(camera.id, receiver);
             receiver.start();
         }

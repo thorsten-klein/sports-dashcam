@@ -48,6 +48,9 @@ class EditorUI {
         document.getElementById('editorExportCancel').addEventListener('click', () => this.exporter.cancel());
         this.speed.addEventListener('change', () => this.player.setSpeed(Number(this.speed.value)));
         this.seekBar.addEventListener('input', () => this.seek(Number(this.seekBar.value)));
+        this.fullscreenBtn = document.getElementById('editorFullscreen');
+        this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
+        document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
 
         // Ctrl+Z / Ctrl+Y (also Cmd on Mac, and Ctrl+Shift+Z) while the Editor is open
         document.addEventListener('keydown', (e) => this.onKey(e));
@@ -171,6 +174,31 @@ class EditorUI {
             // Space must not also "click" the button that has the focus
             if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
         }
+    }
+
+    /**
+     * Fullscreen: the Editor (tools, picture with drawings, controls) fills the
+     * screen, and the video plays. Again (or Escape): back.
+     */
+    async toggleFullscreen() {
+        if (document.fullscreenElement === this.main) {
+            await document.exitFullscreen().catch(() => {});
+            return;
+        }
+        try {
+            await this.main.requestFullscreen({ navigationUI: 'hide' });
+        } catch (error) {
+            console.warn('Fullscreen failed:', error);
+            return;
+        }
+        if (this.runner && !this.runner.active) this.runner.play();
+    }
+
+    updateFullscreenButton() {
+        const on = document.fullscreenElement === this.main;
+        this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'fullscreen_exit' : 'fullscreen';
+        this.fullscreenBtn.title = on ? 'Exit fullscreen' : 'Play in fullscreen';
+        this.drawing.render(); // new picture size
     }
 
     togglePlay() {

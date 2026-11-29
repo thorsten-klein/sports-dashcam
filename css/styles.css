@@ -24,7 +24,10 @@
 
     --border-radius: 16px;
     --border-radius-sm: 10px;
-    --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    /* Not "all": animating sizes makes the browser lay out the page each frame (slow on tablets) */
+    --transition: background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+        color 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+        transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Reset and base styles */
@@ -68,7 +71,6 @@ body {
     background-image:
         radial-gradient(ellipse at 20% 0%, rgba(14, 165, 233, 0.08) 0%, transparent 50%),
         radial-gradient(ellipse at 80% 100%, rgba(129, 140, 248, 0.06) 0%, transparent 50%);
-    background-attachment: fixed;
     color: var(--on-surface);
     line-height: 1.6;
     overflow-x: hidden;
@@ -226,10 +228,10 @@ body {
     overflow: hidden;
 }
 
+/* No backdrop-filter (blur) anywhere: it is slow on tablets, above all over live video */
 .main-header {
     padding: 0;
-    background: rgba(15, 23, 42, 0.8);
-    backdrop-filter: blur(12px);
+    background: rgba(15, 23, 42, 0.96);
     border-bottom: 1px solid var(--outline);
     display: flex;
     justify-content: space-between;
@@ -705,8 +707,6 @@ body {
 /* Camera Card */
 .camera-card {
     background: var(--surface-glass);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     border-radius: var(--border-radius);
     border: 1px solid rgba(148, 163, 184, 0.12);
     box-shadow: var(--elevation-1), inset 0 1px 0 rgba(255,255,255,0.04);
@@ -727,8 +727,6 @@ body {
 /* Add Camera Card */
 .add-camera-card {
     background: rgba(14, 165, 233, 0.03);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
     border-radius: var(--border-radius);
     overflow: hidden;
     transition: var(--transition);
@@ -1128,8 +1126,7 @@ body {
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(4px);
+    background: rgba(0, 0, 0, 0.8);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1306,7 +1303,7 @@ input[type="range"]::-moz-range-thumb {
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
 }
 
 .mjpeg-control-btn:hover {
@@ -1543,7 +1540,7 @@ input[type="range"]::-moz-range-thumb {
     color: white;
     cursor: pointer;
     border: 3px solid transparent;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
     flex-shrink: 0;
     opacity: 0.3;
     filter: grayscale(50%);
@@ -1604,7 +1601,7 @@ input[type="range"]::-moz-range-thumb {
     font-size: 14px;
     color: white;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
     flex-shrink: 0;
 }
 
@@ -1835,7 +1832,6 @@ input[type="range"]::-moz-range-thumb {
     left: 50%;
     transform: translateX(-50%);
     background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.95));
-    backdrop-filter: blur(16px);
     color: var(--on-surface);
     padding: 12px 24px;
     border-radius: 24px;
@@ -1866,7 +1862,6 @@ input[type="range"]::-moz-range-thumb {
     right: 0;
     bottom: 0;
     background: rgba(8, 12, 24, 0.95);
-    backdrop-filter: blur(20px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1969,9 +1964,7 @@ input[type="range"]::-moz-range-thumb {
     max-width: 1400px;
     z-index: 90;
     padding: 16px 20px;
-    background: rgba(8, 12, 24, 0.7);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: rgba(8, 12, 24, 0.9);
     border-radius: 50px;
     border: 1px solid rgba(148, 163, 184, 0.1);
     box-shadow: 0 8px 40px rgba(0,0,0,0.5), 0 0 0 1px rgba(14, 165, 233, 0.08);
@@ -2061,7 +2054,6 @@ input[type="range"]::-moz-range-thumb {
     transform: translate(-50%, -50%);
     padding: 24px 32px;
     background: linear-gradient(145deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.95));
-    backdrop-filter: blur(16px);
     border: 1px solid rgba(14, 165, 233, 0.2);
     border-radius: var(--border-radius-sm);
     box-shadow: var(--elevation-3);
@@ -2524,6 +2516,27 @@ input[type="range"]::-moz-range-thumb {
     width: 100%;
     margin: 12px 0 8px;
     accent-color: var(--primary-color);
+}
+
+/* Editor in fullscreen: the picture takes all room left by the tools and controls */
+.editor-main:fullscreen {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    background: var(--background);
+}
+
+.editor-main:fullscreen .editor-stage {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+}
+
+.editor-main:fullscreen .editor-title,
+.editor-main:fullscreen .editor-freeze-list,
+.editor-main:fullscreen .editor-export-actions {
+    display: none;
 }
 
 .editor-controls {

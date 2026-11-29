@@ -1808,7 +1808,7 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
                 // Create video stream from canvas
                 const stream = canvas.captureStream(15); // 15 FPS
                 const mediaRecorder = new MediaRecorder(stream, {
-                    mimeType: 'video/webm;codecs=vp9',
+                    mimeType: 'video/webm;codecs=vp8', // fast, and every browser has it
                     videoBitsPerSecond: 2500000
                 });
 

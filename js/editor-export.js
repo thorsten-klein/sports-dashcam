@@ -104,8 +104,8 @@ class EditorExport {
 
     static mimeType(stream) {
         const types = stream.getAudioTracks().length
-            ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
-            : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+            ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm']
+            : ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'];
         return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
     }
 }

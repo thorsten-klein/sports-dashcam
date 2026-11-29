@@ -173,22 +173,30 @@ class VideoRecorder extends BaseRecorder {
 
         // Note: isRecording is still false here. It is set after this returns.
         // So only stop when stop() has removed the canvas.
-        const drawFrame = () => {
+        // Draw 30 times a second, like the stream takes it. (Each screen frame
+        // would be up to 120 times a second on tablets, per camera.)
+        let last = -Infinity;
+        const drawFrame = (now = performance.now()) => {
             if (!this.rotationCanvas) return;
-            ctx.save();
-            ctx.clearRect(0, 0, this.rotationCanvas.width, this.rotationCanvas.height);
-            ctx.translate(this.rotationCanvas.width / 2, this.rotationCanvas.height / 2);
-            this.applyCanvasTransform(ctx, sourceWidth, sourceHeight);
-            ctx.restore();
+            if (now - last >= 1000 / 30 - 2) {
+                last = now;
+                ctx.save();
+                ctx.clearRect(0, 0, this.rotationCanvas.width, this.rotationCanvas.height);
+                ctx.translate(this.rotationCanvas.width / 2, this.rotationCanvas.height / 2);
+                this.applyCanvasTransform(ctx, sourceWidth, sourceHeight);
+                ctx.restore();
+            }
             requestAnimationFrame(drawFrame);
         };
         drawFrame();
         return this.rotationCanvas.captureStream(30);
     }
 
+    // VP8 first: it is much faster to encode than VP9. Recording runs all the
+    // time, and VP9 made tablets slow (the phone camera sends 1080p).
     _getMediaRecorderOptions(hasAudio = false) {
-        const withAudio = hasAudio ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'] : [];
-        const mimeTypes = [...withAudio, 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+        const withAudio = hasAudio ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus'] : [];
+        const mimeTypes = [...withAudio, 'video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm', 'video/mp4'];
         for (const mimeType of mimeTypes) {
             if (MediaRecorder.isTypeSupported(mimeType)) {
                 return { mimeType };
@@ -349,15 +357,21 @@ class MjpegRecorder extends BaseRecorder {
         try {
             const sourceWidth = this.videoElement.naturalWidth || this.videoElement.width || 640;
             const sourceHeight = this.videoElement.naturalHeight || this.videoElement.height || 480;
-            const canvas = document.createElement('canvas');
+            // One canvas per camera, used again for each frame (15 a second):
+            // a new one each time is work for the garbage collector
+            if (!this.captureCanvas) this.captureCanvas = document.createElement('canvas');
+            const canvas = this.captureCanvas;
             const ctx = canvas.getContext('2d');
 
-            if (this.rotation === 90 || this.rotation === 270) {
-                canvas.width = sourceHeight;
-                canvas.height = sourceWidth;
+            const turned = this.rotation === 90 || this.rotation === 270;
+            const width = turned ? sourceHeight : sourceWidth;
+            const height = turned ? sourceWidth : sourceHeight;
+            // Setting the size clears it; only do it when the size changes
+            if (canvas.width !== width || canvas.height !== height) {
+                canvas.width = width;
+                canvas.height = height;
             } else {
-                canvas.width = sourceWidth;
-                canvas.height = sourceHeight;
+                ctx.clearRect(0, 0, width, height);
             }
 
             ctx.save();

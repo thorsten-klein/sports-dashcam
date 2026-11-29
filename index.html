@@ -345,6 +345,9 @@
                                             <option value="2">2×</option>
                                         </select>
                                     </label>
+                                    <button class="icon-button" id="editorFullscreen" title="Play in fullscreen">
+                                        <span class="material-icons">fullscreen</span>
+                                    </button>
                                 </div>
                                 <div class="editor-freeze-list" id="editorFreezeList"></div>
                                 <div class="editor-export-actions">
@@ -441,6 +444,7 @@
                 <div class="form-group">
                     <label for="phoneResolution">Resolution</label>
                     <select id="phoneResolution">
+                        <option value="480">480p</option>
                         <option value="720">720p (HD)</option>
                         <option value="1080">1080p (Full HD)</option>
                         <option value="1440">1440p (QHD)</option>
@@ -450,8 +454,13 @@
                 <div class="form-group">
                     <label for="phoneFrameRate">Frame rate</label>
                     <select id="phoneFrameRate">
+                        <option value="10">10 fps</option>
+                        <option value="15">15 fps</option>
+                        <option value="20">20 fps</option>
                         <option value="24">24 fps</option>
+                        <option value="25">25 fps</option>
                         <option value="30">30 fps</option>
+                        <option value="50">50 fps</option>
                         <option value="60">60 fps</option>
                     </select>
                 </div>
@@ -606,6 +615,18 @@
                     <label for="editCameraUrl">Stream URL</label>
                     <input type="url" id="editCameraUrl" placeholder="http://192.168.1.100:8080/video" required>
                     <small class="form-hint">Supported formats: MJPEG, MP4, HLS (HTTP/HTTPS)</small>
+                </div>
+                <div class="form-group hidden" id="editCameraResolutionGroup">
+                    <label for="editCameraResolution">Resolution</label>
+                    <select id="editCameraResolution">
+                        <option value="">Phone decides</option>
+                        <option value="480">480p</option>
+                        <option value="720">720p (HD)</option>
+                        <option value="1080">1080p (Full HD)</option>
+                        <option value="1440">1440p (QHD)</option>
+                        <option value="2160">2160p (4K)</option>
+                    </select>
+                    <small class="form-hint">The phone sends this size. Smaller is less work for this device: smoother, also while recording.</small>
                 </div>
                 <div class="form-group">
                     <label>Preview</label>
