@@ -1015,7 +1015,8 @@ test.describe('Editor tools and keys', () => {
         await page.evaluate(() => { const s = document.getElementById('editorSpeed'); s.value = '0.25'; s.dispatchEvent(new Event('change')); });
         await page.locator('#editorStagePlay').click();
         await expect(page.locator('#editorStage')).toHaveClass(/idle/, { timeout: 5000 });
-        expect(await bar.evaluate(el => getComputedStyle(el).opacity)).toBe('0');
+        // It fades out (0.3 s): wait until it is gone
+        await expect.poll(() => bar.evaluate(el => Number(getComputedStyle(el).opacity))).toBeLessThan(0.01);
         await page.mouse.move(box.x + 50, box.y + 50);
         await expect(page.locator('#editorStage')).not.toHaveClass(/idle/);
 

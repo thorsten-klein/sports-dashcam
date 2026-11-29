@@ -10,17 +10,9 @@ async function ready(page) {
     await page.waitForFunction(() => window.sportsDashcamApp);
     await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.evaluate(() => {
-        // Count delayed reloads instead of reloading
+        // Count reloads instead of reloading (see app.reloadPage)
         window.__reloads = 0;
-        const later = window.setTimeout;
-        window.__realSetTimeout = later;
-        window.setTimeout = (fn, ms, ...args) => {
-            if (String(fn).includes('location.reload')) {
-                window.__reloads++;
-                return 0;
-            }
-            return later(fn, ms, ...args);
-        };
+        window.sportsDashcamApp.reloadPage = () => { window.__reloads++; };
         window.__logs = [];
         for (const level of ['error', 'warn']) console[level] = (...args) => window.__logs.push(String(args[0]));
     });
@@ -63,7 +55,7 @@ test.describe('App: project, settings and start', () => {
         await page.locator('#newProject').click();
         await page.locator('#modalOk').click();
         await expect(toast(page)).toContainText('New project');
-        expect(await reloads(page)).toBe(1);
+        await expect.poll(() => reloads(page), { timeout: 3000 }).toBe(1);
     });
 
     test('export and open a project (no reload in the test)', async ({ page }) => {
@@ -75,20 +67,16 @@ test.describe('App: project, settings and start', () => {
         await page.locator('#openProjectInput').setInputFiles(path);
         await page.locator('#modalOk').click();
         await expect(toast(page)).toContainText('Opened project with 0 videos');
-        expect(await reloads(page)).toBe(1);
+        await expect.poll(() => reloads(page), { timeout: 3000 }).toBe(1);
     });
 
-    test('restore settings from a backup file, then the page reloads', async ({ page }) => {
+    test('restore settings from a backup file', async ({ page }) => {
         const backup = { version: 1, cameras: [{ id: 'c1', name: 'Restored', url: 'http://example.invalid' }], settings: { preTagDuration: 7, postTagDuration: 2 }, tags: [] };
-        await page.evaluate(() => { window.setTimeout = window.__realSetTimeout; }); // this one really reloads
         await page.locator('#restoreFileInput').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
-        const reloaded = page.waitForEvent('load');
         await page.locator('#modalOk').click();
         await expect(toast(page)).toContainText('Settings restored');
-        await reloaded;
-        await page.waitForFunction(() => window.sportsDashcamApp);
-        await page.evaluate(() => window.sportsDashcamApp.ready);
-        expect(await page.evaluate(() => window.sportsDashcamApp.settings.preTagDuration)).toBe(7);
+        await expect.poll(() => reloads(page), { timeout: 3000 }).toBe(1);
+        expect(await page.evaluate(() => [window.sportsDashcamApp.settings.preTagDuration, window.sportsDashcamApp.tagManager.getAllTags().length])).toEqual([7, 0]);
     });
 
     test('a failing start is logged', async ({ page }) => {
