@@ -181,13 +181,14 @@ test.describe('Add Camera on a touch screen', () => {
     await page.waitForFunction(() => window.sportsDashcamApp);
     await page.locator('#addFirstCamera').click();
     await expect(page.locator('#addCameraDialog')).toHaveClass(/active/);
-    await expect(page.locator('#cameraName')).not.toBeFocused();
+    // The focus in the page (not if the browser window is active: that varies in CI)
+    expect(await page.evaluate(() => document.activeElement.id)).not.toBe('cameraName');
   });
 
   test('without a touch screen the name still gets the focus', async ({ page }) => {
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);
     await page.locator('#addFirstCamera').click();
-    await expect(page.locator('#cameraName')).toBeFocused();
+    await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe('cameraName');
   });
 });
