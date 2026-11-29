@@ -2518,6 +2518,105 @@ input[type="range"]::-moz-range-thumb {
     accent-color: var(--primary-color);
 }
 
+/* Button on the picture: only the video (with its drawings) in fullscreen */
+.editor-stage-fullscreen {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    z-index: 6;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.editor-stage-fullscreen:hover {
+    background: rgba(0, 0, 0, 0.8);
+}
+
+.editor-stage:fullscreen {
+    height: 100%;
+    border-radius: 0;
+}
+
+.editor-stage:fullscreen .editor-stage-fullscreen {
+    display: none; /* the controls have their own exit button */
+}
+
+/* Player controls of the video fullscreen, like a video player */
+.editor-stage-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 7;
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 24px 16px 12px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+    color: #ffffff;
+    transition: opacity 0.3s ease;
+}
+
+.editor-stage:fullscreen .editor-stage-bar {
+    display: flex;
+}
+
+/* Playing and nobody moves: hide the controls and the pointer */
+.editor-stage.idle .editor-stage-bar {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.editor-stage.idle .editor-canvas {
+    cursor: none;
+}
+
+.editor-stage-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.editor-stage-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+.editor-stage-btn .material-icons {
+    font-size: 28px;
+}
+
+.editor-stage-time {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.editor-stage-seek {
+    flex: 1;
+    accent-color: var(--primary-color);
+}
+
+.editor-stage:fullscreen .editor-canvas {
+    cursor: pointer; /* a tap plays or pauses */
+}
+
 /* Editor in fullscreen: the picture takes all room left by the tools and controls */
 .editor-main:fullscreen {
     display: flex;

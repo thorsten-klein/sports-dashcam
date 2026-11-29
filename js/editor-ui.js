@@ -50,6 +50,20 @@ class EditorUI {
         this.seekBar.addEventListener('input', () => this.seek(Number(this.seekBar.value)));
         this.fullscreenBtn = document.getElementById('editorFullscreen');
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
+        this.stage = document.getElementById('editorStage');
+        this.stageFullscreenBtn = document.getElementById('editorStageFullscreen');
+        this.stageFullscreenBtn.addEventListener('click', () => this.toggleFullscreen(this.stage));
+        // Player controls of the video fullscreen
+        this.stageBar = {
+            play: document.getElementById('editorStagePlay'),
+            time: document.getElementById('editorStageTime'),
+            seek: document.getElementById('editorStageSeek')
+        };
+        this.stageBar.play.addEventListener('click', () => this.togglePlay());
+        this.stageBar.seek.addEventListener('input', () => this.seek(Number(this.stageBar.seek.value)));
+        document.getElementById('editorStageExit').addEventListener('click', () => document.exitFullscreen().catch(() => {}));
+        // Moving or tapping shows the controls; while playing they hide after a while
+        ['pointermove', 'pointerdown'].forEach(name => this.stage.addEventListener(name, () => this.wakeStageBar()));
         document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
 
         // Ctrl+Z / Ctrl+Y (also Cmd on Mac, and Ctrl+Shift+Z) while the Editor is open
@@ -164,6 +178,14 @@ class EditorUI {
             return;
         }
         if (e.altKey) return;
+        // Only the video in fullscreen: Space plays or pauses, other keys do nothing
+        if (this.drawing.viewOnly) {
+            if (key === ' ') {
+                e.preventDefault();
+                this.togglePlay();
+            }
+            return;
+        }
         if (key === 'f') {
             e.preventDefault();
             this.drawing.addFreeze(this.player.time);
@@ -177,27 +199,41 @@ class EditorUI {
     }
 
     /**
-     * Fullscreen: the Editor (tools, picture with drawings, controls) fills the
-     * screen, and the video plays. Again (or Escape): back.
+     * Fullscreen (it does not start playing). Again (or Escape): back.
+     * `element`: the Editor (tools, picture, controls; the default) or only the
+     * picture with the drawings (this.stage): then a tap plays or pauses.
      */
-    async toggleFullscreen() {
-        if (document.fullscreenElement === this.main) {
+    async toggleFullscreen(element = this.main) {
+        if (document.fullscreenElement === element) {
             await document.exitFullscreen().catch(() => {});
             return;
         }
         try {
-            await this.main.requestFullscreen({ navigationUI: 'hide' });
+            await element.requestFullscreen({ navigationUI: 'hide' });
         } catch (error) {
             console.warn('Fullscreen failed:', error);
-            return;
         }
-        if (this.runner && !this.runner.active) this.runner.play();
+    }
+
+    /** Show the controls of the video fullscreen; while playing, hide them after 2.5 s. */
+    wakeStageBar() {
+        this.stage.classList.remove('idle');
+        clearTimeout(this.idleTimer);
+        this.idleTimer = setTimeout(() => {
+            if (this.drawing.viewOnly && this.runner && this.runner.active) this.stage.classList.add('idle');
+        }, 2500);
     }
 
     updateFullscreenButton() {
         const on = document.fullscreenElement === this.main;
         this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'fullscreen_exit' : 'fullscreen';
         this.fullscreenBtn.title = on ? 'Exit fullscreen' : 'Play in fullscreen';
+        // Only the video: watching, no drawing
+        const video = document.fullscreenElement === this.stage;
+        this.drawing.viewOnly = video;
+        if (video) this.wakeStageBar();
+        this.stageFullscreenBtn.querySelector('.material-icons').textContent = video ? 'fullscreen_exit' : 'fullscreen';
+        this.stageFullscreenBtn.title = video ? 'Exit fullscreen' : 'Play only the video in fullscreen';
         this.drawing.render(); // new picture size
     }
 
@@ -231,6 +267,13 @@ class EditorUI {
         this.timeLabel.textContent = `${EditorUI.clock(time)} / ${EditorUI.clock(duration)}${frame}`;
         this.playBtn.querySelector('.material-icons').textContent = active ? 'pause' : 'play_arrow';
         this.playBtn.title = active ? 'Pause' : 'Play';
+        // The same on the controls of the video fullscreen
+        this.stageBar.seek.max = duration || 0;
+        this.stageBar.seek.value = time;
+        this.stageBar.time.textContent = `${EditorUI.clock(time)} / ${EditorUI.clock(duration)}`;
+        this.stageBar.play.querySelector('.material-icons').textContent = active ? 'pause' : 'play_arrow';
+        this.stageBar.play.title = active ? 'Pause' : 'Play';
+        if (!active) this.stage.classList.remove('idle'); // paused: controls stay
         this.renderMarkers();
         this.drawing.render();
     }

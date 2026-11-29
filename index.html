@@ -277,12 +277,29 @@
                                         <button class="icon-button" id="editorSettingsBtn" title="Editor settings: place the field on the video">
                                             <span class="material-icons">settings</span>
                                         </button>
+                                        <button class="icon-button" id="editorFullscreen" title="Play in fullscreen">
+                                            <span class="material-icons">fullscreen</span>
+                                        </button>
                                     </div>
                                 </div>
-                                <div class="editor-stage">
+                                <div class="editor-stage" id="editorStage">
                                     <video id="editorVideo" class="hidden" playsinline></video>
                                     <img id="editorImage" class="hidden" alt="">
                                     <canvas class="editor-canvas" id="editorCanvas"></canvas>
+                                    <button class="editor-stage-fullscreen" id="editorStageFullscreen" title="Play only the video in fullscreen">
+                                        <span class="material-icons">fullscreen</span>
+                                    </button>
+                                    <!-- Player controls, only when the video alone is fullscreen -->
+                                    <div class="editor-stage-bar" id="editorStageBar">
+                                        <button class="editor-stage-btn" id="editorStagePlay" title="Play">
+                                            <span class="material-icons">play_arrow</span>
+                                        </button>
+                                        <span class="editor-stage-time" id="editorStageTime">0:00.00 / 0:00.00</span>
+                                        <input type="range" class="editor-stage-seek" id="editorStageSeek" min="0" max="0" step="0.01" value="0">
+                                        <button class="editor-stage-btn" id="editorStageExit" title="Exit fullscreen">
+                                            <span class="material-icons">fullscreen_exit</span>
+                                        </button>
+                                    </div>
                                     <input type="text" class="editor-text-input hidden" id="editorTextInput" placeholder="Text, then Enter">
                                     <div class="editor-size-controls hidden" id="editorSizeControls">
                                         <button data-step="-1" title="Smaller">−</button>
@@ -345,9 +362,6 @@
                                             <option value="2">2×</option>
                                         </select>
                                     </label>
-                                    <button class="icon-button" id="editorFullscreen" title="Play in fullscreen">
-                                        <span class="material-icons">fullscreen</span>
-                                    </button>
                                 </div>
                                 <div class="editor-freeze-list" id="editorFreezeList"></div>
                                 <div class="editor-export-actions">
