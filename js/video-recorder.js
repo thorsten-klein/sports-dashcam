@@ -62,10 +62,6 @@ class BaseRecorder {
         ctx.drawImage(this.videoElement, -sourceWidth / 2, -sourceHeight / 2, sourceWidth, sourceHeight);
     }
 
-    getSegmentsForTag() {
-        return this.segments;
-    }
-
     async createFullVideo(sessionId, startTime) {
         const endTime = Date.now();
         try {
@@ -281,32 +277,6 @@ class VideoRecorder extends BaseRecorder {
         }
     }
 
-    async saveClip() {
-        if (this.segments.length === 0) return { success: false, error: 'No video segments available. Start recording first.' };
-        const timestamp = Utils.formatTimestamp(new Date(), '_');
-        return this._saveRealVideo(`video_${timestamp}_${this.cameraId}`);
-    }
-
-    async _saveRealVideo(filename) {
-        try {
-            const combinedBlob = await this._joinSegments(this.segments.map(s => s.blob));
-            const ext = combinedBlob.type.includes('mp4') ? 'mp4' : 'webm';
-            const fullFilename = `${filename}.${ext}`;
-            const url = URL.createObjectURL(combinedBlob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = fullFilename;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(() => URL.revokeObjectURL(url), 100);
-            const durationSeconds = this.segments.reduce((sum, s) => sum + s.duration, 0);
-            return { success: true, filename: fullFilename, size: combinedBlob.size, duration: durationSeconds.toFixed(1), segments: this.segments.length };
-        } catch (error) {
-            console.error('Error saving video:', error);
-            return { success: false, error: error.message };
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------

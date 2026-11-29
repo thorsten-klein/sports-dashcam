@@ -84,13 +84,6 @@ class TagManager extends LocalStorageRepository {
     }
 
     /**
-     * Get tags for a specific camera
-     */
-    getTagsByCamera(cameraId) {
-        return this.tags.filter(t => t.cameraId === cameraId);
-    }
-
-    /**
      * Clear all tags - caller is responsible for user confirmation.
      */
     clearAll() {
@@ -105,15 +98,4 @@ class TagManager extends LocalStorageRepository {
         return this.tags.length;
     }
 
-    /**
-     * Get total storage used (in bytes)
-     */
-    getStorageSize() {
-        try {
-            const data = localStorage.getItem(this.storageKey);
-            return data ? new Blob([data]).size : 0;
-        } catch {
-            return 0;
-        }
-    }
 }
