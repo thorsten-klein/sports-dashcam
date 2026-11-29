@@ -122,4 +122,16 @@ test.describe('Settings Management', () => {
     const detector = page.locator('#hotkeyDetector');
     await expect(detector).toHaveClass(/hidden/);
   });
+
+  test('shows the active tag buttons for the chosen number', async ({ page }) => {
+    await page.locator('#settingsBtn').click();
+    const chips = page.locator('#tagCountPreview .tag-count-chip');
+    await expect(chips).toHaveText(['A', 'B', 'C', 'D']);
+    await page.locator('#tagLabelIncrease').click();
+    await expect(chips).toHaveText(['A', 'B', 'C', 'D', 'E']);
+    await page.locator('#tagLabelCount').fill('2');
+    await expect(chips).toHaveText(['A', 'B']);
+    await page.locator('#tagLabelCount').fill('');
+    await expect(chips).toHaveText(['A']);
+  });
 });

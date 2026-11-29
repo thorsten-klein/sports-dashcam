@@ -58,6 +58,49 @@ class SettingsController {
         this.preTagInput = document.getElementById('preTagDuration');
         this.postTagInput = document.getElementById('postTagDuration');
         this.tagLabelCountInput = document.getElementById('tagLabelCount');
+        this.viewAngleInput = document.getElementById('editorViewAngle');
+        this.freezeInput = document.getElementById('editorFreezeSeconds');
+        this.lineWidthInput = document.getElementById('editorLineWidth');
+        this.viewAngleInput.addEventListener('input', () => this.renderAnglePreview());
+        this.angleModeButtons = document.querySelectorAll('[data-angle-mode]');
+        this.angleModeButtons.forEach(button => button.addEventListener('click', () => this.setAngleMode(button.dataset.angleMode)));
+    }
+
+    /** View angle: 'basic' (17°, same shape everywhere), 'none' (from above, 90°) or 'custom' (slider and preview). */
+    setAngleMode(mode) {
+        this.angleMode = mode;
+        this.angleModeButtons.forEach(button => button.classList.toggle('active', button.dataset.angleMode === mode));
+        document.getElementById('editorViewAngleCustom').classList.toggle('hidden', mode !== 'custom');
+    }
+
+    /** Show how a circle on the pitch looks at the chosen view angle. */
+    renderAnglePreview() {
+        const angle = Number(this.viewAngleInput.value);
+        document.getElementById('editorViewAngleValue').textContent = `${angle}°`;
+        const canvas = document.getElementById('editorAnglePreview');
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#2e7d32'; // pitch
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = 'rgba(255, 235, 59, 0.25)';
+        ctx.strokeStyle = '#FFEB3B';
+        ctx.lineWidth = 3;
+
+        // A circle and a rectangle on the pitch, seen by the default camera
+        const picture = { x: 0, y: 0, w: canvas.width, h: canvas.height };
+        const view = { field: EditorDrawing.defaultField(angle, canvas.width / canvas.height) };
+        const ground = (x, y) => PitchField.toPicture(view.field, PitchField.toGround(view.field, [x, y]));
+        const shapes = [
+            { tool: 'circle', points: [[0.3, 0.55], ground(0.38, 0.55)] },
+            { tool: 'rect', points: [[0.55, 0.3], [0.85, 0.85]] }
+        ];
+        shapes.forEach(shape => {
+            ctx.beginPath();
+            EditorDrawing.outline(shape, picture, view).forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        });
     }
 
     // ── Persistence ──────────────────────────────────────────────────────────
@@ -68,7 +111,12 @@ class SettingsController {
             postTagDuration: 2,
             hotkeys: DEFAULT_HOTKEYS,
             tagLabelCount: 4,
-            enabledTags: ['A', 'B', 'C', 'D']
+            enabledTags: ['A', 'B', 'C', 'D'],
+            // Editor drawing
+            editorViewAngleMode: 'basic', // 'basic': 17°, same shape everywhere; 'none': from above (90°); 'custom'
+            editorViewAngle: 17, // default camera on the middle line, looking down 17°
+            editorFreezeSeconds: 3,
+            editorLineWidth: 4
         };
 
         const saved = localStorage.getItem('sportsDashcam_settings');
@@ -100,6 +148,12 @@ class SettingsController {
         this.preTagInput.value = this.app.settings.preTagDuration;
         this.postTagInput.value = this.app.settings.postTagDuration;
         this.tagLabelCountInput.value = this.app.settings.tagLabelCount;
+        this.renderTagCountPreview();
+        this.viewAngleInput.value = this.app.settings.editorViewAngle;
+        this.setAngleMode(this.app.settings.editorViewAngleMode || 'basic');
+        this.freezeInput.value = this.app.settings.editorFreezeSeconds;
+        this.lineWidthInput.value = this.app.settings.editorLineWidth;
+        this.renderAnglePreview();
         this.app.hotkeyController.renderHotkeysList();
         this.switchTab('general');
         this.dialog.classList.add('active');
@@ -118,6 +172,21 @@ class SettingsController {
     adjustTagLabelCount(change) {
         const newValue = Math.min(10, Math.max(1, (parseInt(this.tagLabelCountInput.value) || 4) + change));
         this.tagLabelCountInput.value = newValue;
+        this.renderTagCountPreview();
+    }
+
+    /** Show the active tag buttons for the chosen number, e.g. 5: A B C D E. */
+    renderTagCountPreview() {
+        const count = Math.min(10, Math.max(1, parseInt(this.tagLabelCountInput.value) || 1));
+        const preview = document.getElementById('tagCountPreview');
+        preview.innerHTML = '';
+        Object.entries(SportsDashcamApp.TAG_COLORS).slice(0, count).forEach(([label, color]) => {
+            const chip = document.createElement('span');
+            chip.className = 'tag-count-chip';
+            chip.textContent = label;
+            chip.style.backgroundColor = color;
+            preview.appendChild(chip);
+        });
     }
 
     save() {
@@ -127,13 +196,22 @@ class SettingsController {
 
         if (preTagDuration < 0 || preTagDuration > 120 || postTagDuration < 0 || postTagDuration > 120) return;
         if (tagLabelCount < 1 || tagLabelCount > 10) return;
+        const viewAngle = Number(this.viewAngleInput.value);
+        const freeze = Math.round(Number(this.freezeInput.value) * 2) / 2; // 0.5 s steps
+        const lineWidth = Number(this.lineWidthInput.value);
+        if (!(viewAngle >= 5 && viewAngle <= 90) || !(freeze >= 0.5 && freeze <= 60) || !(lineWidth >= 1 && lineWidth <= 20)) return;
 
         const allTags = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
         this.app.settings.preTagDuration = preTagDuration;
         this.app.settings.postTagDuration = postTagDuration;
         this.app.settings.tagLabelCount = tagLabelCount;
         this.app.settings.enabledTags = allTags.slice(0, tagLabelCount);
+        this.app.settings.editorViewAngleMode = this.angleMode;
+        this.app.settings.editorViewAngle = viewAngle;
+        this.app.settings.editorFreezeSeconds = freeze;
+        this.app.settings.editorLineWidth = lineWidth;
         this.saveToStorage();
+        this.app.editorUI.drawing.render();
 
         this.app.videoRecorders.forEach(recorder => recorder.updateSettings(this.app.settings));
         this.app.updateTagButtonVisibility();
@@ -143,8 +221,12 @@ class SettingsController {
     switchTab(tab) {
         document.getElementById('generalSettingsTab').classList.toggle('active', tab === 'general');
         document.getElementById('hotkeySettingsTab').classList.toggle('active', tab === 'hotkey');
+        document.getElementById('projectSettingsTab').classList.toggle('active', tab === 'project');
+        document.getElementById('editorSettingsTab').classList.toggle('active', tab === 'editor');
+        document.getElementById('editorSettingsContent').classList.toggle('hidden', tab !== 'editor');
         document.getElementById('generalSettingsContent').classList.toggle('hidden', tab !== 'general');
         document.getElementById('hotkeySettingsContent').classList.toggle('hidden', tab !== 'hotkey');
+        document.getElementById('projectSettingsContent').classList.toggle('hidden', tab !== 'project');
         document.getElementById('hotkeyControlsBar').classList.toggle('hidden', tab !== 'hotkey');
 
         if (tab === 'hotkey') {

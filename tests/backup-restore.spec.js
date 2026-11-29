@@ -132,12 +132,6 @@ test.describe('Backup and Restore Settings', () => {
     // Click restore button
     await page.locator('#restoreSettings').click();
 
-    // Handle confirmation dialog
-    page.once('dialog', async dialog => {
-      expect(dialog.message()).toContain('overwrite all settings');
-      await dialog.accept();
-    });
-
     // Register the reload wait before triggering the restore, since the app
     // reloads asynchronously (after a delay) once the dialog is accepted.
     // waitForLoadState('load') would resolve immediately against the
@@ -147,6 +141,10 @@ test.describe('Backup and Restore Settings', () => {
     // Select the backup file
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles(tempPath);
+
+    // Confirm in our dialog
+    await expect(page.locator('#modalMessage')).toContainText('overwrite all settings');
+    await page.locator('#modalOk').click();
 
     // Wait for page reload
     await loadPromise;
@@ -249,10 +247,8 @@ test.describe('Backup and Restore Settings', () => {
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles(tempPath);
 
-    // Decline confirmation dialog
-    page.once('dialog', async dialog => {
-      await dialog.dismiss();
-    });
+    // Decline in our dialog
+    await page.locator('#modalCancel').click();
 
     // Wait a bit
     await page.waitForTimeout(500);

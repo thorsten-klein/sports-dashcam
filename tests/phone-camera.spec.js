@@ -428,7 +428,6 @@ test.describe('Phone camera (PC side)', () => {
     });
 
     test('disconnect, reconnect, reload and remove manage the receiver', async ({ page }) => {
-        page.on('dialog', dialog => dialog.accept());
         const camera = await addPhoneCamera(page);
         await phoneCalls(page, camera.peerId);
         await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Connected (phone)');
@@ -451,6 +450,7 @@ test.describe('Phone camera (PC side)', () => {
         expect(await page.evaluate(() => window.__peers.length)).toBe(peersBefore + 2);
 
         await page.locator(`#camera-${camera.id} [data-action="remove"]`).click();
+        await page.locator('#modalOk').click();
         await expect(page.locator(`#camera-${camera.id}`)).toHaveCount(0);
         expect(await page.evaluate(() => window.__peers.every(p => p.destroyed))).toBe(true);
     });
@@ -543,7 +543,6 @@ test.describe('Phone camera (PC side)', () => {
     });
 
     test('removing the camera before PeerJS loads opens no peer', async ({ page }) => {
-        page.on('dialog', dialog => dialog.accept());
         await page.unroute(PEERJS_URL);
         await page.route(PEERJS_URL, async route => {
             await new Promise(r => setTimeout(r, 800));
@@ -555,6 +554,7 @@ test.describe('Phone camera (PC side)', () => {
             const controller = window.sportsDashcamApp.cameraController;
             controller.addCamera();
             controller.removeCamera(window.sportsDashcamApp.cameraManager.getAllCameras()[0].id);
+            Modal.close(true); // OK in the dialog, at once
         });
         await expect(page.locator('.camera-card')).toHaveCount(0);
         await page.waitForFunction(() => window.Peer);

@@ -689,6 +689,11 @@ class HotkeyController {
                 return;
             }
 
+            // The Editor tab has its own keys (tools, undo)
+            if (!this.app.isLocked && !document.getElementById('editorTabContent').classList.contains('hidden')) {
+                return;
+            }
+
             // Log key press for debugging
 
             this.app.settings.hotkeys.forEach(hotkey => {

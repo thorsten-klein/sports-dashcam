@@ -51,6 +51,13 @@ const ProjectFile = {
         return { blob, clips: clips.length };
     },
 
+    /** Remove all videos and project data (the short recording buffer too). */
+    async reset(cacheManager) {
+        await cacheManager.clearClips();
+        await cacheManager.clearRecordings();
+        this.projectKeys().forEach(key => localStorage.removeItem(key));
+    },
+
     /** Replace the current project with the one in the ZIP `file`. */
     async open(file, cacheManager) {
         const files = await Zip.read(file);

@@ -254,6 +254,15 @@ class TagUI {
                     </div>
                 </div>
             </div>
+            <div class="tag-item-actions">
+                <button class="tag-open-editor" title="Open in Editor">
+                    <span class="material-icons">video_settings</span>
+                </button>
+                <button class="tag-play-fullscreen" title="Play in fullscreen">
+                    <span class="material-icons">fullscreen</span>
+                    <span class="material-icons tag-play-icon">play_arrow</span>
+                </button>
+            </div>
         `;
 
         // Fetch actual duration from clip metadata and update if different
@@ -289,13 +298,26 @@ class TagUI {
         // Attach delete event listener
         item.querySelector('.tag-delete').addEventListener('click', async (e) => {
             e.stopPropagation();
+            if (!(await Modal.confirm(`Delete "${tag.filename}"?`, { ok: 'Delete', danger: true }))) return;
             await this.removeTag(tag.id);
+        });
+
+        // Open in the Editor (switches to the Editor tab)
+        item.querySelector('.tag-open-editor').addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.app.editorUI.open(tag);
+        });
+
+        // Play once in fullscreen, with the player's controls, without the dialog
+        item.querySelector('.tag-play-fullscreen').addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.app.playInFullscreen(tag);
         });
 
         // Attach click event to open video player
         item.addEventListener('click', (e) => {
-            // Don't open if clicking the delete button
-            if (e.target.closest('.tag-delete')) return;
+            // Don't open if clicking the delete, editor or play button
+            if (e.target.closest('.tag-delete, .tag-item-actions')) return;
             this.app.openVideoPlayer(tag);
         });
 
@@ -333,7 +355,7 @@ class TagUI {
     }
 
     async clearAllTags() {
-        if (!confirm('Clear all saved video tags? This cannot be undone.')) return;
+        if (!(await Modal.confirm('Clear all saved video tags? This cannot be undone.', { ok: 'Clear all', danger: true }))) return;
         const tags = this.tagManager.getAllTags();
 
         this.tagManager.clearAll();

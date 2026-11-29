@@ -33,6 +33,7 @@ class SportsDashcamApp {
         this.wakeLock = null;
         this.tagUI = new TagUI(this);
         this.fullVideoUI = new FullVideoUI(this);
+        this.editorUI = new EditorUI(this);
         this.cameraController = new CameraController(this);
         this.hotkeyController = new HotkeyController(this);
         this.recordingController = new RecordingController(this);
@@ -53,6 +54,7 @@ class SportsDashcamApp {
             this.cameraController.loadCameras();
             this.tagUI.loadTags();
             this.fullVideoUI.loadFullVideos();
+            this.editorUI.init();
             this.restoreTab();
             this.requestWakeLock();
 
@@ -131,8 +133,12 @@ class SportsDashcamApp {
         // Settings Tabs
         document.getElementById('generalSettingsTab').addEventListener('click', () => this.switchSettingsTab('general'));
         document.getElementById('hotkeySettingsTab').addEventListener('click', () => this.switchSettingsTab('hotkey'));
+        document.getElementById('projectSettingsTab').addEventListener('click', () => this.switchSettingsTab('project'));
+        document.getElementById('editorSettingsTab').addEventListener('click', () => this.switchSettingsTab('editor'));
+        this.tagLabelCountInput.addEventListener('input', () => this.settingsController.renderTagCountPreview());
 
-        // Export and open the whole project
+        // New, export and open the whole project
+        document.getElementById('newProject').addEventListener('click', () => this.newProject());
         document.getElementById('exportProject').addEventListener('click', () => this.exportProject());
         const projectInput = document.getElementById('openProjectInput');
         document.getElementById('openProject').addEventListener('click', () => projectInput.click());
@@ -225,6 +231,7 @@ class SportsDashcamApp {
         document.getElementById('camerasTab').addEventListener('click', () => this.switchTab('cameras'));
         document.getElementById('tagsTab').addEventListener('click', () => this.switchTab('tags'));
         document.getElementById('fullVideosTab').addEventListener('click', () => this.switchTab('fullVideos'));
+        document.getElementById('editorTab').addEventListener('click', () => this.switchTab('editor'));
 
         // Start/Stop Recording button
         document.getElementById('startRecordingBtn').addEventListener('click', () => this.recordingController.toggleRecordingAll());
@@ -249,6 +256,11 @@ class SportsDashcamApp {
         // Video Player Dialog
         document.getElementById('closeVideoPlayer').addEventListener('click', () => this.closeVideoPlayer());
         document.getElementById('closeTagLabelDialog').addEventListener('click', () => this.closeTagLabelDialog());
+        document.getElementById('openInEditor').addEventListener('click', () => {
+            const item = this.currentVideoBlob; // cleared by closeVideoPlayer()
+            this.closeVideoPlayer();
+            this.editorUI.open(item);
+        });
         document.getElementById('tagLabelDialog').addEventListener('click', (e) => {
             if (e.target.id === 'tagLabelDialog') this.closeTagLabelDialog();
         });
@@ -300,6 +312,14 @@ class SportsDashcamApp {
 
     saveSettings() { this.settingsController.save(); }
 
+    /** Remove everything and start fresh. */
+    async newProject() {
+        if (!(await Modal.confirm('Start a new project? This removes all videos, tags, full videos, cameras and settings.', { ok: 'New project', danger: true }))) return;
+        await ProjectFile.reset(this.cacheManager);
+        this.showToast('New project. Reloading...');
+        setTimeout(() => window.location.reload(), 1000);
+    }
+
     async exportProject() {
         this.showToast('Exporting project...');
         const { blob, clips } = await ProjectFile.export(this.cacheManager);
@@ -315,7 +335,7 @@ class SportsDashcamApp {
     }
 
     async openProject(file) {
-        if (!confirm('Open this project? It replaces all current videos, tags, full videos, cameras and settings.')) return;
+        if (!(await Modal.confirm('Open this project? It replaces all current videos, tags, full videos, cameras and settings.', { ok: 'Open project', danger: true }))) return;
         try {
             const { clips } = await ProjectFile.open(file, this.cacheManager);
             this.showToast(`Opened project with ${clips} videos. Reloading...`);
@@ -372,7 +392,7 @@ class SportsDashcamApp {
             }
 
             // Confirm restore
-            if (!confirm('This will overwrite all settings, e.g. cameras and hotkeys. Continue?')) {
+            if (!(await Modal.confirm('This will overwrite all settings, e.g. cameras and hotkeys. Continue?', { ok: 'Restore', danger: true }))) {
                 event.target.value = ''; // Reset file input
                 return;
             }
@@ -489,13 +509,10 @@ class SportsDashcamApp {
             }
         }
 
-        const report = `
-Thumbnail Regeneration Complete:
-  Tags: ${tagsSuccess} generated, ${tagsSkipped} skipped, ${tagsFailed} failed (${tagsProcessed} total)
-  Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} failed (${videosProcessed} total)
-        `;
+        const report = `Tags: ${tagsSuccess} generated, ${tagsSkipped} skipped, ${tagsFailed} failed (${tagsProcessed} total)
+Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} failed (${videosProcessed} total)`;
 
-        alert(report);
+        await Modal.alert(report, { title: 'Thumbnails done' });
 
         // Reload the UI to show updated thumbnails
         this.tagUI.loadTags();
@@ -698,7 +715,7 @@ Thumbnail Regeneration Complete:
 
     /**
      * Full videos: show tag buttons A, B, ... to tag the scene at the
-     * playback position. Only WebM and MJPEG can be cut without re-encoding.
+     * playback position. Works for every video the browser can play.
      */
     showPlayerTagButtons(tag, clip) {
         const container = document.getElementById('playerTagButtons');
@@ -706,21 +723,23 @@ Thumbnail Regeneration Complete:
         container.innerHTML = '';
         if (!tag.isFullVideo) return;
 
-        const canCut = clip.metadata.type === 'mjpeg-full-video' || String(clip.data.type).includes('webm');
         const count = this.settings.tagLabelCount || 4;
         Object.entries(SportsDashcamApp.TAG_COLORS).slice(0, count).forEach(([label, color]) => {
             const button = document.createElement('button');
             button.className = 'player-tag-btn';
             button.textContent = label;
             button.style.backgroundColor = color;
-            button.disabled = !canCut;
-            button.title = canCut ? `Tag this scene as ${label}` : 'Tagging needs a WebM or MJPEG video';
+            button.title = `Tag this scene as ${label}`;
             button.addEventListener('click', () => this.tagFullVideoScene(tag, clip, label));
             container.appendChild(button);
         });
     }
 
-    /** Cut the scene around the playback position into a new tag. */
+    /**
+     * Cut the scene around the playback position into a new tag.
+     * MJPEG, WebM and MP4 / MOV are cut at once. Other videos (like
+     * fragmented MP4) are recorded again, which takes as long as the scene.
+     */
     async tagFullVideoScene(source, clip, label) {
         const isMjpeg = clip.metadata.type === 'mjpeg-full-video';
         const time = isMjpeg ? this.mjpegTime() : this.videoPlayer.currentTime;
@@ -738,7 +757,10 @@ Thumbnail Regeneration Complete:
             metadata = { type: 'mjpeg-sequence', frameCount: data.length, duration: data.length / fps };
             thumbnail = await this.tagUI.generateThumbnailFromFrame(data[0]);
         } else {
-            const cut = await WebmJoin.cut(clip.data, Math.max(0, time - pre), time + post);
+            const cut = String(clip.data.type).includes('webm')
+                ? await WebmJoin.cut(clip.data, Math.max(0, time - pre), time + post)
+                : await this.cutOrRecordScene(clip.data, Math.max(0, time - pre), time + post, label);
+            if (!cut) return null;
             data = cut.blob;
             start = cut.start;
             metadata = { type: 'video', mimeType: data.type, duration: cut.duration };
@@ -774,6 +796,39 @@ Thumbnail Regeneration Complete:
         this.tagUI.updateTagsEmptyState();
         this.showToast(`Tagged ${label}: ${filename}`);
         return tag;
+    }
+
+    /** MP4 / MOV: cut at once. If that does not work: record the scene again. */
+    async cutOrRecordScene(blob, from, to, label) {
+        try {
+            return await Mp4Cut.cut(blob, from, to);
+        } catch (error) {
+            console.log('No MP4 cut, recording the scene instead:', error.message);
+            return this.recordScene(blob, from, to, label);
+        }
+    }
+
+    /**
+     * Record a scene with SceneRecorder. The tag buttons are off meanwhile,
+     * and the pressed one shows the progress. null if it failed.
+     */
+    async recordScene(blob, from, to, label) {
+        const buttons = [...document.querySelectorAll('#playerTagButtons .player-tag-btn')];
+        const pressed = buttons.find(b => b.textContent === label);
+        buttons.forEach(b => { b.disabled = true; });
+        this.showToast(`Recording scene ${label}...`);
+        try {
+            return await SceneRecorder.record(blob, from, to, (part) => {
+                if (pressed) pressed.textContent = `${label} ${Math.round(part * 100)}%`;
+            });
+        } catch (error) {
+            console.error('Could not record the scene:', error);
+            this.showToast('Could not tag this scene');
+            return null;
+        } finally {
+            buttons.forEach(b => { b.disabled = false; });
+            if (pressed) pressed.textContent = label;
+        }
     }
 
     /** The tag or full video record behind the player. */
@@ -876,6 +931,68 @@ Thumbnail Regeneration Complete:
         this.showToast(`Category changed to ${label}`);
     }
 
+    /**
+     * Full videos: the Download buttons go below the video info, so the
+     * actions (with the tag buttons) take less room. Else: in the actions.
+     */
+    placeDownloadButtons(belowInfo) {
+        const buttons = ['downloadVideo', 'downloadMjpeg'].map(id => document.getElementById(id));
+        if (belowInfo) {
+            const box = document.createElement('div');
+            box.className = 'player-downloads';
+            box.append(...buttons);
+            document.querySelector('.video-player-content').appendChild(box);
+        } else {
+            const openInEditor = document.getElementById('openInEditor');
+            buttons.forEach(button => openInEditor.before(button));
+        }
+    }
+
+    /**
+     * Play a tag once in fullscreen, with the same controls as the player
+     * (e.g. click on the video: pause). The player dialog opens hidden, its
+     * video goes fullscreen and plays. At the end, or when the user leaves
+     * fullscreen, the dialog closes again. Without fullscreen: the dialog shows.
+     */
+    async playInFullscreen(tag) {
+        const dialog = this.videoPlayerDialog;
+        dialog.classList.add('fullscreen-only');
+        await this.openVideoPlayer(tag);
+        const video = document.getElementById('videoPlayer');
+        const mjpeg = document.getElementById('mjpegPlayerContainer');
+        const entered = new Promise(resolve => {
+            const timer = setTimeout(() => resolve(false), 1500);
+            document.addEventListener('fullscreenchange', () => {
+                clearTimeout(timer);
+                resolve(Boolean(document.fullscreenElement));
+            }, { once: true });
+        });
+        if (mjpeg) document.getElementById('mjpegFullscreenBtn').click(); // the player's own fullscreen
+        else if (video) video.requestFullscreen().catch(() => {});
+        if (!(video || mjpeg) || !(await entered)) {
+            dialog.classList.remove('fullscreen-only');
+            return;
+        }
+
+        const done = () => {
+            document.removeEventListener('fullscreenchange', onChange);
+            if (video) video.removeEventListener('ended', done);
+            if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+            this.closeVideoPlayer();
+            dialog.classList.remove('fullscreen-only');
+        };
+        const onChange = () => { if (!document.fullscreenElement) done(); };
+        document.addEventListener('fullscreenchange', onChange);
+        if (video) {
+            video.addEventListener('ended', done);
+            video.play().catch(() => {});
+        } else {
+            this.onPlayerEnded = done;
+            const playButton = document.getElementById('mjpegPlayPause');
+            if (playButton.title === 'Play') playButton.click();
+        }
+    }
+
     async openVideoPlayer(tag) {
         if (!tag.clipId) {
             console.warn('No clip ID available for this tag');
@@ -904,6 +1021,7 @@ Thumbnail Regeneration Complete:
 
         const date = new Date(tag.timestamp);
         const playerContent = document.querySelector('.video-player-content');
+        this.placeDownloadButtons(false); // back in the actions before the content is replaced
 
         // Show loading
         playerContent.innerHTML = `
@@ -959,6 +1077,7 @@ Thumbnail Regeneration Complete:
                 this.setupVideoSpeedControl();
             }
             this.renderPlayerLabels(tag);
+            if (tag.isFullVideo) this.placeDownloadButtons(true);
         } catch (error) {
             console.error('Error loading clip:', error);
             playerContent.innerHTML = `
@@ -1238,6 +1357,7 @@ Thumbnail Regeneration Complete:
                         currentFrame = frames.length - 1;
                         showFrame(currentFrame);
                         togglePlayPause(); // This will pause playback
+                        if (this.onPlayerEnded) this.onPlayerEnded();
                     } else {
                         showFrame(currentFrame);
                     }
@@ -1401,10 +1521,14 @@ Thumbnail Regeneration Complete:
     }
 
     closeVideoPlayer() {
+        this.onPlayerEnded = null;
         this.videoPlayerDialog.classList.remove('active');
         if (this.videoPlayer && this.videoPlayer.pause) {
             this.videoPlayer.pause();
-            this.videoPlayer.src = '';
+            // Free the video and its sound. (src = '' would load the page itself as a video,
+            // and Firefox then does not play the next video.)
+            this.videoPlayer.removeAttribute('src');
+            this.videoPlayer.load();
         }
         this.currentVideoBlob = null;
 
@@ -1499,7 +1623,7 @@ Thumbnail Regeneration Complete:
         const video = this.currentVideoBlob;
 
         // Confirm deletion
-        if (!confirm(`Delete "${video.filename}"?`)) {
+        if (!(await Modal.confirm(`Delete "${video.filename}"?`, { ok: 'Delete', danger: true }))) {
             return;
         }
 
@@ -1522,7 +1646,7 @@ Thumbnail Regeneration Complete:
             this.closeVideoPlayer();
         } catch (error) {
             console.error('Error deleting video:', error);
-            alert('Failed to delete video');
+            this.showToast('Failed to delete video');
         }
     }
 
@@ -1572,7 +1696,7 @@ Thumbnail Regeneration Complete:
             const clip = await this.cacheManager.getClip(tag.clipId);
 
             if (!clip) {
-                alert('Video clip not found in cache');
+                this.showToast('Video clip not found in cache');
                 return;
             }
 
@@ -1586,7 +1710,7 @@ Thumbnail Regeneration Complete:
                         progressText.textContent = `Processing frames: ${Math.round(progress)}%`;
                     }, signal);
                 } else {
-                    alert('No frames available for download');
+                    this.showToast('No frames available for download');
                 }
             } else {
                 // Regular video - download the blob
@@ -1616,7 +1740,7 @@ Thumbnail Regeneration Complete:
             console.error('Error downloading video:', error);
             // Don't show alert if download was aborted
             if (error.message !== 'Download aborted') {
-                alert('Failed to download video');
+                this.showToast('Failed to download video');
             }
             progressContainer.classList.add('hidden');
         } finally {
@@ -1640,7 +1764,7 @@ Thumbnail Regeneration Complete:
             const clip = await this.cacheManager.getClip(tag.clipId);
 
             if (!clip || !clip.data || clip.data.length === 0) {
-                alert('No frames available for download');
+                this.showToast('No frames available for download');
                 return;
             }
 
@@ -1656,7 +1780,7 @@ Thumbnail Regeneration Complete:
             URL.revokeObjectURL(url);
         } catch (error) {
             console.error('Error downloading MJPEG:', error);
-            alert('Failed to download MJPEG');
+            this.showToast('Failed to download MJPEG');
         }
     }
 
@@ -1750,7 +1874,7 @@ Thumbnail Regeneration Complete:
                 drawFrame();
             } catch (error) {
                 console.error('Error creating video from frames:', error);
-                alert('Failed to create video from frames');
+                this.showToast('Failed to create video from frames');
                 reject(error);
             }
         });
@@ -1806,7 +1930,7 @@ Thumbnail Regeneration Complete:
         } catch (error) {
             // No storage (e.g. private mode): start on Cameras
         }
-        if (['cameras', 'tags', 'fullVideos'].includes(tab)) this.switchTab(tab);
+        if (['cameras', 'tags', 'fullVideos', 'editor'].includes(tab)) this.switchTab(tab);
     }
 
     static TAB_KEY = 'sportsDashcam_activeTab';
@@ -1822,11 +1946,14 @@ Thumbnail Regeneration Complete:
         document.getElementById('camerasTab').classList.remove('active');
         document.getElementById('tagsTab').classList.remove('active');
         document.getElementById('fullVideosTab').classList.remove('active');
+        document.getElementById('editorTab').classList.remove('active');
 
         // Hide all tab contents
         document.getElementById('camerasTabContent').classList.add('hidden');
         document.getElementById('tagsTabContent').classList.add('hidden');
         document.getElementById('fullVideosTabContent').classList.add('hidden');
+        document.getElementById('editorTabContent').classList.add('hidden');
+        if (tab !== 'editor') this.editorUI.pause();
 
         // Activate the selected tab
         if (tab === 'cameras') {
@@ -1838,6 +1965,9 @@ Thumbnail Regeneration Complete:
         } else if (tab === 'fullVideos') {
             document.getElementById('fullVideosTab').classList.add('active');
             document.getElementById('fullVideosTabContent').classList.remove('hidden');
+        } else if (tab === 'editor') {
+            document.getElementById('editorTab').classList.add('active');
+            document.getElementById('editorTabContent').classList.remove('hidden');
         }
     }
 }
