@@ -394,6 +394,11 @@ class PhoneSenderPage {
         this.startBtn.addEventListener('click', () => this.start());
         this.switchBtn.addEventListener('click', () => this.switchCamera());
         this.stopBtn.addEventListener('click', () => this.stop());
+        this.blackBtn = document.getElementById('phoneSenderBlack');
+        this.blackScreen = document.getElementById('phoneBlackScreen');
+        this.showBtn = document.getElementById('phoneShowScreen');
+        this.blackBtn.addEventListener('click', () => this.setBlack(true));
+        this.showBtn.addEventListener('click', () => this.setBlack(false));
 
         // Top bar: lock (blocks taps, e.g. in a pocket) and fullscreen
         this.lockOverlay = document.getElementById('lockScreenOverlay');
@@ -423,6 +428,25 @@ class PhoneSenderPage {
         this.startBtn.classList.toggle('hidden', running);
         this.switchBtn.classList.toggle('hidden', !running);
         this.stopBtn.classList.toggle('hidden', !running);
+        this.blackBtn.classList.toggle('hidden', !running);
+    }
+
+    /**
+     * Black screen, to save battery: all black, only "Show screen" at the
+     * place of "Black screen". The preview pauses (nothing to draw); the
+     * stream to the PC goes on.
+     */
+    setBlack(black) {
+        if (black) {
+            const box = this.blackBtn.getBoundingClientRect();
+            Object.assign(this.showBtn.style, {
+                left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`
+            });
+            this.preview.pause();
+        } else {
+            this.preview.play().catch(() => {});
+        }
+        this.blackScreen.classList.toggle('hidden', !black);
     }
 
     /** Camera name and real size, e.g. "camera2 2, facing back · 1920×1080 @ 30 fps". */

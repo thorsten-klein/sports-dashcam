@@ -2259,6 +2259,24 @@ input[type="range"]::-moz-range-thumb {
     color: var(--primary-color);
 }
 
+/* Phone: black screen to save battery. Above everything. */
+.phone-black-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    background: #000000;
+}
+
+/* At the place of "Black screen" (set by JS); dim, so the screen stays dark */
+.phone-show-screen {
+    position: fixed;
+    justify-content: center;
+    background: #111111;
+    border-color: #222222;
+    color: #555555;
+    box-shadow: none;
+}
+
 .phone-sender-bar {
     display: flex;
     flex-wrap: wrap;

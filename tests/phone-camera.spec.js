@@ -924,6 +924,39 @@ test.describe('Phone camera (phone side)', () => {
         await expect(status(page)).toHaveText('Could not apply settings: denied');
     });
 
+    test('Black screen: all black, only "Show screen" at its place; streaming goes on', async ({ page }) => {
+        const black = page.locator('#phoneSenderBlack');
+        await expect(black).toBeHidden(); // only while sending
+        await page.locator('#phoneSenderStart').click();
+        await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
+        await expect(black).toBeVisible();
+        const place = await black.boundingBox();
+
+        await black.click();
+        const screen = page.locator('#phoneBlackScreen');
+        await expect(screen).toBeVisible();
+        // Covers the whole screen, above everything (also the top bar)
+        const [width, height] = await page.evaluate(() => [innerWidth, innerHeight]);
+        const cover = await screen.boundingBox();
+        expect([cover.x, cover.y, cover.width, cover.height]).toEqual([0, 0, width, height]);
+        expect(await page.evaluate(() => document.elementFromPoint(20, 20).id)).toBe('phoneBlackScreen');
+        // "Show screen" at the place of "Black screen"
+        const show = await page.locator('#phoneShowScreen').boundingBox();
+        expect([show.x, show.y, show.width, show.height]).toEqual([place.x, place.y, place.width, place.height]);
+        // The preview pauses; the stream to the PC goes on
+        expect(await page.evaluate(() => document.getElementById('phoneSenderPreview').paused)).toBe(true);
+        expect(await page.evaluate(() => window.phoneSenderPage.sender.stream.getVideoTracks()[0].readyState)).toBe('live');
+        expect(await page.evaluate(() => window.__calls[0].closed)).toBe(false);
+
+        // The same place again: the screen comes back
+        await page.mouse.click(place.x + place.width / 2, place.y + place.height / 2);
+        await expect(screen).toBeHidden();
+        await expect.poll(() => page.evaluate(() => document.getElementById('phoneSenderPreview').paused)).toBe(false);
+
+        await page.locator('#phoneSenderStop').click();
+        await expect(black).toBeHidden();
+    });
+
     test('shows the real video size of the camera', async ({ page }) => {
         await page.locator('#phoneSenderStart').click();
         await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
