@@ -228,9 +228,23 @@ class VideoRecorder extends BaseRecorder {
         return Utils.thumbnailFromVideoBlob(videoBlob);
     }
 
+    /**
+     * Join the 2-second WebM files into one playable file.
+     * Plain gluing would only play the first file.
+     */
+    async _joinSegments(blobs) {
+        const type = blobs[0].type;
+        if (!type.includes('webm')) return new Blob(blobs, { type });
+        try {
+            return await WebmJoin.join(blobs, type);
+        } catch (error) {
+            console.warn('Could not join WebM files:', error);
+            return new Blob(blobs, { type });
+        }
+    }
+
     async _storeFullVideo(chunks, sessionId, startTime, endTime) {
-        const blobs = chunks.map(c => c.data);
-        const combinedBlob = new Blob(blobs, { type: chunks[0].data.type });
+        const combinedBlob = await this._joinSegments(chunks.map(c => c.data));
         const duration = (endTime - startTime) / 1000;
         const thumbnail = await this.generateThumbnail(combinedBlob);
         await this.cacheManager.storeClip(sessionId, this.cameraId, combinedBlob, {
@@ -240,8 +254,7 @@ class VideoRecorder extends BaseRecorder {
     }
 
     async _storeClip(chunks, clipId, startTime, endTime) {
-        const blobs = chunks.map(c => c.data);
-        const combinedBlob = new Blob(blobs, { type: chunks[0].data.type });
+        const combinedBlob = await this._joinSegments(chunks.map(c => c.data));
         const duration = (endTime - startTime) / 1000;
         const thumbnail = await this.generateThumbnail(combinedBlob);
         await this.cacheManager.storeClip(clipId, this.cameraId, combinedBlob, {
@@ -253,8 +266,7 @@ class VideoRecorder extends BaseRecorder {
     async getClipBlob() {
         if (this.segments.length === 0) return { success: false, error: 'No video segments available. Start recording first.' };
         try {
-            const blobs = this.segments.map(s => s.blob);
-            const combinedBlob = new Blob(blobs, { type: this.mediaRecorder.mimeType });
+            const combinedBlob = await this._joinSegments(this.segments.map(s => s.blob));
             return { success: true, blob: combinedBlob, mimeType: this.mediaRecorder.mimeType };
         } catch (error) {
             return { success: false, error: error.message };
@@ -269,8 +281,7 @@ class VideoRecorder extends BaseRecorder {
 
     async _saveRealVideo(filename) {
         try {
-            const blobs = this.segments.map(s => s.blob);
-            const combinedBlob = new Blob(blobs, { type: this.mediaRecorder.mimeType });
+            const combinedBlob = await this._joinSegments(this.segments.map(s => s.blob));
             const ext = combinedBlob.type.includes('mp4') ? 'mp4' : 'webm';
             const fullFilename = `${filename}.${ext}`;
             const url = URL.createObjectURL(combinedBlob);

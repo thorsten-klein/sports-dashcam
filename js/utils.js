@@ -176,6 +176,21 @@ const Utils = {
      * Remove the date-separator for dateString from containerElement if no
      * sibling tag-item / fullvideo-item remains under it.
      */
+    /**
+     * All item elements listed under the date separator for dateString,
+     * up to the next separator. Hidden (filtered) items are included.
+     */
+    itemsUnderDate(containerElement, dateString) {
+        const separator = containerElement.querySelector(`.date-separator[data-date="${dateString}"]`);
+        const items = [];
+        let next = separator ? separator.nextElementSibling : null;
+        while (next && !next.classList.contains('date-separator')) {
+            items.push(next);
+            next = next.nextElementSibling;
+        }
+        return items;
+    },
+
     cleanupEmptyDateSeparator(containerElement, dateString) {
         const separator = containerElement.querySelector(`[data-date="${dateString}"]`);
         if (!separator) return;

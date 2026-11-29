@@ -385,30 +385,21 @@ class TagUI {
         this.deleteDateValue = null;
     }
 
+    /** Delete every tag listed under this date. */
     async deleteTagsByDate(dateString) {
-        const tags = this.tagManager.getAllTags();
-        const tagsToDelete = tags.filter(tag => {
-            const tagDate = new Date(tag.timestamp).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric'
-            });
-            return tagDate === dateString;
-        });
+        const items = Utils.itemsUnderDate(this.tagsList, dateString);
 
-        for (const tag of tagsToDelete) {
-            if (tag.clipId) {
+        for (const item of items) {
+            const tag = this.tagManager.getTag(item.id.replace(/^tag-/, ''));
+            if (tag && tag.clipId) {
                 try {
                     await this.cacheManager.deleteClip(tag.clipId);
                 } catch (error) {
                     console.error('Error deleting clip from cache:', error);
                 }
             }
-            this.tagManager.removeTag(tag.id);
-            const tagElement = this.tagsList.querySelector(`[data-tag-id="${tag.id}"]`);
-            if (tagElement) {
-                tagElement.remove();
-            }
+            if (tag) this.tagManager.removeTag(tag.id);
+            item.remove();
         }
 
         // Clean up the date separator
@@ -416,7 +407,7 @@ class TagUI {
         this.updateTagsEmptyState();
         this.app.updateTagButtonVisibility();
 
-        this.app.showToast(`Deleted ${tagsToDelete.length} video${tagsToDelete.length !== 1 ? 's' : ''} from ${dateString}`);
+        this.app.showToast(`Deleted ${items.length} video${items.length !== 1 ? 's' : ''} from ${dateString}`);
     }
 
     setupDateDeleteHandlers() {

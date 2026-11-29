@@ -247,36 +247,26 @@ class FullVideoUI {
         this.updateFullVideosEmptyState();
     }
 
+    /** Delete every full video listed under this date. */
     async deleteVideosByDate(dateString) {
-        const videos = this.fullVideoManager.getAllFullVideos();
-        const videosToDelete = videos.filter(video => {
-            const videoDate = new Date(video.timestamp).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric'
-            });
-            return videoDate === dateString;
-        });
+        const items = Utils.itemsUnderDate(this.fullVideosList, dateString);
 
-        for (const video of videosToDelete) {
-            if (video.videoId) {
-                try {
-                    await this.cacheManager.deleteClip(video.sessionId || video.id);
-                } catch (error) {
-                    console.error('Error deleting video from cache:', error);
-                }
+        for (const item of items) {
+            const id = item.id.replace(/^fullvideo-/, '');
+            const video = this.fullVideoManager.getAllFullVideos().find(v => v.id === id);
+            try {
+                await this.cacheManager.deleteClip(video ? (video.sessionId || video.id) : id);
+            } catch (error) {
+                console.error('Error deleting video from cache:', error);
             }
-            this.fullVideoManager.removeFullVideo(video.id);
-            const videoElement = document.getElementById('fullVideosList').querySelector(`[data-video-id="${video.id}"]`);
-            if (videoElement) {
-                videoElement.remove();
-            }
+            this.fullVideoManager.removeFullVideo(id);
+            item.remove();
         }
 
         // Clean up the date separator
-        Utils.cleanupEmptyDateSeparator(document.getElementById('fullVideosList'), dateString);
+        Utils.cleanupEmptyDateSeparator(this.fullVideosList, dateString);
         this.updateFullVideosEmptyState();
 
-        this.app.showToast(`Deleted ${videosToDelete.length} video${videosToDelete.length !== 1 ? 's' : ''} from ${dateString}`);
+        this.app.showToast(`Deleted ${items.length} video${items.length !== 1 ? 's' : ''} from ${dateString}`);
     }
 }
