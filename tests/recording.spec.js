@@ -85,6 +85,16 @@ test.describe('Recording Functionality', () => {
 
     // Tag buttons container should now be visible
     await expect(tagButtonsContainer).toBeVisible();
+
+    // Not in the Editor (they would cover it); back on the other tabs
+    await page.locator('#editorTab').click();
+    await expect(tagButtonsContainer).toBeHidden();
+    await page.locator('#tagsTab').click();
+    await expect(tagButtonsContainer).toBeVisible();
+    await page.locator('#editorTab').click();
+    await expect(tagButtonsContainer).toBeHidden();
+    await page.locator('#camerasTab').click();
+    await expect(tagButtonsContainer).toBeVisible();
   });
 
   test('should show individual camera recording controls', async ({ page }) => {

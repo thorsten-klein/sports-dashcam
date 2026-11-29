@@ -1955,6 +1955,9 @@ Videos: ${videosSuccess} generated, ${videosSkipped} skipped, ${videosFailed} fa
         document.getElementById('fullVideosTabContent').classList.add('hidden');
         document.getElementById('editorTabContent').classList.add('hidden');
         if (tab !== 'editor') this.editorUI.pause();
+        this.activeTab = tab;
+        // Tag buttons while recording: not in the Editor
+        if (this.recordingController) this.updateTagButtonVisibility();
 
         // Activate the selected tab
         if (tab === 'cameras') {
