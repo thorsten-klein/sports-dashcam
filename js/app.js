@@ -290,9 +290,9 @@ class SportsDashcamApp {
         void this.cameraUrlInput.offsetHeight;
         this.cameraController.setAddSource('phone');
         this.addCameraDialog.classList.add('active');
-        // Focus the name only with a mouse: on a touch screen it would open the keyboard.
+        // No focus on a touch screen: it would open the keyboard.
         // Synchronously, so it is set before any input starts (a late focus could steal it).
-        if (window.matchMedia('(pointer: fine)').matches) this.cameraNameInput.focus();
+        if (!window.matchMedia('(pointer: coarse)').matches) this.cameraNameInput.focus();
     }
 
     closeAddCameraDialog() {

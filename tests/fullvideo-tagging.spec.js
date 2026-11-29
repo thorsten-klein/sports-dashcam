@@ -203,7 +203,8 @@ test.describe('Tag scenes from full videos', () => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             app.settings.tagLabelCount = 6;
-            // A 5 s video with sound. Real MP4 if this browser can record it.
+            // A 5 s video. Real MP4 if this browser can record it. No sound:
+            // headless Firefox (no sound device) stalls the second video with sound.
             const mimeType = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm';
             const canvas = document.createElement('canvas');
             canvas.width = 160;
@@ -212,12 +213,6 @@ test.describe('Tag scenes from full videos', () => {
             let n = 0;
             const timer = setInterval(() => { ctx.fillStyle = `hsl(${n++ * 9}, 80%, 50%)`; ctx.fillRect(0, 0, 160, 90); }, 33);
             const stream = canvas.captureStream(30);
-            const ac = new AudioContext();
-            const osc = ac.createOscillator();
-            const dest = ac.createMediaStreamDestination();
-            osc.connect(dest);
-            osc.start();
-            dest.stream.getAudioTracks().forEach(track => stream.addTrack(track));
             const rec = new MediaRecorder(stream, { mimeType });
             const chunks = [];
             rec.ondataavailable = e => chunks.push(e.data);
