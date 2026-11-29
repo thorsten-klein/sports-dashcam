@@ -28,6 +28,7 @@ test.describe('Tag Buttons Wrapping', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
@@ -63,6 +64,7 @@ test.describe('Tag Buttons Wrapping', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
@@ -98,6 +100,7 @@ test.describe('Tag Buttons Wrapping', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
@@ -136,6 +139,7 @@ test.describe('Tag Buttons Wrapping', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
@@ -177,6 +181,7 @@ test.describe('Tag Buttons Wrapping', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
@@ -212,6 +217,7 @@ test.describe('Tag Buttons Wrapping', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
@@ -256,6 +262,7 @@ test.describe('Tag Buttons Wrapping', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();

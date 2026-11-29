@@ -37,3 +37,6 @@ playwright-report/
 playwright/.cache/
 .nyc_output
 coverage/
+
+# Local HTTPS certificate
+.cert/

@@ -38,8 +38,33 @@ Then open `http://localhost:8000` in your browser.
 - **MJPEG Streams** - Motion JPEG (mjpeg) streams
 - **IP Camera Streams** - HTTP/HTTPS video streams (not tested yet)
 - **MP4 Videos** - Direct MP4 file URLs (not tested yet)
+- **Phone Camera (QR code)** - Video and audio from a phone browser over WebRTC
 
-### Using Your Smartphone as a Camera
+### Phone Camera via QR Code (no app needed)
+
+1. Click **+ Add Camera**. **Phone** is selected and a QR code is shown.
+2. Scan the QR code with your phone.
+3. Tap **Start** on the phone and allow camera and microphone.
+4. The QR code turns into a live preview. Click **Add Camera**.
+
+On the phone, **Switch camera** goes through all cameras (front, back, wide angle, ...).
+**Stop** ends streaming. The phone shows the IP address it streams to, when the browser reveals it.
+Rotate or mirror the camera later in its **Camera Settings**.
+
+The video and audio go directly from the phone to the PC.
+A free PeerJS server only does the first handshake, so both devices need internet.
+After the handshake the stream stays in your local network.
+
+Things to know:
+
+- The QR code uses the address of the current page. So it also works when you serve the page yourself.
+- Phones only allow the camera on HTTPS. Use GitHub Pages, or run `./serve_https.sh` (self-signed certificate; accept the browser warning once). A `localhost` address does not work for the phone.
+- Some phones do not give browsers access to every lens. Then the wide angle camera is missing from the list.
+- Keep the phone screen on and the page open. The phone keeps the screen awake while it streams.
+- If the PC reloads or the link drops, the phone connects again by itself.
+- The phone audio is muted on the PC. Click the speaker icon on the camera card to hear it. Recordings always include audio.
+
+### Using Your Smartphone as an IP Camera
 
 Turn your Android phone into an IP camera using the **IP Webcam** app:
 
@@ -110,7 +135,7 @@ The application uses vanilla JavaScript with a modular architecture:
 
 - **100% Client-Side** - No data leaves your browser
 - **No Analytics** - No tracking or telemetry
-- **No External Dependencies** - All code runs locally
+- **No External Dependencies** - All code runs locally. Only phone cameras load PeerJS and a QR code library from a CDN and use the PeerJS handshake server.
 - **No Cloud Storage** - Data stored in browser only
 
 ## License

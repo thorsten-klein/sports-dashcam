@@ -12,9 +12,10 @@ class CameraManager extends LocalStorageRepository {
     generateId() { return super.generateId('camera'); }
 
     /**
-     * Add a new camera
+     * Add a new camera.
+     * `extra` holds type-specific fields, e.g. { type: 'phone', peerId }.
      */
-    addCamera(name, url) {
+    addCamera(name, url, extra = {}) {
         const camera = {
             id: this.generateId(),
             name,
@@ -23,7 +24,8 @@ class CameraManager extends LocalStorageRepository {
             mirrored: false,  // Horizontal flip
             isConnected: true,  // Connection status
             isRecording: false,  // Recording status
-            createdAt: new Date().toISOString()
+            createdAt: new Date().toISOString(),
+            ...extra
         };
 
         this.cameras.push(camera);

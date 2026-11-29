@@ -152,6 +152,20 @@ class CacheManager {
         });
     }
 
+    /** All stored clips (videos of tags and full videos). */
+    async getAllClips() {
+        return this._req(this.db.transaction(['clips'], 'readonly').objectStore('clips').getAll());
+    }
+
+    /** Store a whole clip record (used when opening a project). */
+    async putClip(record) {
+        await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').put(record));
+    }
+
+    async clearClips() {
+        await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').clear());
+    }
+
     /**
      * Delete a clip. Throws if DB not ready.
      */

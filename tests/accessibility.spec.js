@@ -35,6 +35,7 @@ test.describe('Accessibility', () => {
     await page.locator('#addFirstCamera').click();
 
     await expect(page.locator('label[for="cameraName"]')).toBeVisible();
+    await page.locator('#sourceUrlBtn').click();
     await expect(page.locator('label[for="cameraUrl"]')).toBeVisible();
   });
 

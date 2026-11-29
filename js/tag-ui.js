@@ -140,44 +140,26 @@ class TagUI {
     }
 
     applyTagFilters() {
-        const filters = document.querySelectorAll('.tag-filter');
         const enabledCategories = new Set();
+        document.querySelectorAll('.tag-filter').forEach(filter => {
+            if (filter.classList.contains('active')) enabledCategories.add(filter.dataset.category);
+        });
+        const selectedLabels = Utils.selectedLabels(document.getElementById('tagLabelFilters'));
 
-        filters.forEach(filter => {
-            if (filter.classList.contains('active')) {
-                enabledCategories.add(filter.dataset.category);
-            }
+        // Show a tag if its category is on and it has a selected label (if any)
+        this.tagsList.querySelectorAll('.tag-item').forEach(tagItem => {
+            const show = enabledCategories.has(tagItem.dataset.category) && Utils.matchesLabels(tagItem, selectedLabels);
+            tagItem.style.display = show ? '' : 'none';
         });
 
-        // Show/hide tags based on enabled categories
-        const tagItems = this.tagsList.querySelectorAll('.tag-item');
-        tagItems.forEach(tagItem => {
-            const category = tagItem.dataset.category;
-            if (enabledCategories.has(category)) {
-                tagItem.style.display = '';
-            } else {
-                tagItem.style.display = 'none';
-            }
-        });
-
-        // Hide date separators that have no visible tags
-        const dateSeparators = this.tagsList.querySelectorAll('.date-separator');
-        dateSeparators.forEach(separator => {
-            let nextElement = separator.nextElementSibling;
-            let hasVisibleTags = false;
-
-            while (nextElement && !nextElement.classList.contains('date-separator')) {
-                if (nextElement.classList.contains('tag-item') && nextElement.style.display !== 'none') {
-                    hasVisibleTags = true;
-                    break;
-                }
-                nextElement = nextElement.nextElementSibling;
-            }
-
-            separator.style.display = hasVisibleTags ? '' : 'none';
-        });
-
+        Utils.updateSeparatorVisibility(this.tagsList);
         this.updateTagsEmptyState();
+    }
+
+    /** Filter chips for all labels used by tags. */
+    refreshLabelFilters() {
+        Utils.renderLabelFilters(document.getElementById('tagLabelFilters'),
+            Utils.allLabels(this.tagManager.getAllTags()), () => this.applyTagFilters());
     }
 
     updateTagFilterVisibility() {
@@ -317,6 +299,7 @@ class TagUI {
             this.app.openVideoPlayer(tag);
         });
 
+        Utils.appendItemLabels(item, tag.labels);
         return item;
     }
 
@@ -385,30 +368,40 @@ class TagUI {
         this.deleteDateValue = null;
     }
 
-    async deleteTagsByDate(dateString) {
-        const tags = this.tagManager.getAllTags();
-        const tagsToDelete = tags.filter(tag => {
-            const tagDate = new Date(tag.timestamp).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric'
+    /** Import video files as tags under today's date. */
+    async importVideos(files) {
+        const taken = this.tagManager.getAllTags().map(t => t.filename);
+        const imported = await Utils.importVideoFiles(files, taken, this.cacheManager, 'clip_imported');
+        for (const video of imported) {
+            const tag = this.tagManager.addTag('imported', 'Imported', {
+                filename: video.filename,
+                clipId: video.id,
+                duration: video.duration,
+                size: video.size,
+                thumbnail: video.thumbnail,
+                label: 'A'
             });
-            return tagDate === dateString;
-        });
+            this.renderTag(tag);
+        }
+        this.updateTagsEmptyState();
+        this.app.showToast(Utils.importedText(imported.length));
+    }
 
-        for (const tag of tagsToDelete) {
-            if (tag.clipId) {
+    /** Delete every tag listed under this date. */
+    async deleteTagsByDate(dateString) {
+        const items = Utils.itemsUnderDate(this.tagsList, dateString);
+
+        for (const item of items) {
+            const tag = this.tagManager.getTag(item.id.replace(/^tag-/, ''));
+            if (tag && tag.clipId) {
                 try {
                     await this.cacheManager.deleteClip(tag.clipId);
                 } catch (error) {
                     console.error('Error deleting clip from cache:', error);
                 }
             }
-            this.tagManager.removeTag(tag.id);
-            const tagElement = this.tagsList.querySelector(`[data-tag-id="${tag.id}"]`);
-            if (tagElement) {
-                tagElement.remove();
-            }
+            if (tag) this.tagManager.removeTag(tag.id);
+            item.remove();
         }
 
         // Clean up the date separator
@@ -416,7 +409,7 @@ class TagUI {
         this.updateTagsEmptyState();
         this.app.updateTagButtonVisibility();
 
-        this.app.showToast(`Deleted ${tagsToDelete.length} video${tagsToDelete.length !== 1 ? 's' : ''} from ${dateString}`);
+        this.app.showToast(`Deleted ${items.length} video${items.length !== 1 ? 's' : ''} from ${dateString}`);
     }
 
     setupDateDeleteHandlers() {
@@ -440,6 +433,7 @@ class TagUI {
     }
 
     updateTagsEmptyState() {
+        this.refreshLabelFilters();
         const hasTags = this.tagManager.getCount() > 0;
         const clearAllContainer = document.getElementById('clearAllTagsContainer');
 

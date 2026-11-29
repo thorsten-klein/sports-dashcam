@@ -28,6 +28,7 @@ test.describe('Camera Grid Layout', () => {
     // Fill in camera details
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill(name);
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill(url);
 

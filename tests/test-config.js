@@ -24,6 +24,11 @@ const test = base.extend({
             });
         }
 
+        // The Add Camera dialog opens in "Phone" mode and loads PeerJS and a
+        // QR code library from a CDN. Block them, so tests need no network.
+        // tests/phone-camera.spec.js serves fakes instead.
+        await page.route(/cdn\.jsdelivr\.net\/npm\/(peerjs|qrcode-generator)@/, route => route.abort());
+
         await use(page);
 
         if (canCollect) {

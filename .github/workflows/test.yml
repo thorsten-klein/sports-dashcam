@@ -13,7 +13,8 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: Playwright 1.60 cannot install its browsers on Ubuntu 26.04
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -52,7 +53,8 @@ jobs:
 
   coverage:
     name: Merge coverage and upload to Codecov
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: Playwright 1.60 cannot install its browsers on Ubuntu 26.04
+    runs-on: ubuntu-24.04
     needs: test
     if: ${{ !cancelled() }}    # also run if some shards failed — coverage from passing tests is still useful
     permissions:

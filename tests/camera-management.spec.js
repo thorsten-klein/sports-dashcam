@@ -17,6 +17,9 @@ test.describe('Camera Management', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('Add Camera');
     await expect(page.locator('#cameraName')).toBeVisible();
+    // Phone is the default source
+    await expect(page.locator('#phoneSourceGroup')).toBeVisible();
+    await page.locator('#sourceUrlBtn').click();
     await expect(page.locator('#cameraUrl')).toBeVisible();
   });
 
@@ -41,6 +44,7 @@ test.describe('Camera Management', () => {
     // Fill in camera details
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
 
@@ -64,6 +68,7 @@ test.describe('Camera Management', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Camera 1');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
@@ -76,6 +81,7 @@ test.describe('Camera Management', () => {
     await page.locator('#addCameraCard').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Camera 2');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
@@ -94,6 +100,7 @@ test.describe('Camera Management', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Persistent Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
@@ -116,6 +123,7 @@ test.describe('Camera Management', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Camera to Remove');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
@@ -141,6 +149,7 @@ test.describe('Camera Management', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();

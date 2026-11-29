@@ -2,7 +2,7 @@
 # Simple HTTP server for Sports-Dashcam
 # Run this script to serve the app
 
-PORT=8000
+PORT=8007
 
 echo "Starting Sports-Dashcam on http://localhost:$PORT"
 echo "Press Ctrl+C to stop"

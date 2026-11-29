@@ -10,6 +10,104 @@ test.describe('Date Delete Functionality', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
+  // Seeds tags and full videos on two days, each with stored video data.
+  async function seed(page) {
+    await page.evaluate(async () => {
+      const app = window.sportsDashcamApp;
+      const days = { today: new Date(2026, 10, 29, 10, 0).getTime(), older: new Date(2026, 10, 27, 23, 30).getTime() };
+      for (const [day, time] of Object.entries(days)) {
+        for (let i = 0; i < 2; i++) {
+          const clipId = `clip_${day}_${i}`;
+          const tag = app.tagManager.addTag('cam1', 'Cam', { filename: `${day}-${i}`, clipId, label: 'A' });
+          tag.timestamp = new Date(time + i * 60000).toISOString();
+          await app.cacheManager.storeClip(clipId, 'cam1', new Blob(['x']), {});
+
+          const sessionId = `fullvideo_cam1_${time + i}`;
+          app.fullVideoManager.addFullVideo('cam1', 'Cam', { sessionId, duration: 1, size: 1 }, time + i * 60000);
+          await app.cacheManager.storeClip(sessionId, 'cam1', new Blob(['y']), {});
+        }
+      }
+      app.tagManager.saveToStorage();
+      app.fullVideoManager.saveToStorage();
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
+  }
+
+  const stored = (page, ids) => page.evaluate(async (list) => {
+    const out = [];
+    for (const id of list) out.push(Boolean(await window.sportsDashcamApp.cacheManager.getClip(id)));
+    return out;
+  }, ids);
+
+  test('deleting a date removes all its tags and their clips', async ({ page }) => {
+    await seed(page);
+    await page.locator('#tagsTab').click();
+    await expect(page.locator('#tagsList .tag-item')).toHaveCount(4);
+
+    await page.locator('#tagsList .date-delete-btn[data-date="2026-11-29"]').click();
+    await expect(page.locator('#deleteDateText')).toHaveText('2026-11-29');
+    await page.locator('#confirmDeleteDate').click();
+
+    await expect(page.locator('#tagsList .tag-item')).toHaveCount(2);
+    await expect(page.locator('#tagsList .date-separator[data-date="2026-11-29"]')).toHaveCount(0);
+    await expect(page.locator('#tagsList .date-separator[data-date="2026-11-27"]')).toHaveCount(1);
+    const left = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().map(t => t.filename).sort());
+    expect(left).toEqual(['older-0', 'older-1']);
+    expect(await stored(page, ['clip_today_0', 'clip_today_1', 'clip_older_0'])).toEqual([false, false, true]);
+  });
+
+  test('deleting a date removes all its full videos and their data', async ({ page }) => {
+    await seed(page);
+    await page.locator('#fullVideosTab').click();
+    await expect(page.locator('#fullVideosList .tag-item')).toHaveCount(4);
+
+    await page.locator('#fullVideosList .date-delete-btn[data-date="2026-11-27"]').click();
+    await page.locator('#confirmDeleteDate').click();
+
+    await expect(page.locator('#fullVideosList .tag-item')).toHaveCount(2);
+    await expect(page.locator('#fullVideosList .date-separator[data-date="2026-11-27"]')).toHaveCount(0);
+    const older = new Date(2026, 10, 27, 23, 30).getTime();
+    const today = new Date(2026, 10, 29, 10, 0).getTime();
+    expect(await stored(page, [`fullvideo_cam1_${older}`, `fullvideo_cam1_${older + 1}`, `fullvideo_cam1_${today}`]))
+      .toEqual([false, false, true]);
+  });
+
+  test('deleting a date also removes items without data and survives storage errors', async ({ page }) => {
+    await seed(page);
+    await page.evaluate(() => {
+      const app = window.sportsDashcamApp;
+      // A tag without a clip, and an item with no record behind it
+      const tag = app.tagManager.getAllTags().find(t => t.filename === 'today-0');
+      delete tag.clipId;
+      const orphan = document.createElement('div');
+      orphan.className = 'tag-item';
+      orphan.id = 'fullvideo-missing';
+      const sep = document.querySelector('#fullVideosList .date-separator[data-date="2026-11-29"]');
+      sep.after(orphan);
+      // Storage fails for one clip
+      const original = app.cacheManager.deleteClip.bind(app.cacheManager);
+      app.cacheManager.deleteClip = (id) => (id === 'clip_today_1' || id === 'missing')
+        ? Promise.reject(new Error('locked')) : original(id);
+    });
+
+    await page.locator('#tagsTab').click();
+    await page.locator('#tagsList .date-delete-btn[data-date="2026-11-29"]').click();
+    await page.locator('#confirmDeleteDate').click();
+    await expect(page.locator('#tagsList .tag-item')).toHaveCount(2);
+
+    await page.locator('#fullVideosTab').click();
+    await page.locator('#fullVideosList .date-delete-btn[data-date="2026-11-29"]').click();
+    await page.locator('#confirmDeleteDate').click();
+    await expect(page.locator('#fullVideosList .tag-item')).toHaveCount(2);
+    await expect(page.locator('#fullvideo-missing')).toHaveCount(0);
+
+    // Unknown date: nothing to delete
+    const count = await page.evaluate(() => Utils.itemsUnderDate(document.getElementById('tagsList'), '1999-01-01').length);
+    expect(count).toBe(0);
+  });
+
   test('date separators should have delete icons', async ({ page }) => {
     // Check if date separator structure includes delete button
     const hasCSSForDeleteBtn = await page.evaluate(() => {

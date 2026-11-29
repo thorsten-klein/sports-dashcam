@@ -98,8 +98,13 @@ class BaseRecorder {
  * VideoRecorder - MediaRecorder-based recording for regular video streams.
  */
 class VideoRecorder extends BaseRecorder {
-    constructor(videoElement, cameraId, settings, cacheManager) {
+    /**
+     * `sourceStream` is optional. Phone cameras pass their WebRTC stream,
+     * so the recording keeps its audio.
+     */
+    constructor(videoElement, cameraId, settings, cacheManager, sourceStream = null) {
         super(videoElement, cameraId, settings, cacheManager);
+        this.sourceStream = sourceStream;
         this.isMjpeg = false;
         this.segmentDuration = 2000; // ms per segment
         this._intervalMs = this.segmentDuration;
@@ -114,6 +119,12 @@ class VideoRecorder extends BaseRecorder {
             let stream;
             if (this.rotation !== 0 || this.mirrored) {
                 stream = await this._createRotatedCanvasStream();
+                // The canvas has no sound. Add the audio of the source.
+                if (this.sourceStream) {
+                    this.sourceStream.getAudioTracks().forEach(track => stream.addTrack(track));
+                }
+            } else if (this.sourceStream) {
+                stream = this.sourceStream;
             } else {
                 stream = this.videoElement.captureStream
                     ? this.videoElement.captureStream()
@@ -125,7 +136,7 @@ class VideoRecorder extends BaseRecorder {
                 return;
             }
 
-            const options = this._getMediaRecorderOptions();
+            const options = this._getMediaRecorderOptions(stream.getAudioTracks().length > 0);
             this.mediaRecorder = new MediaRecorder(stream, options);
             this.mediaRecorder.ondataavailable = (event) => {
                 if (event.data && event.data.size > 0) this.recordedChunks.push(event.data);
@@ -160,8 +171,10 @@ class VideoRecorder extends BaseRecorder {
             this.rotationCanvas.height = sourceHeight;
         }
 
+        // Note: isRecording is still false here. It is set after this returns.
+        // So only stop when stop() has removed the canvas.
         const drawFrame = () => {
-            if (!this.isRecording || !this.rotationCanvas) return;
+            if (!this.rotationCanvas) return;
             ctx.save();
             ctx.clearRect(0, 0, this.rotationCanvas.width, this.rotationCanvas.height);
             ctx.translate(this.rotationCanvas.width / 2, this.rotationCanvas.height / 2);
@@ -173,8 +186,9 @@ class VideoRecorder extends BaseRecorder {
         return this.rotationCanvas.captureStream(30);
     }
 
-    _getMediaRecorderOptions() {
-        const mimeTypes = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+    _getMediaRecorderOptions(hasAudio = false) {
+        const withAudio = hasAudio ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'] : [];
+        const mimeTypes = [...withAudio, 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
         for (const mimeType of mimeTypes) {
             if (MediaRecorder.isTypeSupported(mimeType)) {
                 return { mimeType };
@@ -214,9 +228,23 @@ class VideoRecorder extends BaseRecorder {
         return Utils.thumbnailFromVideoBlob(videoBlob);
     }
 
+    /**
+     * Join the 2-second WebM files into one playable file.
+     * Plain gluing would only play the first file.
+     */
+    async _joinSegments(blobs) {
+        const type = blobs[0].type;
+        if (!type.includes('webm')) return new Blob(blobs, { type });
+        try {
+            return await WebmJoin.join(blobs, type);
+        } catch (error) {
+            console.warn('Could not join WebM files:', error);
+            return new Blob(blobs, { type });
+        }
+    }
+
     async _storeFullVideo(chunks, sessionId, startTime, endTime) {
-        const blobs = chunks.map(c => c.data);
-        const combinedBlob = new Blob(blobs, { type: chunks[0].data.type });
+        const combinedBlob = await this._joinSegments(chunks.map(c => c.data));
         const duration = (endTime - startTime) / 1000;
         const thumbnail = await this.generateThumbnail(combinedBlob);
         await this.cacheManager.storeClip(sessionId, this.cameraId, combinedBlob, {
@@ -226,8 +254,7 @@ class VideoRecorder extends BaseRecorder {
     }
 
     async _storeClip(chunks, clipId, startTime, endTime) {
-        const blobs = chunks.map(c => c.data);
-        const combinedBlob = new Blob(blobs, { type: chunks[0].data.type });
+        const combinedBlob = await this._joinSegments(chunks.map(c => c.data));
         const duration = (endTime - startTime) / 1000;
         const thumbnail = await this.generateThumbnail(combinedBlob);
         await this.cacheManager.storeClip(clipId, this.cameraId, combinedBlob, {
@@ -239,8 +266,7 @@ class VideoRecorder extends BaseRecorder {
     async getClipBlob() {
         if (this.segments.length === 0) return { success: false, error: 'No video segments available. Start recording first.' };
         try {
-            const blobs = this.segments.map(s => s.blob);
-            const combinedBlob = new Blob(blobs, { type: this.mediaRecorder.mimeType });
+            const combinedBlob = await this._joinSegments(this.segments.map(s => s.blob));
             return { success: true, blob: combinedBlob, mimeType: this.mediaRecorder.mimeType };
         } catch (error) {
             return { success: false, error: error.message };
@@ -255,8 +281,7 @@ class VideoRecorder extends BaseRecorder {
 
     async _saveRealVideo(filename) {
         try {
-            const blobs = this.segments.map(s => s.blob);
-            const combinedBlob = new Blob(blobs, { type: this.mediaRecorder.mimeType });
+            const combinedBlob = await this._joinSegments(this.segments.map(s => s.blob));
             const ext = combinedBlob.type.includes('mp4') ? 'mp4' : 'webm';
             const fullFilename = `${filename}.${ext}`;
             const url = URL.createObjectURL(combinedBlob);

@@ -1,0 +1,537 @@
+/**
+ * Phone camera over WebRTC.
+ *
+ * The PC shows a QR code. The phone scans it and opens this page with
+ * "?send=<peerId>". The phone then calls the PC. PeerJS's free cloud
+ * server only does the handshake. Video and audio go straight from
+ * device to device.
+ */
+const PhoneCamera = {
+    PEERJS_URL: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
+    QRCODE_URL: 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js',
+    RETRY_MS: 3000,
+    MAX_BITRATE: 8000000, // 8 Mbps, fine on local Wi-Fi
+
+    /** Load a script once. Resolves when `globalName` exists. */
+    loadScript(url, globalName) {
+        if (window[globalName]) return Promise.resolve();
+        return new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = url;
+            script.onload = () => resolve();
+            script.onerror = () => {
+                script.remove();
+                reject(new Error(`Could not load ${url}`));
+            };
+            document.head.appendChild(script);
+        });
+    },
+
+    newPeerId() {
+        const bytes = crypto.getRandomValues(new Uint8Array(8));
+        return 'sdc-' + Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    },
+
+    /** Link for the phone. Uses the address of the current page. */
+    senderUrl(peerId) {
+        return `${location.origin}${location.pathname}?send=${encodeURIComponent(peerId)}`;
+    },
+
+    /** Phones only allow the camera on HTTPS. Returns a hint or ''. */
+    senderUrlHint(loc = location) {
+        const host = loc.hostname;
+        if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') {
+            return 'This page runs on localhost. Your phone cannot open it. Use the PC\'s network address instead.';
+        }
+        if (loc.protocol !== 'https:') {
+            return 'This page is not on HTTPS. Phones block the camera on plain HTTP.';
+        }
+        return '';
+    },
+
+    async qrSvg(text) {
+        await this.loadScript(this.QRCODE_URL, 'qrcode');
+        const qr = window.qrcode(0, 'M');
+        qr.addData(text);
+        qr.make();
+        return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    },
+
+    /** Move H.264 to the front of the video codec list. */
+    preferH264(sdp) {
+        const lines = sdp.split('\r\n');
+        const mIndex = lines.findIndex(line => line.startsWith('m=video'));
+        if (mIndex === -1) return sdp;
+
+        const h264 = lines
+            .map(line => line.match(/^a=rtpmap:(\d+) H264\/90000/i))
+            .filter(Boolean)
+            .map(match => match[1]);
+        if (h264.length === 0) return sdp;
+
+        const parts = lines[mIndex].split(' ');
+        const others = parts.slice(3).filter(p => !h264.includes(p));
+        lines[mIndex] = [...parts.slice(0, 3), ...h264, ...others].join(' ');
+        return lines.join('\r\n');
+    }
+};
+
+/**
+ * PhoneReceiver - PC side. Waits for a phone to call this peer ID.
+ *
+ * Event handlers check "peer === this.peer". So events from an old or
+ * destroyed peer are ignored. PeerJS even fires "disconnected" inside destroy().
+ */
+class PhoneReceiver {
+    constructor(peerId, { onStream, onEnd, onStatus }) {
+        this.peerId = peerId;
+        this.onStream = onStream;
+        this.onEnd = onEnd;
+        this.onStatus = onStatus;
+        this.lastStatus = '';
+        this.peer = null;
+        this.call = null;
+        this.stopped = false;
+        this.retryTimer = null;
+    }
+
+    async start() {
+        try {
+            await PhoneCamera.loadScript(PhoneCamera.PEERJS_URL, 'Peer');
+        } catch (error) {
+            this._status('Could not load PeerJS. Check the internet connection.');
+            return;
+        }
+        if (this.stopped) return;
+        this._openPeer();
+    }
+
+    stop() {
+        this.stopped = true;
+        clearTimeout(this.retryTimer);
+        const { call, peer } = this;
+        this.call = null; // first, so the close event is ignored
+        this.peer = null;
+        if (call) call.close();
+        if (peer) peer.destroy();
+    }
+
+    _openPeer() {
+        const peer = new window.Peer(this.peerId);
+        this.peer = peer;
+
+        peer.on('open', () => this._status('Waiting for phone...'));
+        peer.on('call', (call) => this._answer(call));
+        peer.on('disconnected', () => {
+            // Lost the handshake server. A running call keeps working.
+            if (peer === this.peer) peer.reconnect();
+        });
+        peer.on('error', (error) => {
+            console.warn('PhoneReceiver error:', error.type, error);
+            if (peer !== this.peer) return;
+            // E.g. "unavailable-id": the old session of this ID is still
+            // registered after a reload. Try again in a moment.
+            this._status('Connecting to handshake server...');
+            this.peer = null;
+            peer.destroy();
+            this.retryTimer = setTimeout(() => this._openPeer(), PhoneCamera.RETRY_MS);
+        });
+    }
+
+    /** Remember the status, so a new owner can show it. */
+    _status(text) {
+        this.lastStatus = text;
+        this.onStatus(text);
+    }
+
+    _answer(call) {
+        const old = this.call;
+        this.call = call;
+        if (old) old.close();
+
+        const end = () => {
+            if (this.call !== call) return;
+            this.call = null;
+            this.onEnd();
+        };
+
+        call.on('stream', (stream) => {
+            if (this.call === call) this.onStream(stream);
+        });
+        call.on('close', end);
+        call.on('error', end);
+        call.on('iceStateChanged', (state) => {
+            if (state === 'failed' || state === 'closed' || state === 'disconnected') end();
+        });
+        call.answer(undefined, { sdpTransform: PhoneCamera.preferH264 });
+    }
+}
+
+/**
+ * PhoneSender - phone side. Sends camera and microphone to the PC.
+ * Calls again until the PC answers, and again when the link drops.
+ */
+class PhoneSender {
+    constructor(targetId, { onStatus }) {
+        this.targetId = targetId;
+        this.onStatus = onStatus;
+        this.stream = null;
+        this.peer = null;
+        this.call = null;
+        this.callTimer = null;
+        this.peerTimer = null;
+        this.deviceId = null; // camera in use
+        this.settings = { ...PhoneSender.DEFAULT_SETTINGS };
+    }
+
+    static DEFAULT_SETTINGS = { height: 1080, frameRate: 30, audio: true };
+
+    /** Open a camera. Without `deviceId`, use the back camera. */
+    async getStream(deviceId = null) {
+        this._stopTracks();
+        const { height, frameRate, audio } = this.settings;
+        const video = {
+            width: { ideal: Math.round(height * 16 / 9) },
+            height: { ideal: height },
+            frameRate: { ideal: frameRate }
+        };
+        if (deviceId) {
+            video.deviceId = { exact: deviceId };
+        } else {
+            video.facingMode = 'environment';
+        }
+        this.stream = await navigator.mediaDevices.getUserMedia({ video, audio });
+        this.deviceId = this.stream.getVideoTracks()[0].getSettings().deviceId;
+        return this.stream;
+    }
+
+    /** All cameras, e.g. front, back and wide angle. */
+    async listCameras() {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        return devices.filter(d => d.kind === 'videoinput');
+    }
+
+    async start() {
+        try {
+            await PhoneCamera.loadScript(PhoneCamera.PEERJS_URL, 'Peer');
+        } catch (error) {
+            this.onStatus('Could not load PeerJS. Check the internet connection.');
+            return;
+        }
+        this._openPeer();
+    }
+
+    /** Go to the next camera, then call again. Returns which camera is used. */
+    async switchCamera() {
+        const cameras = await this.listCameras();
+        const index = (cameras.findIndex(c => c.deviceId === this.deviceId) + 1) % cameras.length;
+        await this.getStream(cameras[index].deviceId);
+        this._callLater(0);
+        return { number: index + 1, count: cameras.length, label: cameras[index].label };
+    }
+
+    /** Use new settings. While streaming, reopen the camera and call again. */
+    async applySettings(settings) {
+        this.settings = { ...this.settings, ...settings };
+        if (!this.stream) return;
+        await this.getStream(this.deviceId);
+        this._callLater(0);
+    }
+
+    /** What the camera really delivers, e.g. "1920×1080 @ 30 fps". */
+    videoInfo() {
+        const { width, height, frameRate } = this.stream.getVideoTracks()[0].getSettings();
+        if (!width || !height) return '';
+        return `${width}×${height}` + (frameRate ? ` @ ${Math.round(frameRate)} fps` : '');
+    }
+
+    /** Stop streaming and release the camera. */
+    stop() {
+        clearTimeout(this.callTimer);
+        clearTimeout(this.peerTimer);
+        this._dropCall();
+        const peer = this.peer;
+        this.peer = null; // first, so its events are ignored
+        if (peer) peer.destroy();
+        this._stopTracks();
+        this.stream = null;
+    }
+
+    _stopTracks() {
+        if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+    }
+
+    _openPeer() {
+        const peer = new window.Peer();
+        this.peer = peer;
+        this.onStatus('Connecting to handshake server...');
+
+        peer.on('open', () => this._call());
+        peer.on('disconnected', () => {
+            if (peer === this.peer) peer.reconnect();
+        });
+        peer.on('error', (error) => {
+            console.warn('PhoneSender error:', error.type, error);
+            if (peer !== this.peer) return;
+            if (error.type === 'peer-unavailable') {
+                // The PC is not listening yet.
+                this.onStatus('Waiting for the PC...');
+                this._callLater(PhoneCamera.RETRY_MS);
+                return;
+            }
+            this.onStatus('Connection error. Retrying...');
+            this._dropCall();
+            clearTimeout(this.callTimer);
+            this.peer = null;
+            peer.destroy();
+            this.peerTimer = setTimeout(() => this._openPeer(), PhoneCamera.RETRY_MS);
+        });
+    }
+
+    _call() {
+        // No peer while it reconnects. "open" will call again.
+        if (!this.peer) return;
+        this._dropCall();
+
+        const call = this.peer.call(this.targetId, this.stream, { sdpTransform: PhoneCamera.preferH264 });
+        this.call = call;
+        this.onStatus('Calling the PC...');
+
+        const lost = () => {
+            if (this.call !== call) return;
+            this.onStatus('Connection lost. Retrying...');
+            this._callLater(PhoneCamera.RETRY_MS);
+        };
+
+        call.on('close', lost);
+        call.on('error', lost);
+        call.on('iceStateChanged', (state) => {
+            if (state === 'connected' || state === 'completed') {
+                this._onConnected(call);
+            } else if (state === 'failed' || state === 'closed' || state === 'disconnected') {
+                lost();
+            }
+        });
+    }
+
+    _dropCall() {
+        const call = this.call;
+        this.call = null; // first, so the close event is ignored
+        if (call) call.close();
+    }
+
+    _callLater(delayMs) {
+        this._dropCall();
+        clearTimeout(this.callTimer);
+        this.callTimer = setTimeout(() => this._call(), delayMs);
+    }
+
+    async _onConnected(call) {
+        this.onStatus('Streaming');
+        this._raiseBitrate(call);
+        const address = await this._remoteAddress(call);
+        if (this.call === call) this.onStatus(`Streaming to ${address || 'the PC'}`);
+    }
+
+    /**
+     * IP address of the PC, from the WebRTC stats.
+     * Browsers may hide local IPs behind "xxxx.local" names. Then it returns ''.
+     */
+    async _remoteAddress(call) {
+        const pc = call.peerConnection;
+        if (!pc) return '';
+        const stats = await pc.getStats();
+        let pair = null;
+        stats.forEach(report => {
+            if (report.type === 'candidate-pair' && report.nominated && report.state === 'succeeded') pair = report;
+        });
+        const remote = pair && stats.get(pair.remoteCandidateId);
+        const address = remote ? (remote.address || remote.ip || '') : '';
+        return address.endsWith('.local') ? '' : address;
+    }
+
+    /** Browsers cap WebRTC video at a low bitrate. Allow more on local Wi-Fi. */
+    async _raiseBitrate(call) {
+        const pc = call.peerConnection;
+        if (!pc) return;
+        for (const sender of pc.getSenders()) {
+            if (!sender.track || sender.track.kind !== 'video') continue;
+            const params = sender.getParameters();
+            if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+            params.encodings[0].maxBitrate = PhoneCamera.MAX_BITRATE;
+            try {
+                await sender.setParameters(params);
+            } catch (error) {
+                console.warn('Could not raise bitrate:', error);
+            }
+        }
+    }
+}
+
+/**
+ * PhoneSenderPage - the page the phone sees after scanning the QR code.
+ */
+class PhoneSenderPage {
+    static SETTINGS_KEY = 'sportsDashcam_phoneSettings';
+
+    constructor(targetId) {
+        this.preview = document.getElementById('phoneSenderPreview');
+        this.status = document.getElementById('phoneSenderStatus');
+        this.cameraInfo = document.getElementById('phoneSenderCamera');
+        this.startBtn = document.getElementById('phoneSenderStart');
+        this.hint = document.getElementById('phoneSenderHint');
+        this.switchBtn = document.getElementById('phoneSenderSwitch');
+        this.stopBtn = document.getElementById('phoneSenderStop');
+        this.wakeLock = null;
+        this.cameraLabel = '';
+
+        // Keep the top bar. Hide the dashboard.
+        document.body.classList.add('sender-mode');
+        document.getElementById('phoneSender').classList.remove('hidden');
+
+        this.sender = new PhoneSender(targetId, { onStatus: (text) => this.setStatus(text) });
+        this.sender.settings = { ...this.sender.settings, ...this.loadSettings() };
+        this.startBtn.addEventListener('click', () => this.start());
+        this.switchBtn.addEventListener('click', () => this.switchCamera());
+        this.stopBtn.addEventListener('click', () => this.stop());
+
+        // Top bar: lock (blocks taps, e.g. in a pocket) and fullscreen
+        this.lockOverlay = document.getElementById('lockScreenOverlay');
+        this.fullscreenBtn = document.getElementById('fullscreenBtn');
+        document.getElementById('lockScreenBtn').addEventListener('click', () => this.lockOverlay.classList.add('active'));
+        document.getElementById('unlockBtn').addEventListener('click', () => this.lockOverlay.classList.remove('active'));
+        this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
+        document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
+
+        // Top bar: settings (resolution, frame rate, audio)
+        this.settingsDialog = document.getElementById('phoneSettingsDialog');
+        document.getElementById('settingsBtn').addEventListener('click', () => this.openSettings());
+        document.getElementById('closePhoneSettings').addEventListener('click', () => this.closeSettings());
+        document.getElementById('cancelPhoneSettings').addEventListener('click', () => this.closeSettings());
+        document.getElementById('savePhoneSettings').addEventListener('click', () => this.saveSettings());
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && this.sender.stream) this.keepScreenOn();
+        });
+    }
+
+    setStatus(text) {
+        this.status.textContent = text;
+    }
+
+    showRunning(running) {
+        this.hint.classList.toggle('hidden', running);
+        this.startBtn.classList.toggle('hidden', running);
+        this.switchBtn.classList.toggle('hidden', !running);
+        this.stopBtn.classList.toggle('hidden', !running);
+    }
+
+    /** Camera name and real size, e.g. "camera2 2, facing back · 1920×1080 @ 30 fps". */
+    updateCameraInfo() {
+        const video = this.sender.stream ? this.sender.videoInfo() : '';
+        this.cameraInfo.textContent = [this.cameraLabel, video].filter(Boolean).join(' · ');
+    }
+
+    loadSettings() {
+        try {
+            return JSON.parse(localStorage.getItem(PhoneSenderPage.SETTINGS_KEY)) || {};
+        } catch (error) {
+            return {};
+        }
+    }
+
+    openSettings() {
+        const { height, frameRate, audio } = this.sender.settings;
+        document.getElementById('phoneResolution').value = String(height);
+        document.getElementById('phoneFrameRate').value = String(frameRate);
+        document.getElementById('phoneAudio').checked = audio;
+        this.settingsDialog.classList.add('active');
+    }
+
+    closeSettings() {
+        this.settingsDialog.classList.remove('active');
+    }
+
+    async saveSettings() {
+        const settings = {
+            height: Number(document.getElementById('phoneResolution').value),
+            frameRate: Number(document.getElementById('phoneFrameRate').value),
+            audio: document.getElementById('phoneAudio').checked
+        };
+        this.closeSettings();
+        try {
+            localStorage.setItem(PhoneSenderPage.SETTINGS_KEY, JSON.stringify(settings));
+        } catch (error) {
+            console.warn('Could not save settings:', error);
+        }
+        try {
+            await this.sender.applySettings(settings);
+        } catch (error) {
+            this.setStatus(`Could not apply settings: ${error.message}`);
+            return;
+        }
+        if (this.sender.stream) this.preview.srcObject = this.sender.stream;
+        this.updateCameraInfo();
+    }
+
+    async start() {
+        try {
+            this.preview.srcObject = await this.sender.getStream(this.sender.deviceId);
+        } catch (error) {
+            this.setStatus(`No camera access: ${error.message}`);
+            return;
+        }
+        this.updateCameraInfo();
+        this.showRunning(true);
+        this.keepScreenOn();
+        await this.sender.start();
+    }
+
+    stop() {
+        this.sender.stop();
+        this.preview.srcObject = null;
+        this.updateCameraInfo();
+        this.showRunning(false);
+        this.setStatus('Stopped. Tap Start to stream again.');
+        if (this.wakeLock) this.wakeLock.release();
+        this.wakeLock = null;
+    }
+
+    async switchCamera() {
+        try {
+            const camera = await this.sender.switchCamera();
+            this.preview.srcObject = this.sender.stream;
+            this.cameraLabel = `Camera ${camera.number} of ${camera.count}: ${camera.label || 'unnamed'}`;
+            this.updateCameraInfo();
+        } catch (error) {
+            this.setStatus(`Could not switch camera: ${error.message}`);
+        }
+    }
+
+    async toggleFullscreen() {
+        try {
+            if (document.fullscreenElement) {
+                await document.exitFullscreen();
+            } else {
+                await document.documentElement.requestFullscreen();
+            }
+        } catch (error) {
+            console.warn('Fullscreen failed:', error);
+        }
+    }
+
+    updateFullscreenButton() {
+        const on = Boolean(document.fullscreenElement);
+        this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'fullscreen_exit' : 'fullscreen';
+        this.fullscreenBtn.title = on ? 'Exit Fullscreen' : 'Toggle Fullscreen';
+    }
+
+    /** The browser stops the camera when the screen turns off. */
+    async keepScreenOn() {
+        if (!('wakeLock' in navigator)) return;
+        try {
+            this.wakeLock = await navigator.wakeLock.request('screen');
+        } catch (error) {
+            console.warn('Wake lock failed:', error);
+        }
+    }
+}

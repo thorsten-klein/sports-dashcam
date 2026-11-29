@@ -22,6 +22,7 @@
                 <div class="header-actions">
                     <button class="icon-button" id="startRecordingBtn" title="Start Recording" disabled>
                         <span class="material-icons">fiber_manual_record</span>
+                        <span class="record-btn-label">Record</span>
                     </button>
                     <button class="icon-button" id="lockScreenBtn" title="Lock Screen">
                         <span class="material-icons">lock</span>
@@ -35,6 +36,33 @@
                 </div>
             </div>
         </header>
+
+        <!-- Phone sender page (opened by scanning the QR code) -->
+        <div class="phone-sender hidden" id="phoneSender">
+            <div class="phone-sender-stage">
+                <video class="phone-sender-preview" id="phoneSenderPreview" muted autoplay playsinline></video>
+                <div class="phone-sender-hint" id="phoneSenderHint">
+                    Click Start button below
+                    <span class="material-icons">arrow_downward</span>
+                </div>
+            </div>
+            <div class="phone-sender-bar">
+                <div class="phone-sender-status" id="phoneSenderStatus">Tap Start to send this camera to the PC.</div>
+                <div class="phone-sender-camera" id="phoneSenderCamera"></div>
+                <button class="btn btn-primary" id="phoneSenderStart">
+                    <span class="material-icons">videocam</span>
+                    Start
+                </button>
+                <button class="btn btn-secondary hidden" id="phoneSenderSwitch">
+                    <span class="material-icons">cameraswitch</span>
+                    Switch camera
+                </button>
+                <button class="btn btn-secondary hidden" id="phoneSenderStop">
+                    <span class="material-icons">stop</span>
+                    Stop
+                </button>
+            </div>
+        </div>
 
         <!-- Main Content -->
         <div class="content-wrapper">
@@ -127,6 +155,12 @@
                                 <span class="filter-indicator"></span>
                                 <span class="filter-label">J</span>
                             </button>
+                            <span class="label-filters" id="tagLabelFilters"></span>
+                            <button class="btn btn-secondary btn-small tags-import-btn" id="importTagsBtn" title="Import videos">
+                                <span class="material-icons">upload</span>
+                                Import
+                            </button>
+                            <input type="file" id="importTagsInput" accept="video/*" multiple hidden>
                         </div>
 
                         <!-- Scrollable Tags Content -->
@@ -155,6 +189,14 @@
 
                     <!-- Full Videos Tab Content -->
                     <div class="tab-content hidden" id="fullVideosTabContent">
+                        <div class="list-toolbar">
+                            <span class="label-filters" id="fullVideoLabelFilters"></span>
+                            <button class="btn btn-secondary btn-small tags-import-btn" id="importFullVideosBtn" title="Import videos">
+                                <span class="material-icons">upload</span>
+                                Import
+                            </button>
+                            <input type="file" id="importFullVideosInput" accept="video/*" multiple hidden>
+                        </div>
                         <!-- Scrollable Full Videos Content -->
                         <div class="tags-content-scrollable">
                             <!-- Clear All Button (hidden - using date delete instead) -->
@@ -227,6 +269,63 @@
         </div>
     </div>
 
+    <!-- Phone sender settings (phone page only) -->
+    <div class="dialog-overlay" id="phoneSettingsDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Phone Settings</h2>
+                <button class="icon-button" id="closePhoneSettings">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="form-group">
+                    <label for="phoneResolution">Resolution</label>
+                    <select id="phoneResolution">
+                        <option value="720">720p (HD)</option>
+                        <option value="1080">1080p (Full HD)</option>
+                        <option value="1440">1440p (QHD)</option>
+                        <option value="2160">2160p (4K)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="phoneFrameRate">Frame rate</label>
+                    <select id="phoneFrameRate">
+                        <option value="24">24 fps</option>
+                        <option value="30">30 fps</option>
+                        <option value="60">60 fps</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="phoneAudio">
+                        Send microphone audio
+                    </label>
+                </div>
+                <small class="form-hint">The phone uses the closest values its camera supports. Higher values need more Wi-Fi bandwidth.</small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelPhoneSettings">Cancel</button>
+                <button class="btn btn-primary" id="savePhoneSettings">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Change the label of a tag (opened from the video player) -->
+    <div class="dialog-overlay" id="tagLabelDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Change Category</h2>
+                <button class="icon-button" id="closeTagLabelDialog">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="tag-label-options" id="tagLabelOptions"></div>
+            </div>
+        </div>
+    </div>
+
     <!-- Add Camera Dialog -->
     <div class="dialog-overlay" id="addCameraDialog">
         <div class="dialog">
@@ -237,15 +336,37 @@
                 </button>
             </div>
             <div class="dialog-content">
+                <div class="source-toggle">
+                    <button class="source-option active" id="sourcePhoneBtn" type="button">
+                        <span class="material-icons">qr_code_2</span>
+                        Phone
+                    </button>
+                    <button class="source-option" id="sourceUrlBtn" type="button">
+                        <span class="material-icons">link</span>
+                        Stream URL
+                    </button>
+                </div>
                 <div class="form-group">
                     <label for="cameraName">Camera Name</label>
                     <input type="text" id="cameraName" placeholder="e.g., Front Door Camera" required>
                 </div>
-                <div class="form-group">
+                <div class="form-group hidden" id="urlSourceGroup">
                     <label for="cameraUrl">Stream URL</label>
                     <input type="url" id="cameraUrl" placeholder="http://192.168.1.100:8080/video" required>
                     <small class="form-hint">Supported formats: MJPEG, MP4, HLS (HTTP/HTTPS)</small>
                 </div>
+                <div class="form-group" id="phoneSourceGroup">
+                    <div class="phone-qr" id="phoneQr"></div>
+                    <video class="phone-preview hidden" id="phonePreview" muted autoplay playsinline></video>
+                    <div class="phone-status" id="phoneStatus"></div>
+                    <a class="phone-link" id="phoneLink" target="_blank" rel="noopener"></a>
+                    <small class="form-hint">Scan the code with your phone and tap Start. Video and audio go directly from the phone to this device. Keep the phone screen on.</small>
+                    <small class="form-hint form-warning hidden" id="phoneHint"></small>
+                </div>
+                <small class="form-hint">
+                    <span class="material-icons form-hint-icon">settings</span>
+                    You can rename, rotate and mirror the camera later in its Camera Settings.
+                </small>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="cancelAddCamera">Cancel</button>
@@ -268,10 +389,17 @@
                     <label for="editCameraName">Camera Name</label>
                     <input type="text" id="editCameraName" placeholder="e.g., Front Door Camera" required>
                 </div>
-                <div class="form-group">
+                <div class="form-group" id="editCameraUrlGroup">
                     <label for="editCameraUrl">Stream URL</label>
                     <input type="url" id="editCameraUrl" placeholder="http://192.168.1.100:8080/video" required>
                     <small class="form-hint">Supported formats: MJPEG, MP4, HLS (HTTP/HTTPS)</small>
+                </div>
+                <div class="form-group">
+                    <label>Preview</label>
+                    <div class="settings-preview">
+                        <canvas id="cameraSettingsPreview"></canvas>
+                        <div class="settings-preview-empty" id="cameraSettingsPreviewEmpty">No live picture</div>
+                    </div>
                 </div>
                 <div class="form-group">
                     <label>Rotation</label>
@@ -382,6 +510,21 @@
                         </div>
                         <small class="form-hint">How many tag buttons to display (1-10)</small>
                     </div>
+                    <div class="form-group">
+                        <label>Project</label>
+                        <div class="rotation-controls">
+                            <button class="btn btn-secondary" id="exportProject">
+                                <span class="material-icons">save_alt</span>
+                                Export project
+                            </button>
+                            <button class="btn btn-secondary" id="openProject">
+                                <span class="material-icons">folder_open</span>
+                                Open project
+                            </button>
+                        </div>
+                        <input type="file" id="openProjectInput" accept=".zip,application/zip" hidden>
+                        <small class="form-hint">A ZIP file with all videos, tags, full videos, cameras and settings. Opening a project replaces the current one.</small>
+                    </div>
                 </div>
 
                 <!-- Hotkeys Settings Tab -->
@@ -463,6 +606,8 @@
                 <div class="video-player-info" id="videoPlayerInfo"></div>
             </div>
             <div class="dialog-actions">
+                <!-- Tag a scene of a full video (filled by JS) -->
+                <div class="player-tag-buttons hidden" id="playerTagButtons"></div>
                 <button class="btn btn-secondary" id="downloadVideo">
                     <span class="material-icons">download</span>
                     Download (webm)
@@ -544,7 +689,7 @@
         <div class="lock-screen-content">
             <span class="material-icons" style="font-size: 96px; margin-bottom: 20px;">lock</span>
             <h1 style="font-size: 48px; margin: 0 0 10px 0; font-weight: 300;">LOCKED</h1>
-            <p style="font-size: 18px; margin: 0 0 30px 0;">
+            <p class="lock-screen-gestures-text" style="font-size: 18px; margin: 0 0 30px 0;">
                 Mouse gestures are active and will trigger assigned hotkeys
             </p>
             <button class="btn btn-primary btn-large" id="unlockBtn">
@@ -564,7 +709,11 @@
     <script src="js/camera-manager.js"></script>
     <script src="js/tag-manager.js"></script>
     <script src="js/fullvideo-manager.js"></script>
+    <script src="js/webm-join.js"></script>
+    <script src="js/zip.js"></script>
+    <script src="js/project-file.js"></script>
     <script src="js/video-recorder.js"></script>
+    <script src="js/phone-camera.js"></script>
     <script src="js/toast-controller.js"></script>
     <script src="js/settings-controller.js"></script>
     <script src="js/tag-ui.js"></script>

@@ -15,6 +15,7 @@ test.describe('LocalStorage Persistence', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Persistent Camera');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
@@ -60,6 +61,7 @@ test.describe('LocalStorage Persistence', () => {
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Camera 1');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
@@ -71,6 +73,7 @@ test.describe('LocalStorage Persistence', () => {
     await page.locator('#addCameraCard').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Camera 2');
+    await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').click();
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();

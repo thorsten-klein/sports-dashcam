@@ -5,6 +5,16 @@ class CameraController {
     constructor(app) {
         this.app = app;
         this.currentCameraId = null;
+        this.addSource = 'url'; // 'url' or 'phone'
+        this.pendingPeerId = null;
+        this.pendingReceiver = null; // listens while the Add Camera dialog is open
+        this.pendingStream = null;
+        this.handover = new Map(); // peerId -> { receiver, stream } from the dialog to the new card
+        this.phoneReceivers = new Map(); // cameraId -> PhoneReceiver
+    }
+
+    isPhoneCamera(camera) {
+        return camera.type === 'phone';
     }
 
     openCameraSettingsDialog(cameraId) {
@@ -15,6 +25,7 @@ class CameraController {
         // Populate fields with current camera data
         document.getElementById('editCameraName').value = camera.name;
         document.getElementById('editCameraUrl').value = camera.url;
+        document.getElementById('editCameraUrlGroup').classList.toggle('hidden', this.isPhoneCamera(camera));
 
         // Update rotation display
         const rotation = camera.rotation || 0;
@@ -24,11 +35,53 @@ class CameraController {
         this.updateMirrorButtonState();
 
         this.app.cameraSettingsDialog.classList.add('active');
+        this.startSettingsPreview();
     }
 
     closeCameraSettingsDialog() {
         this.app.cameraSettingsDialog.classList.remove('active');
         this.currentCameraId = null;
+        cancelAnimationFrame(this.previewFrame);
+        this.previewFrame = null;
+    }
+
+    /**
+     * Small live preview in Camera Settings, with rotation and mirror.
+     * Copies the card's picture to a canvas, so it opens no second
+     * connection to the camera. Many MJPEG cameras allow only one.
+     */
+    startSettingsPreview() {
+        const canvas = document.getElementById('cameraSettingsPreview');
+        const empty = document.getElementById('cameraSettingsPreviewEmpty');
+        const ctx = canvas.getContext('2d');
+        const MAX_SIZE = 480;
+
+        const draw = () => {
+            const camera = this.app.cameraManager.getCamera(this.currentCameraId);
+            const source = document.getElementById(`video-${this.currentCameraId}`);
+            const width = source.videoWidth || source.naturalWidth || 0;
+            const height = source.videoHeight || source.naturalHeight || 0;
+            const live = width > 0 && height > 0;
+            canvas.classList.toggle('hidden', !live);
+            empty.classList.toggle('hidden', live);
+
+            if (live) {
+                const scale = Math.min(1, MAX_SIZE / Math.max(width, height));
+                const w = Math.round(width * scale);
+                const h = Math.round(height * scale);
+                const rotation = camera.rotation || 0;
+                const turned = rotation === 90 || rotation === 270;
+                canvas.width = turned ? h : w;
+                canvas.height = turned ? w : h;
+                ctx.translate(canvas.width / 2, canvas.height / 2);
+                ctx.rotate((rotation * Math.PI) / 180);
+                if (camera.mirrored) ctx.scale(-1, 1);
+                ctx.drawImage(source, -w / 2, -h / 2, w, h);
+            }
+            this.previewFrame = requestAnimationFrame(draw);
+        };
+        cancelAnimationFrame(this.previewFrame);
+        draw();
     }
 
     saveCameraSettings() {
@@ -38,7 +91,10 @@ class CameraController {
         if (!camera) return;
 
         const newName = document.getElementById('editCameraName').value.trim();
-        const newUrl = document.getElementById('editCameraUrl').value.trim();
+        // Phone cameras have a fixed link. Only the name can change.
+        const newUrl = this.isPhoneCamera(camera)
+            ? camera.url
+            : document.getElementById('editCameraUrl').value.trim();
 
         if (!newName || !newUrl) {
             return;
@@ -117,26 +173,30 @@ class CameraController {
         if (videoElement && camera) {
             const mirrored = camera.mirrored || false;
             const scaleX = mirrored ? -1 : 1;
+            const turned = rotation === 90 || rotation === 270;
 
-            // For 90° and 270° rotations, scale up to fill the container properly
-            // This compensates for the aspect ratio swap
-            let scale = 1;
-            if (rotation === 90 || rotation === 270) {
-                // Assuming typical 16:9 video, scale by aspect ratio to fill portrait container
-                scale = 16 / 9;
-            }
+            if (turned) {
+                // Use the real video size. A phone often sends portrait video.
+                // Until the size is known, assume 16:9.
+                const width = videoElement.videoWidth || videoElement.naturalWidth || 16;
+                const height = videoElement.videoHeight || videoElement.naturalHeight || 9;
+                const aspect = height / width; // width / height of the turned picture
 
-            videoElement.style.transform = `rotate(${rotation}deg) scale(${scale}) scaleX(${scaleX})`;
-
-            // Adjust container aspect ratio for 90° and 270° rotations
-            if (videoContainer) {
-                if (rotation === 90 || rotation === 270) {
-                    // Portrait orientation - invert aspect ratio
-                    videoContainer.style.aspectRatio = '9 / 16';
-                } else {
-                    // Landscape orientation - normal aspect ratio
-                    videoContainer.style.aspectRatio = '16 / 9';
-                }
+                // Before turning, the element needs the swapped size of the box.
+                // After turning by 90°, it fills the box exactly.
+                Object.assign(videoElement.style, {
+                    position: 'absolute',
+                    top: '50%',
+                    left: '50%',
+                    width: `${100 / aspect}%`,
+                    height: `${aspect * 100}%`
+                });
+                videoElement.style.transform = `translate(-50%, -50%) rotate(${rotation}deg) scaleX(${scaleX})`;
+                if (videoContainer) videoContainer.style.aspectRatio = `${aspect}`;
+            } else {
+                Object.assign(videoElement.style, { position: '', top: '', left: '', width: '100%', height: '100%' });
+                videoElement.style.transform = `rotate(${rotation}deg) scaleX(${scaleX})`;
+                if (videoContainer) videoContainer.style.aspectRatio = '16 / 9';
             }
 
             // Update recorder with rotation settings
@@ -185,7 +245,96 @@ class CameraController {
         }
     }
 
+    /** Switch the Add Camera dialog between "Stream URL" and "Phone". */
+    setAddSource(source) {
+        const isPhone = source === 'phone';
+        // Already listening for a phone: keep the QR code and any preview.
+        if (isPhone && this.pendingReceiver) return;
+        this.addSource = source;
+        document.getElementById('sourceUrlBtn').classList.toggle('active', !isPhone);
+        document.getElementById('sourcePhoneBtn').classList.toggle('active', isPhone);
+        document.getElementById('urlSourceGroup').classList.toggle('hidden', isPhone);
+        document.getElementById('phoneSourceGroup').classList.toggle('hidden', !isPhone);
+        this.stopPendingPhone();
+
+        if (!isPhone) {
+            if (this.app.cameraNameInput.value === 'Phone camera') this.app.cameraNameInput.value = '';
+            return;
+        }
+
+        this.pendingPeerId = PhoneCamera.newPeerId();
+        const link = PhoneCamera.senderUrl(this.pendingPeerId);
+        const linkEl = document.getElementById('phoneLink');
+        linkEl.href = link;
+        linkEl.textContent = link;
+
+        const hint = PhoneCamera.senderUrlHint();
+        const hintEl = document.getElementById('phoneHint');
+        hintEl.textContent = hint;
+        hintEl.classList.toggle('hidden', !hint);
+
+        this.renderQr(document.getElementById('phoneQr'), link);
+        if (!this.app.cameraNameInput.value.trim()) {
+            this.app.cameraNameInput.value = 'Phone camera';
+        }
+
+        // Listen already now, so the dialog can show a live preview.
+        this.setPhoneStatus('');
+        const receiver = new PhoneReceiver(this.pendingPeerId, {
+            onStream: (stream) => {
+                this.pendingStream = stream;
+                this.showPhonePreview(stream);
+            },
+            onEnd: () => {
+                this.pendingStream = null;
+                this.showPhonePreview(null);
+                this.setPhoneStatus('Phone disconnected. Waiting...');
+            },
+            onStatus: (text) => {
+                if (!this.pendingStream) this.setPhoneStatus(text);
+            }
+        });
+        this.pendingReceiver = receiver;
+        receiver.start();
+    }
+
+    /** Stop the dialog's receiver, e.g. when the dialog closes without adding. */
+    stopPendingPhone() {
+        if (this.pendingReceiver) this.pendingReceiver.stop();
+        this.pendingReceiver = null;
+        this.pendingStream = null;
+        this.showPhonePreview(null);
+    }
+
+    /** Show the live preview instead of the QR code, or the QR code again. */
+    showPhonePreview(stream) {
+        const preview = document.getElementById('phonePreview');
+        preview.srcObject = stream;
+        preview.classList.toggle('hidden', !stream);
+        document.getElementById('phoneQr').classList.toggle('hidden', Boolean(stream));
+        document.getElementById('phoneLink').classList.toggle('hidden', Boolean(stream));
+        if (stream) this.setPhoneStatus('Phone connected. Click "Add Camera" to keep it.');
+    }
+
+    setPhoneStatus(text) {
+        document.getElementById('phoneStatus').textContent = text;
+    }
+
+    async renderQr(container, link) {
+        container.textContent = 'Loading QR code...';
+        try {
+            container.innerHTML = await PhoneCamera.qrSvg(link);
+        } catch (error) {
+            container.textContent = 'Could not load the QR code. Open the link below on your phone.';
+        }
+    }
+
     addCamera() {
+        if (this.addSource === 'phone') {
+            this.addPhoneCamera();
+            return;
+        }
+
         const name = this.app.cameraNameInput.value.trim();
         const url = this.app.cameraUrlInput.value.trim();
 
@@ -198,6 +347,21 @@ class CameraController {
         }
 
         const camera = this.app.cameraManager.addCamera(name, url);
+        this.renderCamera(camera);
+        this.updateEmptyState();
+        this.app.updateTagButtonVisibility();
+        this.app.closeAddCameraDialog();
+    }
+
+    addPhoneCamera() {
+        const name = this.app.cameraNameInput.value.trim() || 'Phone camera';
+        const peerId = this.pendingPeerId;
+        const url = PhoneCamera.senderUrl(peerId);
+        const camera = this.app.cameraManager.addCamera(name, url, { type: 'phone', peerId });
+        // Give the running connection to the new card. No new handshake needed.
+        this.handover.set(peerId, { receiver: this.pendingReceiver, stream: this.pendingStream });
+        this.pendingReceiver = null;
+        this.pendingStream = null;
         this.renderCamera(camera);
         this.updateEmptyState();
         this.app.updateTagButtonVisibility();
@@ -224,6 +388,12 @@ class CameraController {
                 recorder.stop();
                 this.app.videoRecorders.delete(cameraId);
             }
+
+            this.stopPhoneReceiver(cameraId);
+            // Removed before the card took over the dialog's connection
+            const handover = this.handover.get(camera.peerId);
+            if (handover) handover.receiver.stop();
+            this.handover.delete(camera.peerId);
 
             // Cleanup state
             this.app.recordingStartTimes.delete(cameraId);
@@ -324,6 +494,10 @@ class CameraController {
                     <div class="camera-stream-status" id="stream-status-${camera.id}">Connecting...</div>
                 </div>
                 <div class="camera-actions">
+                    ${this.isPhoneCamera(camera) ? `
+                    <button class="icon-button" data-action="mute" id="mute-btn-${camera.id}" title="Unmute">
+                        <span class="material-icons">volume_off</span>
+                    </button>` : ''}
                     <button class="icon-button" data-action="disconnect" data-camera-id="${camera.id}" id="disconnect-btn-${camera.id}" title="Disconnect Camera">
                         <span class="material-icons">power_settings_new</span>
                     </button>
@@ -352,6 +526,10 @@ class CameraController {
         // Attach event listeners
         card.querySelector('[data-action="disconnect"]').addEventListener('click', () => {
             this.toggleCameraConnection(camera.id);
+        });
+
+        card.querySelector('[data-action="mute"]')?.addEventListener('click', () => {
+            this.toggleMute(camera.id);
         });
 
         card.querySelector('[data-action="settings"]').addEventListener('click', () => {
@@ -391,6 +569,11 @@ class CameraController {
                 console.error(`Failed to initialize video player for camera ${camera.id} after ${retryCount} retries`);
                 return;
             }
+        }
+
+        if (this.isPhoneCamera(camera)) {
+            this.initializePhoneCamera(camera);
+            return;
         }
 
         let errorDetails = null;
@@ -725,6 +908,11 @@ class CameraController {
         const streamStatus = document.getElementById(`stream-status-${camera.id}`);
         const overlay = document.getElementById(`overlay-${camera.id}`);
 
+        if (this.isPhoneCamera(camera)) {
+            this.initializePhoneCamera(camera);
+            return;
+        }
+
         streamStatus.textContent = 'Reloading...';
         overlay.classList.remove('hidden');
         overlay.innerHTML = '<div class="spinner"></div>';
@@ -797,9 +985,13 @@ class CameraController {
             recorder.stop();
         }
 
+        this.stopPhoneReceiver(cameraId);
+
         // Clear video source
         if (videoElement) {
-            if (videoElement.tagName === 'IMG') {
+            if (this.isPhoneCamera(camera)) {
+                videoElement.srcObject = null;
+            } else if (videoElement.tagName === 'IMG') {
                 // MJPEG - clear src
                 videoElement.src = '';
             } else {
@@ -860,6 +1052,12 @@ class CameraController {
 
         // Save connected status
         this.app.cameraManager.updateCamera(cameraId, { isConnected: true });
+
+        if (this.isPhoneCamera(camera)) {
+            this.initializePhoneCamera(camera);
+            this.app.updateTagButtonVisibility();
+            return;
+        }
 
         // Check if the camera was never initialized (e.g., page loaded with camera disconnected)
         // If no recorder exists, we need to initialize the video player from scratch
@@ -967,6 +1165,130 @@ class CameraController {
         }
 
         this.app.updateTagButtonVisibility();
+    }
+
+    /** Start waiting for the phone. Shows a QR code until it connects. */
+    initializePhoneCamera(camera) {
+        this.stopPhoneReceiver(camera.id);
+
+        const recorder = this.app.videoRecorders.get(camera.id);
+        if (recorder) recorder.stop();
+        this.app.videoRecorders.delete(camera.id);
+        this.app.cameraReady.set(camera.id, false);
+        this.app.cameraErrors.set(camera.id, false);
+
+        // Fresh <video> element. The camera card may hold an <img> from before.
+        const current = document.getElementById(`video-${camera.id}`);
+        const video = document.createElement('video');
+        video.className = 'camera-video';
+        video.id = `video-${camera.id}`;
+        video.muted = true;
+        video.autoplay = true;
+        video.setAttribute('playsinline', '');
+        current.parentNode.replaceChild(video, current);
+        this.updateMuteButton(camera.id);
+
+        this.showPhoneWaiting(camera, 'Waiting for phone...');
+
+        const callbacks = {
+            onStream: (stream) => this.attachPhoneStream(camera.id, stream),
+            onEnd: () => this.onPhoneStreamEnd(camera.id),
+            onStatus: (text) => {
+                if (this.app.cameraReady.get(camera.id)) return;
+                const status = document.getElementById(`stream-status-${camera.id}`);
+                if (status) status.textContent = text;
+            }
+        };
+
+        const handover = this.handover.get(camera.peerId);
+        this.handover.delete(camera.peerId);
+        if (handover) {
+            // Camera was just added from the dialog: keep its connection.
+            const receiver = Object.assign(handover.receiver, callbacks);
+            this.phoneReceivers.set(camera.id, receiver);
+            if (receiver.lastStatus) callbacks.onStatus(receiver.lastStatus);
+            if (handover.stream) this.attachPhoneStream(camera.id, handover.stream);
+        } else {
+            const receiver = new PhoneReceiver(camera.peerId, callbacks);
+            this.phoneReceivers.set(camera.id, receiver);
+            receiver.start();
+        }
+        this.app.updateTagButtonVisibility();
+    }
+
+    stopPhoneReceiver(cameraId) {
+        const receiver = this.phoneReceivers.get(cameraId);
+        if (receiver) receiver.stop();
+        this.phoneReceivers.delete(cameraId);
+    }
+
+    showPhoneWaiting(camera, text) {
+        const overlay = document.getElementById(`overlay-${camera.id}`);
+        const status = document.getElementById(`stream-status-${camera.id}`);
+        status.textContent = text;
+        overlay.classList.remove('hidden');
+        overlay.innerHTML = `
+            <div>
+                <div class="phone-qr phone-qr-small"></div>
+                <div class="phone-waiting">Scan with your phone</div>
+            </div>`;
+        this.renderQr(overlay.querySelector('.phone-qr'), camera.url);
+    }
+
+    /** The phone is connected. Show its stream and record from it. */
+    attachPhoneStream(cameraId, stream) {
+        const camera = this.app.cameraManager.getCamera(cameraId);
+        const video = document.getElementById(`video-${cameraId}`);
+
+        // A new stream after a reconnect needs a new recorder.
+        // Keep recording if it was on.
+        const oldRecorder = this.app.videoRecorders.get(cameraId);
+        const wasRecording = Boolean(oldRecorder && oldRecorder.isRecording);
+        if (oldRecorder) oldRecorder.stop();
+
+        const recorder = new VideoRecorder(video, cameraId, this.app.settings, this.app.cacheManager, stream);
+        this.app.videoRecorders.set(cameraId, recorder);
+
+        video.onloadedmetadata = async () => {
+            this.app.cameraErrors.set(cameraId, false);
+            this.app.cameraReady.set(cameraId, true);
+            document.getElementById(`overlay-${cameraId}`).classList.add('hidden');
+            const status = document.getElementById(`stream-status-${cameraId}`);
+            status.textContent = 'Connected (phone)';
+            this.applyRotation(cameraId, camera.rotation || 0);
+            if (wasRecording) {
+                await recorder.start();
+                status.textContent = 'Recording';
+            }
+            this.app.updateTagButtonVisibility();
+        };
+        // The phone was turned: the video size changed. Fit the box again.
+        video.onresize = () => {
+            this.applyRotation(cameraId, this.app.cameraManager.getCamera(cameraId).rotation || 0);
+        };
+        video.srcObject = stream;
+    }
+
+    /** The phone went away. Wait for it to come back. */
+    onPhoneStreamEnd(cameraId) {
+        if (this.app.cameraConnections.get(cameraId) === false) return;
+        const camera = this.app.cameraManager.getCamera(cameraId);
+        this.app.cameraReady.set(cameraId, false);
+        this.showPhoneWaiting(camera, 'Phone disconnected. Waiting...');
+        this.app.updateTagButtonVisibility();
+    }
+
+    toggleMute(cameraId) {
+        const video = document.getElementById(`video-${cameraId}`);
+        video.muted = !video.muted;
+        this.updateMuteButton(cameraId);
+    }
+
+    updateMuteButton(cameraId) {
+        const video = document.getElementById(`video-${cameraId}`);
+        const button = document.getElementById(`mute-btn-${cameraId}`);
+        button.querySelector('.material-icons').textContent = video.muted ? 'volume_off' : 'volume_up';
+        button.title = video.muted ? 'Unmute' : 'Mute';
     }
 
     updateEmptyState() {
