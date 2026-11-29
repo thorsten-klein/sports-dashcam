@@ -96,21 +96,27 @@ test.describe('Play a tag in fullscreen', () => {
         await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
     });
 
-    test('the Editor button left of it opens the tag in the Editor', async ({ page }) => {
+    test('the Editor button left of it opens the tag in the Editor, in fullscreen', async ({ page }) => {
         await addTag(page, 'mjpeg');
         await page.locator('#tagsTab').click();
         const editorButton = page.locator('#tagsList .tag-item .tag-open-editor');
-        await expect(editorButton.locator('.material-icons')).toHaveText('video_settings'); // as on the Editor tab
+        // The icon of the Editor tab, in a fullscreen frame (drawn with CSS)
+        await expect(editorButton.locator('.material-icons')).toHaveText('video_settings');
+        expect(await editorButton.evaluate(el => getComputedStyle(el, '::before').backgroundImage)).toContain('linear-gradient');
         await expect(page.locator('#editorTab .material-icons')).toHaveText('video_settings');
         const left = await editorButton.boundingBox();
         const right = await page.locator('#tagsList .tag-item .tag-play-fullscreen').boundingBox();
         expect(left.x + left.width).toBeLessThanOrEqual(right.x);
         expect(Math.abs(left.y - right.y)).toBeLessThan(2);
+        expect(left.width).toBeGreaterThanOrEqual(44); // big enough for a finger
+        expect(right.width).toBeGreaterThanOrEqual(44);
 
         await editorButton.click();
         await expect(page.locator('#editorTab')).toHaveClass(/active/);
         await expect(page.locator('#editorTitle')).toHaveText('Scene');
         await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
+        await expect.poll(() => page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id)).toBe('editorMain');
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active)).toBe(false); // not playing yet
     });
 
     test('a normal click on the tag still opens the player dialog', async ({ page }) => {

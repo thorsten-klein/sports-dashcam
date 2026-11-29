@@ -547,11 +547,11 @@ body {
 .tag-open-editor,
 .tag-play-fullscreen {
     position: relative;
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     padding: 0;
     border: none;
-    border-radius: 6px;
+    border-radius: 8px;
     background: rgba(14, 165, 233, 0.15);
     color: var(--primary-light);
     display: flex;
@@ -565,17 +565,31 @@ body {
     background: rgba(14, 165, 233, 0.35);
 }
 
-.tag-open-editor .material-icons {
-    font-size: 22px;
-}
-
-.tag-play-fullscreen .material-icons {
-    font-size: 32px;
-}
-
-.tag-play-fullscreen .tag-play-icon {
+/* A fullscreen frame with a small icon inside: Editor or Play */
+/* "Fullscreen": four corner marks around the icon, drawn with CSS */
+.tag-open-editor::before,
+.tag-play-fullscreen::before {
+    --corner: 9px;
+    --stroke: 2.5px;
+    content: '';
     position: absolute;
-    font-size: 16px;
+    inset: 5px;
+    background:
+        linear-gradient(currentColor, currentColor) top left / var(--corner) var(--stroke),
+        linear-gradient(currentColor, currentColor) top left / var(--stroke) var(--corner),
+        linear-gradient(currentColor, currentColor) top right / var(--corner) var(--stroke),
+        linear-gradient(currentColor, currentColor) top right / var(--stroke) var(--corner),
+        linear-gradient(currentColor, currentColor) bottom left / var(--corner) var(--stroke),
+        linear-gradient(currentColor, currentColor) bottom left / var(--stroke) var(--corner),
+        linear-gradient(currentColor, currentColor) bottom right / var(--corner) var(--stroke),
+        linear-gradient(currentColor, currentColor) bottom right / var(--stroke) var(--corner);
+    background-repeat: no-repeat;
+    pointer-events: none;
+}
+
+.tag-open-editor .material-icons,
+.tag-play-fullscreen .material-icons {
+    font-size: 22px;
 }
 
 .tag-item:hover {
