@@ -184,6 +184,14 @@ class SportsDashcamApp {
             if (e.key === 'Enter') this.cameraController.addCamera();
         });
 
+        // Import videos as tags
+        const importInput = document.getElementById('importTagsInput');
+        document.getElementById('importTagsBtn').addEventListener('click', () => importInput.click());
+        importInput.addEventListener('change', async () => {
+            await this.tagUI.importVideos(Array.from(importInput.files));
+            importInput.value = ''; // allow importing the same file again
+        });
+
         // Clear all tags
         document.getElementById('clearAllTags').addEventListener('click', async () => {
             await this.tagUI.clearAllTags();

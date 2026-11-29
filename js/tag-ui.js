@@ -385,6 +385,38 @@ class TagUI {
         this.deleteDateValue = null;
     }
 
+    /**
+     * Import video files as tags under today's date.
+     * Name: Imported-<date>-<time>-<original name>, e.g. Imported-20261129-131020-goal.
+     */
+    async importVideos(files) {
+        const stamp = Utils.formatTimestamp(new Date());
+        const names = new Set(this.tagManager.getAllTags().map(t => t.filename));
+        let count = 0;
+
+        for (const file of files) {
+            const base = `Imported-${stamp}-${file.name.replace(/\.[^.]+$/, '')}`;
+            let filename = base;
+            for (let n = 2; names.has(filename); n++) filename = `${base}-${n}`;
+            names.add(filename);
+
+            const clipId = `clip_imported_${Date.now()}_${count}`;
+            const duration = await Utils.videoDuration(file);
+            const thumbnail = await Utils.thumbnailFromVideoBlob(file).catch(() => null);
+            await this.cacheManager.storeClip(clipId, 'imported', file, {
+                type: 'imported', mimeType: file.type, duration, originalName: file.name
+            });
+            const tag = this.tagManager.addTag('imported', 'Imported', {
+                filename, clipId, duration, size: file.size, thumbnail, label: 'A'
+            });
+            this.renderTag(tag);
+            count++;
+        }
+
+        this.updateTagsEmptyState();
+        this.app.showToast(`Imported ${count} video${count !== 1 ? 's' : ''}`);
+    }
+
     /** Delete every tag listed under this date. */
     async deleteTagsByDate(dateString) {
         const items = Utils.itemsUnderDate(this.tagsList, dateString);

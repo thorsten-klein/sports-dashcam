@@ -2192,6 +2192,13 @@ input[type="range"]::-moz-range-thumb {
     backdrop-filter: none;
 }
 
+/* Video Tags: Import button at the end of the filter row */
+.tag-filters .tags-import-btn {
+    flex: 0 0 auto;
+    width: auto;
+    margin-left: auto;
+}
+
 /* Camera Settings: small live preview */
 .settings-preview {
     height: 180px;

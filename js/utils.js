@@ -21,6 +21,35 @@ const Utils = {
      * Generate a 120×90 JPEG thumbnail data-URL from a video Blob.
      * Returns null on failure.
      */
+    /**
+     * Length of a video file in seconds (one decimal), or 0 if unknown.
+     * Some WebM files report no length until the end is read, so seek there.
+     */
+    videoDuration(blob) {
+        return new Promise(resolve => {
+            const video = document.createElement('video');
+            const url = URL.createObjectURL(blob);
+            let timer = null;
+            const done = (seconds) => {
+                clearTimeout(timer);
+                URL.revokeObjectURL(url);
+                resolve(Number.isFinite(seconds) ? Math.round(seconds * 10) / 10 : 0);
+            };
+            video.muted = true;
+            video.preload = 'metadata';
+            video.onloadedmetadata = () => {
+                if (Number.isFinite(video.duration)) return done(video.duration);
+                video.ondurationchange = () => {
+                    if (Number.isFinite(video.duration)) done(video.duration);
+                };
+                timer = setTimeout(() => done(0), 3000);
+                video.currentTime = 1e9;
+            };
+            video.onerror = () => done(0);
+            video.src = url;
+        });
+    },
+
     thumbnailFromVideoBlob(videoBlob) {
         try {
             const canvas = document.createElement('canvas');
