@@ -62,7 +62,13 @@ test.describe('Cameras: timing paths', () => {
         return el && el.tagName === 'IMG';
     }, id, { timeout: 15000 });
 
+    // Like browsers without a "load" event for MJPEG: the picture's onload is never set
+    const noLoadEvent = (page) => page.evaluate(() => {
+        Object.defineProperty(HTMLImageElement.prototype, 'onload', { configurable: true, get: () => null, set() {} });
+    });
+
     test('MJPEG wait loop: the picture width marks the camera ready', async ({ page }) => {
+        await noLoadEvent(page);
         await onlyTheLoop(page);
         const id = await addCamera(page, STREAM);
         await pictureShown(page, id);
@@ -85,6 +91,7 @@ test.describe('Cameras: timing paths', () => {
     test('reconnect: the wait loop marks the camera ready when the probe hangs', async ({ page }) => {
         const id = await addCamera(page, STREAM);
         await expect(status(page, id)).toHaveText('Connected (MJPEG)', { timeout: 10000 });
+        await noLoadEvent(page);
         await page.evaluate((cid) => {
             const app = window.sportsDashcamApp;
             window.fetch = () => new Promise(() => {}); // the probe hangs
