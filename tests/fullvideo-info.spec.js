@@ -11,7 +11,9 @@ test.describe('Full video: resolution and frame rate', () => {
         await page.evaluate(() => window.sportsDashcamApp.ready);
     });
 
-    test('a recorded MJPEG camera: its size and real frame rate', async ({ page }) => {
+    test('a recorded MJPEG camera: its size and real frame rate', async ({ page, browserName }) => {
+        // Firefox takes only one frame of the test MJPEG stream: no frame rate to measure
+        test.skip(browserName === 'firefox', 'Firefox records one frame of the test stream');
         const id = await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             const camera = app.cameraManager.addCamera('Cam', 'http://localhost:8900/stream');

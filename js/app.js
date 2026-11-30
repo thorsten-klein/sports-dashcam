@@ -3,6 +3,9 @@
  * Requires: CameraManager, VideoRecorder, TagManager
  */
 class SportsDashcamApp {
+    /** Height (px) of the browser's own control bar at the bottom of a video */
+    static CONTROL_BAR = 48;
+
     static get TAG_COLORS() {
         return {
             'A': '#F44336', // red
@@ -962,6 +965,35 @@ class SportsDashcamApp {
         }
     }
 
+    /**
+     * A tap (or click) anywhere on the video plays or pauses it, also on
+     * phones: there a tap sends no click and only showed the controls.
+     * The browser's own control bar at the bottom works as before.
+     */
+    tapToPlay(video) {
+        let down = null;
+        video.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+        video.addEventListener('pointerup', (e) => {
+            const start = down;
+            down = null;
+            // Moved: scrolling, not a tap
+            if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) return;
+            if (e.clientY > video.getBoundingClientRect().bottom - SportsDashcamApp.CONTROL_BAR) return;
+            // A click is toggled by the browser itself (its click comes right after):
+            // then do nothing, else both toggles would cancel out
+            const wasPaused = video.paused;
+            setTimeout(() => {
+                if (video.paused === wasPaused) {
+                    if (wasPaused) video.play().catch(() => {});
+                    else video.pause();
+                }
+                // The browser's own ⋮ menu stayed open: build its controls again, that closes it
+                video.controls = false;
+                video.controls = true;
+            }, 0);
+        });
+    }
+
     async openVideoPlayer(tag) {
         if (!tag.clipId) {
             console.warn('No clip ID available for this tag');
@@ -1042,6 +1074,7 @@ class SportsDashcamApp {
                 `;
                 this.videoPlayer = document.getElementById('videoPlayer');
                 this.videoPlayer.src = videoUrl;
+                this.tapToPlay(this.videoPlayer);
 
                 // Setup speed control for regular video
                 this.setupVideoSpeedControl();

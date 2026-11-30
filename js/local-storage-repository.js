@@ -20,11 +20,11 @@ class LocalStorageRepository {
 
     saveToStorage() {
         const items = this._getItems();
-        // With a thumbnail store, thumbnails are kept there, not here: localStorage is small
-        const json = this.thumbnailStore
-            ? JSON.stringify(items, (key, value) => (key === 'thumbnail' ? undefined : value))
-            : JSON.stringify(items);
         try {
+            // With a thumbnail store, thumbnails are kept there, not here: localStorage is small
+            const json = this.thumbnailStore
+                ? JSON.stringify(items, (key, value) => (key === 'thumbnail' ? undefined : value))
+                : JSON.stringify(items);
             localStorage.setItem(this.storageKey, json);
         } catch (error) {
             console.error(`Error saving ${this.storageKey} to storage:`, error);

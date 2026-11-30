@@ -570,6 +570,13 @@ class CameraController {
                 this.toggleVideoFullscreen(camera.id);
             });
 
+            // A double tap on the preview opens the fullscreen too. Not in the
+            // fullscreen (there it jumps 5 s), not on the buttons.
+            card.querySelector(`#video-container-${camera.id}`).addEventListener('dblclick', (e) => {
+                if (this.videoFullscreenId || e.target.closest('button')) return;
+                this.toggleVideoFullscreen(camera.id);
+            });
+
             return card;
         } catch (error) {
             console.error(`Error creating camera card for ${camera.id}:`, error);

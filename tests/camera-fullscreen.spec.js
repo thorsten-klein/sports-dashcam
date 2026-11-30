@@ -38,9 +38,10 @@ test.describe('Camera video fullscreen', () => {
         await button.click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
         await expect(container).toHaveClass(/camera-fullscreen/);
+        // The whole window (in fullscreen it can differ from the set viewport)
         const full = await container.boundingBox();
-        const view = page.viewportSize();
-        expect([full.x, full.y, full.width, full.height]).toEqual([0, 0, view.width, view.height]);
+        const view = await page.evaluate(() => [innerWidth, innerHeight]);
+        expect([full.x, full.y, full.width, full.height]).toEqual([0, 0, ...view]);
         await expect(button.locator('.material-icons')).toHaveText('fullscreen_exit');
         await expect(button).toHaveAttribute('title', 'Exit fullscreen');
         // The click does not open the error details
@@ -431,5 +432,78 @@ test.describe('Camera video fullscreen', () => {
         await page.evaluate(() => document.exitFullscreen());
         await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
         expect(await page.evaluate(() => window.__locks)).toEqual([]);
+    });
+
+    test('a tag while watching back in time tags the live moment, not the shown one', async ({ page, browserName }) => {
+        // Firefox takes almost no frames of the test MJPEG stream: nothing to watch back
+        test.skip(browserName === 'firefox', 'Firefox records too few frames of the test stream');
+        // A real recording of 4 s
+        await page.locator('#startRecordingBtn').click();
+        await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.videoRecorders.get(i).isRecording, id)).toBe(true);
+        await page.waitForTimeout(4000);
+
+        // Watch back in time
+        await enter(page);
+        await tap(page, 'left', 3);
+        await expect(page.locator('.timeshift-frame')).toBeVisible();
+        const shown = (await player(page)).position;
+
+        // Tag now (like a tag button or hotkey)
+        const tagged = await page.evaluate(async () => {
+            const before = Date.now();
+            await window.sportsDashcamApp.recordingController.tagAllRecordingCameras('A');
+            return { before, after: Date.now() };
+        });
+        const tag = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0]);
+        expect(tag.tagTimestamp).toBeGreaterThanOrEqual(tagged.before);
+        expect(tag.tagTimestamp).toBeLessThanOrEqual(tagged.after);
+        expect(tag.tagTimestamp - shown).toBeGreaterThan(2500); // not the shown (older) moment
+
+        // The view back in time goes on
+        const state = await player(page);
+        expect(state.live).toBe(false);
+        await page.evaluate(() => document.exitFullscreen());
+        await page.locator('#startRecordingBtn').click();
+    });
+
+    test('a double tap on the preview opens the fullscreen; not on its buttons, not inside', async ({ page }) => {
+        const container = page.locator(`#video-container-${id}`);
+        // On a button: no
+        await page.locator(`#reload-${id}`).dblclick();
+        await page.waitForTimeout(200);
+        await expect(container).not.toHaveClass(/camera-fullscreen/);
+        // On the picture: yes
+        const box = await container.boundingBox();
+        await container.dblclick({ position: { x: box.width / 2, y: box.height / 2 } });
+        await expect(container).toHaveClass(/camera-fullscreen/);
+        // Inside the fullscreen a double tap jumps, it does not close
+        await page.evaluate((i) => document.getElementById(`video-container-${i}`).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), id);
+        await expect(container).toHaveClass(/camera-fullscreen/);
+        await page.locator(`#fullscreen-${id}`).click();
+        await expect(container).not.toHaveClass(/camera-fullscreen/);
+    });
+
+    test('while the tag buttons show, the page scrolls far enough to reach the fullscreen button', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 700 });
+        await page.locator('#startRecordingBtn').click();
+        const bar = page.locator('#tagButtonsContainer');
+        await expect(bar).toBeVisible();
+        // Scroll to the end: the fullscreen button is above the tag buttons
+        await page.evaluate(() => {
+            const list = document.querySelector('#camerasTabContent .tags-content-scrollable');
+            list.scrollTop = list.scrollHeight;
+        });
+        await page.waitForTimeout(100);
+        const button = await page.locator(`#fullscreen-${id}`).boundingBox();
+        const barBox = await bar.boundingBox();
+        expect(button.y + button.height).toBeLessThanOrEqual(barBox.y);
+        await page.locator(`#fullscreen-${id}`).click();
+        await expect(page.locator(`#video-container-${id}`)).toHaveClass(/camera-fullscreen/);
+        await page.locator(`#fullscreen-${id}`).click();
+
+        // Stopped: no extra room
+        await page.locator('#startRecordingBtn').click();
+        await expect(bar).toBeHidden();
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--tag-bar-height').trim())).toBe('0px');
     });
 });

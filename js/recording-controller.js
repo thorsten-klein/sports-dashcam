@@ -175,8 +175,28 @@ class RecordingController {
             tagButtonsContainer.classList.add('hidden');
         }
 
+        this.keepRoomForTagBar(tagButtonsContainer);
+
         // Update filter visibility
         this.app.tagUI.updateTagFilterVisibility();
+    }
+
+    /**
+     * The tag buttons float over the bottom of the page. While they show, the
+     * camera list gets that much room at its end, so each camera can be
+     * scrolled up above them (e.g. to reach its fullscreen button).
+     */
+    keepRoomForTagBar(bar) {
+        const update = () => {
+            const height = bar.classList.contains('hidden') ? 0 : bar.offsetHeight;
+            document.documentElement.style.setProperty('--tag-bar-height', `${height}px`);
+        };
+        if (!this.tagBarObserver) {
+            // Its height changes when the buttons wrap (narrow screen, more labels)
+            this.tagBarObserver = new ResizeObserver(update);
+            this.tagBarObserver.observe(bar);
+        }
+        update();
     }
 
     async saveVideoClip(cameraId, label = 'A') {
