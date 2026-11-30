@@ -69,20 +69,12 @@ test.describe('Player: tap on the video', () => {
     });
 
     test('a tap (touch) pauses and plays', async ({ page }) => {
-        await page.evaluate(() => {
-            window.__ev = [];
-            const v = document.getElementById('videoPlayer');
-            const t0 = performance.now();
-            for (const n of ['play', 'pause', 'click', 'pointerup', 'touchend', 'dblclick']) v.addEventListener(n, (e) => window.__ev.push(`${Math.round(performance.now() - t0)} ${n} ${e.defaultPrevented || ''}`));
-        });
-        page.on('console', m => { if (m.text().startsWith('EV')) console.log(m.text()); });
         await page.locator('#videoPlayer').tap({ position: await point(page) });
         await expect.poll(() => paused(page)).toBe(true);
-        await page.waitForTimeout(200);
+        // Wait long enough: two quick taps would be a double tap
+        await page.waitForTimeout(700);
         expect(await paused(page)).toBe(true);
         await page.locator('#videoPlayer').tap({ position: await point(page) });
-        await page.waitForTimeout(500);
-        console.log((await page.evaluate(() => window.__ev)).join('\n'));
         await expect.poll(() => paused(page)).toBe(false);
     });
 

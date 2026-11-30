@@ -1127,6 +1127,14 @@ test.describe('Phone camera (phone side)', () => {
             return { closed: conn.closed, control: sender.control, frameRate: sender.settings.frameRate };
         });
         expect(dropped).toEqual({ closed: true, control: null, frameRate: 15 });
+
+        // A sender without a settings callback: changing the size still works
+        const plain = await page.evaluate(async () => {
+            const sender = new PhoneSender('pc-peer', { onStatus: () => {} });
+            await sender.setVideo({ height: 720, frameRate: 25 });
+            return [sender.settings.height, sender.settings.frameRate];
+        });
+        expect(plain).toEqual([720, 25]);
     });
 
     test('settings survive broken storage and show apply errors', async ({ page }) => {

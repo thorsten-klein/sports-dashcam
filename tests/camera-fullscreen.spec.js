@@ -38,10 +38,13 @@ test.describe('Camera video fullscreen', () => {
         await button.click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
         await expect(container).toHaveClass(/camera-fullscreen/);
-        // The whole window (in fullscreen it can differ from the set viewport)
-        const full = await container.boundingBox();
-        const view = await page.evaluate(() => [innerWidth, innerHeight]);
-        expect([full.x, full.y, full.width, full.height]).toEqual([0, 0, ...view]);
+        // The whole window (in fullscreen it can differ from the set viewport).
+        // Wait for the layout: the window grows to the screen a moment later.
+        await expect.poll(async () => {
+            const full = await container.boundingBox();
+            const view = await page.evaluate(() => [innerWidth, innerHeight]);
+            return JSON.stringify([full.x, full.y, full.width, full.height]) === JSON.stringify([0, 0, ...view]);
+        }).toBe(true);
         await expect(button.locator('.material-icons')).toHaveText('fullscreen_exit');
         await expect(button).toHaveAttribute('title', 'Exit fullscreen');
         // The click does not open the error details
