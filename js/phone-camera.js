@@ -428,7 +428,7 @@ class PhoneSenderPage {
 
     /**
      * Lock the screen (blocks taps, e.g. in a pocket). `black`: also all
-     * black to save battery, only the dim Unlock button is left. The preview
+     * black to save battery, only a dim "LOCKED" and Unlock are left. The preview
      * pauses then (nothing to draw); the stream to the PC goes on.
      */
     lock(black = false) {

@@ -1915,13 +1915,17 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* Black screen: the lock, but all black to save battery (OLED screens show
-   black with the pixels off). Only a dim Unlock button is left. */
+   black with the pixels off). Only a dim "LOCKED" and Unlock button are left. */
 .lock-screen-overlay.black {
     background: #000000;
 }
 
-.lock-screen-overlay.black .lock-screen-content > :not(#unlockBtn) {
+.lock-screen-overlay.black .lock-screen-content > :not(#unlockBtn):not(h1) {
     visibility: hidden;
+}
+
+.lock-screen-overlay.black .lock-screen-content h1 {
+    color: #555555;
 }
 
 .lock-screen-overlay.black #unlockBtn {
@@ -2353,6 +2357,11 @@ input[type="range"]::-moz-range-thumb {
 .sender-mode .lock-screen-overlay {
     background: rgba(8, 12, 24, 0.5);
     backdrop-filter: none;
+}
+
+/* Phone black screen: totally black, nothing shows through (after the rule above) */
+.sender-mode .lock-screen-overlay.black {
+    background: #000000;
 }
 
 /* Video Tags: Import button at the end of the filter row */

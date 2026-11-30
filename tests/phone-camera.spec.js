@@ -940,12 +940,14 @@ test.describe('Phone camera (phone side)', () => {
         await black.click();
         await expect(overlay).toHaveClass(/active/);
         await expect(overlay).toHaveClass(/black/);
-        // All black, covering everything; only the dim Unlock button is left
+        // All black, covering everything; only a dim "LOCKED" and the Unlock button are left
         await expect.poll(() => overlay.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)');
         await expect.poll(() => overlay.evaluate(el => getComputedStyle(el).opacity)).toBe('1');
         expect(await page.evaluate(() => document.elementFromPoint(5, 5).closest('#lockScreenOverlay') !== null)).toBe(true);
         await expect(page.locator('#unlockBtn')).toBeVisible();
-        await expect(page.locator('.lock-screen-content h1')).toBeHidden();
+        await expect(page.locator('.lock-screen-content h1')).toHaveText('LOCKED');
+        await expect(page.locator('.lock-screen-content h1')).toBeVisible();
+        await expect(page.locator('.lock-screen-content > .material-icons')).toBeHidden(); // no lock icon
         // The preview pauses; the stream to the PC goes on
         expect(await page.evaluate(() => document.getElementById('phoneSenderPreview').paused)).toBe(true);
         expect(await page.evaluate(() => window.phoneSenderPage.sender.stream.getVideoTracks()[0].readyState)).toBe('live');
