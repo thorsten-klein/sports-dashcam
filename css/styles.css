@@ -1914,6 +1914,23 @@ input[type="range"]::-moz-range-thumb {
     pointer-events: all;
 }
 
+/* Black screen: the lock, but all black to save battery (OLED screens show
+   black with the pixels off). Only a dim Unlock button is left. */
+.lock-screen-overlay.black {
+    background: #000000;
+}
+
+.lock-screen-overlay.black .lock-screen-content > :not(#unlockBtn) {
+    visibility: hidden;
+}
+
+.lock-screen-overlay.black #unlockBtn {
+    background: #111111;
+    border: 1px solid #222222;
+    color: #555555;
+    box-shadow: none;
+}
+
 .lock-screen-content {
     display: flex;
     flex-direction: column;
@@ -2203,6 +2220,15 @@ input[type="range"]::-moz-range-thumb {
     height: 100dvh;
 }
 
+/* Black screen (lock with a black background): only in the phone view */
+#blackScreenBtn {
+    display: none;
+}
+
+.sender-mode #blackScreenBtn {
+    display: flex;
+}
+
 /* Phone: keep Lock and Fullscreen. Record and Settings are for the PC. */
 .sender-mode .app > :not(.app-header):not(.phone-sender),
 .sender-mode #startRecordingBtn,
@@ -2257,24 +2283,6 @@ input[type="range"]::-moz-range-thumb {
 .phone-sender-hint .material-icons {
     font-size: 40px;
     color: var(--primary-color);
-}
-
-/* Phone: black screen to save battery. Above everything. */
-.phone-black-screen {
-    position: fixed;
-    inset: 0;
-    z-index: 20000;
-    background: #000000;
-}
-
-/* At the place of "Black screen" (set by JS); dim, so the screen stays dark */
-.phone-show-screen {
-    position: fixed;
-    justify-content: center;
-    background: #111111;
-    border-color: #222222;
-    color: #555555;
-    box-shadow: none;
 }
 
 .phone-sender-bar {

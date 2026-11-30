@@ -8,6 +8,11 @@ test.describe('Lock Screen Functionality', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
+  test('the Black screen button is only in the phone view, not in the app', async ({ page }) => {
+    await expect(page.locator('#lockScreenBtn')).toBeVisible();
+    await expect(page.locator('#blackScreenBtn')).toBeHidden();
+  });
+
   test('should have lock screen button', async ({ page }) => {
     await expect(page.locator('#lockScreenBtn')).toBeVisible();
   });

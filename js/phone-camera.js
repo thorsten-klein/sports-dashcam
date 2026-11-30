@@ -394,17 +394,13 @@ class PhoneSenderPage {
         this.startBtn.addEventListener('click', () => this.start());
         this.switchBtn.addEventListener('click', () => this.switchCamera());
         this.stopBtn.addEventListener('click', () => this.stop());
-        this.blackBtn = document.getElementById('phoneSenderBlack');
-        this.blackScreen = document.getElementById('phoneBlackScreen');
-        this.showBtn = document.getElementById('phoneShowScreen');
-        this.blackBtn.addEventListener('click', () => this.setBlack(true));
-        this.showBtn.addEventListener('click', () => this.setBlack(false));
 
         // Top bar: lock (blocks taps, e.g. in a pocket) and fullscreen
         this.lockOverlay = document.getElementById('lockScreenOverlay');
         this.fullscreenBtn = document.getElementById('fullscreenBtn');
-        document.getElementById('lockScreenBtn').addEventListener('click', () => this.lockOverlay.classList.add('active'));
-        document.getElementById('unlockBtn').addEventListener('click', () => this.lockOverlay.classList.remove('active'));
+        document.getElementById('lockScreenBtn').addEventListener('click', () => this.lock());
+        document.getElementById('blackScreenBtn').addEventListener('click', () => this.lock(true));
+        document.getElementById('unlockBtn').addEventListener('click', () => this.unlock());
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
         document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
 
@@ -428,25 +424,22 @@ class PhoneSenderPage {
         this.startBtn.classList.toggle('hidden', running);
         this.switchBtn.classList.toggle('hidden', !running);
         this.stopBtn.classList.toggle('hidden', !running);
-        this.blackBtn.classList.toggle('hidden', !running);
     }
 
     /**
-     * Black screen, to save battery: all black, only "Show screen" at the
-     * place of "Black screen". The preview pauses (nothing to draw); the
-     * stream to the PC goes on.
+     * Lock the screen (blocks taps, e.g. in a pocket). `black`: also all
+     * black to save battery, only the dim Unlock button is left. The preview
+     * pauses then (nothing to draw); the stream to the PC goes on.
      */
-    setBlack(black) {
-        if (black) {
-            const box = this.blackBtn.getBoundingClientRect();
-            Object.assign(this.showBtn.style, {
-                left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`
-            });
-            this.preview.pause();
-        } else {
-            this.preview.play().catch(() => {});
-        }
-        this.blackScreen.classList.toggle('hidden', !black);
+    lock(black = false) {
+        this.lockOverlay.classList.add('active');
+        this.lockOverlay.classList.toggle('black', black);
+        if (black) this.preview.pause();
+    }
+
+    unlock() {
+        this.lockOverlay.classList.remove('active', 'black');
+        if (this.preview.srcObject) this.preview.play().catch(() => {});
     }
 
     /** Camera name and real size, e.g. "camera2 2, facing back · 1920×1080 @ 30 fps". */
