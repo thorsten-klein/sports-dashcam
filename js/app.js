@@ -47,6 +47,9 @@ class SportsDashcamApp {
         try {
             // Initialize cache
             await this.cacheManager.init();
+            // Thumbnails live in IndexedDB: load them before the lists are shown
+            await this.tagManager.useThumbnailStore(this.cacheManager);
+            await this.fullVideoManager.useThumbnailStore(this.cacheManager);
 
             this.initializeElements();
             this.attachEventListeners();
@@ -274,7 +277,10 @@ class SportsDashcamApp {
         });
 
         // Listen for fullscreen changes (e.g., when user presses ESC)
-        document.addEventListener('fullscreenchange', () => this.handleFullscreenChange());
+        document.addEventListener('fullscreenchange', () => {
+            this.handleFullscreenChange();
+            this.cameraController.onVideoFullscreenChange();
+        });
     }
 
 
@@ -643,6 +649,11 @@ class SportsDashcamApp {
         container.innerHTML = '';
         if (!tag.isFullVideo) return;
 
+        const legend = document.createElement('div');
+        legend.className = 'player-tag-legend';
+        legend.textContent = 'Press a tag button to tag the scene at this position of the video.';
+        container.appendChild(legend);
+
         const count = this.settings.tagLabelCount || 4;
         Object.entries(SportsDashcamApp.TAG_COLORS).slice(0, count).forEach(([label, color]) => {
             const button = document.createElement('button');
@@ -909,11 +920,14 @@ class SportsDashcamApp {
         await this.openVideoPlayer(tag);
         const video = document.getElementById('videoPlayer');
         const mjpeg = document.getElementById('mjpegPlayerContainer');
+        const target = mjpeg || video;
+        // The app may be fullscreen already. It stays so after the tag.
+        const appFullscreen = Boolean(document.fullscreenElement);
         const entered = new Promise(resolve => {
             const timer = setTimeout(() => resolve(false), 1500);
             document.addEventListener('fullscreenchange', () => {
                 clearTimeout(timer);
-                resolve(Boolean(document.fullscreenElement));
+                resolve(Boolean(target) && document.fullscreenElement === target);
             }, { once: true });
         });
         if (mjpeg) document.getElementById('mjpegFullscreenBtn').click(); // the player's own fullscreen
@@ -926,11 +940,17 @@ class SportsDashcamApp {
         const done = () => {
             document.removeEventListener('fullscreenchange', onChange);
             if (video) video.removeEventListener('ended', done);
-            if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+            // Only the video leaves fullscreen: the app's fullscreen comes back
+            if (document.fullscreenElement === target) document.exitFullscreen().catch(() => {});
             this.closeVideoPlayer();
             dialog.classList.remove('fullscreen-only');
+            // The browser left all fullscreen at once (Back on Android): the app goes back in
+            if (appFullscreen && !document.fullscreenElement) {
+                document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+            }
         };
-        const onChange = () => { if (!document.fullscreenElement) done(); };
+        // The video left fullscreen (its exit button, Back, Escape)
+        const onChange = () => { if (document.fullscreenElement !== target) done(); };
         document.addEventListener('fullscreenchange', onChange);
         if (video) {
             video.addEventListener('ended', done);
@@ -1191,7 +1211,7 @@ class SportsDashcamApp {
 
         // Fullscreen functionality
         const toggleFullscreen = () => {
-            if (!document.fullscreenElement) {
+            if (document.fullscreenElement !== playerContainer) {
                 playerContainer.requestFullscreen({ navigationUI: 'hide' }).then(() => {
                     isFullscreen = true;
                     fullscreenBtn.querySelector('.material-icons').textContent = 'fullscreen_exit';
@@ -1220,7 +1240,7 @@ class SportsDashcamApp {
 
         // Listen for fullscreen changes
         document.addEventListener('fullscreenchange', () => {
-            if (!document.fullscreenElement) {
+            if (document.fullscreenElement !== playerContainer) {
                 isFullscreen = false;
                 fullscreenBtn.querySelector('.material-icons').textContent = 'fullscreen';
                 rotateBtn.style.display = 'none';

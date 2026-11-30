@@ -962,7 +962,12 @@ test.describe('Editor tools and keys', () => {
         await page.locator('#editorFullscreen').click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id)).toBe('editorMain');
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active)).toBe(false); // does not start playing
-        await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('fullscreen_exit');
+        // An X closes the fullscreen
+        await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('close');
+        await expect(page.locator('#editorFullscreen')).toHaveAttribute('title', 'Close fullscreen');
+        // Not at the very end of the screen (curved edges)
+        const x = await page.locator('#editorFullscreen').boundingBox();
+        expect(await page.evaluate(() => innerWidth) - (x.x + x.width)).toBeGreaterThanOrEqual(30);
         // Tools and controls stay; the picture is bigger; the freeze list is hidden
         await expect(page.locator('#editorTools')).toBeVisible();
         await expect(page.locator('#editorPlay')).toBeVisible();
@@ -972,7 +977,7 @@ test.describe('Editor tools and keys', () => {
 
         await page.locator('#editorFullscreen').click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
-        await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('fullscreen');
+        await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('open_in_full'); // maximize
     });
 
     test('fullscreen button on the picture: only the video; a tap or Space plays and pauses, no drawing', async ({ page }) => {

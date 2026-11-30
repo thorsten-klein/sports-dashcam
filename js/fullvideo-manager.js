@@ -61,7 +61,8 @@ class FullVideoManager extends LocalStorageRepository {
             size: videoData.size || 0,
             mimeType: videoData.mimeType,
             isRecording: false,
-            thumbnail: videoData.thumbnail
+            thumbnail: videoData.thumbnail,
+            ...FullVideoManager.videoInfo(videoData)
         };
 
         this.saveToStorage();
@@ -71,6 +72,11 @@ class FullVideoManager extends LocalStorageRepository {
     /**
      * Add a full video
      */
+    /** Size and frame rate of a recording, as far as known. */
+    static videoInfo({ width, height, frameRate }) {
+        return { width: width || null, height: height || null, frameRate: frameRate || null };
+    }
+
     addFullVideo(cameraId, cameraName, videoData, startTime) {
         // Format timestamp as YYYYMMDD-HHMMSS
         const formattedTime = Utils.formatTimestamp(new Date(startTime));
@@ -89,7 +95,8 @@ class FullVideoManager extends LocalStorageRepository {
             size: videoData.size || 0,
             mimeType: videoData.mimeType,
             sessionId: videoData.sessionId,
-            thumbnail: videoData.thumbnail
+            thumbnail: videoData.thumbnail,
+            ...FullVideoManager.videoInfo(videoData)
         };
 
         this.fullVideos.unshift(fullVideo); // Add to beginning

@@ -132,12 +132,22 @@ class VideoRecorder extends BaseRecorder {
                 return;
             }
 
+            this.videoTrack = stream.getVideoTracks()[0] || null; // for its frame rate
             const options = this._getMediaRecorderOptions(stream.getAudioTracks().length > 0);
-            this.mediaRecorder = new MediaRecorder(stream, options);
-            this.mediaRecorder.ondataavailable = (event) => {
+            const recorder = new MediaRecorder(stream, options);
+            this.mediaRecorder = recorder;
+            recorder.ondataavailable = (event) => {
                 if (event.data && event.data.size > 0) this.recordedChunks.push(event.data);
             };
-            this.mediaRecorder.onstop = async () => { await this._processSegment(); };
+            // Each stop ends one piece. Start the next one at once, also after an error.
+            recorder.onstop = async () => {
+                if (this.mediaRecorder !== recorder) return;
+                clearTimeout(this.segmentTimer); // after an error the 2 s timer still runs
+                if (this.isRecording) this.segmentTimer = setTimeout(() => this._startSegmentRecording(), 100);
+                await this._processSegment();
+            };
+            recorder.onerror = (event) => console.warn('MediaRecorder error:', event.error);
+            this._keepPlaying();
             this._startSegmentRecording();
         } catch (error) {
             console.error('MediaRecorder error:', error);
@@ -150,14 +160,38 @@ class VideoRecorder extends BaseRecorder {
             this.mediaRecorder.stop();
         }
         this.rotationCanvas = null;
+        this.videoElement.removeEventListener('pause', this._resume);
+    }
+
+    /**
+     * Without the phone's own stream, the recording takes the picture of
+     * the video element. Chrome on Android pauses a muted video that is
+     * not visible (other tab, scrolled away). Then each piece would show
+     * the same frame. So while recording, play it again at once.
+     */
+    _keepPlaying() {
+        this.videoElement.removeEventListener('pause', this._resume);
+        this._resume = () => this.videoElement.play().catch(() => {});
+        this.videoElement.addEventListener('pause', this._resume);
+    }
+
+    /** The recorder broke: make a new one, so recording goes on. */
+    _restart() {
+        console.warn('MediaRecorder stopped working; starting a new one');
+        this.mediaRecorder = null;
+        this.rotationCanvas = null;
+        this.segmentTimer = setTimeout(() => {
+            if (this.isRecording) this._startRecording();
+        }, 1000);
     }
 
     async _createRotatedCanvasStream() {
         const sourceWidth = this.videoElement.videoWidth || 640;
         const sourceHeight = this.videoElement.videoHeight || 480;
 
-        this.rotationCanvas = document.createElement('canvas');
-        const ctx = this.rotationCanvas.getContext('2d');
+        const canvas = document.createElement('canvas');
+        this.rotationCanvas = canvas;
+        const ctx = canvas.getContext('2d');
 
         if (this.rotation === 90 || this.rotation === 270) {
             this.rotationCanvas.width = sourceHeight;
@@ -173,7 +207,7 @@ class VideoRecorder extends BaseRecorder {
         // would be up to 120 times a second on tablets, per camera.)
         let last = -Infinity;
         const drawFrame = (now = performance.now()) => {
-            if (!this.rotationCanvas) return;
+            if (this.rotationCanvas !== canvas) return; // stopped, or a new canvas
             if (now - last >= 1000 / 30 - 2) {
                 last = now;
                 ctx.save();
@@ -202,13 +236,21 @@ class VideoRecorder extends BaseRecorder {
     }
 
     _startSegmentRecording() {
-        if (!this.mediaRecorder) return;
+        const recorder = this.mediaRecorder;
+        if (!recorder) return;
         this.recordedChunks = [];
-        this.mediaRecorder.start();
+        try {
+            recorder.start();
+        } catch (error) {
+            this._restart();
+            return;
+        }
         this.segmentTimer = setTimeout(() => {
-            if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
-                this.mediaRecorder.stop();
-                setTimeout(() => this._startSegmentRecording(), 100);
+            // After an error the recorder is inactive: then start a new one
+            if (recorder.state === 'inactive') {
+                this._restart();
+            } else {
+                recorder.stop(); // onstop starts the next piece
             }
         }, this.segmentDuration);
     }
@@ -232,11 +274,24 @@ class VideoRecorder extends BaseRecorder {
         return Utils.thumbnailFromVideoBlob(videoBlob);
     }
 
+    /** Size and frame rate of the recording, e.g. { width: 1280, height: 720, frameRate: 30 }. */
+    videoInfo() {
+        const source = this.rotationCanvas;
+        const width = source ? source.width : this.videoElement.videoWidth;
+        const height = source ? source.height : this.videoElement.videoHeight;
+        const frameRate = this.videoTrack?.getSettings().frameRate || null;
+        return { width: width || null, height: height || null, frameRate: frameRate && Math.round(frameRate) };
+    }
+
     /**
      * Join the 2-second WebM files into one playable file.
      * Plain gluing would only play the first file.
      */
-    async _joinSegments(blobs) {
+    _joinSegments(blobs) {
+        return VideoRecorder.joinSegments(blobs);
+    }
+
+    static async joinSegments(blobs) {
         const type = blobs[0].type;
         if (!type.includes('webm')) return new Blob(blobs, { type });
         try {
@@ -254,7 +309,7 @@ class VideoRecorder extends BaseRecorder {
         await this.cacheManager.storeClip(sessionId, this.cameraId, combinedBlob, {
             type: 'full-video', duration, mimeType: combinedBlob.type, startTime, endTime, thumbnail
         });
-        return { success: true, sessionId, type: 'full-video', duration, size: combinedBlob.size, mimeType: combinedBlob.type, thumbnail };
+        return { success: true, sessionId, type: 'full-video', duration, size: combinedBlob.size, mimeType: combinedBlob.type, thumbnail, ...this.videoInfo() };
     }
 
     async _storeClip(chunks, clipId, startTime, endTime) {
@@ -372,7 +427,13 @@ class MjpegRecorder extends BaseRecorder {
         await this.cacheManager.storeClip(sessionId, this.cameraId, frames, {
             type: 'mjpeg-full-video', frameCount: frames.length, duration, startTime, endTime, thumbnail
         });
-        return { success: true, sessionId, type: 'mjpeg-full-video', duration, frameCount: frames.length, thumbnail };
+        // The real frame rate: frames per second of the recording
+        const frameRate = Math.round(frames.length / duration);
+        const canvas = this.captureCanvas;
+        return {
+            success: true, sessionId, type: 'mjpeg-full-video', duration, frameCount: frames.length, thumbnail,
+            width: canvas ? canvas.width : null, height: canvas ? canvas.height : null, frameRate
+        };
     }
 
     async _storeClip(chunks, clipId) {

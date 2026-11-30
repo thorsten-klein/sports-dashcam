@@ -281,7 +281,7 @@
                                             <span class="material-icons">settings</span>
                                         </button>
                                         <button class="icon-button" id="editorFullscreen" title="Play in fullscreen">
-                                            <span class="material-icons">fullscreen</span>
+                                            <span class="material-icons">open_in_full</span>
                                         </button>
                                     </div>
                                 </div>
@@ -298,9 +298,12 @@
                                             <span class="material-icons">play_arrow</span>
                                         </button>
                                         <span class="editor-stage-time" id="editorStageTime">0:00.00 / 0:00.00</span>
-                                        <input type="range" class="editor-stage-seek" id="editorStageSeek" min="0" max="0" step="0.01" value="0">
-                                        <button class="editor-stage-btn" id="editorStageExit" title="Exit fullscreen">
-                                            <span class="material-icons">fullscreen_exit</span>
+                                        <div class="editor-timeline editor-stage-timeline">
+                                            <input type="range" class="editor-stage-seek" id="editorStageSeek" min="0" max="0" step="0.01" value="0">
+                                            <div class="editor-markers" id="editorStageMarkers"></div>
+                                        </div>
+                                        <button class="editor-stage-btn" id="editorStageExit" title="Close fullscreen">
+                                            <span class="material-icons">close</span>
                                         </button>
                                     </div>
                                     <input type="text" class="editor-text-input hidden" id="editorTextInput" placeholder="Text, then Enter">
@@ -462,35 +465,12 @@
             </div>
             <div class="dialog-content">
                 <div class="form-group">
-                    <label for="phoneResolution">Resolution</label>
-                    <select id="phoneResolution">
-                        <option value="480">480p</option>
-                        <option value="720">720p (HD)</option>
-                        <option value="1080">1080p (Full HD)</option>
-                        <option value="1440">1440p (QHD)</option>
-                        <option value="2160">2160p (4K)</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="phoneFrameRate">Frame rate</label>
-                    <select id="phoneFrameRate">
-                        <option value="10">10 fps</option>
-                        <option value="15">15 fps</option>
-                        <option value="20">20 fps</option>
-                        <option value="24">24 fps</option>
-                        <option value="25">25 fps</option>
-                        <option value="30">30 fps</option>
-                        <option value="50">50 fps</option>
-                        <option value="60">60 fps</option>
-                    </select>
-                </div>
-                <div class="form-group">
                     <label class="checkbox-label">
                         <input type="checkbox" id="phoneAudio">
                         Send microphone audio
                     </label>
                 </div>
-                <small class="form-hint">The phone uses the closest values its camera supports. Higher values need more Wi-Fi bandwidth.</small>
+                <small class="form-hint">Resolution and frame rate are set on the PC, in the Camera Settings.</small>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="cancelPhoneSettings">Cancel</button>
@@ -635,6 +615,32 @@
                     <label for="editCameraUrl">Stream URL</label>
                     <input type="url" id="editCameraUrl" placeholder="http://192.168.1.100:8080/video" required>
                     <small class="form-hint">Supported formats: MJPEG, MP4, HLS (HTTP/HTTPS)</small>
+                </div>
+                <div class="hidden" id="editCameraResolutionGroup">
+                <div class="form-group">
+                    <label for="editCameraResolution">Resolution</label>
+                    <select id="editCameraResolution">
+                        <option value="480">480p</option>
+                        <option value="720">720p (HD)</option>
+                        <option value="1080">1080p (Full HD)</option>
+                        <option value="1440">1440p (QHD)</option>
+                        <option value="2160">2160p (4K)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="editCameraFrameRate">Frame rate</label>
+                    <select id="editCameraFrameRate">
+                        <option value="10">10 fps</option>
+                        <option value="15">15 fps</option>
+                        <option value="20">20 fps</option>
+                        <option value="24">24 fps</option>
+                        <option value="25">25 fps</option>
+                        <option value="30">30 fps</option>
+                        <option value="50">50 fps</option>
+                        <option value="60">60 fps</option>
+                    </select>
+                    <small class="form-hint">The phone sends this size and frame rate, or the closest its camera can do. Smaller is less work for this device: smoother, also while recording.</small>
+                </div>
                 </div>
                 <div class="form-group">
                     <label>Preview</label>
@@ -1007,6 +1013,7 @@
     <script src="js/settings-controller.js"></script>
     <script src="js/tag-ui.js"></script>
     <script src="js/fullvideo-ui.js"></script>
+    <script src="js/timeshift-player.js"></script>
     <script src="js/camera-controller.js"></script>
     <script src="js/hotkey-controller.js"></script>
     <script src="js/recording-controller.js"></script>

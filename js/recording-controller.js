@@ -4,6 +4,8 @@ class RecordingController {
     }
 
     async toggleRecording(cameraId) {
+        // Started or stopped by hand: no recording waits to start after a reload
+        this.app.cameraController.recordAfterReload.delete(cameraId);
         const recorder = this.app.videoRecorders.get(cameraId);
         const camera = this.app.cameraManager.getCamera(cameraId);
         if (!recorder || !camera) return;

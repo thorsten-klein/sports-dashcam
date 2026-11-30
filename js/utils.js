@@ -3,6 +3,20 @@
  */
 const Utils = {
     /**
+     * In fullscreen: turn the screen like a picture of this size, as a video
+     * in fullscreen does (tablets and phones). Wide: landscape, tall: portrait.
+     * Size not known (0): landscape. Desktop browsers cannot lock: nothing happens.
+     */
+    lockOrientation(width, height) {
+        const wide = !width || !height || width >= height;
+        screen.orientation.lock(wide ? 'landscape' : 'portrait').catch(() => {});
+    },
+
+    unlockOrientation() {
+        screen.orientation.unlock();
+    },
+
+    /**
      * Format a Date as YYYYMMDD{sep}HHMMSS.
      * Default separator '-' matches tag/video filenames in app.js and FullVideoManager.
      * Pass '_' for legacy VideoRecorder filenames.
@@ -18,7 +32,7 @@ const Utils = {
     },
 
     /**
-     * Generate a 120×90 JPEG thumbnail data-URL from a video Blob.
+     * Generate a JPEG thumbnail (at most 480×360) data-URL from a video Blob.
      * Returns null on failure.
      */
     /**
@@ -84,7 +98,7 @@ const Utils = {
     thumbnailFromVideoBlob(videoBlob) {
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d');
-        const maxWidth = 120, maxHeight = 90;
+        const maxWidth = 480, maxHeight = 360; // twice the shown size: sharp on phones and tablets
         const video = document.createElement('video');
         video.muted = true;
         video.playsInline = true;
@@ -100,7 +114,7 @@ const Utils = {
                 if (h > maxHeight) { w = (w * maxHeight) / h; h = maxHeight; }
                 canvas.width = w; canvas.height = h;
                 ctx.drawImage(video, 0, 0, w, h);
-                const thumb = canvas.toDataURL('image/jpeg', 0.7);
+                const thumb = canvas.toDataURL('image/jpeg', 0.85);
                 URL.revokeObjectURL(video.src);
                 resolve(thumb);
             };
@@ -119,7 +133,7 @@ const Utils = {
     },
 
     /**
-     * Generate a 120×90 JPEG thumbnail data-URL from an image Blob (e.g. MJPEG frame).
+     * Generate a JPEG thumbnail (at most 480×360) data-URL from an image Blob (e.g. MJPEG frame).
      * Returns null on failure.
      */
     thumbnailFromImageBlob(imageBlob) {
@@ -127,7 +141,7 @@ const Utils = {
             const img = new Image();
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d');
-            const maxWidth = 120, maxHeight = 90;
+            const maxWidth = 480, maxHeight = 360; // twice the shown size: sharp on phones and tablets
 
             img.onload = () => {
                 let w = img.width, h = img.height;
@@ -136,7 +150,7 @@ const Utils = {
                 canvas.width = w; canvas.height = h;
                 ctx.drawImage(img, 0, 0, w, h);
                 URL.revokeObjectURL(img.src);
-                resolve(canvas.toDataURL('image/jpeg', 0.7));
+                resolve(canvas.toDataURL('image/jpeg', 0.85));
             };
             img.onerror = () => {
                 URL.revokeObjectURL(img.src);
