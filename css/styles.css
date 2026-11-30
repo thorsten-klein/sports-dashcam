@@ -1914,6 +1914,27 @@ input[type="range"]::-moz-range-thumb {
     pointer-events: all;
 }
 
+/* Black screen: the lock, but all black to save battery (OLED screens show
+   black with the pixels off). Only a dim "LOCKED" and Unlock button are left. */
+.lock-screen-overlay.black {
+    background: #000000;
+}
+
+.lock-screen-overlay.black .lock-screen-content > :not(#unlockBtn):not(h1) {
+    visibility: hidden;
+}
+
+.lock-screen-overlay.black .lock-screen-content h1 {
+    color: #555555;
+}
+
+.lock-screen-overlay.black #unlockBtn {
+    background: #111111;
+    border: 1px solid #222222;
+    color: #555555;
+    box-shadow: none;
+}
+
 .lock-screen-content {
     display: flex;
     flex-direction: column;
@@ -2203,6 +2224,15 @@ input[type="range"]::-moz-range-thumb {
     height: 100dvh;
 }
 
+/* Black screen (lock with a black background): only in the phone view */
+#blackScreenBtn {
+    display: none;
+}
+
+.sender-mode #blackScreenBtn {
+    display: flex;
+}
+
 /* Phone: keep Lock and Fullscreen. Record and Settings are for the PC. */
 .sender-mode .app > :not(.app-header):not(.phone-sender),
 .sender-mode #startRecordingBtn,
@@ -2327,6 +2357,11 @@ input[type="range"]::-moz-range-thumb {
 .sender-mode .lock-screen-overlay {
     background: rgba(8, 12, 24, 0.5);
     backdrop-filter: none;
+}
+
+/* Phone black screen: totally black, nothing shows through (after the rule above) */
+.sender-mode .lock-screen-overlay.black {
+    background: #000000;
 }
 
 /* Video Tags: Import button at the end of the filter row */

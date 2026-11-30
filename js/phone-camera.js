@@ -398,8 +398,9 @@ class PhoneSenderPage {
         // Top bar: lock (blocks taps, e.g. in a pocket) and fullscreen
         this.lockOverlay = document.getElementById('lockScreenOverlay');
         this.fullscreenBtn = document.getElementById('fullscreenBtn');
-        document.getElementById('lockScreenBtn').addEventListener('click', () => this.lockOverlay.classList.add('active'));
-        document.getElementById('unlockBtn').addEventListener('click', () => this.lockOverlay.classList.remove('active'));
+        document.getElementById('lockScreenBtn').addEventListener('click', () => this.lock());
+        document.getElementById('blackScreenBtn').addEventListener('click', () => this.lock(true));
+        document.getElementById('unlockBtn').addEventListener('click', () => this.unlock());
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
         document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
 
@@ -423,6 +424,22 @@ class PhoneSenderPage {
         this.startBtn.classList.toggle('hidden', running);
         this.switchBtn.classList.toggle('hidden', !running);
         this.stopBtn.classList.toggle('hidden', !running);
+    }
+
+    /**
+     * Lock the screen (blocks taps, e.g. in a pocket). `black`: also all
+     * black to save battery, only a dim "LOCKED" and Unlock are left. The preview
+     * pauses then (nothing to draw); the stream to the PC goes on.
+     */
+    lock(black = false) {
+        this.lockOverlay.classList.add('active');
+        this.lockOverlay.classList.toggle('black', black);
+        if (black) this.preview.pause();
+    }
+
+    unlock() {
+        this.lockOverlay.classList.remove('active', 'black');
+        if (this.preview.srcObject) this.preview.play().catch(() => {});
     }
 
     /** Camera name and real size, e.g. "camera2 2, facing back · 1920×1080 @ 30 fps". */
