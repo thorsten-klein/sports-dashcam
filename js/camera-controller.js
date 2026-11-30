@@ -428,13 +428,6 @@ class CameraController {
             // Insert before add-camera-card to ensure it's always last
             this.app.cameraGrid.insertBefore(card, this.app.addCameraCard);
 
-            // Verify the card was actually inserted
-            const insertedCard = document.getElementById(`camera-${camera.id}`);
-            if (!insertedCard) {
-                console.error(`Camera card ${camera.id} was not found in DOM after insertion!`);
-                return;
-            }
-
             // Force a reflow to ensure the card and all its children are fully in the DOM
             // This is critical for Firefox/WebKit with parallel workers
             void card.offsetHeight;
@@ -870,9 +863,6 @@ class CameraController {
                 overlay.classList.add('hidden');
             });
 
-            videoElement.addEventListener('waiting', () => {
-                // Optional: show buffering state
-            });
         };
 
         // Click handler for showing error details
@@ -955,12 +945,6 @@ class CameraController {
     disconnectCamera(cameraId) {
         const camera = this.app.cameraManager.getCamera(cameraId);
         if (!camera) return;
-
-        // Stop recording if active
-        const recordBtn = document.getElementById(`record-btn-${cameraId}`);
-        if (recordBtn && recordBtn.classList.contains('recording')) {
-            this.app.toggleRecording(cameraId);
-        }
 
         const videoElement = document.getElementById(`video-${camera.id}`);
         const disconnectBtn = document.getElementById(`disconnect-btn-${camera.id}`);

@@ -21,10 +21,11 @@ test.describe('Tag Count Change', () => {
         ]
       };
       localStorage.setItem('sportsDashcam_settings', JSON.stringify(settings));
-      location.reload();
     });
-
-    await page.waitForLoadState('load');
+    // Reload from Playwright: it waits for the new page (in-page reload raced)
+    await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.locator('#settingsBtn').click();
 
     // Change tag count to 8 in General Settings
@@ -69,10 +70,11 @@ test.describe('Tag Count Change', () => {
         ]
       };
       localStorage.setItem('sportsDashcam_settings', JSON.stringify(settings));
-      location.reload();
     });
-
-    await page.waitForLoadState('load');
+    // Reload from Playwright: it waits for the new page (in-page reload raced)
+    await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.locator('#settingsBtn').click();
 
     // Change tag count to 4 in General Settings

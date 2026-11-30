@@ -175,23 +175,6 @@ class TagUI {
         });
     }
 
-    renderItemIntoDateList(listEl, dateString, itemEl) {
-        const existingSeparator = listEl.querySelector(`[data-date="${dateString}"]`);
-        if (!existingSeparator) {
-            const separator = Utils.createDateSeparator(dateString);
-            const firstChild = listEl.firstChild;
-            if (firstChild) {
-                listEl.insertBefore(separator, firstChild);
-                listEl.insertBefore(itemEl, firstChild);
-            } else {
-                listEl.appendChild(separator);
-                listEl.appendChild(itemEl);
-            }
-        } else {
-            listEl.insertBefore(itemEl, existingSeparator.nextSibling);
-        }
-    }
-
     renderTag(tag) {
         const tagDate = Utils.getDateString(new Date(tag.timestamp));
         Utils.renderItemIntoDateList(this.tagsList, tagDate, this.createTagItem(tag));

@@ -3,6 +3,9 @@ const { test, expect } = require('./test-config');
 test.describe('Record Button Styling', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
+    // Buttons work only after the app has started
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
   test('record button should not have box-shadow', async ({ page }) => {

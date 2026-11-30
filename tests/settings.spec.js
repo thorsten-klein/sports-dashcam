@@ -3,6 +3,9 @@ const { test, expect } = require('./test-config');
 test.describe('Settings Management', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
+    // Buttons work only after the app has started
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
   test('should open settings dialog', async ({ page }) => {

@@ -278,7 +278,6 @@ class SportsDashcamApp {
     }
 
 
-    loadSettings() { return this.settingsController.load(); }
     saveSettingsToStorage() { this.settingsController.saveToStorage(); }
 
     openAddCameraDialog() {
@@ -311,12 +310,22 @@ class SportsDashcamApp {
 
     saveSettings() { this.settingsController.save(); }
 
+    /**
+     * Load the page again (after a new project, an opened project or restored
+     * settings). Tests replace it: a real reload would throw away the coverage
+     * measured in the page, so this one line cannot be measured.
+     */
+    /* c8 ignore next 3 */
+    reloadPage() {
+        window.location.reload();
+    }
+
     /** Remove everything and start fresh. */
     async newProject() {
         if (!(await Modal.confirm('Start a new project? This removes all videos, tags, full videos, cameras and settings.', { ok: 'New project', danger: true }))) return;
         await ProjectFile.reset(this.cacheManager);
         this.showToast('New project. Reloading...');
-        setTimeout(() => window.location.reload(), 1000);
+        setTimeout(() => this.reloadPage(), 1000);
     }
 
     async exportProject() {
@@ -338,7 +347,7 @@ class SportsDashcamApp {
         try {
             const { clips } = await ProjectFile.open(file, this.cacheManager);
             this.showToast(`Opened project with ${clips} videos. Reloading...`);
-            setTimeout(() => window.location.reload(), 1000);
+            setTimeout(() => this.reloadPage(), 1000);
         } catch (error) {
             console.error('Could not open project:', error);
             this.showToast(`Could not open project: ${error.message}`);
@@ -416,9 +425,7 @@ class SportsDashcamApp {
             this.showToast('Settings restored successfully. Reloading page...');
 
             // Reload page to apply changes
-            setTimeout(() => {
-                window.location.reload();
-            }, 1500);
+            setTimeout(() => this.reloadPage(), 1500);
         } catch (error) {
             console.error('Error restoring settings:', error);
             this.showToast('Failed to restore settings: ' + error.message);
@@ -435,8 +442,6 @@ class SportsDashcamApp {
     showToast(message, duration = 3000) {
         this.toastController.show(message, duration);
     }
-
-    escapeHtml(text) { return Utils.escapeHtml(text); }
 
     // ========== Tags Management ==========
 
@@ -465,9 +470,6 @@ class SportsDashcamApp {
         try {
             if ('wakeLock' in navigator) {
                 this.wakeLock = await navigator.wakeLock.request('screen');
-
-                this.wakeLock.addEventListener('release', () => {
-                });
 
                 // Re-request wake lock when page becomes visible again
                 document.addEventListener('visibilitychange', async () => {
@@ -1635,11 +1637,6 @@ class SportsDashcamApp {
             progressBar.style.width = '0%';
             progressText.textContent = 'Preparing download...';
 
-            // Check if aborted
-            if (signal.aborted) {
-                throw new Error('Download aborted');
-            }
-
             // Load clip from cache
             const clip = await this.cacheManager.getClip(tag.clipId);
 
@@ -1910,8 +1907,5 @@ const startApp = async () => {
     console.log('SportsDashcamApp ready');
 };
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startApp);
-} else {
-    startApp();
-}
+// The scripts are at the end of the page (not "defer"): the page is still loading here.
+document.addEventListener('DOMContentLoaded', startApp);

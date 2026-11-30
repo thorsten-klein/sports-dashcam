@@ -5,6 +5,9 @@ test.describe('Tag Buttons', () => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
     await page.reload();
+    // Buttons work only after the app has started
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     // Disable CSS transitions so dialog open is instant — prevents a WebKit race where
     // the dialog's scale animation shifts input positions while Playwright fills them,
     // causing keystrokes to land on the wrong input.
