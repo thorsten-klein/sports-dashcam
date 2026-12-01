@@ -27,6 +27,7 @@ class EditorUI {
         this.image = document.getElementById('editorImage');
         this.seekBar = document.getElementById('editorSeek');
         this.markers = document.getElementById('editorMarkers');
+        this.stageMarkers = document.getElementById('editorStageMarkers'); // the same, in the video fullscreen
         this.freezeList = document.getElementById('editorFreezeList');
         this.freezeBadge = document.getElementById('editorFreezeBadge');
         this.timeLabel = document.getElementById('editorTime');
@@ -47,7 +48,7 @@ class EditorUI {
         document.getElementById('editorExportFrame').addEventListener('click', () => this.exportFrame());
         document.getElementById('editorExportCancel').addEventListener('click', () => this.exporter.cancel());
         this.speed.addEventListener('change', () => this.player.setSpeed(Number(this.speed.value)));
-        this.seekBar.addEventListener('input', () => this.seek(Number(this.seekBar.value)));
+        this.seekBar.addEventListener('input', () => this.seek(Number(this.seekBar.value), true));
         this.fullscreenBtn = document.getElementById('editorFullscreen');
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
         this.stage = document.getElementById('editorStage');
@@ -60,11 +61,18 @@ class EditorUI {
             seek: document.getElementById('editorStageSeek')
         };
         this.stageBar.play.addEventListener('click', () => this.togglePlay());
-        this.stageBar.seek.addEventListener('input', () => this.seek(Number(this.stageBar.seek.value)));
+        this.stageBar.seek.addEventListener('input', () => this.seek(Number(this.stageBar.seek.value), true));
         document.getElementById('editorStageExit').addEventListener('click', () => document.exitFullscreen().catch(() => {}));
         // Moving or tapping shows the controls; while playing they hide after a while
         ['pointermove', 'pointerdown'].forEach(name => this.stage.addEventListener(name, () => this.wakeStageBar()));
         document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
+        // The size is known only now: shape the stage, turn the screen like the video
+        const loaded = () => {
+            this.fitStage();
+            if (this.orientationLocked) this.lockScreen();
+        };
+        this.video.addEventListener('loadedmetadata', loaded);
+        this.image.addEventListener('load', loaded);
 
         // Ctrl+Z / Ctrl+Y (also Cmd on Mac, and Ctrl+Shift+Z) while the Editor is open
         document.addEventListener('keydown', (e) => this.onKey(e));
@@ -226,15 +234,46 @@ class EditorUI {
 
     updateFullscreenButton() {
         const on = document.fullscreenElement === this.main;
-        this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'fullscreen_exit' : 'fullscreen';
-        this.fullscreenBtn.title = on ? 'Exit fullscreen' : 'Play in fullscreen';
+        // In fullscreen: an X closes it
+        this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'close' : 'open_in_full';
+        this.fullscreenBtn.title = on ? 'Close fullscreen' : 'Play in fullscreen';
         // Only the video: watching, no drawing
         const video = document.fullscreenElement === this.stage;
         this.drawing.viewOnly = video;
         if (video) this.wakeStageBar();
         this.stageFullscreenBtn.querySelector('.material-icons').textContent = video ? 'fullscreen_exit' : 'fullscreen';
         this.stageFullscreenBtn.title = video ? 'Exit fullscreen' : 'Play only the video in fullscreen';
+        this.turnScreen(on || video);
         this.drawing.render(); // new picture size
+    }
+
+    /** In fullscreen the screen turns like the video, so it is shown as big as it can be. */
+    turnScreen(full) {
+        if (full === Boolean(this.orientationLocked)) return;
+        this.orientationLocked = full;
+        if (!full) {
+            Utils.unlockOrientation();
+            return;
+        }
+        this.lockScreen();
+    }
+
+    /** The stage gets the shape of the video: no black bars around it. */
+    fitStage() {
+        const media = this.media();
+        const width = media && (media.videoWidth || media.naturalWidth);
+        const height = media && (media.videoHeight || media.naturalHeight);
+        if (width && height) this.stage.style.setProperty('--ratio', `${width} / ${height}`);
+    }
+
+    /** Lock to the video's shape. Not loaded yet: landscape, and again once its size is known. */
+    lockScreen() {
+        const media = this.media();
+        if (!media) {
+            Utils.lockOrientation(0, 0);
+            return;
+        }
+        Utils.lockOrientation(media.videoWidth || media.naturalWidth, media.videoHeight || media.naturalHeight);
     }
 
     /** A video was renamed: show the new name if it is the open one. */
@@ -260,9 +299,15 @@ class EditorUI {
         this.player.step(direction);
     }
 
-    seek(time) {
+    /**
+     * Jump to `time`. `playOn`: if it was playing, it plays on from there
+     * (progress bar). `holdHere`: a freeze right there is shown first (its marker).
+     */
+    seek(time, playOn = false, holdHere = false) {
+        const playing = this.runner.active;
         this.runner.stop();
         this.player.seek(time);
+        if (playOn && playing) this.runner.play({ holdHere });
     }
 
     updateControls() {
@@ -288,19 +333,21 @@ class EditorUI {
 
     // ── Freeze moments ──────────────────────────────────────────────────────
 
-    /** Marks on the timeline for each freeze moment. */
+    /** Marks on the timeline for each freeze moment (also on the one of the video fullscreen). */
     renderMarkers() {
         const duration = this.player ? this.player.duration : 0;
-        this.markers.innerHTML = '';
-        if (!duration) return;
-        this.drawing.freezes.forEach(freeze => {
-            const mark = document.createElement('button');
-            mark.className = 'editor-marker';
-            mark.style.left = `${(freeze.time / duration) * 100}%`;
-            mark.title = `Freeze at ${EditorUI.clock(freeze.time)} for ${this.drawing.freezeDuration(freeze)}s`;
-            mark.addEventListener('click', () => this.seek(freeze.time));
-            this.markers.appendChild(mark);
-        });
+        for (const markers of [this.markers, this.stageMarkers]) {
+            markers.innerHTML = '';
+            if (!duration) continue;
+            this.drawing.freezes.forEach(freeze => {
+                const mark = document.createElement('button');
+                mark.className = 'editor-marker';
+                mark.style.left = `${(freeze.time / duration) * 100}%`;
+                mark.title = `Freeze at ${EditorUI.clock(freeze.time)} for ${this.drawing.freezeDuration(freeze)}s`;
+                mark.addEventListener('click', () => this.seek(freeze.time, true, true));
+                markers.appendChild(mark);
+            });
+        }
     }
 
     /** List of freeze moments: jump there, change the time, remove. */

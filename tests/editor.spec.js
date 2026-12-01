@@ -199,7 +199,7 @@ test.describe('Editor', () => {
         await expect(page.locator('.editor-freeze-value')).toHaveText('Default');
         await expect(page.locator('.editor-freeze')).toHaveCount(1);
         await expect(page.locator('.editor-freeze-drawings')).toHaveText('1 drawing');
-        await expect(page.locator('.editor-marker')).toHaveCount(1);
+        await expect(page.locator('#editorMarkers .editor-marker')).toHaveCount(1);
 
         // Other tools and a color, on the same moment
         await page.locator('.editor-color').nth(1).click();
@@ -374,7 +374,7 @@ test.describe('Editor', () => {
         // Jump by list and by timeline marker
         await page.locator('.editor-freeze-time').first().click();
         await expect.poll(() => editorTime(page)).toBeCloseTo(0.5, 1);
-        await page.locator('.editor-marker').nth(1).click();
+        await page.locator('#editorMarkers .editor-marker').nth(1).click();
         await expect.poll(() => editorTime(page)).toBeCloseTo(1.5, 1);
 
         // Remove one (and its drawings)
@@ -407,9 +407,9 @@ test.describe('Editor', () => {
         await expect(page.locator('#editorFreezeBadge')).toBeHidden({ timeout: 3000 });
         await expect.poll(() => editorTime(page)).toBeGreaterThan(0.6);
 
-        // Pause during a freeze ends it
+        // Pause during a freeze ends it. (Back to 0 while playing: it plays on.)
         await page.locator('#editorSeek').fill('0');
-        await page.locator('#editorPlay').click();
+        if (await page.evaluate(() => !window.sportsDashcamApp.editorUI.runner.active)) await page.locator('#editorPlay').click();
         await expect(page.locator('#editorFreezeBadge')).toBeVisible({ timeout: 3000 });
         await page.locator('#editorPlay').click();
         await expect(page.locator('#editorFreezeBadge')).toBeHidden();
@@ -796,7 +796,8 @@ test.describe('Editor tools and keys', () => {
 
     test('arrows next to a selected rectangle move only that side, in small steps', async ({ page }) => {
         await page.keyboard.press('r');
-        await drag(page, [0.3, 0.4], [0.6, 0.7]);
+        // Wide enough that the top arrows do not touch the − / + buttons above the corner
+        await drag(page, [0.15, 0.4], [0.75, 0.7]);
         await page.keyboard.press('Space');
         const box = await page.locator('#editorCanvas').boundingBox();
         await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.55);
@@ -962,7 +963,16 @@ test.describe('Editor tools and keys', () => {
         await page.locator('#editorFullscreen').click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id)).toBe('editorMain');
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active)).toBe(false); // does not start playing
-        await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('fullscreen_exit');
+        // An X closes the fullscreen
+        await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('close');
+        await expect(page.locator('#editorFullscreen')).toHaveAttribute('title', 'Close fullscreen');
+        // Not at the very end of the screen (curved edges)
+        const x = await page.locator('#editorFullscreen').boundingBox();
+        expect(await page.evaluate(() => innerWidth) - (x.x + x.width)).toBeGreaterThanOrEqual(30);
+        // Left of the tools and the video: 20 px
+        const first = await page.locator('#editorTools button').first().boundingBox();
+        const area = await page.locator('#editorStage').boundingBox();
+        expect([first.x, area.x]).toEqual([20, 20]);
         // Tools and controls stay; the picture is bigger; the freeze list is hidden
         await expect(page.locator('#editorTools')).toBeVisible();
         await expect(page.locator('#editorPlay')).toBeVisible();
@@ -972,7 +982,7 @@ test.describe('Editor tools and keys', () => {
 
         await page.locator('#editorFullscreen').click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
-        await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('fullscreen');
+        await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('open_in_full'); // maximize
     });
 
     test('fullscreen button on the picture: only the video; a tap or Space plays and pauses, no drawing', async ({ page }) => {

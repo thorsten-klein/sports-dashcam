@@ -11,6 +11,7 @@ class CameraController {
         this.pendingStream = null;
         this.handover = new Map(); // peerId -> { receiver, stream } from the dialog to the new card
         this.phoneReceivers = new Map(); // cameraId -> PhoneReceiver
+        this.recordAfterReload = new Set(); // cameraIds that start recording when ready again
     }
 
     isPhoneCamera(camera) {
@@ -26,6 +27,10 @@ class CameraController {
         document.getElementById('editCameraName').value = camera.name;
         document.getElementById('editCameraUrl').value = camera.url;
         document.getElementById('editCameraUrlGroup').classList.toggle('hidden', this.isPhoneCamera(camera));
+        // Phone cameras: the size the phone sends
+        document.getElementById('editCameraResolutionGroup').classList.toggle('hidden', !this.isPhoneCamera(camera));
+        document.getElementById('editCameraResolution').value = String(camera.resolution || PhoneSender.DEFAULT_SETTINGS.height);
+        document.getElementById('editCameraFrameRate').value = String(camera.frameRate || PhoneSender.DEFAULT_SETTINGS.frameRate);
 
         // Update rotation display
         const rotation = camera.rotation || 0;
@@ -105,6 +110,24 @@ class CameraController {
         }
 
         const oldUrl = camera.url;
+
+        // Phone cameras: tell the phone the new size at once
+        if (this.isPhoneCamera(camera)) {
+            const video = {
+                resolution: Number(document.getElementById('editCameraResolution').value),
+                frameRate: Number(document.getElementById('editCameraFrameRate').value)
+            };
+            const defaults = PhoneSender.DEFAULT_SETTINGS;
+            const changed = video.resolution !== (camera.resolution || defaults.height)
+                || video.frameRate !== (camera.frameRate || defaults.frameRate);
+            // Recording: end it with the old size, and record again with the new one
+            const restart = changed && this.app.videoRecorders.get(this.currentCameraId)?.isRecording;
+            if (restart) this.app.recordingController.toggleRecording(this.currentCameraId);
+            this.app.cameraManager.updateCamera(this.currentCameraId, video);
+            const receiver = this.phoneReceivers.get(this.currentCameraId);
+            if (receiver) receiver.setVideo({ height: video.resolution, frameRate: video.frameRate });
+            if (restart) this.recordWhenResized(this.currentCameraId);
+        }
 
         // Update camera in manager
         this.app.cameraManager.updateCamera(this.currentCameraId, {
@@ -193,10 +216,12 @@ class CameraController {
                 });
                 videoElement.style.transform = `translate(-50%, -50%) rotate(${rotation}deg) scaleX(${scaleX})`;
                 if (videoContainer) videoContainer.style.aspectRatio = `${aspect}`;
+                videoElement.classList.add('turned');
             } else {
                 Object.assign(videoElement.style, { position: '', top: '', left: '', width: '100%', height: '100%' });
                 videoElement.style.transform = `rotate(${rotation}deg) scaleX(${scaleX})`;
                 if (videoContainer) videoContainer.style.aspectRatio = '16 / 9';
+                videoElement.classList.remove('turned');
             }
 
             // Update recorder with rotation settings
@@ -513,6 +538,9 @@ class CameraController {
                 <button class="video-reload-btn" id="reload-${camera.id}" title="Reload stream">
                     <span class="material-icons">sync</span>
                 </button>
+                <button class="video-fullscreen-btn" id="fullscreen-${camera.id}" title="Fullscreen">
+                    <span class="material-icons">fullscreen</span>
+                </button>
             </div>
         `;
 
@@ -535,6 +563,18 @@ class CameraController {
 
             card.querySelector(`#reload-${camera.id}`).addEventListener('click', () => {
                 this.reloadVideoStream(camera.id);
+            });
+
+            card.querySelector(`#fullscreen-${camera.id}`).addEventListener('click', (e) => {
+                e.stopPropagation(); // the video box shows error details on click
+                this.toggleVideoFullscreen(camera.id);
+            });
+
+            // A double tap on the preview opens the fullscreen too. Not in the
+            // fullscreen (there it jumps 5 s), not on the buttons.
+            card.querySelector(`#video-container-${camera.id}`).addEventListener('dblclick', (e) => {
+                if (this.videoFullscreenId || e.target.closest('button')) return;
+                this.toggleVideoFullscreen(camera.id);
             });
 
             return card;
@@ -669,6 +709,7 @@ class CameraController {
                 this.applyRotation(camera.id, camera.rotation || 0);
 
                 this.app.updateTagButtonVisibility();
+                this.onCameraReady(camera.id);
             };
 
             img.onload = onMjpegReady;
@@ -808,7 +849,8 @@ class CameraController {
                 // Apply rotation and mirroring
                 this.applyRotation(camera.id, camera.rotation || 0);
 
-                        this.app.updateTagButtonVisibility();
+                this.app.updateTagButtonVisibility();
+                this.onCameraReady(camera.id);
             });
 
             videoElement.addEventListener('error', (e) => {
@@ -890,9 +932,109 @@ class CameraController {
         })();
     }
 
+    /**
+     * Show the camera's video over the whole screen. Again (or Back): back.
+     *
+     * The page goes fullscreen, not the video box. Chrome shows its notice
+     * ("drag from the top to exit") each time a page enters fullscreen.
+     * So when the page is fullscreen already, no notice comes at all.
+     */
+    async toggleVideoFullscreen(cameraId) {
+        if (this.videoFullscreenId === cameraId) {
+            this.leaveVideoFullscreen();
+            return;
+        }
+        if (!document.fullscreenElement) {
+            try {
+                await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+                this.ownsPageFullscreen = true; // leave it again with the video
+            } catch (error) {
+                console.warn('Fullscreen failed:', error); // still fills the window
+            }
+        }
+        this.enterVideoFullscreen(cameraId);
+    }
+
+    /** Video box over the whole page, with the player controls (pause, rewind, live). */
+    enterVideoFullscreen(cameraId) {
+        const container = document.getElementById(`video-container-${cameraId}`);
+        this.videoFullscreenId = cameraId;
+        container.classList.add('camera-fullscreen');
+        document.body.classList.add('camera-fullscreen-open');
+        this.setFullscreenButton(cameraId, true);
+        this.timeshift = new TimeshiftPlayer(this.app, cameraId, container);
+        this.timeshift.open();
+        this.lockOrientation(cameraId);
+    }
+
+    leaveVideoFullscreen() {
+        const cameraId = this.videoFullscreenId;
+        this.videoFullscreenId = null;
+        this.timeshift.close();
+        this.timeshift = null;
+        document.getElementById(`video-container-${cameraId}`).classList.remove('camera-fullscreen');
+        document.body.classList.remove('camera-fullscreen-open');
+        this.setFullscreenButton(cameraId, false);
+        if (this.orientationLocked) {
+            this.orientationLocked = false;
+            Utils.unlockOrientation();
+        }
+        if (this.ownsPageFullscreen) {
+            this.ownsPageFullscreen = false;
+            if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        }
+    }
+
+    setFullscreenButton(cameraId, on) {
+        const button = document.getElementById(`fullscreen-${cameraId}`);
+        button.querySelector('.material-icons').textContent = on ? 'fullscreen_exit' : 'fullscreen';
+        button.title = on ? 'Exit fullscreen' : 'Fullscreen';
+    }
+
+    /** The page left fullscreen (Back, Escape): leave the video view too. */
+    onVideoFullscreenChange() {
+        if (document.fullscreenElement) return;
+        this.ownsPageFullscreen = false;
+        if (this.videoFullscreenId) this.leaveVideoFullscreen();
+    }
+
+    /** Turn the screen like the picture (also when the camera is turned). */
+    lockOrientation(cameraId) {
+        const media = document.getElementById(`video-${cameraId}`);
+        const width = media.videoWidth || media.naturalWidth;
+        const height = media.videoHeight || media.naturalHeight;
+        const rotation = this.app.cameraManager.getCamera(cameraId).rotation || 0;
+        const turned = rotation === 90 || rotation === 270;
+        this.orientationLocked = true;
+        if (turned) Utils.lockOrientation(height, width);
+        else Utils.lockOrientation(width, height);
+    }
+
+    /**
+     * Start recording again once the phone sends the new size. A new frame
+     * rate alone changes no size: then start after 2 s at the latest.
+     */
+    recordWhenResized(cameraId) {
+        this.recordAfterReload.add(cameraId);
+        const start = () => this.onCameraReady(cameraId);
+        document.getElementById(`video-${cameraId}`).addEventListener('resize', start, { once: true });
+        setTimeout(start, 2000);
+    }
+
+    /** The camera is ready (again): start the recording a reload stopped. */
+    onCameraReady(cameraId) {
+        if (this.recordAfterReload.delete(cameraId)) this.app.recordingController.toggleRecording(cameraId);
+    }
+
     reloadVideoStream(cameraId) {
         const camera = this.app.cameraManager.getCamera(cameraId);
         if (!camera) return;
+
+        // Recording: stop it and save the full video. Record again once the camera is back.
+        if (this.app.videoRecorders.get(cameraId)?.isRecording) {
+            this.app.recordingController.toggleRecording(cameraId);
+            this.recordAfterReload.add(cameraId);
+        }
 
         const videoElement = document.getElementById(`video-${camera.id}`);
         const streamStatus = document.getElementById(`stream-status-${camera.id}`);
@@ -1189,11 +1331,13 @@ class CameraController {
         if (handover) {
             // Camera was just added from the dialog: keep its connection.
             const receiver = Object.assign(handover.receiver, callbacks);
+            receiver.setVideo({ height: camera.resolution, frameRate: camera.frameRate });
             this.phoneReceivers.set(camera.id, receiver);
             if (receiver.lastStatus) callbacks.onStatus(receiver.lastStatus);
             if (handover.stream) this.attachPhoneStream(camera.id, handover.stream);
         } else {
             const receiver = new PhoneReceiver(camera.peerId, callbacks);
+            receiver.setVideo({ height: camera.resolution, frameRate: camera.frameRate });
             this.phoneReceivers.set(camera.id, receiver);
             receiver.start();
         }
@@ -1245,6 +1389,7 @@ class CameraController {
                 status.textContent = 'Recording';
             }
             this.app.updateTagButtonVisibility();
+            this.onCameraReady(cameraId);
         };
         // The phone was turned: the video size changed. Fit the box again.
         video.onresize = () => {

@@ -4,7 +4,7 @@
 class CacheManager {
     constructor() {
         this.dbName = 'SportsDashcamDB';
-        this.version = 1;
+        this.version = 2; // 2: store "thumbnails"
         this.db = null;
     }
 
@@ -40,6 +40,11 @@ class CacheManager {
                     const clipStore = db.createObjectStore('clips', { keyPath: 'id' });
                     clipStore.createIndex('cameraId', 'cameraId', { unique: false });
                     clipStore.createIndex('timestamp', 'timestamp', { unique: false });
+                }
+
+                // Thumbnails of tags and full videos (too big for localStorage)
+                if (!db.objectStoreNames.contains('thumbnails')) {
+                    db.createObjectStore('thumbnails', { keyPath: 'key' });
                 }
 
             };
@@ -104,6 +109,24 @@ class CacheManager {
                 reject(request.error);
             };
         });
+    }
+
+    /** Thumbnails of one list ("sportsDashcam_tags"), as a Map: item id -> data URL. */
+    async getThumbnails(list) {
+        const store = this.db.transaction(['thumbnails'], 'readonly').objectStore('thumbnails');
+        const range = IDBKeyRange.bound(`${list}:`, `${list}:\uffff`);
+        const records = await this._req(store.getAll(range));
+        return new Map(records.map(r => [r.key.slice(list.length + 1), r.data]));
+    }
+
+    putThumbnail(list, id, data) {
+        const store = this.db.transaction(['thumbnails'], 'readwrite').objectStore('thumbnails');
+        return this._req(store.put({ key: `${list}:${id}`, data }));
+    }
+
+    deleteThumbnail(list, id) {
+        const store = this.db.transaction(['thumbnails'], 'readwrite').objectStore('thumbnails');
+        return this._req(store.delete(`${list}:${id}`));
     }
 
     /**

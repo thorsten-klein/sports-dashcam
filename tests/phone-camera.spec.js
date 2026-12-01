@@ -27,6 +27,22 @@ class FakeCall extends FakeEmitter {
         this.emit('close');
     }
 }
+class FakeConn extends FakeEmitter {
+    constructor(target) {
+        super();
+        this.target = target;
+        this.open = false;
+        this.sent = [];
+        this.closed = false;
+    }
+    send(message) { this.sent.push(message); }
+    close() {
+        if (this.closed) return;
+        this.closed = true;
+        this.open = false;
+        this.emit('close');
+    }
+}
 class Peer extends FakeEmitter {
     constructor(id) {
         super();
@@ -41,6 +57,11 @@ class Peer extends FakeEmitter {
         window.__calls.push(call);
         return call;
     }
+    connect(target) {
+        const conn = new FakeConn(target);
+        window.__conns.push(conn);
+        return conn;
+    }
     reconnect() { this.reconnects++; }
     destroy() {
         // Real PeerJS fires "disconnected" before it is marked destroyed.
@@ -50,7 +71,9 @@ class Peer extends FakeEmitter {
 }
 window.__peers = [];
 window.__calls = [];
+window.__conns = [];
 window.__FakeCall = FakeCall;
+window.__FakeConn = FakeConn;
 window.Peer = Peer;
 `;
 
@@ -133,6 +156,79 @@ test.describe('Phone camera (PC side)', () => {
     }
 
     const pendingPeerId = (page) => page.evaluate(() => window.sportsDashcamApp.cameraController.pendingPeerId);
+
+    test('new resolution or frame rate while recording: the video is saved, a new recording starts', async ({ page }) => {
+        const camera = await addPhoneCamera(page);
+        await phoneCalls(page, camera.peerId);
+        await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Connected (phone)');
+        await page.locator('#startRecordingBtn').click();
+        const label = page.locator('#startRecordingBtn .record-btn-label');
+        await expect(label).toHaveText('Stop');
+        const startOf = () => page.evaluate((id) => window.sportsDashcamApp.recordingStartTimes.get(id) || null, camera.id);
+        const saved = () => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()
+            .filter(v => v.type !== 'in-progress').length);
+        const settings = async (resolution, frameRate) => {
+            await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
+            await page.locator('#editCameraResolution').selectOption(resolution);
+            await page.locator('#editCameraFrameRate').selectOption(frameRate);
+            await page.locator('#saveCameraSettings').click();
+        };
+        let start = await startOf();
+        await page.waitForTimeout(1200);
+
+        // Same values: the recording goes on
+        await settings('1080', '30');
+        await page.waitForTimeout(300);
+        expect(await startOf()).toBe(start);
+
+        // New size: saved, and a new recording starts when the picture has the new size
+        await settings('720', '30');
+        await expect.poll(saved, { timeout: 10000 }).toBe(1);
+        await page.evaluate((id) => document.getElementById(`video-${id}`).dispatchEvent(new Event('resize')), camera.id);
+        await expect.poll(startOf).toBeGreaterThan(start);
+        await expect(label).toHaveText('Stop');
+        start = await startOf();
+        await page.waitForTimeout(1200);
+
+        // New frame rate only: no new size, the new recording starts after 2 s
+        await settings('720', '60');
+        await expect.poll(saved, { timeout: 10000 }).toBe(2);
+        await expect.poll(startOf, { timeout: 5000 }).toBeGreaterThan(start);
+        await expect(label).toHaveText('Stop');
+        await page.waitForTimeout(1200);
+
+        // Stopped by hand before the new recording starts: none starts
+        await settings('480', '60');
+        await page.locator('#startRecordingBtn').click(); // Record: starts by hand
+        await expect(label).toHaveText('Stop');
+        start = await startOf();
+        await page.waitForTimeout(2500); // the 2 s wait is over: no second restart
+        expect(await startOf()).toBe(start);
+        await page.locator('#startRecordingBtn').click();
+        await expect(label).toHaveText('Record');
+    });
+
+    test('reload while recording: the video is saved, and recording starts again when the phone is back', async ({ page }) => {
+        const camera = await addPhoneCamera(page);
+        await phoneCalls(page, camera.peerId);
+        await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Connected (phone)');
+        await page.locator('#startRecordingBtn').click();
+        const label = page.locator('#startRecordingBtn .record-btn-label');
+        await expect(label).toHaveText('Stop');
+        const first = await page.evaluate((id) => window.sportsDashcamApp.recordingStartTimes.get(id), camera.id);
+        await page.waitForTimeout(1500);
+
+        await page.locator(`#reload-${camera.id}`).click();
+        await phoneCalls(page, camera.peerId);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()
+            .filter(v => v.type !== 'in-progress').length), { timeout: 10000 }).toBe(1);
+        await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.videoRecorders.get(id).isRecording, camera.id)).toBe(true);
+        expect(await page.evaluate((id) => window.sportsDashcamApp.recordingStartTimes.get(id), camera.id)).toBeGreaterThan(first);
+        await expect(label).toHaveText('Stop');
+
+        await page.locator('#startRecordingBtn').click();
+        await expect(label).toHaveText('Record');
+    });
 
     test('dialog shows a QR code with the current page address', async ({ page }) => {
         // Phone is the default
@@ -533,6 +629,72 @@ test.describe('Phone camera (PC side)', () => {
         expect(saved.url).toBe(camera.url);
     });
 
+    test('Resolution and frame rate in the camera settings are sent to the phone', async ({ page }) => {
+        const camera = await addPhoneCamera(page);
+
+        // The phone opens its data connection: nothing set yet, nothing sent
+        const sent = () => page.evaluate(() => window.__phoneConn.sent);
+        await page.evaluate((id) => {
+            const peer = window.__peers.filter(p => p.id === id && !p.destroyed).pop();
+            const conn = new window.__FakeConn(id);
+            window.__phoneConn = conn;
+            peer.emit('connection', conn);
+            conn.open = true;
+            conn.emit('open');
+        }, camera.peerId);
+        expect(await sent()).toEqual([]);
+
+        // Default: what the phone sends without a setting
+        await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
+        await expect(page.locator('#editCameraResolutionGroup')).toBeVisible();
+        await expect(page.locator('#editCameraResolution')).toHaveValue('1080');
+        await expect(page.locator('#editCameraFrameRate')).toHaveValue('30');
+        await expect(page.locator('#editCameraFrameRate option')).toHaveText(['10 fps', '15 fps', '20 fps', '24 fps', '25 fps', '30 fps', '50 fps', '60 fps']);
+        await page.locator('#editCameraResolution').selectOption('720');
+        await page.locator('#editCameraFrameRate').selectOption('25');
+        await page.locator('#saveCameraSettings').click();
+        const saved = await page.evaluate((id) => window.sportsDashcamApp.cameraManager.getCamera(id), camera.id);
+        expect([saved.resolution, saved.frameRate]).toEqual([720, 25]);
+        // Sent at once
+        expect(await sent()).toEqual([{ type: 'settings', height: 720, frameRate: 25 }]);
+
+        // The dialog shows the saved values; a change is sent again
+        await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
+        await expect(page.locator('#editCameraResolution')).toHaveValue('720');
+        await expect(page.locator('#editCameraFrameRate')).toHaveValue('25');
+        await page.locator('#editCameraResolution').selectOption('1080');
+        await page.locator('#editCameraFrameRate').selectOption('60');
+        await page.locator('#saveCameraSettings').click();
+        expect(await sent()).toEqual([
+            { type: 'settings', height: 720, frameRate: 25 },
+            { type: 'settings', height: 1080, frameRate: 60 }
+        ]);
+
+        // A new connection replaces the old one; stopping closes it
+        const states = await page.evaluate((id) => {
+            const receiver = window.sportsDashcamApp.cameraController.phoneReceivers.get(id);
+            const old = window.__phoneConn;
+            const next = new window.__FakeConn(id);
+            receiver.peer.emit('connection', next);
+            const result = { oldClosed: old.closed, current: receiver.control === next };
+            receiver.stop();
+            result.nextClosed = next.closed;
+            return result;
+        }, camera.id);
+        expect(states).toEqual({ oldClosed: true, current: true, nextClosed: true });
+    });
+
+    test('URL cameras have no Resolution or Frame rate option', async ({ page }) => {
+        await page.locator('#addFirstCamera').click();
+        await page.locator('#cameraName').fill('Ip');
+        await page.locator('#sourceUrlBtn').click();
+        await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
+        await page.locator('#confirmAddCamera').click();
+        const camera = await page.evaluate(() => window.sportsDashcamApp.cameraManager.getAllCameras()[0]);
+        await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
+        await expect(page.locator('#editCameraResolutionGroup')).toBeHidden();
+    });
+
     test('shows a message when PeerJS cannot load', async ({ page }) => {
         await page.unroute(PEERJS_URL);
         await page.route(PEERJS_URL, route => route.abort());
@@ -859,20 +1021,17 @@ test.describe('Phone camera (phone side)', () => {
         await expect(icon).toHaveText('fullscreen');
     });
 
-    test('settings change resolution, frame rate and audio, and are remembered', async ({ page }) => {
+    test('settings change audio and are remembered; resolution and frame rate come from the PC', async ({ page }) => {
         await page.locator('#settingsBtn').click();
         await expect(page.locator('#phoneSettingsDialog')).toHaveClass(/active/);
-        await expect(page.locator('#phoneResolution')).toHaveValue('1080');
-        await expect(page.locator('#phoneFrameRate')).toHaveValue('30');
-        await expect(page.locator('#phoneFrameRate option')).toHaveText(['10 fps', '15 fps', '20 fps', '24 fps', '25 fps', '30 fps', '50 fps', '60 fps']);
+        await expect(page.locator('#phoneResolution')).toHaveCount(0);
+        await expect(page.locator('#phoneFrameRate')).toHaveCount(0);
         await expect(page.locator('#phoneAudio')).toBeChecked();
         await page.locator('#cancelPhoneSettings').click();
         await expect(page.locator('#phoneSettingsDialog')).not.toHaveClass(/active/);
 
         // Save before streaming: used on Start
         await page.locator('#settingsBtn').click();
-        await page.locator('#phoneResolution').selectOption('720');
-        await page.locator('#phoneFrameRate').selectOption('60');
         await page.locator('#phoneAudio').uncheck();
         await page.locator('#savePhoneSettings').click();
         await page.locator('#phoneSenderStart').click();
@@ -881,16 +1040,16 @@ test.describe('Phone camera (phone side)', () => {
             const c = window.__gumCalls[0];
             return { w: c.video.width.ideal, h: c.video.height.ideal, fps: c.video.frameRate.ideal, audio: c.audio };
         });
-        expect(first).toEqual({ w: 1280, h: 720, fps: 60, audio: false });
+        expect(first).toEqual({ w: 1920, h: 1080, fps: 30, audio: false });
 
         // Change while streaming: camera reopens and calls again
         await page.locator('#settingsBtn').click();
-        await page.locator('#phoneResolution').selectOption('2160');
+        await page.locator('#phoneAudio').check();
         await page.locator('#savePhoneSettings').click();
         await page.waitForFunction(() => window.__calls && window.__calls.length === 2);
-        expect(await page.evaluate(() => window.__gumCalls[1].video.width.ideal)).toBe(3840);
+        expect(await page.evaluate(() => window.__gumCalls[1].audio)).toBe(true);
         expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_phoneSettings'))))
-            .toEqual({ height: 2160, frameRate: 60, audio: false });
+            .toEqual({ height: 1080, frameRate: 30, audio: true });
     });
 
     test('saved settings are loaded on the next visit', async ({ page }) => {
@@ -898,12 +1057,84 @@ test.describe('Phone camera (phone side)', () => {
             JSON.stringify({ height: 2160, frameRate: 60, audio: false })));
         await page.reload();
         await page.waitForFunction(() => window.phoneSenderPage);
+        expect(await page.evaluate(() => window.phoneSenderPage.sender.settings))
+            .toEqual({ height: 2160, frameRate: 60, audio: false });
         await page.locator('#settingsBtn').click();
-        await expect(page.locator('#phoneResolution')).toHaveValue('2160');
-        await expect(page.locator('#phoneFrameRate')).toHaveValue('60');
         await expect(page.locator('#phoneAudio')).not.toBeChecked();
         await page.locator('#closePhoneSettings').click();
         await expect(page.locator('#phoneSettingsDialog')).not.toHaveClass(/active/);
+    });
+
+    test('the PC sets resolution and frame rate: the running camera changes, no new call', async ({ page }) => {
+        await page.locator('#phoneSenderStart').click();
+        await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
+        const result = await page.evaluate(async () => {
+            const sender = window.phoneSenderPage.sender;
+            const track = sender.stream.getVideoTracks()[0];
+            window.__constraints = [];
+            track.applyConstraints = async (c) => { window.__constraints.push(c); };
+            // Connected: the phone opens its data connection to the PC
+            window.__calls[0].emit('iceStateChanged', 'connected');
+            await new Promise(r => setTimeout(r, 20));
+            const conn = window.__conns[window.__conns.length - 1];
+            const wait = () => new Promise(r => setTimeout(r, 20));
+            conn.emit('data', { type: 'settings', height: 720, frameRate: 25 });
+            await wait();
+            conn.emit('data', { type: 'settings', height: 720, frameRate: 25 }); // same: nothing to do
+            conn.emit('data', { type: 'other' }); // unknown: ignored
+            conn.emit('data', null); // empty: ignored
+            await wait();
+            conn.emit('data', { type: 'settings', frameRate: 60 }); // only the frame rate
+            await wait();
+            conn.emit('data', { type: 'settings', height: 480 }); // only the size
+            await wait();
+            return {
+                target: conn.target,
+                constraints: window.__constraints,
+                settings: sender.settings,
+                calls: window.__calls.length,
+                saved: JSON.parse(localStorage.getItem('sportsDashcam_phoneSettings'))
+            };
+        });
+        expect(result.target).toBe('pc-peer');
+        expect(result.constraints).toEqual([
+            { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 25 } },
+            { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
+            { width: { ideal: 853 }, height: { ideal: 480 }, frameRate: { ideal: 60 } }
+        ]);
+        expect(result.settings).toEqual({ height: 480, frameRate: 60, audio: true });
+        expect(result.calls).toBe(1); // no new call
+        expect(result.saved).toEqual({ height: 480, frameRate: 60, audio: true });
+
+        // Values the camera cannot do: still saved, no crash
+        const failed = await page.evaluate(async () => {
+            const sender = window.phoneSenderPage.sender;
+            sender.stream.getVideoTracks()[0].applyConstraints = async () => { throw new Error('over'); };
+            await sender.setVideo({ height: 2160 });
+            return sender.settings.height;
+        });
+        expect(failed).toBe(2160);
+
+        // Without a stream it is only remembered; a dropped call closes the data connection
+        const dropped = await page.evaluate(async () => {
+            const sender = window.phoneSenderPage.sender;
+            const conn = sender.control;
+            sender._dropCall();
+            const stream = sender.stream;
+            sender.stream = null;
+            await sender.setVideo({ frameRate: 15 });
+            sender.stream = stream;
+            return { closed: conn.closed, control: sender.control, frameRate: sender.settings.frameRate };
+        });
+        expect(dropped).toEqual({ closed: true, control: null, frameRate: 15 });
+
+        // A sender without a settings callback: changing the size still works
+        const plain = await page.evaluate(async () => {
+            const sender = new PhoneSender('pc-peer', { onStatus: () => {} });
+            await sender.setVideo({ height: 720, frameRate: 25 });
+            return [sender.settings.height, sender.settings.frameRate];
+        });
+        expect(plain).toEqual([720, 25]);
     });
 
     test('settings survive broken storage and show apply errors', async ({ page }) => {

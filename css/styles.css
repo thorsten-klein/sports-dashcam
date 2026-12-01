@@ -79,6 +79,9 @@ body {
 /* App Container */
 .app {
     height: 100vh;
+    /* Phones: only the visible part, without the address bar. 100vh is
+       taller there, so the whole page scrolled (not in fullscreen). */
+    height: 100dvh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -99,6 +102,7 @@ body {
     max-width: 1400px;
     margin: 0 auto;
     padding: 6px 16px; /* low, to leave room for the content */
+    padding-right: 32px; /* curved screen edges: Settings not at the very end */
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -348,6 +352,11 @@ body {
     flex: 1;
     overflow-y: auto;
     padding: 0;
+}
+
+/* Room for the floating tag buttons (see keepRoomForTagBar) */
+#camerasTabContent .tags-content-scrollable {
+    padding-bottom: calc(var(--tag-bar-height, 0px) + 24px);
 }
 
 /* Tags List */
@@ -618,8 +627,8 @@ body {
 }
 
 .tag-thumbnail {
-    width: 120px;
-    height: 90px;
+    width: 240px;
+    height: 180px;
     flex-shrink: 0;
     border-radius: 4px;
     overflow: hidden;
@@ -634,8 +643,13 @@ body {
 }
 
 .tag-content {
-    flex: 1;
+    flex: 1 1 200px; /* narrower than this: below the thumbnail */
     min-width: 0;
+}
+
+/* The big thumbnail: on small screens the text goes below it */
+.tag-item {
+    flex-wrap: wrap;
 }
 
 .tag-header {
@@ -656,8 +670,11 @@ body {
 }
 
 .tag-delete {
-    width: 24px;
-    height: 24px;
+    /* Big enough for a finger; the negative margin keeps the title row low */
+    width: 40px;
+    height: 40px;
+    margin: -8px -8px -8px 0;
+    flex-shrink: 0;
     border: none;
     background: transparent;
     color: var(--on-surface-variant);
@@ -676,7 +693,7 @@ body {
 }
 
 .tag-delete .material-icons {
-    font-size: 18px;
+    font-size: 26px;
 }
 
 .tag-info {
@@ -695,6 +712,11 @@ body {
 
 .tag-info-row .material-icons {
     font-size: 14px;
+}
+
+/* A second value in the same row, e.g. the size next to the duration */
+.tag-info-row .tag-info-next {
+    margin-left: 12px;
 }
 
 .tag-badge {
@@ -931,6 +953,173 @@ body {
     font-size: 20px;
 }
 
+/* Fullscreen button of a camera video */
+.video-fullscreen-btn {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    width: 32px;
+    height: 32px;
+    background: rgba(0, 0, 0, 0.6);
+    border: none;
+    border-radius: 50%;
+    color: white;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+    z-index: 10;
+}
+
+.video-fullscreen-btn:hover {
+    background: rgba(103, 80, 164, 0.9);
+    transform: scale(1.1);
+}
+
+.video-fullscreen-btn .material-icons {
+    font-size: 20px;
+}
+
+/* Player in a camera fullscreen: pause, rewind, live */
+.timeshift {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+}
+
+.timeshift-media {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+}
+
+.timeshift-media.hidden,
+.timeshift-flash.hidden {
+    display: none;
+}
+
+.timeshift-taps {
+    position: absolute;
+    inset: 0;
+}
+
+.timeshift-flash {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding: 10px 20px;
+    border-radius: 24px;
+    background: rgba(0, 0, 0, 0.6);
+    color: white;
+    font-size: 18px;
+    font-weight: 600;
+    pointer-events: none;
+}
+
+.timeshift-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 24px 60px 12px 12px; /* room for the fullscreen button */
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
+    color: white;
+    transition: opacity 0.2s;
+}
+
+.timeshift-bar button {
+    background: none;
+    border: none;
+    color: white;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+}
+
+.timeshift-time {
+    min-width: 48px;
+    font-variant-numeric: tabular-nums;
+    font-size: 14px;
+}
+
+.timeshift-progress {
+    flex: 1;
+    accent-color: #ef4444;
+}
+
+.timeshift-live {
+    font-size: 13px;
+    font-weight: 700;
+    gap: 6px;
+    opacity: 0.7;
+}
+
+.timeshift-live::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #9ca3af;
+}
+
+.timeshift-live.is-live {
+    opacity: 1;
+}
+
+.timeshift-live.is-live::before {
+    background: #ef4444;
+}
+
+/* The app's toast in the player: at the top, away from the progress bar */
+.toast.timeshift-toast {
+    position: absolute;
+    top: 24px;
+    bottom: auto;
+}
+
+/* Tap: hide the controls */
+.timeshift-controls-hidden .timeshift-bar,
+.timeshift-controls-hidden .video-fullscreen-btn,
+.timeshift-controls-hidden .video-reload-btn {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* A camera video over the whole page (see toggleVideoFullscreen) */
+.camera-video-container.camera-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 2500;
+    width: auto;
+    height: auto; /* inset 0: the visible screen */
+    aspect-ratio: auto !important;
+}
+
+/* A moved card would carry the fixed box with it */
+.camera-fullscreen-open .camera-card {
+    transform: none !important;
+}
+
+.camera-fullscreen-open {
+    overflow: hidden;
+}
+
+/* A turned video (90° or 270°) fills the whole screen in fullscreen */
+.camera-fullscreen .camera-video.turned {
+    width: 100vh !important;
+    height: 100vw !important;
+    width: 100dvh !important;
+    height: 100dvw !important;
+}
+
 .video-recording-indicator {
     position: absolute;
     top: 12px;
@@ -1061,6 +1250,31 @@ body {
     font-size: 14px;
     font-weight: 400;
     color: #ffffff;
+}
+
+/* Small phones: the top bar must fit, Settings included. Record shows only
+   its icon; the text stays for screen readers. */
+@media (max-width: 420px) {
+    .header-actions {
+        gap: 4px;
+    }
+
+    #startRecordingBtn {
+        padding: 0 8px;
+    }
+
+    .app-title {
+        gap: 6px;
+    }
+
+    .record-btn-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
 }
 
 #startRecordingBtn:not(:disabled) {
@@ -1204,6 +1418,7 @@ body {
     max-width: 500px;
     width: calc(100% - 48px);
     max-height: calc(100vh - 48px);
+    max-height: calc(100dvh - 48px);
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -2389,6 +2604,52 @@ input[type="range"]::-moz-range-thumb {
     margin-right: auto;
 }
 
+/* Short help above the tag buttons, on its own line */
+.player-tag-legend {
+    flex-basis: 100%;
+    font-size: 13px;
+    color: var(--on-surface-variant);
+}
+
+/* Player buttons: never pushed out of the dialog, never stretched */
+#videoPlayerDialog .dialog-actions {
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+/* Narrow (phone in portrait): the buttons in one row, all the same width,
+   icon above the text. The tag buttons get their own row above them. */
+@media (max-width: 600px) {
+    #videoPlayerDialog .dialog-actions {
+        padding: 12px 16px;
+        gap: 8px;
+        align-items: stretch;
+    }
+
+    #videoPlayerDialog .dialog-actions .btn {
+        flex: 1 1 0;
+        min-width: 0;
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+        padding: 8px 4px;
+        font-size: 11px;
+        letter-spacing: 0.3px;
+        text-align: center;
+    }
+
+    #videoPlayerDialog .player-tag-buttons {
+        order: -1;
+        flex-basis: 100%;
+        margin-right: 0;
+        justify-content: center;
+    }
+
+    #videoPlayerDialog .player-tag-legend {
+        text-align: center;
+    }
+}
+
 /* Change Label dialog */
 .tag-label-options {
     display: flex;
@@ -2563,7 +2824,13 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .editor-stage {
-    height: min(62vh, 640px);
+    /* The shape of the video (--ratio: width / height, set when it loads), as wide
+       as the page but at most 62% of the screen high: no black bars around it,
+       and the page can be scrolled by touch anywhere beside the video */
+    aspect-ratio: var(--ratio, 16 / 9);
+    width: min(100%, calc(min(62vh, 640px) * var(--ratio, 16 / 9)));
+    width: min(100%, calc(min(62dvh, 640px) * var(--ratio, 16 / 9)));
+    margin: 0 auto;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2574,8 +2841,10 @@ input[type="range"]::-moz-range-thumb {
 
 .editor-stage video,
 .editor-stage img {
-    max-width: 100%;
-    max-height: 100%;
+    /* Always as big as the stage, keeping its shape: also small videos.
+       The drawings expect the picture to fill the stage like this. */
+    width: 100%;
+    height: 100%;
     object-fit: contain;
 }
 
@@ -2609,7 +2878,9 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .editor-stage:fullscreen {
+    width: 100%;
     height: 100%;
+    aspect-ratio: auto;
     border-radius: 0;
 }
 
@@ -2635,6 +2906,8 @@ input[type="range"]::-moz-range-thumb {
 
 .editor-stage:fullscreen .editor-stage-bar {
     display: flex;
+    /* Curved screen edges: the X is not at the very end */
+    padding-right: max(32px, env(safe-area-inset-right));
 }
 
 /* Playing and nobody moves: hide the controls and the pointer */
@@ -2675,8 +2948,23 @@ input[type="range"]::-moz-range-thumb {
     white-space: nowrap;
 }
 
-.editor-stage-seek {
+.editor-stage-timeline {
     flex: 1;
+}
+
+/* Video fullscreen: the freeze markers above the progress bar, a bit bigger */
+.editor-stage-timeline .editor-markers {
+    top: -12px;
+}
+
+.editor-stage-timeline .editor-marker {
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+}
+
+.editor-stage-seek {
+    width: 100%;
     accent-color: var(--primary-color);
 }
 
@@ -2690,13 +2978,19 @@ input[type="range"]::-moz-range-thumb {
     flex-direction: column;
     gap: 6px;
     padding: 8px;
+    /* Curved screen edges: keep the buttons (like the X) away from the ends.
+       Left a fixed space: the camera cutout's safe area there was much too wide. */
+    padding-left: 20px;
+    padding-right: max(32px, env(safe-area-inset-right));
     background: var(--background);
 }
 
 .editor-main:fullscreen .editor-stage {
     flex: 1 1 auto;
+    width: 100%;
     height: auto;
     min-height: 0;
+    aspect-ratio: auto;
 }
 
 .editor-main:fullscreen .editor-title,

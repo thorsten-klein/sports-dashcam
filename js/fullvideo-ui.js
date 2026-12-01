@@ -109,12 +109,11 @@ class FullVideoUI {
                             <span class="material-icons">schedule</span>
                             <span>${timeStr} - ${dateStr}</span>
                         </div>
+                        ${FullVideoUI.videoInfoRow(video)}
                         <div class="tag-info-row">
                             <span class="material-icons">timer</span>
                             <span>${durationText}</span>
-                        </div>
-                        <div class="tag-info-row">
-                            <span class="material-icons">storage</span>
+                            <span class="material-icons tag-info-next">storage</span>
                             <span>${sizeText}</span>
                         </div>
                     </div>
@@ -148,12 +147,11 @@ class FullVideoUI {
                             <span class="material-icons">schedule</span>
                             <span>${timeStr} - ${dateStr}</span>
                         </div>
+                        ${FullVideoUI.videoInfoRow(video)}
                         <div class="tag-info-row">
                             <span class="material-icons">timer</span>
                             <span>${durationText}</span>
-                        </div>
-                        <div class="tag-info-row">
-                            <span class="material-icons">storage</span>
+                            <span class="material-icons tag-info-next">storage</span>
                             <span>${sizeText}</span>
                         </div>
                     </div>
@@ -176,6 +174,17 @@ class FullVideoUI {
         }
 
         return item;
+    }
+
+    /** Row "1280×720 · 30 fps"; empty when not known (older videos, still recording). */
+    static videoInfoRow(video) {
+        if (!video.width || !video.height) return '';
+        const frameRate = video.frameRate ? ` · ${video.frameRate} fps` : '';
+        return `
+                        <div class="tag-info-row tag-video-info">
+                            <span class="material-icons">aspect_ratio</span>
+                            <span>${video.width}×${video.height}${frameRate}</span>
+                        </div>`;
     }
 
     async removeFullVideo(videoId) {

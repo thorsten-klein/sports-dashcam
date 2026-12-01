@@ -5,6 +5,11 @@
  * "?send=<peerId>". The phone then calls the PC. PeerJS's free cloud
  * server only does the handshake. Video and audio go straight from
  * device to device.
+ *
+ * Next to the call, the phone opens a data connection. The PC sends its
+ * settings for this camera there: { type: 'settings', height, frameRate }
+ * (e.g. 720 and 30). The phone then sends that size and frame rate.
+ * Smaller is less work for the PC.
  */
 const PhoneCamera = {
     PEERJS_URL: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
@@ -91,6 +96,8 @@ class PhoneReceiver {
         this.lastStatus = '';
         this.peer = null;
         this.call = null;
+        this.control = null; // data connection from the phone
+        this.video = {}; // { height, frameRate } the phone shall send; unset: the phone's default
         this.stopped = false;
         this.retryTimer = null;
     }
@@ -109,11 +116,34 @@ class PhoneReceiver {
     stop() {
         this.stopped = true;
         clearTimeout(this.retryTimer);
-        const { call, peer } = this;
+        const { call, peer, control } = this;
         this.call = null; // first, so the close event is ignored
         this.peer = null;
+        this.control = null;
         if (call) call.close();
+        if (control) control.close();
         if (peer) peer.destroy();
+    }
+
+    /** Size and frame rate the phone shall send, e.g. { height: 720, frameRate: 30 }. */
+    setVideo({ height, frameRate }) {
+        this.video = { height: height || null, frameRate: frameRate || null };
+        this._sendSettings();
+    }
+
+    /** The data connection of the phone: send our settings once it is open. */
+    _control(conn) {
+        const old = this.control;
+        this.control = conn;
+        if (old) old.close();
+        conn.on('open', () => this._sendSettings());
+        conn.on('close', () => { if (this.control === conn) this.control = null; });
+    }
+
+    _sendSettings() {
+        const conn = this.control;
+        const { height, frameRate } = this.video;
+        if (conn && conn.open && (height || frameRate)) conn.send({ type: 'settings', height, frameRate });
     }
 
     _openPeer() {
@@ -122,6 +152,7 @@ class PhoneReceiver {
 
         peer.on('open', () => this._status('Waiting for phone...'));
         peer.on('call', (call) => this._answer(call));
+        peer.on('connection', (conn) => { if (peer === this.peer) this._control(conn); });
         peer.on('disconnected', () => {
             // Lost the handshake server. A running call keeps working.
             if (peer === this.peer) peer.reconnect();
@@ -172,12 +203,14 @@ class PhoneReceiver {
  * Calls again until the PC answers, and again when the link drops.
  */
 class PhoneSender {
-    constructor(targetId, { onStatus }) {
+    constructor(targetId, { onStatus, onSettings = () => {} }) {
         this.targetId = targetId;
         this.onStatus = onStatus;
+        this.onSettings = onSettings; // the PC changed a setting
         this.stream = null;
         this.peer = null;
         this.call = null;
+        this.control = null; // data connection to the PC
         this.callTimer = null;
         this.peerTimer = null;
         this.deviceId = null; // camera in use
@@ -315,9 +348,11 @@ class PhoneSender {
     }
 
     _dropCall() {
-        const call = this.call;
+        const { call, control } = this;
         this.call = null; // first, so the close event is ignored
+        this.control = null;
         if (call) call.close();
+        if (control) control.close();
     }
 
     _callLater(delayMs) {
@@ -329,6 +364,7 @@ class PhoneSender {
     async _onConnected(call) {
         this.onStatus('Streaming');
         this._raiseBitrate(call);
+        this._openControl();
         const address = await this._remoteAddress(call);
         if (this.call === call) this.onStatus(`Streaming to ${address || 'the PC'}`);
     }
@@ -348,6 +384,47 @@ class PhoneSender {
         const remote = pair && stats.get(pair.remoteCandidateId);
         const address = remote ? (remote.address || remote.ip || '') : '';
         return address.endsWith('.local') ? '' : address;
+    }
+
+    /** Data connection to the PC, for its settings (see PhoneReceiver). */
+    _openControl() {
+        if (!this.peer || this.control) return;
+        const conn = this.peer.connect(this.targetId);
+        this.control = conn;
+        conn.on('data', (message) => this._onControl(message));
+        conn.on('close', () => { if (this.control === conn) this.control = null; });
+    }
+
+    _onControl(message) {
+        if (!message || message.type !== 'settings') return;
+        const video = {};
+        if (message.height > 0) video.height = message.height;
+        if (message.frameRate > 0) video.frameRate = message.frameRate;
+        this.setVideo(video);
+    }
+
+    /**
+     * Send this size and frame rate, e.g. { height: 720, frameRate: 30 }.
+     * The running camera changes at once, without a new call.
+     */
+    async setVideo(video) {
+        const settings = { ...this.settings, ...video };
+        if (settings.height === this.settings.height && settings.frameRate === this.settings.frameRate) return;
+        this.settings = settings;
+        const { height, frameRate } = settings;
+        const track = this.stream && this.stream.getVideoTracks()[0];
+        if (track) {
+            try {
+                await track.applyConstraints({
+                    width: { ideal: Math.round(height * 16 / 9) },
+                    height: { ideal: height },
+                    frameRate: { ideal: frameRate }
+                });
+            } catch (error) {
+                console.warn('Could not change resolution or frame rate:', error);
+            }
+        }
+        this.onSettings(this.settings);
     }
 
     /** Browsers cap WebRTC video at a low bitrate. Allow more on local Wi-Fi. */
@@ -389,7 +466,10 @@ class PhoneSenderPage {
         document.body.classList.add('sender-mode');
         document.getElementById('phoneSender').classList.remove('hidden');
 
-        this.sender = new PhoneSender(targetId, { onStatus: (text) => this.setStatus(text) });
+        this.sender = new PhoneSender(targetId, {
+            onStatus: (text) => this.setStatus(text),
+            onSettings: (settings) => this.onRemoteSettings(settings)
+        });
         this.sender.settings = { ...this.sender.settings, ...this.loadSettings() };
         this.startBtn.addEventListener('click', () => this.start());
         this.switchBtn.addEventListener('click', () => this.switchCamera());
@@ -448,6 +528,12 @@ class PhoneSenderPage {
         this.cameraInfo.textContent = [this.cameraLabel, video].filter(Boolean).join(' · ');
     }
 
+    /** The PC changed resolution or frame rate: keep it and show the new size. */
+    onRemoteSettings(settings) {
+        this.storeSettings(settings);
+        this.updateCameraInfo();
+    }
+
     storeSettings(settings) {
         try {
             localStorage.setItem(PhoneSenderPage.SETTINGS_KEY, JSON.stringify(settings));
@@ -465,10 +551,7 @@ class PhoneSenderPage {
     }
 
     openSettings() {
-        const { height, frameRate, audio } = this.sender.settings;
-        document.getElementById('phoneResolution').value = String(height);
-        document.getElementById('phoneFrameRate').value = String(frameRate);
-        document.getElementById('phoneAudio').checked = audio;
+        document.getElementById('phoneAudio').checked = this.sender.settings.audio;
         this.settingsDialog.classList.add('active');
     }
 
@@ -477,11 +560,8 @@ class PhoneSenderPage {
     }
 
     async saveSettings() {
-        const settings = {
-            height: Number(document.getElementById('phoneResolution').value),
-            frameRate: Number(document.getElementById('phoneFrameRate').value),
-            audio: document.getElementById('phoneAudio').checked
-        };
+        // Resolution and frame rate come from the PC (its Camera Settings)
+        const settings = { ...this.sender.settings, audio: document.getElementById('phoneAudio').checked };
         this.closeSettings();
         this.storeSettings(settings);
         try {

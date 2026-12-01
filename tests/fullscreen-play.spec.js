@@ -81,6 +81,69 @@ test.describe('Play a tag in fullscreen', () => {
         });
     }
 
+    // The app is fullscreen already: playing a tag must not end it
+    const appFullscreen = async (page) => {
+        await page.locator('#fullscreenBtn').click();
+        await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
+    };
+    const isAppFullscreen = (page) => page.evaluate(() => document.fullscreenElement === document.documentElement);
+
+    for (const [kind, element] of [['mjpeg', 'mjpegPlayerContainer'], ['webm', 'videoPlayer']]) {
+        test(`${kind}: app in fullscreen: the player's exit button keeps the app fullscreen`, async ({ page }) => {
+            await addTag(page, kind);
+            await page.locator('#tagsTab').click();
+            await appFullscreen(page);
+            await page.locator('.tag-play-fullscreen').click();
+            await expect.poll(() => fullscreenId(page)).toBe(element);
+            if (kind === 'mjpeg') await page.locator('#mjpegPlayer').click(); // pause: it does not end by itself
+
+            // The player's exit button (the video's own controls call exitFullscreen)
+            if (kind === 'mjpeg') await page.locator('#mjpegFullscreenBtn').click();
+            else await page.evaluate(() => document.exitFullscreen());
+
+            await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
+            await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/fullscreen-only/);
+            expect(await isAppFullscreen(page)).toBe(true);
+        });
+
+        test(`${kind}: app in fullscreen: at the end the app stays fullscreen`, async ({ page }) => {
+            await addTag(page, kind);
+            await page.locator('#tagsTab').click();
+            await appFullscreen(page);
+            await page.locator('.tag-play-fullscreen').click();
+            await expect.poll(() => fullscreenId(page)).toBe(element);
+            await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/, { timeout: 5000 });
+            expect(await isAppFullscreen(page)).toBe(true);
+        });
+    }
+
+    test('app in fullscreen: the browser leaves all fullscreen (Back): the app goes fullscreen again', async ({ page }) => {
+        await addTag(page, 'webm');
+        await page.locator('#tagsTab').click();
+        await appFullscreen(page);
+        await page.locator('.tag-play-fullscreen').click();
+        await expect.poll(() => fullscreenId(page)).toBe('videoPlayer');
+        await page.locator('#videoPlayer').evaluate(v => v.pause());
+        // Back on Android (and Escape) leave all fullscreen levels at once
+        await page.evaluate(() => {
+            window.__requests = [];
+            const request = Element.prototype.requestFullscreen;
+            Element.prototype.requestFullscreen = function (options) {
+                window.__requests.push(this === document.documentElement);
+                Object.defineProperty(document, 'fullscreenElement', { get: () => document.documentElement, configurable: true });
+                return Promise.resolve();
+            };
+            window.__restoreRequest = () => { Element.prototype.requestFullscreen = request; };
+            Object.defineProperty(document, 'fullscreenElement', { get: () => null, configurable: true });
+            document.dispatchEvent(new Event('fullscreenchange'));
+        });
+        // The app asks for its fullscreen again
+        expect(await page.evaluate(() => window.__requests)).toEqual([true]);
+        await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
+        await expect.poll(() => isAppFullscreen(page)).toBe(true);
+        await page.evaluate(() => { delete document.fullscreenElement; window.__restoreRequest(); });
+    });
+
     test('MJPEG: a click on the video pauses it, like in the player; leaving fullscreen closes', async ({ page }) => {
         await addTag(page, 'mjpeg');
         await page.locator('#tagsTab').click();
