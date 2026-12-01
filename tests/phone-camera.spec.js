@@ -201,9 +201,10 @@ test.describe('Phone camera (PC side)', () => {
         await tell(90, true);
         await expect(video).not.toHaveClass(/turned/);
         expect(await local()).toEqual({ rotation: 0, mirrored: false });
-        // Only part of it (it turns, but cannot mirror): the PC does the rest
+        // Only part of it (it turns, but does not mirror): the PC does the rest.
+        // Mirroring turns the other way, so the PC mirrors and turns by 180°.
         await tell(90, false);
-        expect(await local()).toEqual({ rotation: 90, mirrored: true });
+        expect(await local()).toEqual({ rotation: 180, mirrored: true });
         await tell(0, true);
         expect(await local()).toEqual({ rotation: 90, mirrored: false });
         await page.locator('#cancelCameraSettings').click();
