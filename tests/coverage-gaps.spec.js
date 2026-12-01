@@ -598,25 +598,23 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
             // No type supported
             const supported = MediaRecorder.isTypeSupported;
             MediaRecorder.isTypeSupported = () => false;
-            out.options = rec._getMediaRecorderOptions(true);
+            out.options = await rec._getMediaRecorderOptions(true);
             MediaRecorder.isTypeSupported = supported;
 
-            // Segment without a recorder: nothing happens
-            rec.mediaRecorder = null;
-            rec._startSegmentRecording();
-
-            // Storing a segment fails: kept in memory anyway
-            rec.mediaRecorder = { mimeType: 'video/webm' };
-            rec.recordedChunks = [new Blob(['x'])];
+            // Storing a piece fails: logged, the next ones go on
+            const errors = [];
+            const error = console.error;
+            console.error = (...args) => errors.push(String(args[0]));
             const store = cm.storeRecordingChunk;
             cm.storeRecordingChunk = async () => { throw new Error('full'); };
-            await rec._processSegment();
+            const take = { id: 't', start: Date.now(), mimeType: 'video/mp4', format: 'raw', first: true, last: null };
+            await rec._queue(() => rec._write(take, new Blob(['x'])));
             cm.storeRecordingChunk = store;
-            out.segments = rec.segments.length;
+            console.error = error;
+            out.stored = errors.includes('Error storing recording:');
 
-            // Joining fails
-            rec._joinSegments = async () => { throw new Error('join failed'); };
-            out.blob = (await rec.getClipBlob()).error;
+            // No piece to start from: no video
+            out.blob = await VideoRecorder.buildVideo([{ key: false, stream: 's', data: new Blob(['x']) }]).catch(e => e.message);
 
             // MJPEG capture fails (not a cross-origin picture): logged
             const img = document.createElement('img');
@@ -627,10 +625,10 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
             clearInterval(mjpeg.segmentTimer);
             return out;
         });
-        expect(result).toEqual({ full: 'read failed', clip: 'read failed', canvas: [result.canvas[0], result.canvas[1]], options: {}, segments: 1, blob: 'join failed' });
+        expect(result).toEqual({ full: 'read failed', clip: 'read failed', canvas: [result.canvas[0], result.canvas[1]], options: {}, stored: true, blob: 'No recording data available' });
         expect(await logs(page)).toEqual(expect.arrayContaining([
             'Error creating full video:', 'Error creating clip from cache:', 'captureStream not supported for this stream',
-            'MediaRecorder error:', 'Error storing chunk to cache:', 'Error in MJPEG capture loop:'
+            'MediaRecorder error:', 'Error in MJPEG capture loop:'
         ]));
     });
 });
@@ -710,7 +708,7 @@ test.describe('Last gaps: storage errors, small callbacks', () => {
         expect(size).toBeGreaterThan(0);
     });
 
-    test('video length that is known only later; an empty segment is skipped', async ({ page }) => {
+    test('video length that is known only later', async ({ page }) => {
         const result = await page.evaluate(async () => {
             // The length is unknown at first, then the "durationchange" brings it
             const proto = HTMLMediaElement.prototype;
@@ -722,12 +720,8 @@ test.describe('Last gaps: storage errors, small callbacks', () => {
             const seconds = await Utils.videoDuration(file);
             Object.defineProperty(proto, 'duration', duration);
             delete proto.ondurationchange; // the inherited handler property again
-
-            const rec = new VideoRecorder(document.createElement('video'), 'e', {}, window.sportsDashcamApp.cacheManager);
-            rec.recordedChunks = [];
-            await rec._processSegment();
-            return { seconds, segments: rec.segments.length };
+            return { seconds };
         });
-        expect(result).toEqual({ seconds: 2.5, segments: 0 });
+        expect(result).toEqual({ seconds: 2.5 });
     });
 });

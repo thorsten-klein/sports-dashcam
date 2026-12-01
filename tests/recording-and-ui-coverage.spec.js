@@ -133,8 +133,6 @@ test.describe('Recording, FullVideoUI, and TagUI Coverage', () => {
       // createClipFromCache with no chunks in cache -> error
       const clipRes = await rec.createClipFromCache(Date.now(), 'fake_clip');
 
-      // getClipBlob with empty segments -> error
-      const blobRes = await rec.getClipBlob();
 
       // MjpegRecorder empty thumbnail
       const mjRec = new MjpegRecorder(dummyVideo, 'cam-mj', {}, app.cacheManager);
@@ -152,7 +150,6 @@ test.describe('Recording, FullVideoUI, and TagUI Coverage', () => {
       return {
         fullRes,
         clipRes,
-        blobRes,
         emptyThumb,
         nonArrayThumb,
         recRotation: rec.rotation,
@@ -164,7 +161,6 @@ test.describe('Recording, FullVideoUI, and TagUI Coverage', () => {
     expect(res.fullRes.error).toContain('No recording data available');
     expect(res.clipRes.success).toBe(false);
     expect(res.clipRes.error).toContain('No recording data available');
-    expect(res.blobRes.success).toBe(false);
     expect(res.emptyThumb).toBe(null);
     expect(res.nonArrayThumb).toBe(null);
     expect(res.recRotation).toBe(90);

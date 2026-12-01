@@ -46,7 +46,7 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
           const origIdx = store.index.bind(store);
           store.index = function (idxName) {
             const idx = origIdx(idxName);
-            idx.openCursor = function () {
+            const failing = function () {
               const req = {};
               setTimeout(() => {
                 req.error = new Error('Cursor failed');
@@ -54,6 +54,8 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
               }, 0);
               return req;
             };
+            idx.openCursor = failing;
+            idx.getAll = failing;
             return idx;
           };
           return store;
@@ -67,12 +69,14 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
       } catch (err) {
         results.chunksError = true;
       }
+      results.startError = await cmReal.getRecordingStart('cam1', 1000).then(() => false, () => true);
 
       return results;
     });
 
     expect(res.initError).toBe(true);
     expect(res.chunksError).toBe(true);
+    expect(res.startError).toBe(true);
   });
 
   test('EditorDrawing, EditorExport, and EditorField: edge cases', async ({ page }) => {
@@ -135,6 +139,7 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
       // 4. EditorField: calibration with invalid field corners
       const efc = app.editorUI.fieldDialog;
       efc.corners = [[0, 0], [0, 0], [0, 0], [0, 0]];
+      efc.type = 'soccer'; // a field type, but no field from these corners
       const straightMid = efc.straightMiddle(0); // triggers fallback straightMiddle
       efc.render(); // triggers else { this.corners.map(...) } in drawField
       efc.showInfo(); // triggers else { this.info.textContent = 'The corners or the size do not make a field.' }
@@ -459,36 +464,30 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
     expect(res.saveResError).toBe('Tag save failed');
   });
 
-  test('VideoRecorder and MjpegRecorder: _storeFullVideo, _storeClip, getClipBlob, _joinSegments fallback, _processSegment, CORS catch', async ({ page }) => {
+  test('VideoRecorder and MjpegRecorder: _storeFullVideo, _storeClip, join fallback, CORS catch', async ({ page }) => {
     const res = await page.evaluate(async () => {
       const app = window.sportsDashcamApp;
       const dummyVideo = document.createElement('video');
       const rec = new VideoRecorder(dummyVideo, 'cam-full-test', { preTagDuration: 10, postTagDuration: 2 }, app.cacheManager);
       rec.generateThumbnail = async () => 'data:image/jpeg;base64,dummy';
 
-      // 1. _storeFullVideo and _storeClip with dummy chunks
-      const chunkData = new Blob(['sample data'], { type: 'video/webm' });
-      const chunks = [{ data: chunkData, timestamp: Date.now() }];
+      // 1. _storeFullVideo and _storeClip with a dummy piece (not WebM: just glued)
+      const chunkData = new Blob(['sample data'], { type: 'video/mp4' });
+      const chunks = [{ data: chunkData, timestamp: Date.now(), key: true, stream: 's', mimeType: 'video/mp4' }];
       const now = Date.now();
       const fullRes = await rec._storeFullVideo(chunks, 'session_test_1', now - 2000, now);
       const clipRes = await rec._storeClip(chunks, 'clip_test_1', now - 2000, now);
 
-      // 2. getClipBlob with segments
-      rec.mediaRecorder = { mimeType: 'video/webm' };
-      rec.segments = [{ blob: chunkData, timestamp: now, duration: 2 }];
-      const clipBlobRes = await rec.getClipBlob();
-
-      // 3. _joinSegments when WebmJoin.join throws
+      // 2. Joining WebM fails: the files are just glued
       const origJoin = WebmJoin.join;
       WebmJoin.join = async () => { throw new Error('Webm join failed'); };
-      const fallbackBlob = await rec._joinSegments([chunkData]);
+      const warn = console.warn;
+      console.warn = () => {};
+      const fallbackBlob = await MediaJobs.join({ blobs: [new Blob(['x'])], type: 'video/webm' });
+      console.warn = warn;
       WebmJoin.join = origJoin;
 
-      // 4. _processSegment with recordedChunks
-      rec.recordedChunks = [chunkData];
-      await rec._processSegment();
-
-      // 5. MjpegRecorder _storeFullVideo and CORS error catch in _captureFrame
+      // 3. MjpegRecorder _storeFullVideo and CORS error catch in _captureFrame
       const dummyImg = document.createElement('img');
       const mjRec = new MjpegRecorder(dummyImg, 'cam-mj-test', {}, app.cacheManager);
       const mjStoreRes = await mjRec._storeFullVideo(chunks, 'session_mj_1', now - 2000, now);
@@ -507,9 +506,7 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
       return {
         fullSuccess: fullRes.success,
         clipSuccess: clipRes.success,
-        clipBlobSuccess: clipBlobRes.success,
         fallbackBlobType: fallbackBlob.type,
-        segmentsLength: rec.segments.length,
         mjStoreSuccess: mjStoreRes.success,
         corsFrame
       };
@@ -517,9 +514,7 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
 
     expect(res.fullSuccess).toBe(true);
     expect(res.clipSuccess).toBe(true);
-    expect(res.clipBlobSuccess).toBe(true);
     expect(res.fallbackBlobType).toBe('video/webm');
-    expect(res.segmentsLength).toBeGreaterThan(1);
     expect(res.mjStoreSuccess).toBe(true);
     expect(res.corsFrame).toBe(null);
   });

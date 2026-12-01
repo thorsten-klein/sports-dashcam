@@ -63,6 +63,7 @@ Things to know:
 - Keep the phone screen on and the page open. The phone keeps the screen awake while it streams.
 - If the PC reloads or the link drops, the phone connects again by itself.
 - The phone audio is muted on the PC. Click the speaker icon on the camera card to hear it. Recordings always include audio.
+- In **Camera Settings** you set the resolution and frame rate the phone sends. Only the values its camera can do are offered. The phone tells them on each connection, so they update after a camera switch or a reload.
 
 ### Using Your Smartphone as an IP Camera
 
@@ -100,6 +101,21 @@ Turn your Android phone into an IP camera using the **IP Webcam** app:
 4. View saved clips in the **Video Tags** tab
 
 
+### Watching Back While Recording
+
+In the camera fullscreen you can pause and rewind the running recording, like on YouTube.
+Double tap left or right jumps 5 s, triple tap 15 s. **LIVE** goes back to the live picture.
+
+### The Field
+
+Place the real field on the picture: drag its 4 corners onto the field corners.
+Then circles and rectangles in the Editor get the true perspective.
+Pick **Soccer**, **Indoor** or **Custom** (a grid, any size). **Reset**, **Undo** and **Redo** help when a corner went to a bad place.
+
+- **Camera Settings → Field**: place it on the live picture. New tags and full videos of this camera get it.
+- **Video Settings** (gear icon on a tag or full video): change its field, name, category and notes.
+- **Editor**: the gear icon places the field of the open video.
+
 ### Settings
 
 Access settings via the gear icon:
@@ -121,6 +137,13 @@ Access settings via the gear icon:
 - Remove unused cameras
 - Clean old recordings regularly
 - Monitor fewer cameras simultaneously
+
+## How Recording Works
+
+- One recorder runs the whole time for each camera. Each second it adds the next part of one long WebM file. So no frame is lost.
+- The parts are cut into pieces that play alone from each key frame (about every 2 s in Chrome; Firefox makes key frames less often, so its clips can start a bit earlier).
+- If the GPU can encode a video type, and the browser can stream it, that type is used. Else VP8 on the CPU.
+- Heavy work (cutting the pieces, joining clips and full videos, encoding MJPEG frames as JPEG) runs in background workers. They use at most 75% of the CPU cores, and at least 2 cores stay free, so the page stays smooth.
 
 ## Development
 

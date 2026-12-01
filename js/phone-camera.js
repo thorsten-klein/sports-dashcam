@@ -10,6 +10,8 @@
  * settings for this camera there: { type: 'settings', height, frameRate }
  * (e.g. 720 and 30). The phone then sends that size and frame rate.
  * Smaller is less work for the PC.
+ * The phone sends what its camera can do: { type: 'capabilities', height, frameRate }
+ * (the largest). It does so on each new connection, so also after a camera switch.
  */
 const PhoneCamera = {
     PEERJS_URL: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
@@ -88,11 +90,13 @@ const PhoneCamera = {
  * destroyed peer are ignored. PeerJS even fires "disconnected" inside destroy().
  */
 class PhoneReceiver {
-    constructor(peerId, { onStream, onEnd, onStatus }) {
+    constructor(peerId, { onStream, onEnd, onStatus, onCapabilities = () => {} }) {
         this.peerId = peerId;
         this.onStream = onStream;
         this.onEnd = onEnd;
         this.onStatus = onStatus;
+        this.onCapabilities = onCapabilities; // the phone's camera can do this
+        this.capabilities = null; // { height, frameRate }: the largest; null: not known
         this.lastStatus = '';
         this.peer = null;
         this.call = null;
@@ -137,6 +141,11 @@ class PhoneReceiver {
         this.control = conn;
         if (old) old.close();
         conn.on('open', () => this._sendSettings());
+        conn.on('data', (message) => {
+            if (!message || message.type !== 'capabilities') return;
+            this.capabilities = { height: message.height || null, frameRate: message.frameRate || null };
+            this.onCapabilities(this.capabilities);
+        });
         conn.on('close', () => { if (this.control === conn) this.control = null; });
     }
 
@@ -392,7 +401,24 @@ class PhoneSender {
         const conn = this.peer.connect(this.targetId);
         this.control = conn;
         conn.on('data', (message) => this._onControl(message));
+        conn.on('open', () => conn.send({ type: 'capabilities', ...this.capabilities() }));
         conn.on('close', () => { if (this.control === conn) this.control = null; });
+    }
+
+    /**
+     * The largest size (short side, like "1080" in 1080p) and frame rate
+     * the camera in use can do. null where the browser does not tell.
+     */
+    capabilities() {
+        const track = this.stream && this.stream.getVideoTracks()[0];
+        const caps = (track && track.getCapabilities && track.getCapabilities()) || {};
+        const max = (range) => (range && range.max > 0 ? range.max : null);
+        const width = max(caps.width);
+        const height = max(caps.height);
+        return {
+            height: width && height ? Math.min(width, height) : height,
+            frameRate: max(caps.frameRate) && Math.round(max(caps.frameRate))
+        };
     }
 
     _onControl(message) {

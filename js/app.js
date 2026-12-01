@@ -37,6 +37,7 @@ class SportsDashcamApp {
         this.tagUI = new TagUI(this);
         this.fullVideoUI = new FullVideoUI(this);
         this.editorUI = new EditorUI(this);
+        this.itemSettings = new ItemSettingsDialog(this);
         this.cameraController = new CameraController(this);
         this.hotkeyController = new HotkeyController(this);
         this.recordingController = new RecordingController(this);
@@ -61,6 +62,7 @@ class SportsDashcamApp {
             this.tagUI.loadTags();
             this.fullVideoUI.loadFullVideos();
             this.editorUI.init();
+            this.itemSettings.init();
             this.restoreTab();
             this.requestWakeLock();
 
@@ -186,6 +188,7 @@ class SportsDashcamApp {
         document.getElementById('closeCameraSettingsDialog').addEventListener('click', () => this.cameraController.closeCameraSettingsDialog());
         document.getElementById('cancelCameraSettings').addEventListener('click', () => this.cameraController.closeCameraSettingsDialog());
         document.getElementById('saveCameraSettings').addEventListener('click', () => this.cameraController.saveCameraSettings());
+        document.getElementById('cameraFieldBtn').addEventListener('click', () => this.cameraController.placeCameraField());
         document.getElementById('rotateLeft').addEventListener('click', () => this.cameraController.rotateCamera(-90));
         document.getElementById('rotateRight').addEventListener('click', () => this.cameraController.rotateCamera(90));
         document.getElementById('mirrorButton').addEventListener('click', () => this.cameraController.toggleCameraMirror());
@@ -712,6 +715,9 @@ class SportsDashcamApp {
 
         const clipId = `clip_${clip.cameraId}_${Date.now()}`;
         await this.cacheManager.storeClip(clipId, clip.cameraId, data, metadata);
+        // The scene has the field of its full video
+        const field = EditorDrawing.calibrationOf(source.clipId);
+        if (field) EditorDrawing.storeCalibration(clipId, field);
         const tag = this.tagManager.addTag(clip.cameraId, source.cameraName, {
             filename,
             clipId,
@@ -732,8 +738,29 @@ class SportsDashcamApp {
         return tag;
     }
 
+    /** Set the field of a video (by clip ID). The open Editor shows it at once. */
+    setClipField(clipId, calibration) {
+        if (this.editorUI.item && this.editorUI.item.clipId === clipId) {
+            this.editorUI.drawing.setCalibration(calibration);
+        } else {
+            EditorDrawing.storeCalibration(clipId, calibration);
+        }
+    }
+
+    /** A new tag or full video gets the field of its camera. */
+    inheritField(cameraId, clipId) {
+        const camera = this.cameraManager.getCamera(cameraId);
+        if (camera && camera.field) EditorDrawing.storeCalibration(clipId, camera.field);
+    }
+
     /** MP4 / MOV: cut at once. If that does not work: record the scene again. */
     async cutOrRecordScene(blob, from, to, label) {
+        try {
+            // Our own recordings (H.264 from the GPU) are fragmented MP4
+            return await Mp4Frag.cut(blob, from, to);
+        } catch (error) {
+            // Not fragmented: try the normal MP4 cut
+        }
         try {
             return await Mp4Cut.cut(blob, from, to);
         } catch (error) {
@@ -777,7 +804,7 @@ class SportsDashcamApp {
         const info = document.querySelector('.video-player-content .video-player-info');
         const record = this.playerRecord(item);
         const labels = record.labels || [];
-        const known = Utils.allLabels([...this.tagManager.getAllTags(), ...this.fullVideoManager.getAllFullVideos()]);
+        const known = Utils.allLabels([...this.tagManager.getAllTags(), ...this.fullVideoManager.getAllFullVideos()], this.settings.labels);
 
         const row = document.createElement('div');
         row.className = 'player-labels';

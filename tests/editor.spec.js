@@ -1324,9 +1324,12 @@ test.describe('Editor field (true perspective)', () => {
             const cy = (y - box.top) * d.canvas.height / box.height;
             const { radius } = EditorFieldDialog.LOUPE;
             const ly = cy - 80 - radius > 0 ? cy - 80 : cy + 80;
-            return Array.from(d.ctx.getImageData(Math.round(cx), Math.round(ly - radius), 1, 1).data);
+            // Near the side the loupe stays inside the canvas
+            const lx = Math.min(d.canvas.width - radius - 6, Math.max(radius + 6, cx));
+            // The 3 px rim around that row (positions are not whole pixels)
+            return [-2, -1, 0, 1].map(dy => Array.from(d.ctx.getImageData(Math.round(lx), Math.round(ly - radius) + dy, 1, 1).data).slice(0, 3));
         }, below);
-        expect(rim.slice(0, 3)).toEqual([255, 255, 255]);
+        expect(rim).toContainEqual([255, 255, 255]);
         await page.mouse.up();
         let state = await dialog();
         expect(state.dragging).toBe(-1);

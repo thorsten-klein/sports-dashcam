@@ -116,6 +116,7 @@ class FullVideoUI {
                             <span class="material-icons tag-info-next">storage</span>
                             <span>${sizeText}</span>
                         </div>
+                        ${Utils.notesRow(video.notes)}
                     </div>
                 </div>
             `;
@@ -138,6 +139,9 @@ class FullVideoUI {
                 <div class="tag-content">
                     <div class="tag-header">
                         <div class="tag-title" title="${Utils.escapeHtml(video.filename || video.cameraName)}">${Utils.escapeHtml(video.filename || video.cameraName)}</div>
+                        <button class="tag-settings" title="Settings: name, field, notes">
+                            <span class="material-icons">settings</span>
+                        </button>
                         <button class="tag-delete" data-video-id="${video.id}" title="Delete video">
                             <span class="material-icons">delete</span>
                         </button>
@@ -154,6 +158,7 @@ class FullVideoUI {
                             <span class="material-icons tag-info-next">storage</span>
                             <span>${sizeText}</span>
                         </div>
+                        ${Utils.notesRow(video.notes)}
                     </div>
                 </div>
             `;
@@ -166,9 +171,14 @@ class FullVideoUI {
                 await this.removeFullVideo(video.id);
             });
 
+            item.querySelector('.tag-settings').addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.app.itemSettings.open(video, true);
+            });
+
             // Attach click event to open video player
             item.addEventListener('click', (e) => {
-                if (e.target.closest('.tag-delete')) return;
+                if (e.target.closest('.tag-delete, .tag-settings')) return;
                 this.openFullVideoPlayer(video);
             });
         }
@@ -271,7 +281,7 @@ class FullVideoUI {
     /** Filter chips for all labels used by full videos. */
     refreshLabelFilters() {
         Utils.renderLabelFilters(document.getElementById('fullVideoLabelFilters'),
-            Utils.allLabels(this.fullVideoManager.getAllFullVideos()), () => this.applyLabelFilters());
+            Utils.allLabels(this.fullVideoManager.getAllFullVideos(), this.app.settings.labels), () => this.applyLabelFilters());
     }
 
     applyLabelFilters() {

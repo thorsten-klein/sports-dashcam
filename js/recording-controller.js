@@ -76,6 +76,7 @@ class RecordingController {
             const startTime = Date.now();
             this.app.recordingStartTimes.set(cameraId, startTime);
             await recorder.start();
+            this.app.cameraController.showCodec(cameraId); // the type really used
             recordingIndicator.classList.remove('hidden');
 
             // Update stream status to show recording
@@ -87,6 +88,7 @@ class RecordingController {
 
             // Add in-progress item to full videos list
             const inProgressVideo = this.app.fullVideoManager.addInProgressRecording(cameraId, camera.name, startTime);
+            this.app.inheritField(cameraId, inProgressVideo.sessionId);
             this.app.fullVideoUI.renderFullVideo(inProgressVideo, true);
             this.app.fullVideoUI.updateFullVideosEmptyState();
         }
@@ -239,6 +241,7 @@ class RecordingController {
             };
 
             const tag = this.app.tagManager.addTag(cameraId, camera.name, tagData);
+            this.app.inheritField(cameraId, clipId);
             this.app.tagUI.renderTag(tag);
             this.app.tagUI.updateTagsEmptyState();
             this.updateTagButtonVisibility();

@@ -119,12 +119,14 @@ const PitchField = {
 };
 
 /**
- * EditorFieldDialog - the Editor's settings: pick the field type, place the
- * field on the video (drag the corners, bow the sides) and its real size.
+ * EditorFieldDialog - place the field on a picture: pick the field type,
+ * drag the corners, bow the sides, and set its real size.
  *
- * The still of the video sits in the middle with space around it, so
- * corners can lie outside the video. Zoom: − / +. While dragging a point,
- * a loupe shows the picture under it, bigger.
+ * It fills the whole screen. The picture sits in the middle with a black
+ * frame around it, so corners can lie outside the picture. Zoom: − / +.
+ * While dragging a point, a loupe shows the picture under it, bigger.
+ *
+ * Used for the Editor, a camera (on its live picture) and each video.
  */
 class EditorFieldDialog {
     static HANDLE = 14; // px on screen: how close a click must be to a point
@@ -133,14 +135,13 @@ class EditorFieldDialog {
         soccer: { length: 105, width: 68, circle: 9.15 },
         indoor: { length: 40, width: 20, circle: 3 }
     };
-    static VIDEO_WIDTH = 480; // canvas px of the video still
     static PAD = { left: 0.3, right: 0.3, top: 0.25, bottom: 0.5 }; // space around it, in video sizes
     static ZOOM = { min: 0.4, max: 2.4, step: 0.2 };
     static LOUPE = { radius: 52, zoom: 2.5 };
     static NO_BOWS = [[0, 0], [0, 0], [0, 0], [0, 0]];
 
-    constructor(editor) {
-        this.editor = editor;
+    constructor(app) {
+        this.app = app;
         this.type = 'none'; // 'none', a PRESETS key, or 'custom'
         this.corners = null;
         this.bows = null;
@@ -153,28 +154,63 @@ class EditorFieldDialog {
         this.canvas = document.getElementById('editorFieldCanvas');
         this.ctx = this.canvas.getContext('2d');
         this.typeButtons = this.dialog.querySelectorAll('.choice-btn');
-        this.setup = document.getElementById('fieldSetup');
+        this.setup = document.getElementById('fieldSetup'); // size: only with a field
+        this.hint = document.getElementById('fieldHint');
         this.lengthInput = document.getElementById('fieldLength');
         this.widthInput = document.getElementById('fieldWidth');
         this.info = document.getElementById('fieldInfo');
         this.zoomLabel = document.getElementById('fieldZoomLevel');
 
-        document.getElementById('editorSettingsBtn').addEventListener('click', () => this.open());
+        this.title = document.getElementById('editorFieldTitle');
+        this.stage = document.getElementById('fieldStage');
         document.getElementById('closeEditorField').addEventListener('click', () => this.close());
         document.getElementById('cancelEditorField').addEventListener('click', () => this.close());
         document.getElementById('saveEditorField').addEventListener('click', () => this.save());
-        this.typeButtons.forEach(button => button.addEventListener('click', () => this.setType(button.dataset.type)));
+        this.typeButtons.forEach(button => button.addEventListener('click', () => {
+            if (button.dataset.type === this.type) return;
+            this.remember();
+            this.setType(button.dataset.type);
+        }));
+        this.resetBtn = document.getElementById('fieldReset');
+        this.undoBtn = document.getElementById('fieldUndo');
+        this.redoBtn = document.getElementById('fieldRedo');
+        this.resetBtn.addEventListener('click', () => this.reset());
+        this.undoBtn.addEventListener('click', () => this.undo());
+        this.redoBtn.addEventListener('click', () => this.redo());
         const { step } = EditorFieldDialog.ZOOM;
         document.getElementById('fieldZoomIn').addEventListener('click', () => this.setZoom(this.zoom + step));
         document.getElementById('fieldZoomOut').addEventListener('click', () => this.setZoom(this.zoom - step));
         document.getElementById('fieldZoomReset').addEventListener('click', () => this.setZoom(1));
-        this.lengthInput.addEventListener('input', () => this.onSizeInput());
-        this.widthInput.addEventListener('input', () => this.onSizeInput());
+        for (const input of [this.lengthInput, this.widthInput]) {
+            input.addEventListener('input', () => this.onSizeInput());
+            // Typing a size is one step for Undo
+            input.addEventListener('focus', () => { this.before = this.snapshot(); });
+            input.addEventListener('change', () => this.rememberChange());
+        }
 
         this.canvas.addEventListener('pointerdown', (e) => this.start(e));
         this.canvas.addEventListener('pointermove', (e) => this.move(e));
         this.canvas.addEventListener('pointerup', () => this.stop());
         this.canvas.addEventListener('pointercancel', () => this.stop());
+        window.addEventListener('resize', () => { if (this.resolve) this.fit(); });
+    }
+
+    /** "Soccer (105 × 68 m)", "Custom (50 × 30 m)" or "None". */
+    static describe(calibration) {
+        if (!calibration) return 'None';
+        const type = EditorFieldDialog.typeOf(calibration.length, calibration.width);
+        const name = type === 'custom' ? 'Custom' : type[0].toUpperCase() + type.slice(1);
+        return `${name} (${calibration.length} × ${calibration.width} m)`;
+    }
+
+    /** Draw a picture (video, image, canvas) into `canvas`, up to 1280 px wide. */
+    static drawStill(source, canvas) {
+        const width = source.videoWidth || source.naturalWidth || source.width || 16;
+        const height = source.videoHeight || source.naturalHeight || source.height || 9;
+        const scale = Math.min(1, 1280 / width);
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
+        canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
     }
 
     /** The preset with this size, or 'custom'. */
@@ -183,42 +219,89 @@ class EditorFieldDialog {
         return found ? found[0] : 'custom';
     }
 
-    open() {
-        const media = this.editor.media();
-        const saved = this.editor.drawing.calibration;
-        this.corners = (saved ? saved.corners : PitchField.DEFAULT_CORNERS).map(p => [...p]);
-        this.bows = (saved && saved.bows ? saved.bows : EditorFieldDialog.NO_BOWS).map(b => [...b]);
-        const size = saved || PitchField.DEFAULT_SIZE;
+    /**
+     * Place the field. `draw(canvas)` draws the picture into the canvas and
+     * sets its size. `live`: draw it again on each screen frame.
+     * Resolves with the new field, null (no field), or undefined (cancelled).
+     */
+    edit({ calibration = null, draw, live = false, title = 'Field' }) {
+        this.finish(undefined);
+        this.corners = (calibration ? calibration.corners : PitchField.DEFAULT_CORNERS).map(p => [...p]);
+        this.bows = (calibration && calibration.bows ? calibration.bows : EditorFieldDialog.NO_BOWS).map(b => [...b]);
+        const size = calibration || PitchField.DEFAULT_SIZE;
         this.lengthInput.value = size.length;
         this.widthInput.value = size.width;
+        this.title.textContent = title;
 
-        // The video still, with space around it
-        const width = media.videoWidth || media.naturalWidth || 16;
-        const height = media.videoHeight || media.naturalHeight || 9;
-        this.aspect = width / height;
-        const pad = EditorFieldDialog.PAD;
-        this.video = { w: EditorFieldDialog.VIDEO_WIDTH, h: Math.round(EditorFieldDialog.VIDEO_WIDTH / this.aspect) };
-        this.video.x = Math.round(this.video.w * pad.left);
-        this.video.y = Math.round(this.video.h * pad.top);
-        this.canvas.width = Math.round(this.video.w * (1 + pad.left + pad.right));
-        this.canvas.height = Math.round(this.video.h * (1 + pad.top + pad.bottom));
-        // Full size still (up to 1280 px wide), so the loupe stays sharp
-        const scale = Math.min(1, 1280 / width);
         this.frame = document.createElement('canvas');
-        this.frame.width = Math.round(width * scale);
-        this.frame.height = Math.round(height * scale);
-        this.frame.getContext('2d').drawImage(media, 0, 0, this.frame.width, this.frame.height);
+        // No picture yet (a camera still connecting): black, 16:9
+        this.frame.width = 1280;
+        this.frame.height = 720;
+        this.draw = draw;
+        draw(this.frame);
+        this.aspect = this.frame.width / this.frame.height;
 
         this.zoom = 1;
         this.dragging = -1;
-        this.setType(saved ? EditorFieldDialog.typeOf(saved.length, saved.width) : 'none', { keepSize: true });
-        this.editor.pause();
+        this.undoStack = [];
+        this.redoStack = [];
         this.dialog.classList.add('active');
+        const done = new Promise(resolve => { this.resolve = resolve; });
+        this.setType(calibration ? EditorFieldDialog.typeOf(calibration.length, calibration.width) : 'none', { keepSize: true });
+        if (live) this.animate();
+        return done;
+    }
+
+    /** Live picture: draw it again on each screen frame. */
+    animate() {
+        this.frameRequest = requestAnimationFrame(() => {
+            if (!this.resolve) return;
+            this.draw(this.frame);
+            // The picture came, or its size changed: fit again
+            const aspect = this.frame.width / this.frame.height;
+            if (aspect !== this.aspect) {
+                this.aspect = aspect;
+                this.fit();
+            }
+            this.render();
+            this.animate();
+        });
+    }
+
+    /**
+     * Size the canvas to the free space of the screen. The picture keeps
+     * its shape; the black frame around it is room for corners outside.
+     */
+    fit() {
+        const pad = EditorFieldDialog.PAD;
+        const across = 1 + pad.left + pad.right;
+        const down = 1 + pad.top + pad.bottom;
+        const box = this.stage.getBoundingClientRect();
+        const room = { w: Math.max(200, box.width), h: Math.max(150, box.height) };
+        // Width of the picture that fits both ways
+        const w = Math.min(room.w / across, (room.h / down) * this.aspect);
+        this.video = { w: Math.round(w), h: Math.round(w / this.aspect) };
+        this.video.x = Math.round(this.video.w * pad.left);
+        this.video.y = Math.round(this.video.h * pad.top);
+        this.canvas.width = Math.round(this.video.w * across);
+        this.canvas.height = Math.round(this.video.h * down);
+        this.canvas.style.width = `${this.canvas.width}px`;
+        this.canvas.style.height = `${this.canvas.height}px`;
+        this.render();
     }
 
     close() {
+        this.finish(undefined);
+    }
+
+    /** Close and answer edit(). */
+    finish(result) {
         this.dialog.classList.remove('active');
         this.dragging = -1;
+        cancelAnimationFrame(this.frameRequest);
+        const resolve = this.resolve;
+        this.resolve = null;
+        if (resolve) resolve(result);
     }
 
     /** Pick the field type. A preset fills in its size. */
@@ -230,7 +313,12 @@ class EditorFieldDialog {
             this.lengthInput.value = preset.length;
             this.widthInput.value = preset.width;
         }
+        // None: only the picture
         this.setup.classList.toggle('hidden', type === 'none');
+        this.hint.classList.toggle('hidden', type === 'none');
+        this.resetBtn.classList.toggle('hidden', type === 'none');
+        this.updateHistory();
+        this.fit();
         this.setZoom(this.zoom);
     }
 
@@ -251,10 +339,18 @@ class EditorFieldDialog {
         return { length: Number(this.lengthInput.value), width: Number(this.widthInput.value) };
     }
 
-    /** Radius of the center circle (m): from the preset, else the soccer rule. */
+    /** Radius of the center circle (m) of a preset field. */
     centerCircleRadius() {
-        const preset = EditorFieldDialog.PRESETS[this.type];
-        return preset ? preset.circle : Math.min(9.15, this.size().width / 4);
+        return EditorFieldDialog.PRESETS[this.type].circle;
+    }
+
+    /** Grid step (m) of a custom field: 1, 2, 5, 10, 20, ... so the longer side has at most 12 cells. */
+    static gridStep(length, width) {
+        const longest = Math.max(length, width);
+        const steps = [1, 2, 5];
+        let step = 1;
+        for (let k = 1; longest / step > 12; k++) step = steps[k % 3] * 10 ** Math.floor(k / 3);
+        return step;
     }
 
     /** The field from the corners, bows and size, or null. `bows` false: straight sides. */
@@ -267,9 +363,7 @@ class EditorFieldDialog {
 
     save() {
         if (this.type === 'none') {
-            this.editor.drawing.setCalibration(null);
-            this.close();
-            this.editor.app.showToast('No field');
+            this.finish(null);
             return;
         }
         if (!this.field()) {
@@ -277,9 +371,7 @@ class EditorFieldDialog {
             this.info.classList.add('form-warning');
             return;
         }
-        this.editor.drawing.setCalibration({ corners: this.corners, bows: this.bows, ...this.size() });
-        this.close();
-        this.editor.app.showToast('Field saved');
+        this.finish({ corners: this.corners, bows: this.bows, ...this.size() });
     }
 
     // ── Points ──────────────────────────────────────────────────────────────
@@ -351,6 +443,7 @@ class EditorFieldDialog {
             }
         });
         this.dragging = best;
+        this.before = this.snapshot(); // Undo: how it was before the drag
         if (best >= 0) this.canvas.setPointerCapture(e.pointerId);
         this.render();
     }
@@ -371,8 +464,65 @@ class EditorFieldDialog {
     }
 
     stop() {
+        if (this.dragging >= 0) this.rememberChange();
         this.dragging = -1;
         this.render();
+    }
+
+    // ── Undo, redo, reset ───────────────────────────────────────────────────
+
+    /** The whole state: type, size, corners and bows. */
+    snapshot() {
+        return JSON.stringify({ type: this.type, corners: this.corners, bows: this.bows, length: this.lengthInput.value, width: this.widthInput.value });
+    }
+
+    restore(state) {
+        const { type, corners, bows, length, width } = JSON.parse(state);
+        this.corners = corners;
+        this.bows = bows;
+        this.lengthInput.value = length;
+        this.widthInput.value = width;
+        this.setType(type, { keepSize: true });
+    }
+
+    /** Keep the state now, before a change. */
+    remember(state = this.snapshot()) {
+        this.undoStack.push(state);
+        this.redoStack = [];
+        this.updateHistory();
+    }
+
+    /** A drag or typed size ended: keep the state before it, if it changed. */
+    rememberChange() {
+        if (this.before && this.before !== this.snapshot()) this.remember(this.before);
+        this.before = null;
+    }
+
+    undo() {
+        if (!this.undoStack.length) return;
+        this.redoStack.push(this.snapshot());
+        this.restore(this.undoStack.pop());
+        this.updateHistory();
+    }
+
+    redo() {
+        if (!this.redoStack.length) return;
+        this.undoStack.push(this.snapshot());
+        this.restore(this.redoStack.pop());
+        this.updateHistory();
+    }
+
+    /** Corners and sides back to the start; type and size stay. */
+    reset() {
+        this.remember();
+        this.corners = PitchField.DEFAULT_CORNERS.map(p => [...p]);
+        this.bows = EditorFieldDialog.NO_BOWS.map(b => [...b]);
+        this.setZoom(1);
+    }
+
+    updateHistory() {
+        this.undoBtn.disabled = this.undoStack.length === 0;
+        this.redoBtn.disabled = this.redoStack.length === 0;
     }
 
     // ── Drawing ─────────────────────────────────────────────────────────────
@@ -386,10 +536,10 @@ class EditorFieldDialog {
     }
 
     render() {
-        if (!this.frame || this.type === 'none') return;
+        if (!this.frame || !this.video) return;
         const ctx = this.ctx;
         const { x, y, w, h } = this.video;
-        ctx.fillStyle = '#0b0f19';
+        ctx.fillStyle = '#000000'; // the black frame around the picture
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
         ctx.save();
@@ -399,7 +549,7 @@ class EditorFieldDialog {
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
         ctx.lineWidth = 1.5 / this.zoom;
         ctx.strokeRect(x, y, w, h);
-        this.drawField(ctx);
+        if (this.type !== 'none') this.drawField(ctx);
         ctx.restore();
 
         if (this.dragging >= 0) this.drawLoupe(ctx, this.handles()[this.dragging]);
@@ -426,7 +576,16 @@ class EditorFieldDialog {
         ctx.fill();
         ctx.stroke();
 
-        if (field) {
+        if (field && this.type === 'custom') {
+            // A grid of square cells, to check the fit
+            const { length, width } = this.size();
+            const step = EditorFieldDialog.gridStep(length, width);
+            const line = (a, b) => this.groundLine(field, a, b).forEach(([cx, cy], k) => (k ? ctx.lineTo(cx, cy) : ctx.moveTo(cx, cy)));
+            ctx.beginPath();
+            for (let x = step; x < length - 1e-6; x += step) line([x, 0], [x, width]);
+            for (let y = step; y < width - 1e-6; y += step) line([0, y], [length, y]);
+            ctx.stroke();
+        } else if (field) {
             // Halfway line and center circle, to check the fit
             const { length, width } = this.size();
             const radius = this.centerCircleRadius();
@@ -498,8 +657,10 @@ class EditorFieldDialog {
 
     showInfo() {
         const field = this.field();
-        this.info.classList.toggle('form-warning', !field);
-        if (field) {
+        this.info.classList.toggle('form-warning', !field && this.type !== 'none');
+        if (this.type === 'none') {
+            this.info.textContent = 'No field. Pick a field type to place one.';
+        } else if (field) {
             const { length, width } = this.size();
             const angle = PitchField.viewAngle(field, [length / 2, width / 2], this.aspect);
             this.info.textContent = `View angle at the center of the field: ${Math.round(angle)}°. Far away circles look flatter.`;

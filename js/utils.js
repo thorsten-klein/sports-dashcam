@@ -246,8 +246,8 @@ const Utils = {
      * sibling tag-item / fullvideo-item remains under it.
      */
     /** Sorted unique labels of all items. */
-    allLabels(items) {
-        const labels = new Set();
+    allLabels(items, extra = []) {
+        const labels = new Set(extra);
         items.forEach(item => (item.labels || []).forEach(l => labels.add(l)));
         return [...labels].sort((a, b) => a.localeCompare(b));
     },
@@ -316,6 +316,16 @@ const Utils = {
             next = next.nextElementSibling;
         }
         return items;
+    },
+
+    /** Info row with the notes of a tag or full video; empty without notes. */
+    notesRow(notes) {
+        if (!notes) return '';
+        return `
+                    <div class="tag-info-row tag-notes" title="${this.escapeHtml(notes)}">
+                        <span class="material-icons">notes</span>
+                        <span>${this.escapeHtml(notes)}</span>
+                    </div>`;
     },
 
     cleanupEmptyDateSeparator(containerElement, dateString) {

@@ -159,7 +159,7 @@ class TagUI {
     /** Filter chips for all labels used by tags. */
     refreshLabelFilters() {
         Utils.renderLabelFilters(document.getElementById('tagLabelFilters'),
-            Utils.allLabels(this.tagManager.getAllTags()), () => this.applyTagFilters());
+            Utils.allLabels(this.tagManager.getAllTags(), this.app.settings.labels), () => this.applyTagFilters());
     }
 
     updateTagFilterVisibility() {
@@ -218,6 +218,9 @@ class TagUI {
             <div class="tag-content">
                 <div class="tag-header">
                     <div class="tag-title" title="${Utils.escapeHtml(tag.filename)}">${Utils.escapeHtml(tag.filename)}</div>
+                    <button class="tag-settings" title="Settings: name, category, field, notes">
+                        <span class="material-icons">settings</span>
+                    </button>
                     <button class="tag-delete" data-tag-id="${tag.id}" title="Delete tag">
                         <span class="material-icons">delete</span>
                     </button>
@@ -235,6 +238,7 @@ class TagUI {
                         <span class="material-icons">timer</span>
                         <span>${sizeStr}</span>
                     </div>
+                    ${Utils.notesRow(tag.notes)}
                 </div>
             </div>
             <div class="tag-item-actions">
@@ -284,6 +288,11 @@ class TagUI {
             await this.removeTag(tag.id);
         });
 
+        item.querySelector('.tag-settings').addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.app.itemSettings.open(tag);
+        });
+
         // Open in the Editor (switches to the Editor tab), in fullscreen
         item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
             e.stopPropagation();
@@ -300,7 +309,7 @@ class TagUI {
         // Attach click event to open video player
         item.addEventListener('click', (e) => {
             // Don't open if clicking the delete, editor or play button
-            if (e.target.closest('.tag-delete, .tag-item-actions')) return;
+            if (e.target.closest('.tag-delete, .tag-settings, .tag-item-actions')) return;
             this.app.openVideoPlayer(tag);
         });
 
