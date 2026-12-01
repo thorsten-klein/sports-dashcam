@@ -172,6 +172,65 @@ test.describe('Phone camera (PC side)', () => {
         expect(names).toEqual(['Cam1', 'Cam2', 'Cam2', 'Cam4']);
     });
 
+    test('a turn goes to the phone; the PC turns only what the phone does not', async ({ page }) => {
+        const camera = await addPhoneCamera(page);
+        await phoneCalls(page, camera.peerId);
+        await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Connected');
+        await page.evaluate((id) => {
+            const peer = window.__peers.filter(p => p.id === id && !p.destroyed).pop();
+            const conn = new window.__FakeConn(id);
+            window.__phoneConn = conn;
+            peer.emit('connection', conn);
+            conn.open = true;
+            conn.emit('open');
+        }, camera.peerId);
+        const video = page.locator(`#video-${camera.id}`);
+        const tell = (rotation, mirrored) => page.evaluate(([r, m]) => window.__phoneConn.emit('data', { type: 'turned', rotation: r, mirrored: m }), [rotation, mirrored]);
+        const local = () => page.evaluate((id) => window.sportsDashcamApp.cameraController.localTurn(id), camera.id);
+
+        // Turned in Camera Settings: sent to the phone. Until it answers, the PC turns.
+        await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
+        await page.locator('#rotateRight').click();
+        await page.locator('#mirrorButton').click();
+        expect(await page.evaluate(() => window.__phoneConn.sent.slice(-1)[0])).toEqual(
+            { type: 'settings', height: null, frameRate: null, rotation: 90, mirrored: true });
+        await expect(video).toHaveClass(/turned/);
+        expect(await local()).toEqual({ rotation: 90, mirrored: true });
+
+        // The phone turns it: nothing left to turn here
+        await tell(90, true);
+        await expect(video).not.toHaveClass(/turned/);
+        expect(await local()).toEqual({ rotation: 0, mirrored: false });
+        // Only part of it (it turns, but cannot mirror): the PC does the rest
+        await tell(90, false);
+        expect(await local()).toEqual({ rotation: 90, mirrored: true });
+        await tell(0, true);
+        expect(await local()).toEqual({ rotation: 90, mirrored: false });
+        await page.locator('#cancelCameraSettings').click();
+
+        // While recording, the phone turns in another way: the video is saved, a new one starts
+        await page.locator('#startRecordingBtn').click();
+        const label = page.locator('#startRecordingBtn .record-btn-label');
+        await expect(label).toHaveText('Stop');
+        const startOf = () => page.evaluate((id) => window.sportsDashcamApp.recordingStartTimes.get(id) || null, camera.id);
+        const start = await startOf();
+        await page.waitForTimeout(1200);
+        await tell(0, true); // the same again: goes on
+        expect(await startOf()).toBe(start);
+        await tell(90, true);
+        await page.evaluate((id) => document.getElementById(`video-${id}`).dispatchEvent(new Event('resize')), camera.id);
+        await expect.poll(startOf).toBeGreaterThan(start);
+        await expect(label).toHaveText('Stop');
+        await page.locator('#startRecordingBtn').click();
+
+        // A new connection: not known what the phone does until it says so
+        await page.evaluate((id) => {
+            const peer = window.__peers.filter(p => p.id === id && !p.destroyed).pop();
+            peer.emit('connection', new window.__FakeConn(id));
+        }, camera.peerId);
+        expect(await local()).toEqual({ rotation: 90, mirrored: true });
+    });
+
     test('new resolution or frame rate while recording: the video is saved, a new recording starts', async ({ page }) => {
         const camera = await addPhoneCamera(page);
         await phoneCalls(page, camera.peerId);
@@ -727,7 +786,7 @@ test.describe('Phone camera (PC side)', () => {
         const saved = await page.evaluate((id) => window.sportsDashcamApp.cameraManager.getCamera(id), camera.id);
         expect([saved.resolution, saved.frameRate]).toEqual([720, 25]);
         // Sent at once
-        expect(await sent()).toEqual([{ type: 'settings', height: 720, frameRate: 25 }]);
+        expect(await sent()).toEqual([{ type: 'settings', height: 720, frameRate: 25, rotation: 0, mirrored: false }]);
 
         // The dialog shows the saved values; a change is sent again
         await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
@@ -737,8 +796,8 @@ test.describe('Phone camera (PC side)', () => {
         await page.locator('#editCameraFrameRate').selectOption('60');
         await page.locator('#saveCameraSettings').click();
         expect(await sent()).toEqual([
-            { type: 'settings', height: 720, frameRate: 25 },
-            { type: 'settings', height: 1080, frameRate: 60 }
+            { type: 'settings', height: 720, frameRate: 25, rotation: 0, mirrored: false },
+            { type: 'settings', height: 1080, frameRate: 60, rotation: 0, mirrored: false }
         ]);
 
         // A new connection replaces the old one; stopping closes it
@@ -1154,6 +1213,59 @@ test.describe('Phone camera (phone side)', () => {
             { type: 'capabilities', height: null, frameRate: null },
             { type: 'capabilities', height: null, frameRate: null }
         ]);
+    });
+
+    test('the PC wants the picture turned: the phone turns it before sending, and says so', async ({ page, browserName }) => {
+        await page.locator('#phoneSenderStart').click();
+        await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
+        const result = await page.evaluate(async () => {
+            const sender = window.phoneSenderPage.sender;
+            const wait = (ms) => new Promise(r => setTimeout(r, ms));
+            // Not started yet: only kept
+            const idle = new PhoneSender('x', { onStatus() {} });
+            await idle.setTurn({ rotation: 90, mirrored: false });
+            idle.sendTurned(); // no connection: nothing
+            window.__calls[0].emit('iceStateChanged', 'connected');
+            await wait(20);
+            const conn = window.__conns[window.__conns.length - 1];
+            conn.open = true;
+            conn.emit('open');
+            const replaced = [];
+            sender.call.peerConnection = {
+                getSenders: () => [{ track: null }, { track: { kind: 'audio' } }, { track: { kind: 'video' }, replaceTrack: async (t) => replaced.push(t.kind) }]
+            };
+            conn.emit('data', { type: 'settings', height: 1080, frameRate: 30, rotation: 90, mirrored: true });
+            await wait(400);
+            const track = sender.stream.getVideoTracks()[0];
+            let size = null;
+            if (typeof MediaStreamTrackProcessor !== 'undefined') {
+                const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+                const { value } = await reader.read();
+                size = [value.displayWidth, value.displayHeight];
+                value.close();
+                reader.releaseLock();
+            }
+            const preview = window.phoneSenderPage.preview.srcObject === sender.stream;
+            conn.emit('data', { type: 'settings', height: 1080, frameRate: 30, rotation: 90, mirrored: true }); // the same: nothing
+            conn.emit('data', { type: 'settings', height: 1080, frameRate: 30 }); // straight again
+            await wait(50);
+            const straight = sender.stream === sender.camera;
+            const turned = conn.sent.filter(m => m.type === 'turned');
+            sender.stop();
+            return { size, preview, replaced, straight, turned, idle: idle.turn, camera: sender.camera };
+        });
+        const canTurn = browserName === 'chromium';
+        if (canTurn) expect(result.size).toEqual([180, 320]); // the 320×180 camera, turned
+        expect(result.preview).toBe(true);
+        expect(result.replaced).toEqual(['video', 'video']);
+        expect(result.straight).toBe(true);
+        expect(result.turned).toEqual([
+            { type: 'turned', rotation: 0, mirrored: false }, // on connect
+            { type: 'turned', rotation: canTurn ? 90 : 0, mirrored: canTurn }, // Firefox cannot: the PC turns
+            { type: 'turned', rotation: 0, mirrored: false }
+        ]);
+        expect(result.idle).toEqual({ rotation: 90, mirrored: false });
+        expect(result.camera).toBe(null);
     });
 
     test('saved settings are loaded on the next visit', async ({ page }) => {
