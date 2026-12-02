@@ -954,7 +954,8 @@ class SportsDashcamApp {
         // The app may be fullscreen already. It stays so after the tag.
         const appFullscreen = Boolean(document.fullscreenElement);
         const entered = new Promise(resolve => {
-            const timer = setTimeout(() => resolve(false), 1500);
+            // Slow devices: no event in time, but maybe fullscreen anyway
+            const timer = setTimeout(() => resolve(Boolean(target) && document.fullscreenElement === target), 3000);
             document.addEventListener('fullscreenchange', () => {
                 clearTimeout(timer);
                 resolve(Boolean(target) && document.fullscreenElement === target);
