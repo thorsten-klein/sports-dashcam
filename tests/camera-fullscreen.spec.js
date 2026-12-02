@@ -403,6 +403,21 @@ test.describe('Camera video fullscreen', () => {
         expect(needs).toEqual([true, false, true]);
     });
 
+    test('a new codec while recording: the video is saved, a new one starts', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox records too few frames of the test stream');
+        await page.locator('#startRecordingBtn').click();
+        await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.videoRecorders.get(i).isRecording, id)).toBe(true);
+        const start = await page.evaluate((i) => window.sportsDashcamApp.recordingStartTimes.get(i), id);
+        await page.waitForTimeout(1100);
+        await page.locator(`#camera-${id} [data-action="settings"]`).click();
+        await page.locator('#editCameraCodec').evaluate((el) => { el.value = 'vp8'; });
+        await page.locator('#saveCameraSettings').click();
+        expect(await page.evaluate((i) => window.sportsDashcamApp.cameraManager.getCamera(i).codec, id)).toBe('vp8');
+        await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.recordingStartTimes.get(i), id)).toBeGreaterThan(start);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos().filter(v => v.type !== 'in-progress').length)).toBe(1);
+        await page.locator('#startRecordingBtn').click();
+    });
+
     test('MJPEG: a gap or a newer seek', async ({ page }) => {
         // Frames 100 s ago and 10 s ago, nothing in between
         await addFrames(page, [100000, 10000]);

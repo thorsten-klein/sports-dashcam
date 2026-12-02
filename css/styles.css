@@ -1267,11 +1267,14 @@ body {
     border: 1px solid rgba(255,255,255,0.06);
 }
 
-.icon-button:hover {
-    background: rgba(14, 165, 233, 0.15);
-    color: var(--primary-light);
-    border-color: rgba(14, 165, 233, 0.3);
-    box-shadow: 0 0 12px rgba(14, 165, 233, 0.2);
+/* Only with a mouse: on a touch screen the hover look stays after a tap */
+@media (hover: hover) {
+    .icon-button:hover {
+        background: rgba(14, 165, 233, 0.15);
+        color: var(--primary-light);
+        border-color: rgba(14, 165, 233, 0.3);
+        box-shadow: 0 0 12px rgba(14, 165, 233, 0.2);
+    }
 }
 
 .icon-button:disabled {
@@ -1354,13 +1357,19 @@ body {
     filter: none;
 }
 
-.icon-button.recording:hover {
-    background: rgba(244, 67, 54, 0.1);
+/* Only with a mouse: on a touch screen the hover look stays after a tap */
+@media (hover: hover) {
+    .icon-button.recording:hover {
+        background: rgba(244, 67, 54, 0.1);
+    }
 }
 
-.camera-header .icon-button:hover {
-    background: rgba(14, 165, 233, 0.15);
-    color: var(--primary-light);
+/* Only with a mouse: on a touch screen the hover look stays after a tap */
+@media (hover: hover) {
+    .camera-header .icon-button:hover {
+        background: rgba(14, 165, 233, 0.15);
+        color: var(--primary-light);
+    }
 }
 
 /* Floating Action Button */
@@ -2502,8 +2511,33 @@ input[type="range"]::-moz-range-thumb {
     display: flex;
 }
 
+/* Camera Settings: what the phone really sends */
+.phone-sends {
+    margin: -12px 0 20px;
+    padding: 8px 12px;
+    border-radius: var(--border-radius-sm);
+    background: rgba(14, 165, 233, 0.1);
+    color: var(--on-surface);
+    font-size: 13px;
+}
+
+/* Phone settings: small preview of the picture as it is sent */
+.phone-settings-preview {
+    display: flex;
+    justify-content: center;
+    background: #000000;
+    border-radius: var(--border-radius-sm);
+}
+
+.phone-settings-preview video {
+    max-width: 100%;
+    max-height: 160px;
+}
+
+/* Landscape on: clearly lit, unlike a hover */
 #landscapeBtn.active {
-    color: var(--primary-color);
+    color: #ffffff;
+    background: var(--primary-color);
 }
 
 /* Phone: keep Lock and Fullscreen. Record and Settings are for the PC. */
@@ -2598,6 +2632,44 @@ input[type="range"]::-moz-range-thumb {
     width: 100%;
     text-align: center;
     font-size: 15px;
+}
+
+/* Phone held wide (low screen): text left, buttons right, all in one row */
+@media (orientation: landscape) and (max-height: 600px) {
+    .phone-sender-bar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-auto-columns: auto;
+        align-items: center;
+        column-gap: 8px;
+        row-gap: 0;
+        /* Room for the camera notch: at least 32 px right, or the phone's own safe area */
+        padding: 6px max(32px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
+    }
+
+    .phone-sender-status,
+    .phone-sender-camera {
+        grid-column: 1;
+        width: auto;
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .phone-sender-status {
+        grid-row: 1;
+        font-size: 13px;
+    }
+
+    .phone-sender-camera {
+        grid-row: 2;
+    }
+
+    .phone-sender-bar .btn {
+        grid-row: 1 / span 2;
+        padding: 6px 12px;
+    }
 }
 
 .phone-preview {

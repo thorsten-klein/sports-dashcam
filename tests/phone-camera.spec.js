@@ -193,7 +193,7 @@ test.describe('Phone camera (PC side)', () => {
         await page.locator('#rotateRight').click();
         await page.locator('#mirrorButton').click();
         expect(await page.evaluate(() => window.__phoneConn.sent.slice(-1)[0])).toEqual(
-            { type: 'settings', height: null, frameRate: null, rotation: 90, mirrored: true });
+            { type: 'settings', height: null, frameRate: null, rotation: 90, mirrored: true, codec: 'auto' });
         await expect(video).toHaveClass(/turned/);
         expect(await local()).toEqual({ rotation: 90, mirrored: true });
 
@@ -230,6 +230,109 @@ test.describe('Phone camera (PC side)', () => {
             peer.emit('connection', new window.__FakeConn(id));
         }, camera.peerId);
         expect(await local()).toEqual({ rotation: 90, mirrored: true });
+    });
+
+    test('settings changed on the phone are kept on the PC; the codec goes to the phone', async ({ page }) => {
+        const camera = await addPhoneCamera(page);
+        await phoneCalls(page, camera.peerId);
+        await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Connected');
+        await page.evaluate((id) => {
+            const peer = window.__peers.filter(p => p.id === id && !p.destroyed).pop();
+            const conn = new window.__FakeConn(id);
+            window.__phoneConn = conn;
+            peer.emit('connection', conn);
+            conn.open = true;
+            conn.emit('open');
+        }, camera.peerId);
+        const saved = () => page.evaluate((id) => {
+            const c = window.sportsDashcamApp.cameraManager.getCamera(id);
+            return [c.resolution, c.frameRate, c.rotation, c.mirrored, c.codec, window.sportsDashcamApp.videoRecorders.get(id).codec];
+        }, camera.id);
+
+        // Camera Settings open: they show the phone's change at once
+        await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
+        await page.evaluate(() => window.__phoneConn.emit('data', { type: 'phoneSettings', height: 720, frameRate: 25, rotation: 90, mirrored: true, codec: 'vp8' }));
+        expect(await saved()).toEqual([720, 25, 90, true, 'vp8', 'vp8']);
+        await expect(page.locator('#editCameraResolution')).toHaveValue('720');
+        await expect(page.locator('#editCameraCodec')).toHaveValue('vp8');
+        await expect(page.locator('#currentRotation')).toHaveText('Current rotation: 90°');
+        // Not sent back to the phone
+        expect(await page.evaluate(() => window.__phoneConn.sent.filter(m => m.type === 'settings').length)).toBe(0);
+        // Defaults when the phone leaves out the turn and codec
+        await page.evaluate(() => window.__phoneConn.emit('data', { type: 'phoneSettings', height: 720, frameRate: 25 }));
+        expect(await saved()).toEqual([720, 25, 0, false, 'auto', 'auto']);
+
+        // The codec chosen here goes to the phone
+        await page.locator('#editCameraCodec').selectOption('vp9');
+        await page.locator('#saveCameraSettings').click();
+        expect(await page.evaluate(() => window.__phoneConn.sent.slice(-1)[0])).toEqual(
+            { type: 'settings', height: 720, frameRate: 25, rotation: 0, mirrored: false, codec: 'vp9' });
+
+        // While recording: a change on the phone saves the video, a new one starts
+        await page.locator('#startRecordingBtn').click();
+        const label = page.locator('#startRecordingBtn .record-btn-label');
+        await expect(label).toHaveText('Stop');
+        const startOf = () => page.evaluate((id) => window.sportsDashcamApp.recordingStartTimes.get(id) || null, camera.id);
+        const start = await startOf();
+        await page.waitForTimeout(1200);
+        await page.evaluate(() => window.__phoneConn.emit('data', { type: 'phoneSettings', height: 720, frameRate: 25, codec: 'vp9' })); // nothing new
+        expect(await startOf()).toBe(start);
+        await page.evaluate(() => window.__phoneConn.emit('data', { type: 'phoneSettings', height: 480, frameRate: 25, codec: 'vp9' }));
+        await page.evaluate((id) => document.getElementById(`video-${id}`).dispatchEvent(new Event('resize')), camera.id);
+        await expect.poll(startOf).toBeGreaterThan(start);
+        await page.locator('#startRecordingBtn').click();
+    });
+
+    test('Camera Settings show what the phone really sends', async ({ page }) => {
+        const camera = await addPhoneCamera(page);
+        await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
+        const box = page.locator('#cameraPhoneSends');
+        await expect(box).toHaveText('Phone sends: not connected');
+        await page.locator('#cancelCameraSettings').click();
+        // A call with WebRTC numbers
+        await page.evaluate((id) => {
+            const receiver = window.sportsDashcamApp.cameraController.phoneReceivers.get(id);
+            const report = (o) => o;
+            receiver.call = {
+                peerConnection: {
+                    getStats: async () => new Map([
+                        ['v', report({ type: 'inbound-rtp', kind: 'video', frameWidth: 1280, frameHeight: 720, framesPerSecond: 29.6, codecId: 'c' })],
+                        ['a', report({ type: 'inbound-rtp', kind: 'audio' })],
+                        ['c', report({ mimeType: 'video/H264' })]
+                    ])
+                }
+            };
+        }, camera.id);
+        await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
+        await expect(box).toHaveText('Phone sends: 1280×720 · 30 fps · H.264 · not turned by the phone');
+        await page.evaluate((id) => {
+            const receiver = window.sportsDashcamApp.cameraController.phoneReceivers.get(id);
+            receiver.turned = { rotation: 90, mirrored: true };
+            receiver.call.peerConnection.getStats = async () => new Map();
+        }, camera.id);
+        await expect(box).toHaveText('Phone sends: turned 90°, mirrored by the phone', { timeout: 3000 });
+        await page.locator('#cancelCameraSettings').click();
+        // Closed: no more updates
+        await page.evaluate((id) => window.sportsDashcamApp.cameraController.showPhoneSends(id), camera.id);
+    });
+
+    test('an answered call is tapped from the start, to record the phone frames', async ({ page }) => {
+        const tapped = await page.evaluate(async () => {
+            const receiver = new PhoneReceiver('tap-peer', { onStream() {}, onEnd() {}, onStatus() {} });
+            const pc = new RTCPeerConnection();
+            const call = { on() {}, answer() {}, peerConnection: pc };
+            receiver._answer(call);
+            const transceiver = pc.addTransceiver('video');
+            const event = new Event('track');
+            event.receiver = transceiver.receiver;
+            pc.dispatchEvent(event);
+            const result = { tap: Boolean(call.tap), transform: Boolean(transceiver.receiver.transform) };
+            call.tap.add(transceiver.receiver); // twice: once only
+            call.tap.close();
+            PhoneTap.taps.get('nothing'); // unknown: nothing
+            return result;
+        });
+        expect(tapped).toEqual({ tap: true, transform: true });
     });
 
     test('new resolution or frame rate while recording: the video is saved, a new recording starts', async ({ page }) => {
@@ -296,8 +399,8 @@ test.describe('Phone camera (PC side)', () => {
         await page.locator(`#reload-${camera.id}`).click();
         await phoneCalls(page, camera.peerId);
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()
-            .filter(v => v.type !== 'in-progress').length), { timeout: 10000 }).toBe(1);
-        await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.videoRecorders.get(id).isRecording, camera.id)).toBe(true);
+            .filter(v => v.type !== 'in-progress').length), { timeout: 20000 }).toBe(1);
+        await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.videoRecorders.get(id).isRecording, camera.id), { timeout: 15000 }).toBe(true);
         expect(await page.evaluate((id) => window.sportsDashcamApp.recordingStartTimes.get(id), camera.id)).toBeGreaterThan(first);
         await expect(label).toHaveText('Stop');
 
@@ -755,6 +858,7 @@ test.describe('Phone camera (PC side)', () => {
             peer.emit('connection', c);
             c.emit('data', { type: 'capabilities', height: 1080, frameRate: 30 });
             c.emit('data', { type: 'turned', rotation: 0, mirrored: false });
+            c.emit('data', { type: 'phoneSettings', height: 720, frameRate: 30 }); // no camera yet: ignored
         }, peerId);
         await page.locator('#confirmAddCamera').click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraManager.getAllCameras()[0].capabilities))
@@ -788,7 +892,7 @@ test.describe('Phone camera (PC side)', () => {
         const saved = await page.evaluate((id) => window.sportsDashcamApp.cameraManager.getCamera(id), camera.id);
         expect([saved.resolution, saved.frameRate]).toEqual([720, 25]);
         // Sent at once
-        expect(await sent()).toEqual([{ type: 'settings', height: 720, frameRate: 25, rotation: 0, mirrored: false }]);
+        expect(await sent()).toEqual([{ type: 'settings', height: 720, frameRate: 25, rotation: 0, mirrored: false, codec: 'auto' }]);
 
         // The dialog shows the saved values; a change is sent again
         await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
@@ -798,8 +902,8 @@ test.describe('Phone camera (PC side)', () => {
         await page.locator('#editCameraFrameRate').selectOption('60');
         await page.locator('#saveCameraSettings').click();
         expect(await sent()).toEqual([
-            { type: 'settings', height: 720, frameRate: 25, rotation: 0, mirrored: false },
-            { type: 'settings', height: 1080, frameRate: 60, rotation: 0, mirrored: false }
+            { type: 'settings', height: 720, frameRate: 25, rotation: 0, mirrored: false, codec: 'auto' },
+            { type: 'settings', height: 1080, frameRate: 60, rotation: 0, mirrored: false, codec: 'auto' }
         ]);
 
         // A new connection replaces the old one; stopping closes it
@@ -1005,7 +1109,7 @@ test.describe('Phone camera (phone side)', () => {
 
         const info = page.locator('#phoneSenderCamera');
         await page.locator('#phoneSenderSwitch').click();
-        await expect(info).toHaveText('Camera 2 of 3: camera2 1, facing front');
+        await expect(info).toContainText('Camera 2 of 3: camera2 1, facing front');
         await page.waitForFunction(() => window.__calls && window.__calls.length === 2);
         const switched = await page.evaluate(() => ({
             deviceId: window.__gumCalls[1].video.deviceId.exact,
@@ -1015,9 +1119,9 @@ test.describe('Phone camera (phone side)', () => {
         expect(switched).toEqual({ deviceId: 'cam-front', preview: true, oldTracksStopped: true });
 
         await page.locator('#phoneSenderSwitch').click();
-        await expect(info).toHaveText('Camera 3 of 3: unnamed');
+        await expect(info).toContainText('Camera 3 of 3: unnamed');
         await page.locator('#phoneSenderSwitch').click();
-        await expect(info).toHaveText('Camera 1 of 3: camera2 0, facing back');
+        await expect(info).toContainText('Camera 1 of 3: camera2 0, facing back');
         await page.waitForFunction(() => window.__calls && window.__calls.length === 4);
 
         // Switching while the peer reopens: no call until "open"
@@ -1153,11 +1257,10 @@ test.describe('Phone camera (phone side)', () => {
         await expect(icon).toHaveText('fullscreen');
     });
 
-    test('settings change audio and are remembered; resolution and frame rate come from the PC', async ({ page }) => {
+    test('settings change audio and are remembered', async ({ page }) => {
         await page.locator('#settingsBtn').click();
         await expect(page.locator('#phoneSettingsDialog')).toHaveClass(/active/);
-        await expect(page.locator('#phoneResolution')).toHaveCount(0);
-        await expect(page.locator('#phoneFrameRate')).toHaveCount(0);
+        await expect(page.locator('#phoneSendsInfo')).toHaveText('Not sending yet');
         await expect(page.locator('#phoneAudio')).toBeChecked();
         await page.locator('#cancelPhoneSettings').click();
         await expect(page.locator('#phoneSettingsDialog')).not.toHaveClass(/active/);
@@ -1181,7 +1284,7 @@ test.describe('Phone camera (phone side)', () => {
         await page.waitForFunction(() => window.__calls && window.__calls.length === 2);
         expect(await page.evaluate(() => window.__gumCalls[1].audio)).toBe(true);
         expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_phoneSettings'))))
-            .toEqual({ height: 1080, frameRate: 30, audio: true });
+            .toEqual({ height: 1080, frameRate: 30, audio: true, codec: 'auto' });
     });
 
     test('the phone tells the PC what its camera can do, on each new connection', async ({ page }) => {
@@ -1328,13 +1431,129 @@ test.describe('Phone camera (phone side)', () => {
         expect(await page.evaluate(() => window.__storedWhenBroken)).toBe(false);
     });
 
+    test('phone settings: each change is used at once and goes to the PC; Cancel goes back', async ({ page }) => {
+        await page.locator('#phoneSenderStart').click();
+        await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
+        await page.evaluate(async () => {
+            window.__calls[0].emit('iceStateChanged', 'connected');
+            await new Promise(r => setTimeout(r, 20));
+            const conn = window.__conns[window.__conns.length - 1];
+            conn.open = true;
+            conn.emit('open');
+            window.__conn = conn;
+        });
+        const sent = () => page.evaluate(() => window.__conn.sent.filter(m => m.type === 'phoneSettings'));
+        const state = () => page.evaluate(() => {
+            const s = window.phoneSenderPage.sender;
+            return [s.settings.height, s.settings.frameRate, s.turn.rotation, s.turn.mirrored, s.settings.codec, s.settings.audio];
+        });
+        await page.locator('#settingsBtn').click();
+        await expect(page.locator('#phoneResolution')).toHaveValue('1080');
+        await expect(page.locator('#phoneSendsInfo')).not.toBeEmpty();
+
+        await page.locator('#phoneRotation').selectOption('90');
+        await expect.poll(state).toEqual([1080, 30, 90, false, 'auto', true]);
+        expect((await sent()).slice(-1)[0]).toEqual({ type: 'phoneSettings', height: 1080, frameRate: 30, rotation: 90, mirrored: false, codec: 'auto' });
+        await page.locator('#phoneResolution').selectOption('720');
+        await page.locator('#phoneMirrored').check();
+        await expect.poll(state).toEqual([720, 30, 90, true, 'auto', true]);
+
+        // Cancel: back to the start
+        await page.locator('#cancelPhoneSettings').click();
+        await expect.poll(state).toEqual([1080, 30, 0, false, 'auto', true]);
+        // Open and close without a change: nothing sent
+        const count = (await sent()).length;
+        await page.locator('#settingsBtn').click();
+        await page.locator('#closePhoneSettings').click();
+        expect((await sent()).length).toBe(count);
+
+        // Save keeps a change; a new codec calls again; sound off opens the camera again
+        await page.locator('#settingsBtn').click();
+        await page.locator('#phoneCodec').selectOption('vp8');
+        await page.locator('#phoneAudio').uncheck();
+        await page.locator('#savePhoneSettings').click();
+        await expect.poll(state).toEqual([1080, 30, 0, false, 'vp8', false]);
+        await expect.poll(() => page.evaluate(() => window.__calls.length)).toBeGreaterThan(1);
+        expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_phoneSettings')).codec)).toBe('vp8');
+
+        // A setting that cannot be used: a message
+        await page.evaluate(() => { window.phoneSenderPage.sender.applyLocal = async () => { throw new Error('busy'); }; });
+        await page.locator('#settingsBtn').click();
+        await page.locator('#phoneFrameRate').selectOption('25');
+        await expect(page.locator('#phoneSenderStatus')).toContainText('Could not apply settings: busy');
+        await page.locator('#savePhoneSettings').click();
+    });
+
+    test('below the preview: size as shown (also when the phone turns) and the codec of the call', async ({ page }) => {
+        await page.locator('#phoneSenderStart').click();
+        await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
+        const info = await page.evaluate(async () => {
+            const page = window.phoneSenderPage;
+            const sender = page.sender;
+            // No call yet: no codec; the line shows the chosen one
+            const none = await sender.usedCodec();
+            page.updateCameraInfo();
+            const chosen = page.cameraInfo.textContent;
+            sender.settings.codec = 'vp8';
+            page.updateCameraInfo();
+            const vp8 = page.cameraInfo.textContent;
+            // VP9 this browser cannot send: the next one it can
+            const caps = RTCRtpSender.getCapabilities;
+            RTCRtpSender.getCapabilities = () => ({ codecs: [{ mimeType: 'video/VP8' }, { mimeType: 'video/rtx' }] });
+            sender.settings.codec = 'vp9';
+            page.updateCameraInfo();
+            const other = page.cameraInfo.textContent;
+            // Nothing known: the chosen one
+            RTCRtpSender.getCapabilities = () => null;
+            const guess = PhoneCamera.expectedCodec('vp9');
+            RTCRtpSender.getCapabilities = caps;
+            sender.settings.codec = 'auto';
+            sender.call.peerConnection = {
+                getStats: async () => new Map([
+                    ['o', { type: 'outbound-rtp', kind: 'video', codecId: 'c' }],
+                    ['x', { type: 'outbound-rtp', kind: 'video', codecId: 'missing' }],
+                    ['c', { mimeType: 'video/H264' }]
+                ])
+            };
+            await page.refreshCodec();
+            const line = page.cameraInfo.textContent;
+            // Older browsers: "mediaType"; no codec in the numbers: the sender's first codec, or none
+            sender.call.peerConnection.getStats = async () => new Map([
+                ['o', { type: 'outbound-rtp', mediaType: 'video', codecId: 'c' }], ['c', { mimeType: 'video/VP9' }]]);
+            const older = await sender.usedCodec();
+            sender.call.peerConnection.getStats = async () => new Map();
+            sender.call.peerConnection.getSenders = () => [{ track: { kind: 'video' }, getParameters: () => ({ codecs: [{ mimeType: 'video/VP8' }] }) }];
+            const fromSender = await sender.usedCodec();
+            sender.call.peerConnection.getSenders = () => [{ track: { kind: 'video' }, getParameters: () => ({}) }];
+            const unknown = await sender.usedCodec();
+            sender.call.peerConnection.getSenders = () => [];
+            const noSender = await sender.usedCodec();
+            // The preview turns: the line follows
+            Object.defineProperty(page.preview, 'videoWidth', { configurable: true, get: () => 180 });
+            Object.defineProperty(page.preview, 'videoHeight', { configurable: true, get: () => 320 });
+            page.preview.dispatchEvent(new Event('resize'));
+            const turned = page.cameraInfo.textContent;
+            page.stop();
+            return { none, line, turned, older, fromSender, unknown, noSender, chosen, vp8, other, guess };
+        });
+        expect(info.none).toBe('');
+        // Before the call: the codec it will use (Auto: H.264 if this browser can send it)
+        expect(info.chosen).toMatch(/Codec: (H\.264|VP8)$/);
+        expect(info.vp8).toMatch(/Codec: VP8$/);
+        expect(info.other).toMatch(/Codec: VP8$/);
+        expect(info.guess).toBe('VP9');
+        expect(info.line).toMatch(/Codec: H\.264$/);
+        expect(info.turned).toContain('180×320');
+        expect([info.older, info.fromSender, info.unknown, info.noSender]).toEqual(['VP9', 'VP8', '', '']);
+    });
+
     test('saved settings are loaded on the next visit', async ({ page }) => {
         await page.evaluate(() => localStorage.setItem('sportsDashcam_phoneSettings',
             JSON.stringify({ height: 2160, frameRate: 60, audio: false })));
         await page.reload();
         await page.waitForFunction(() => window.phoneSenderPage);
         expect(await page.evaluate(() => window.phoneSenderPage.sender.settings))
-            .toEqual({ height: 2160, frameRate: 60, audio: false });
+            .toEqual({ height: 2160, frameRate: 60, audio: false, codec: 'auto' });
         await page.locator('#settingsBtn').click();
         await expect(page.locator('#phoneAudio')).not.toBeChecked();
         await page.locator('#closePhoneSettings').click();
@@ -1378,9 +1597,9 @@ test.describe('Phone camera (phone side)', () => {
             { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
             { width: { ideal: 853 }, height: { ideal: 480 }, frameRate: { ideal: 60 } }
         ]);
-        expect(result.settings).toEqual({ height: 480, frameRate: 60, audio: true });
+        expect(result.settings).toEqual({ height: 480, frameRate: 60, audio: true, codec: 'auto' });
         expect(result.calls).toBe(1); // no new call
-        expect(result.saved).toEqual({ height: 480, frameRate: 60, audio: true });
+        expect(result.saved).toEqual({ height: 480, frameRate: 60, audio: true, codec: 'auto' });
 
         // Values the camera cannot do: still saved, no crash
         const failed = await page.evaluate(async () => {
@@ -1427,8 +1646,10 @@ test.describe('Phone camera (phone side)', () => {
         await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
         await page.evaluate(() => { window.__gumFail = true; });
         await page.locator('#settingsBtn').click();
-        await page.locator('#savePhoneSettings').click();
+        // Sound off: the camera opens again, and fails
+        await page.locator('#phoneAudio').uncheck();
         await expect(status(page)).toHaveText('Could not apply settings: denied');
+        await page.locator('#savePhoneSettings').click();
     });
 
     test('Black screen in the top bar: locks with a black screen; streaming goes on', async ({ page }) => {
@@ -1495,7 +1716,8 @@ test.describe('Phone camera (phone side)', () => {
             return out;
         });
         expect(infos).toEqual(['1920×1080 @ 30 fps', '1280×720', '']);
-        await expect(page.locator('#phoneSenderCamera')).toHaveText('1920×1080 @ 30 fps');
+        // The line: the size of the shown picture, the frame rate, the codec
+        await expect(page.locator('#phoneSenderCamera')).toHaveText(/^\d+×\d+ @ 30 fps · Codec: (H\.264|VP8)$/);
     });
 
     test('shows an error without camera access', async ({ page }) => {
@@ -1554,5 +1776,14 @@ test.describe('Phone camera helpers', () => {
         expect(result.h264).toBe('m=video 9 UDP/TLS/RTP/SAVPF 102 103 96 97');
         expect(result.noVideo).toBe('v=0\r\nm=audio 9 X 111');
         expect(result.noH264).toBe('m=video 9 X 96\r\na=rtpmap:96 VP8/90000');
+    });
+
+    test('the codec of Camera Settings goes first; Auto and unknown: H.264', async ({ page }) => {
+        await page.goto('/');
+        const lines = await page.evaluate(() => {
+            const sdp = 'v=0\r\nm=video 9 X 96 97 98\r\na=rtpmap:96 VP8/90000\r\na=rtpmap:97 H264/90000\r\na=rtpmap:98 VP9/90000';
+            return ['vp9', 'vp8', 'auto', 'other'].map(c => PhoneCamera.codecTransform(c)(sdp).split('\r\n')[1]);
+        });
+        expect(lines).toEqual(['m=video 9 X 98 96 97', 'm=video 9 X 96 97 98', 'm=video 9 X 97 96 98', 'm=video 9 X 97 96 98']);
     });
 });

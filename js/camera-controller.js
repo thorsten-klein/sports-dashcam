@@ -32,6 +32,9 @@ class CameraController {
         document.getElementById('editCameraResolution').value = String(camera.resolution || PhoneSender.DEFAULT_SETTINGS.height);
         document.getElementById('editCameraFrameRate').value = String(camera.frameRate || PhoneSender.DEFAULT_SETTINGS.frameRate);
         this.showPhoneOptions(camera.capabilities);
+        document.getElementById('editCameraCodec').value = camera.codec || 'auto';
+        // MJPEG cameras record JPEG frames: no codec to pick
+        document.getElementById('editCameraCodecGroup').classList.toggle('hidden', Boolean(this.app.videoRecorders.get(cameraId)?.isMjpeg));
         // The field is saved with Save, like the other settings
         this.pendingField = camera.field || null;
         document.getElementById('cameraFieldSummary').textContent = EditorFieldDialog.describe(this.pendingField);
@@ -45,6 +48,11 @@ class CameraController {
 
         this.app.cameraSettingsDialog.classList.add('active');
         this.startSettingsPreview();
+        clearInterval(this.phoneSendsTimer);
+        if (this.isPhoneCamera(camera)) {
+            this.showPhoneSends(cameraId);
+            this.phoneSendsTimer = setInterval(() => this.showPhoneSends(cameraId), 1000);
+        }
         this.showCodecChecks(cameraId);
     }
 
@@ -57,6 +65,32 @@ class CameraController {
         const label = await recorder.codecLabel();
         const lines = await recorder.codecChecks();
         if (this.currentCameraId === cameraId) el.textContent = [`Recording: ${label}`, ...lines].join('\n');
+    }
+
+    /**
+     * Camera Settings: what the phone really sends, from the WebRTC numbers,
+     * e.g. "Phone sends: 1280×720 · 30 fps · H.264 · turned 90° by the phone".
+     */
+    async showPhoneSends(cameraId) {
+        const el = document.getElementById('cameraPhoneSends');
+        const receiver = this.phoneReceivers.get(cameraId);
+        const pc = receiver && receiver.call && receiver.call.peerConnection;
+        if (!pc) {
+            el.textContent = 'Phone sends: not connected';
+            return;
+        }
+        const stats = await pc.getStats();
+        let video = null;
+        stats.forEach(report => { if (report.type === 'inbound-rtp' && report.kind === 'video') video = report; });
+        const codec = video && stats.get(video.codecId);
+        const turned = receiver.turned || PhoneCamera.NO_TURN;
+        const parts = [
+            video && video.frameWidth ? `${video.frameWidth}×${video.frameHeight}` : '',
+            video && video.framesPerSecond ? `${Math.round(video.framesPerSecond)} fps` : '',
+            codec ? VideoRecorder.codecName(codec.mimeType) : '',
+            turned.rotation || turned.mirrored ? `turned ${turned.rotation}°${turned.mirrored ? ', mirrored' : ''} by the phone` : 'not turned by the phone'
+        ];
+        if (this.currentCameraId === cameraId) el.textContent = `Phone sends: ${parts.filter(Boolean).join(' · ')}`;
     }
 
     /** Place the field on the live picture of the camera in Camera Settings. */
@@ -104,6 +138,7 @@ class CameraController {
 
     closeCameraSettingsDialog() {
         this.app.cameraSettingsDialog.classList.remove('active');
+        clearInterval(this.phoneSendsTimer);
         this.currentCameraId = null;
         cancelAnimationFrame(this.previewFrame);
         this.previewFrame = null;
@@ -174,15 +209,23 @@ class CameraController {
         }
 
         const oldUrl = camera.url;
+        const id = this.currentCameraId;
 
-        // Phone cameras: tell the phone the new size at once
+        // The codec: used from the next recording on. A video is one codec only.
+        const codec = document.getElementById('editCameraCodec').value;
+        const codecChanged = codec !== (camera.codec || 'auto');
+        const recorder = this.app.videoRecorders.get(id);
+        if (recorder) recorder.codec = codec;
+
+        // Phone cameras: tell the phone the new size (and codec) at once
         if (this.isPhoneCamera(camera)) {
             const video = {
                 resolution: Number(document.getElementById('editCameraResolution').value),
-                frameRate: Number(document.getElementById('editCameraFrameRate').value)
+                frameRate: Number(document.getElementById('editCameraFrameRate').value),
+                codec
             };
             const defaults = PhoneSender.DEFAULT_SETTINGS;
-            const changed = video.resolution !== (camera.resolution || defaults.height)
+            const changed = codecChanged || video.resolution !== (camera.resolution || defaults.height)
                 || video.frameRate !== (camera.frameRate || defaults.frameRate);
             // Recording: end it with the old size, and record again with the new one
             const restart = changed && this.app.videoRecorders.get(this.currentCameraId)?.isRecording;
@@ -191,6 +234,13 @@ class CameraController {
             const receiver = this.phoneReceivers.get(this.currentCameraId);
             if (receiver) receiver.setVideo(this.phoneVideo(this.app.cameraManager.getCamera(this.currentCameraId)));
             if (restart) this.recordWhenResized(this.currentCameraId);
+        } else {
+            this.app.cameraManager.updateCamera(id, { codec });
+            // Recording: save the video, and record on in the new codec
+            if (codecChanged && recorder && recorder.isRecording) {
+                this.app.recordingController.toggleRecording(id); // stop and save
+                this.app.recordingController.toggleRecording(id); // start again
+            }
         }
 
         // Update camera in manager
@@ -234,7 +284,10 @@ class CameraController {
 
     /** What a phone shall send: size, frame rate and turn. */
     phoneVideo(camera) {
-        return { height: camera.resolution, frameRate: camera.frameRate, rotation: camera.rotation || 0, mirrored: Boolean(camera.mirrored) };
+        return {
+            height: camera.resolution, frameRate: camera.frameRate,
+            rotation: camera.rotation || 0, mirrored: Boolean(camera.mirrored), codec: camera.codec || 'auto'
+        };
     }
 
     /** A phone camera turns its own picture: tell it the new turn. */
@@ -252,6 +305,27 @@ class CameraController {
         const want = { rotation: rotation ?? (camera.rotation || 0), mirrored: Boolean(camera.mirrored) };
         const receiver = this.phoneReceivers.get(cameraId);
         return receiver && receiver.turned ? PhoneCamera.restTurn(want, receiver.turned) : want;
+    }
+
+    /**
+     * Settings changed on the phone: keep them as the camera's settings.
+     * Not sent back (the phone has them). Recording with a new size or
+     * codec: save the video and record again, like a change here.
+     */
+    onPhoneSettings(cameraId, { height, frameRate, rotation = 0, mirrored = false, codec = 'auto' }) {
+        const camera = this.app.cameraManager.getCamera(cameraId);
+        const recorder = this.app.videoRecorders.get(cameraId);
+        const changed = height !== camera.resolution || frameRate !== camera.frameRate || codec !== (camera.codec || 'auto');
+        const restart = changed && recorder && recorder.isRecording;
+        if (restart) this.app.recordingController.toggleRecording(cameraId);
+        const updated = this.app.cameraManager.updateCamera(cameraId, { resolution: height, frameRate, rotation, mirrored, codec });
+        if (recorder) recorder.codec = codec;
+        const receiver = this.phoneReceivers.get(cameraId);
+        if (receiver) receiver.video = this.phoneVideo(updated);
+        this.applyRotation(cameraId, rotation);
+        if (restart) this.recordWhenResized(cameraId);
+        // Camera Settings open: show the new values
+        if (this.currentCameraId === cameraId) this.openCameraSettingsDialog(cameraId);
     }
 
     /**
@@ -948,6 +1022,7 @@ class CameraController {
 
             // Initialize video recorder
             const recorder = new VideoRecorder(videoElement, camera.id, this.app.settings, this.app.cacheManager);
+            recorder.codec = camera.codec || 'auto';
             this.app.videoRecorders.set(camera.id, recorder);
 
             // Video event handlers
@@ -1450,7 +1525,8 @@ class CameraController {
                 if (status) status.textContent = text;
             },
             onCapabilities: (caps) => this.setPhoneCapabilities(camera.id, caps),
-            onTurned: (turned, before) => this.onPhoneTurned(camera.id, turned, before)
+            onTurned: (turned, before) => this.onPhoneTurned(camera.id, turned, before),
+            onPhoneSettings: (values) => this.onPhoneSettings(camera.id, values)
         };
 
         const handover = this.handover.get(camera.peerId);
@@ -1502,7 +1578,11 @@ class CameraController {
         const wasRecording = Boolean(oldRecorder && oldRecorder.isRecording);
         if (oldRecorder) oldRecorder.stop();
 
-        const recorder = new VideoRecorder(video, cameraId, this.app.settings, this.app.cacheManager, stream);
+        // Record the phone's own frames (no second encoding), if this browser can tap the call
+        const tap = this.phoneReceivers.get(cameraId)?.call?.tap || null;
+        if (oldRecorder && oldRecorder.tap && oldRecorder.tap !== tap) oldRecorder.tap.close();
+        const recorder = new TapRecorder(video, cameraId, this.app.settings, this.app.cacheManager, stream, tap);
+        recorder.codec = camera.codec || 'auto';
         this.app.videoRecorders.set(cameraId, recorder);
 
         video.onloadedmetadata = async () => {
