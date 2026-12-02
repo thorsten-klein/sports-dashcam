@@ -133,6 +133,7 @@ class VideoRecorder extends BaseRecorder {
         this._intervalMs = VideoRecorder.TIMESLICE;
         this.mediaRecorder = null;
         this.rotationCanvas = null;
+        this.codec = 'auto'; // the codec chosen in Camera Settings
         this.updateMaxSegments();
     }
 
@@ -343,7 +344,12 @@ class VideoRecorder extends BaseRecorder {
     async _getMediaRecorderOptions(hasAudio = false) {
         const supported = (type) => MediaRecorder.isTypeSupported(type);
         const usable = (types) => types.find(t => supported(t) && VideoRecorder.canStream(t));
-        const [h264, ...others] = VideoRecorder.codecs(hasAudio);
+        const all = VideoRecorder.codecs(hasAudio);
+        // Chosen in Camera Settings: that one, if this browser can record it
+        const chosen = all.find(([name]) => name === { h264: 'H.264', vp8: 'VP8', vp9: 'VP9' }[this.codec]);
+        const forced = chosen && chosen[1].find(supported);
+        if (forced) return { mimeType: forced };
+        const [h264, ...others] = all;
         const first = usable(h264[1]);
         if (first) return { mimeType: first };
         for (const [, types, video] of others) {

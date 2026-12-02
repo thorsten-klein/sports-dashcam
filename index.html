@@ -468,12 +468,68 @@
             </div>
             <div class="dialog-content">
                 <div class="form-group">
+                    <label>What is sent</label>
+                    <div class="phone-settings-preview">
+                        <video id="phoneSettingsPreview" muted autoplay playsinline></video>
+                    </div>
+                    <small class="form-hint" id="phoneSendsInfo"></small>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="phoneResolution">Resolution</label>
+                        <select id="phoneResolution">
+                            <option value="480">480p</option>
+                            <option value="720">720p</option>
+                            <option value="1080">1080p</option>
+                            <option value="1440">1440p</option>
+                            <option value="2160">2160p</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="phoneFrameRate">Frame rate</label>
+                        <select id="phoneFrameRate">
+                            <option value="10">10 fps</option>
+                            <option value="15">15 fps</option>
+                            <option value="20">20 fps</option>
+                            <option value="24">24 fps</option>
+                            <option value="25">25 fps</option>
+                            <option value="30">30 fps</option>
+                            <option value="50">50 fps</option>
+                            <option value="60">60 fps</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="phoneRotation">Turn</label>
+                        <select id="phoneRotation">
+                            <option value="0">0°</option>
+                            <option value="90">90°</option>
+                            <option value="180">180°</option>
+                            <option value="270">270°</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="phoneCodec">Codec</label>
+                        <select id="phoneCodec">
+                            <option value="auto">Auto</option>
+                            <option value="h264">H.264</option>
+                            <option value="vp8">VP8</option>
+                            <option value="vp9">VP9</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="phoneMirrored">
+                        Mirror
+                    </label>
                     <label class="checkbox-label">
                         <input type="checkbox" id="phoneAudio">
                         Send microphone audio
                     </label>
                 </div>
-                <small class="form-hint">Resolution and frame rate are set on the PC, in the Camera Settings.</small>
+                <small class="form-hint">The same settings as in the Camera Settings on the PC. A change here goes to the PC, and the other way.</small>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="cancelPhoneSettings">Cancel</button>
@@ -697,6 +753,7 @@
                 </div>
                 </div>
                 <small class="form-hint form-row-hint">The phone sends this size and frame rate, or the closest its camera can do. Smaller is less work for this device: smoother, also while recording.</small>
+                <div class="phone-sends" id="cameraPhoneSends"></div>
                 </div>
                 <div class="form-group">
                     <label>Preview</label>
@@ -705,6 +762,16 @@
                         <div class="settings-preview-empty" id="cameraSettingsPreviewEmpty">No live picture</div>
                     </div>
                     <small class="form-hint codec-checks" id="cameraCodecChecks"></small>
+                </div>
+                <div class="form-group" id="editCameraCodecGroup">
+                    <label for="editCameraCodec">Codec</label>
+                    <select id="editCameraCodec">
+                        <option value="auto">Auto</option>
+                        <option value="h264">H.264</option>
+                        <option value="vp8">VP8</option>
+                        <option value="vp9">VP9</option>
+                    </select>
+                    <small class="form-hint">Auto: H.264 when this device can record it (phones and tablets with the GPU), else VP8. A phone camera sends in this codec too.</small>
                 </div>
                 <div class="form-group">
                     <label>Rotation</label>
@@ -1084,6 +1151,8 @@
     <script src="js/zip.js"></script>
     <script src="js/project-file.js"></script>
     <script src="js/video-recorder.js"></script>
+    <script src="js/stream-mux.js"></script>
+    <script src="js/phone-tap.js"></script>
     <script src="js/phone-camera.js"></script>
     <script src="js/toast-controller.js"></script>
     <script src="js/settings-controller.js"></script>

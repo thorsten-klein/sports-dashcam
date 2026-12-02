@@ -89,19 +89,34 @@ const PhoneCamera = {
 
     /** Move H.264 to the front of the video codec list. */
     preferH264(sdp) {
+        return PhoneCamera.preferCodec(sdp, 'H264');
+    },
+
+    /** The video codecs to pick in Camera Settings. 'auto': H.264 (most phones encode it with the GPU). */
+    CODECS: { auto: 'H264', h264: 'H264', vp8: 'VP8', vp9: 'VP9' },
+
+    /** An SDP transform that puts this codec (a CODECS key) first. */
+    codecTransform(codec) {
+        const name = PhoneCamera.CODECS[codec] || 'H264';
+        return (sdp) => PhoneCamera.preferCodec(sdp, name);
+    },
+
+    /** Put the codec `name` (e.g. "VP8") first in the video line of the SDP. */
+    preferCodec(sdp, name) {
         const lines = sdp.split('\r\n');
         const mIndex = lines.findIndex(line => line.startsWith('m=video'));
         if (mIndex === -1) return sdp;
 
-        const h264 = lines
-            .map(line => line.match(/^a=rtpmap:(\d+) H264\/90000/i))
+        const rtpmap = new RegExp(`^a=rtpmap:(\\d+) ${name}/90000`, 'i');
+        const wanted = lines
+            .map(line => line.match(rtpmap))
             .filter(Boolean)
             .map(match => match[1]);
-        if (h264.length === 0) return sdp;
+        if (wanted.length === 0) return sdp;
 
         const parts = lines[mIndex].split(' ');
-        const others = parts.slice(3).filter(p => !h264.includes(p));
-        lines[mIndex] = [...parts.slice(0, 3), ...h264, ...others].join(' ');
+        const others = parts.slice(3).filter(p => !wanted.includes(p));
+        lines[mIndex] = [...parts.slice(0, 3), ...wanted, ...others].join(' ');
         return lines.join('\r\n');
     }
 };
@@ -113,7 +128,7 @@ const PhoneCamera = {
  * destroyed peer are ignored. PeerJS even fires "disconnected" inside destroy().
  */
 class PhoneReceiver {
-    constructor(peerId, { onStream, onEnd, onStatus, onCapabilities = () => {}, onTurned = () => {} }) {
+    constructor(peerId, { onStream, onEnd, onStatus, onCapabilities = () => {}, onTurned = () => {}, onPhoneSettings = () => {} }) {
         this.peerId = peerId;
         this.onStream = onStream;
         this.onEnd = onEnd;
@@ -121,6 +136,7 @@ class PhoneReceiver {
         this.onCapabilities = onCapabilities; // the phone's camera can do this
         this.capabilities = null; // { height, frameRate }: the largest; null: not known
         this.onTurned = onTurned; // the phone turns its picture now like this
+        this.onPhoneSettings = onPhoneSettings; // settings changed on the phone
         this.turned = null; // { rotation, mirrored } the phone does; null: not known (it does nothing)
         this.lastStatus = '';
         this.peer = null;
@@ -154,9 +170,12 @@ class PhoneReceiver {
         if (peer) peer.destroy();
     }
 
-    /** Size, frame rate and turn the phone shall send, e.g. { height: 720, frameRate: 30, rotation: 90, mirrored: false }. */
-    setVideo({ height, frameRate, rotation = 0, mirrored = false }) {
-        this.video = { height: height || null, frameRate: frameRate || null, rotation, mirrored };
+    /**
+     * What the phone shall send, e.g. { height: 720, frameRate: 30, rotation: 90,
+     * mirrored: false, codec: 'h264' }. A new codec: the phone calls again.
+     */
+    setVideo({ height, frameRate, rotation = 0, mirrored = false, codec = 'auto' }) {
+        this.video = { height: height || null, frameRate: frameRate || null, rotation, mirrored, codec };
         this._sendSettings();
     }
 
@@ -172,6 +191,8 @@ class PhoneReceiver {
             if (message && message.type === 'capabilities') {
                 this.capabilities = { height: message.height || null, frameRate: message.frameRate || null };
                 this.onCapabilities(this.capabilities);
+            } else if (message && message.type === 'phoneSettings') {
+                this.onPhoneSettings(message);
             } else if (message && message.type === 'turned') {
                 const before = this.turned;
                 this.turned = { rotation: message.rotation || 0, mirrored: Boolean(message.mirrored) };
@@ -183,8 +204,10 @@ class PhoneReceiver {
 
     _sendSettings() {
         const conn = this.control;
-        const { height, frameRate, rotation = 0, mirrored = false } = this.video;
-        if (conn && conn.open && (height || frameRate || rotation || mirrored)) conn.send({ type: 'settings', height, frameRate, rotation, mirrored });
+        const { height, frameRate, rotation = 0, mirrored = false, codec = 'auto' } = this.video;
+        if (conn && conn.open && (height || frameRate || rotation || mirrored || codec !== 'auto')) {
+            conn.send({ type: 'settings', height, frameRate, rotation, mirrored, codec });
+        }
     }
 
     _openPeer() {
@@ -235,7 +258,14 @@ class PhoneReceiver {
         call.on('iceStateChanged', (state) => {
             if (state === 'failed' || state === 'closed' || state === 'disconnected') end();
         });
-        call.answer(undefined, { sdpTransform: PhoneCamera.preferH264 });
+        call.answer(undefined, { sdpTransform: PhoneCamera.codecTransform(this.video.codec) });
+        // Tap the phone's encoded frames to record them as they are. From the
+        // start: in Chrome a tap set later gets no frames.
+        const pc = call.peerConnection;
+        if (pc && PhoneTap.supported()) {
+            call.tap = new PhoneTap(pc);
+            pc.addEventListener('track', (event) => call.tap.add(event.receiver));
+        }
     }
 }
 
@@ -262,7 +292,7 @@ class PhoneSender {
         this.turnTrack = null; // the turned video track
     }
 
-    static DEFAULT_SETTINGS = { height: 1080, frameRate: 30, audio: true };
+    static DEFAULT_SETTINGS = { height: 1080, frameRate: 30, audio: true, codec: 'auto' };
 
     /** Open a camera. Without `deviceId`, use the back camera. */
     async getStream(deviceId = null) {
@@ -343,6 +373,32 @@ class PhoneSender {
         if (sender) await sender.replaceTrack(this.stream.getVideoTracks()[0]);
         this.sendTurned();
         this.onSettings(this.settings);
+    }
+
+    /**
+     * Settings changed on the phone: use them, and tell the PC (it shows and
+     * keeps them). The last change wins, on either side.
+     */
+    async applyLocal({ height, frameRate, rotation, mirrored, codec, audio }) {
+        // First tell the PC: a new codec or sound calls again, that closes the connection
+        const conn = this.control;
+        if (conn && conn.open) conn.send({ type: 'phoneSettings', height, frameRate, rotation, mirrored, codec });
+        if (audio !== this.settings.audio) await this.applySettings({ ...this.settings, audio });
+        await this.setVideo({ height, frameRate });
+        await this.setTurn({ rotation, mirrored });
+        this.setCodec(codec);
+    }
+
+    /** The video codec in the call, e.g. "H.264", from the WebRTC numbers; '' while not known. */
+    async usedCodec() {
+        const pc = this.call && this.call.peerConnection;
+        if (!pc) return '';
+        const stats = await pc.getStats();
+        let codec = '';
+        stats.forEach(report => {
+            if (report.type === 'outbound-rtp' && report.kind === 'video' && stats.get(report.codecId)) codec = stats.get(report.codecId).mimeType;
+        });
+        return codec ? VideoRecorder.codecName(codec) : '';
     }
 
     /** Tell the PC what this phone turns: it turns the rest. */
@@ -442,7 +498,7 @@ class PhoneSender {
         if (!this.peer) return;
         this._dropCall();
 
-        const call = this.peer.call(this.targetId, this.stream, { sdpTransform: PhoneCamera.preferH264 });
+        const call = this.peer.call(this.targetId, this.stream, { sdpTransform: PhoneCamera.codecTransform(this.settings.codec) });
         this.call = call;
         this.onStatus('Calling the PC...');
 
@@ -538,6 +594,15 @@ class PhoneSender {
         if (message.frameRate > 0) video.frameRate = message.frameRate;
         this.setVideo(video);
         this.setTurn({ rotation: message.rotation || 0, mirrored: Boolean(message.mirrored) });
+        this.setCodec(message.codec || 'auto');
+    }
+
+    /** Another codec: it is chosen when the call starts, so call again. */
+    setCodec(codec) {
+        if (codec === this.settings.codec) return;
+        this.settings = { ...this.settings, codec };
+        this.onSettings(this.settings);
+        if (this.stream) this._callLater(0);
     }
 
     /**
@@ -599,6 +664,7 @@ class PhoneSenderPage {
         this.stopBtn = document.getElementById('phoneSenderStop');
         this.wakeLock = null;
         this.cameraLabel = '';
+        this.codec = '';
 
         // Keep the top bar. Hide the dashboard.
         document.body.classList.add('sender-mode');
@@ -610,6 +676,8 @@ class PhoneSenderPage {
         });
         this.sender.settings = { ...this.sender.settings, ...this.loadSettings() };
         this.startBtn.addEventListener('click', () => this.start());
+        // The phone turned (or the size changed): show the new size
+        this.preview.addEventListener('resize', () => this.updateCameraInfo());
         this.switchBtn.addEventListener('click', () => this.switchCamera());
         this.stopBtn.addEventListener('click', () => this.stop());
 
@@ -630,9 +698,13 @@ class PhoneSenderPage {
         // Top bar: settings (resolution, frame rate, audio)
         this.settingsDialog = document.getElementById('phoneSettingsDialog');
         document.getElementById('settingsBtn').addEventListener('click', () => this.openSettings());
-        document.getElementById('closePhoneSettings').addEventListener('click', () => this.closeSettings());
-        document.getElementById('cancelPhoneSettings').addEventListener('click', () => this.closeSettings());
+        document.getElementById('closePhoneSettings').addEventListener('click', () => this.cancelSettings());
+        document.getElementById('cancelPhoneSettings').addEventListener('click', () => this.cancelSettings());
         document.getElementById('savePhoneSettings').addEventListener('click', () => this.saveSettings());
+        // Each change is used at once: the preview shows it, the PC gets it
+        for (const id of ['phoneResolution', 'phoneFrameRate', 'phoneRotation', 'phoneCodec', 'phoneMirrored', 'phoneAudio']) {
+            document.getElementById(id).addEventListener('change', () => this.applyDialog());
+        }
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible' && this.sender.stream) this.keepScreenOn();
         });
@@ -640,6 +712,14 @@ class PhoneSenderPage {
 
     setStatus(text) {
         this.status.textContent = text;
+        this.refreshCodec();
+    }
+
+    /** The codec is known once the call runs; it changes with a new call. */
+    async refreshCodec() {
+        this.codec = await this.sender.usedCodec();
+        this.updateCameraInfo();
+        if (this.settingsDialog.classList.contains('active')) this.showSent();
     }
 
     showRunning(running) {
@@ -665,10 +745,16 @@ class PhoneSenderPage {
         if (this.preview.srcObject) this.preview.play().catch(() => {});
     }
 
-    /** Camera name and real size, e.g. "camera2 2, facing back · 1920×1080 @ 30 fps". */
+    /**
+     * Camera name, real size and codec, e.g. "camera2 2, facing back · 1920×1080 @ 30 fps · H.264".
+     * The size of the shown picture: it changes when the phone turns.
+     */
     updateCameraInfo() {
-        const video = this.sender.stream ? this.sender.videoInfo() : '';
-        this.cameraInfo.textContent = [this.cameraLabel, video].filter(Boolean).join(' · ');
+        let video = this.sender.stream ? this.sender.videoInfo() : '';
+        const { videoWidth, videoHeight } = this.preview;
+        if (video && videoWidth) video = video.replace(/^\d+×\d+/, `${videoWidth}×${videoHeight}`);
+        const codec = this.sender.stream ? this.codec : '';
+        this.cameraInfo.textContent = [this.cameraLabel, video, codec].filter(Boolean).join(' · ');
     }
 
     /** The PC changed resolution, frame rate or turn: keep it, show the new size and picture. */
@@ -695,27 +781,81 @@ class PhoneSenderPage {
     }
 
     openSettings() {
-        document.getElementById('phoneAudio').checked = this.sender.settings.audio;
+        const { settings, turn } = this.sender;
+        const field = (id) => document.getElementById(id);
+        field('phoneResolution').value = String(settings.height);
+        field('phoneFrameRate').value = String(settings.frameRate);
+        field('phoneRotation').value = String(turn.rotation);
+        field('phoneMirrored').checked = turn.mirrored;
+        field('phoneCodec').value = settings.codec || 'auto';
+        field('phoneAudio').checked = settings.audio;
+        this.atOpen = this.dialogValues(); // Cancel goes back to these
+        this.showSent();
         this.settingsDialog.classList.add('active');
     }
 
-    closeSettings() {
-        this.settingsDialog.classList.remove('active');
+    dialogValues() {
+        const field = (id) => document.getElementById(id);
+        return {
+            height: Number(field('phoneResolution').value),
+            frameRate: Number(field('phoneFrameRate').value),
+            rotation: Number(field('phoneRotation').value),
+            mirrored: field('phoneMirrored').checked,
+            codec: field('phoneCodec').value,
+            audio: field('phoneAudio').checked
+        };
     }
 
-    async saveSettings() {
-        // Resolution and frame rate come from the PC (its Camera Settings)
-        const settings = { ...this.sender.settings, audio: document.getElementById('phoneAudio').checked };
-        this.closeSettings();
-        this.storeSettings(settings);
+    /** Use the values of the dialog now, and show the new picture. */
+    async applyDialog(values = this.dialogValues()) {
         try {
-            await this.sender.applySettings(settings);
+            await this.sender.applyLocal(values);
         } catch (error) {
             this.setStatus(`Could not apply settings: ${error.message}`);
             return;
         }
+        this.storeSettings(this.sender.settings);
         if (this.sender.stream) this.preview.srcObject = this.sender.stream;
         this.updateCameraInfo();
+        if (this.settingsDialog.classList.contains('active')) this.showSent();
+    }
+
+    /** Cancel: back to the values from when the dialog opened. */
+    async cancelSettings() {
+        const changed = JSON.stringify(this.dialogValues()) !== JSON.stringify(this.atOpen);
+        this.closeSettings();
+        if (changed) await this.applyDialog(this.atOpen);
+    }
+
+    /** The small preview: the picture as it is sent (turned, its shape), and its numbers. */
+    showSent() {
+        const preview = document.getElementById('phoneSettingsPreview');
+        const info = document.getElementById('phoneSendsInfo');
+        preview.srcObject = this.sender.stream;
+        const update = () => {
+            const camera = this.sender.cameraTrack();
+            const frameRate = camera && camera.getSettings().frameRate;
+            info.textContent = [
+                preview.videoWidth ? `${preview.videoWidth}×${preview.videoHeight}` : '',
+                frameRate ? `${Math.round(frameRate)} fps` : '',
+                this.codec
+            ].filter(Boolean).join(' · ') || 'Not sending yet';
+        };
+        preview.onloadedmetadata = update;
+        preview.onresize = update;
+        update();
+    }
+
+    closeSettings() {
+        this.settingsDialog.classList.remove('active');
+        document.getElementById('phoneSettingsPreview').srcObject = null;
+    }
+
+    /** Save: the values are in use already; keep them. */
+    async saveSettings() {
+        const values = this.dialogValues();
+        this.closeSettings();
+        await this.applyDialog(values);
     }
 
     async start() {
@@ -730,11 +870,15 @@ class PhoneSenderPage {
         this.updateCameraInfo();
         this.showRunning(true);
         this.keepScreenOn();
+        // The codec comes a moment after the call starts: look again now and then
+        clearInterval(this.codecTimer);
+        this.codecTimer = setInterval(() => this.refreshCodec(), 3000);
         await this.sender.start();
     }
 
     stop() {
         this.sender.stop();
+        clearInterval(this.codecTimer);
         this.preview.srcObject = null;
         this.updateCameraInfo();
         this.showRunning(false);

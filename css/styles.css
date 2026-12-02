@@ -2502,6 +2502,29 @@ input[type="range"]::-moz-range-thumb {
     display: flex;
 }
 
+/* Camera Settings: what the phone really sends */
+.phone-sends {
+    margin: -12px 0 20px;
+    padding: 8px 12px;
+    border-radius: var(--border-radius-sm);
+    background: rgba(14, 165, 233, 0.1);
+    color: var(--on-surface);
+    font-size: 13px;
+}
+
+/* Phone settings: small preview of the picture as it is sent */
+.phone-settings-preview {
+    display: flex;
+    justify-content: center;
+    background: #000000;
+    border-radius: var(--border-radius-sm);
+}
+
+.phone-settings-preview video {
+    max-width: 100%;
+    max-height: 160px;
+}
+
 #landscapeBtn.active {
     color: var(--primary-color);
 }
