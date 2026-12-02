@@ -2634,6 +2634,43 @@ input[type="range"]::-moz-range-thumb {
     font-size: 15px;
 }
 
+/* Phone held wide (low screen): text left, buttons right, all in one row */
+@media (orientation: landscape) and (max-height: 600px) {
+    .phone-sender-bar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-auto-columns: auto;
+        align-items: center;
+        column-gap: 8px;
+        row-gap: 0;
+        padding: 6px 12px;
+    }
+
+    .phone-sender-status,
+    .phone-sender-camera {
+        grid-column: 1;
+        width: auto;
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .phone-sender-status {
+        grid-row: 1;
+        font-size: 13px;
+    }
+
+    .phone-sender-camera {
+        grid-row: 2;
+    }
+
+    .phone-sender-bar .btn {
+        grid-row: 1 / span 2;
+        padding: 6px 12px;
+    }
+}
+
 .phone-preview {
     display: block;
     width: 100%;
