@@ -139,6 +139,10 @@ class FullVideoUI {
                 <div class="tag-content">
                     <div class="tag-header">
                         <div class="tag-title" title="${Utils.escapeHtml(video.filename || video.cameraName)}">${Utils.escapeHtml(video.filename || video.cameraName)}</div>
+                        <button class="tag-details" title="Details: all about this video">
+                            <span class="material-icons">info</span>
+                            <span>Details</span>
+                        </button>
                         <button class="tag-settings" title="Settings: name, field, notes">
                             <span class="material-icons">settings</span>
                         </button>
@@ -161,7 +165,25 @@ class FullVideoUI {
                         ${Utils.notesRow(video.notes)}
                     </div>
                 </div>
+                <div class="tag-item-actions">
+                    <button class="tag-open-editor" title="Open in the Editor, in fullscreen">
+                        <span class="material-icons">video_settings</span>
+                        <span>Open in Editor</span>
+                    </button>
+                </div>
             `;
+
+            // Open in the Editor (switches to the Editor tab), in fullscreen
+            item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
+                e.stopPropagation();
+                await this.app.editorUI.openFrom(this.playerItem(video), 'fullVideos');
+            });
+
+            // Details: the player dialog with all the information
+            item.querySelector('.tag-details').addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.openFullVideoPlayer(video);
+            });
 
             // Attach delete event listener
             item.querySelector('.tag-delete').addEventListener('click', async (e) => {
@@ -176,10 +198,10 @@ class FullVideoUI {
                 this.app.itemSettings.open(video, true);
             });
 
-            // Attach click event to open video player
+            // A click on the item plays it in fullscreen (not on its buttons)
             item.addEventListener('click', (e) => {
-                if (e.target.closest('.tag-delete, .tag-settings')) return;
-                this.openFullVideoPlayer(video);
+                if (e.target.closest('.tag-delete, .tag-settings, .tag-details, .tag-item-actions')) return;
+                this.app.playInFullscreen(this.playerItem(video));
             });
         }
 
@@ -226,8 +248,12 @@ class FullVideoUI {
     }
 
     async openFullVideoPlayer(video) {
-        // Reuse the same video player logic as tags
-        const fullVideoData = {
+        await this.app.openVideoPlayer(this.playerItem(video));
+    }
+
+    /** A full video as the player and the Editor want it (like a tag). */
+    playerItem(video) {
+        return {
             clipId: video.sessionId,
             filename: video.filename || `${video.cameraName} - Full Recording`,
             timestamp: video.timestamp,
@@ -238,8 +264,6 @@ class FullVideoUI {
             fullVideoId: video.id,
             labels: video.labels || []
         };
-
-        await this.app.openVideoPlayer(fullVideoData);
     }
 
     updateFullVideosEmptyState() {

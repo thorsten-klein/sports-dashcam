@@ -38,6 +38,8 @@ test.describe('Camera video fullscreen', () => {
         await button.click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
         await expect(container).toHaveClass(/camera-fullscreen/);
+        // No reload button over the picture: it could look like a turn button
+        await expect(page.locator(`#reload-${id}`)).toBeHidden();
         // The whole window (in fullscreen it can differ from the set viewport).
         // Wait for the layout: the window grows to the screen a moment later.
         await expect.poll(async () => {
@@ -56,6 +58,7 @@ test.describe('Camera video fullscreen', () => {
         await expect(container).not.toHaveClass(/camera-fullscreen/);
         await expect(button.locator('.material-icons')).toHaveText('fullscreen');
         await expect(button).toHaveAttribute('title', 'Fullscreen');
+        await expect(page.locator(`#reload-${id}`)).toBeVisible();
     });
 
     test('page already fullscreen: no new fullscreen, and it stays', async ({ page }) => {
@@ -415,6 +418,95 @@ test.describe('Camera video fullscreen', () => {
         expect(await page.evaluate((i) => window.sportsDashcamApp.cameraManager.getCamera(i).codec, id)).toBe('vp8');
         await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.recordingStartTimes.get(i), id)).toBeGreaterThan(start);
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos().filter(v => v.type !== 'in-progress').length)).toBe(1);
+        await page.locator('#startRecordingBtn').click();
+    });
+
+    test('the pin keeps the controls; kept for the next time', async ({ page }) => {
+        await enter(page);
+        const container = page.locator(`#video-container-${id}`);
+        const pin = page.locator('.timeshift-pin');
+        // The first button, at the left
+        expect(await page.locator('.timeshift-bar > *').first().getAttribute('class')).toBe('timeshift-pin');
+        await page.evaluate(() => { TimeshiftPlayer.HIDE_AFTER = 300; });
+        await pin.click();
+        await expect(pin).toHaveClass(/active/);
+        expect(await page.evaluate(() => localStorage.getItem('sportsDashcam_timeshiftPinned'))).toBe('1');
+        await page.waitForTimeout(600);
+        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+        // A tap does not hide them either
+        await tap(page, 'left', 1);
+        await page.waitForTimeout(600);
+        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+
+        // Next time: still pinned
+        await page.locator(`#fullscreen-${id}`).click();
+        await enter(page);
+        await expect(pin).toHaveClass(/active/);
+        // Unpinned: they hide again
+        await pin.click();
+        await expect(pin).not.toHaveClass(/active/);
+        await expect(container).toHaveClass(/timeshift-controls-hidden/);
+
+        // Storage broken: no error, not pinned
+        const broken = await page.evaluate(() => {
+            const get = Storage.prototype.getItem;
+            const set = Storage.prototype.setItem;
+            Storage.prototype.getItem = () => { throw new Error('no'); };
+            Storage.prototype.setItem = () => { throw new Error('no'); };
+            const stored = TimeshiftPlayer.storedPin();
+            window.sportsDashcamApp.cameraController.timeshift.setPinned(true);
+            Storage.prototype.getItem = get;
+            Storage.prototype.setItem = set;
+            return stored;
+        });
+        expect(broken).toBe(false);
+    });
+
+    test('top left: name and recording; top right: Record like the top bar', async ({ page }) => {
+        await enter(page);
+        const title = page.locator('.timeshift-title');
+        const record = page.locator('.timeshift-record');
+        await expect(title.locator('.timeshift-name')).toHaveText('Cam');
+        await expect(title.locator('.timeshift-rec-text')).toBeHidden();
+        await expect(record).toContainText('Record');
+        await expect(record).toBeEnabled();
+
+        // Record from the fullscreen: this camera records, the button says Stop
+        await record.click();
+        await expect(title.locator('.timeshift-rec-text')).toBeVisible();
+        await expect(page.locator(`#recording-indicator-${id}`)).toBeHidden(); // the card's own dot: not twice
+        await expect(record).toContainText('Stop');
+        await expect(record).toHaveClass(/recording/);
+        // Tag buttons at the top, while recording; a tag stays on the live picture
+        const tags = page.locator('.timeshift-tag');
+        await expect(tags).toHaveText(['A', 'B', 'C', 'D']);
+        await tags.nth(1).click();
+        await expect(page.locator('.timeshift-flash')).toHaveText('Tagged B');
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().map(t => t.label))).toEqual(['B']);
+        await expect(page.locator('#tagsTabContent')).toBeHidden();
+        await expect(page.locator(`#video-container-${id}`)).toHaveClass(/camera-fullscreen/);
+        await expect(page.locator('.timeshift-tags')).toBeVisible();
+
+        await record.click();
+        await expect(record).toContainText('Record');
+        await expect(title.locator('.timeshift-rec-text')).toBeHidden();
+        await expect(page.locator('.timeshift-tags')).toBeHidden();
+
+        // Hidden with the controls; the name stays
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls());
+        await expect(record).toHaveCSS('opacity', '0');
+        await expect(title).toHaveCSS('opacity', '1');
+    });
+
+    test('a tag right after the start: the length of the video there is, not 10 + 2 s', async ({ page }) => {
+        await page.locator('#startRecordingBtn').click();
+        await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.videoRecorders.get(i).isRecording, id)).toBe(true);
+        await page.waitForTimeout(1000);
+        await page.evaluate(() => window.sportsDashcamApp.recordingController.tagAllRecordingCameras('A'));
+        const tag = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0]);
+        expect(tag.preTagDuration).toBeGreaterThanOrEqual(0.5);
+        expect(tag.preTagDuration).toBeLessThan(2.5);
+        expect(tag.duration).toBeCloseTo(tag.preTagDuration + 2, 1);
         await page.locator('#startRecordingBtn').click();
     });
 

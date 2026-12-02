@@ -139,10 +139,9 @@ class TapRecorder extends VideoRecorder {
         this.stopped = this.tap.stop();
     }
 
-    /** "H.264 (from the phone)": stored as the phone sent it. */
+    /** "H.264": stored as the phone sent it. */
     async codecLabel() {
         if (!this.canTap) return super.codecLabel();
-        const codec = this.tapCodec || await this.tap.codec();
-        return `${VideoRecorder.codecName(codec)} (from the phone)`;
+        return VideoRecorder.codecName(this.tapCodec || await this.tap.codec());
     }
 }

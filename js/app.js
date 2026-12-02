@@ -950,7 +950,24 @@ class SportsDashcamApp {
         await this.openVideoPlayer(tag);
         const video = document.getElementById('videoPlayer');
         const mjpeg = document.getElementById('mjpegPlayerContainer');
-        const target = mjpeg || video;
+        // A video gets our own bar (pin, stay open): the browser's bar cannot
+        let wrapper = null;
+        let controls = null;
+        if (video) {
+            wrapper = document.createElement('div');
+            wrapper.className = 'fsc-wrapper';
+            wrapper.id = 'videoPlayerFullscreen';
+            video.parentNode.insertBefore(wrapper, video);
+            wrapper.appendChild(video);
+            video.controls = false;
+            controls = new FullscreenControls(wrapper, video, () => document.exitFullscreen().catch(() => {}), async () => {
+                // Close the player, then the same video in the Editor, in fullscreen.
+                // Closing the Editor goes back to the list.
+                await done();
+                await this.editorUI.openFrom(tag, tag.isFullVideo ? 'fullVideos' : 'tags');
+            });
+        }
+        const target = mjpeg || wrapper;
         // The app may be fullscreen already. It stays so after the tag.
         const appFullscreen = Boolean(document.fullscreenElement);
         const entered = new Promise(resolve => {
@@ -961,18 +978,39 @@ class SportsDashcamApp {
                 resolve(Boolean(target) && document.fullscreenElement === target);
             }, { once: true });
         });
+        // Back to the normal player: its own bar again
+        const unwrap = () => {
+            if (!controls) return;
+            controls.destroy();
+            wrapper.replaceWith(video);
+            video.controls = true;
+            controls = null;
+        };
         if (mjpeg) document.getElementById('mjpegFullscreenBtn').click(); // the player's own fullscreen
-        else if (video) video.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+        else if (video) wrapper.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
         if (!(video || mjpeg) || !(await entered)) {
+            unwrap();
             dialog.classList.remove('fullscreen-only');
             return;
         }
 
-        const done = () => {
+        // At the end: close. With "repeat" a video loops (no end); MJPEG starts again.
+        const ended = () => {
+            if (mjpeg && FullscreenControls.stored(FullscreenControls.REPEAT_KEY)) {
+                document.getElementById('mjpegFirst').click();
+                document.getElementById('mjpegPlayPause').click();
+                return;
+            }
+            done();
+        };
+        const done = async () => {
             document.removeEventListener('fullscreenchange', onChange);
-            if (video) video.removeEventListener('ended', done);
-            // Only the video leaves fullscreen: the app's fullscreen comes back
-            if (document.fullscreenElement === target) document.exitFullscreen().catch(() => {});
+            if (video) video.removeEventListener('ended', ended);
+            // Only the video leaves fullscreen: the app's fullscreen comes back.
+            // First leave, then take the wrapper away: a removed fullscreen
+            // element would end all fullscreen, also the app's.
+            if (document.fullscreenElement === target) await document.exitFullscreen().catch(() => {});
+            unwrap();
             this.closeVideoPlayer();
             dialog.classList.remove('fullscreen-only');
             // The browser left all fullscreen at once (Back on Android): the app goes back in
@@ -984,10 +1022,10 @@ class SportsDashcamApp {
         const onChange = () => { if (document.fullscreenElement !== target) done(); };
         document.addEventListener('fullscreenchange', onChange);
         if (video) {
-            video.addEventListener('ended', done);
+            video.addEventListener('ended', ended);
             video.play().catch(() => {});
         } else {
-            this.onPlayerEnded = done;
+            this.onPlayerEnded = ended;
             const playButton = document.getElementById('mjpegPlayPause');
             if (playButton.title === 'Play') playButton.click();
         }
@@ -1004,6 +1042,8 @@ class SportsDashcamApp {
         video.addEventListener('pointerup', (e) => {
             const start = down;
             down = null;
+            // In fullscreen our own bar counts the taps (double tap jumps)
+            if (video.closest('.fsc-wrapper')) return;
             // Moved: scrolling, not a tap
             if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) return;
             if (e.clientY > video.getBoundingClientRect().bottom - SportsDashcamApp.CONTROL_BAR) return;
@@ -1171,6 +1211,9 @@ class SportsDashcamApp {
                                 <span class="material-icons">last_page</span>
                             </button>
                         </div>
+                        <button id="mjpegRepeatBtn" class="mjpeg-control-btn" title="Repeat in fullscreen: play again at the end">
+                            <span class="material-icons">repeat</span>
+                        </button>
                         <button id="mjpegFullscreenBtn" class="mjpeg-control-btn" title="Fullscreen" style="margin-left: 8px;">
                             <span class="material-icons">fullscreen</span>
                         </button>
@@ -1197,6 +1240,14 @@ class SportsDashcamApp {
         const playerContainer = document.getElementById('mjpegPlayerContainer');
         const controlsPanel = document.getElementById('mjpegControls');
         const fullscreenBtn = document.getElementById('mjpegFullscreenBtn');
+        // Repeat in "play in fullscreen" (kept, like in the video bar)
+        const repeatBtn = document.getElementById('mjpegRepeatBtn');
+        const showRepeat = () => repeatBtn.classList.toggle('active', FullscreenControls.stored(FullscreenControls.REPEAT_KEY));
+        repeatBtn.addEventListener('click', () => {
+            FullscreenControls.store(FullscreenControls.REPEAT_KEY, !FullscreenControls.stored(FullscreenControls.REPEAT_KEY));
+            showRepeat();
+        });
+        showRepeat();
         const rotateBtn = document.getElementById('mjpegRotateBtn');
         const speedBtn = document.getElementById('mjpegSpeedBtn');
         const speedPanel = document.getElementById('mjpegSpeedPanel');

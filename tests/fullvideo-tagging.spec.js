@@ -50,7 +50,7 @@ test.describe('Tag scenes from full videos', () => {
 
     async function openFullVideo(page) {
         await page.locator('#fullVideosTab').click();
-        await page.locator('#fullVideosList .tag-item').first().click({ position: { x: 20, y: 20 } });
+        await page.locator('#fullVideosList .tag-item .tag-details').first().click();
         await expect(page.locator('#videoPlayerDialog')).toHaveClass(/active/);
     }
 
@@ -93,7 +93,7 @@ test.describe('Tag scenes from full videos', () => {
         // The clip plays
         await page.locator('#closeVideoPlayer').click();
         await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item').first().click({ position: { x: 300, y: 20 } });
+        await page.locator('#tagsList .tag-item .tag-details').first().click();
         await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
         // Tag clips have no tag buttons; Download is back in the actions
         await expect(page.locator('#playerTagButtons')).toBeHidden();
@@ -349,7 +349,7 @@ test.describe('Change the label of a tag in the player', () => {
     test('clicking the badge opens a dialog to change the label', async ({ page }) => {
         const id = await addTag(page, 'A');
         await page.locator('#tagsTab').click();
-        await page.locator(`#tag-${id}`).click({ position: { x: 300, y: 20 } });
+        await page.locator(`#tag-${id} .tag-details`).click();
         const badge = page.locator('#videoPlayerTitle .tag-category-indicator');
         await expect(badge).toHaveText('A');
 

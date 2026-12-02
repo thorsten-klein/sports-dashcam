@@ -228,10 +228,12 @@ class RecordingController {
             // Create tag with metadata first
             const tagData = {
                 filename,
-                duration: totalDuration,
+                // Until the clip is made: the video there can be (less right after the start)
+                duration: actualPreTagDuration / 1000 + this.app.settings.postTagDuration,
                 segments: recorder.segments.length,
                 size: 0,
-                preTagDuration: this.app.settings.preTagDuration,
+                // The real time before the tag: where it is in the clip
+                preTagDuration: Math.round(actualPreTagDuration / 100) / 10,
                 postTagDuration: this.app.settings.postTagDuration,
                 clipId,
                 tagTimestamp,
@@ -245,7 +247,8 @@ class RecordingController {
             this.app.tagUI.renderTag(tag);
             this.app.tagUI.updateTagsEmptyState();
             this.updateTagButtonVisibility();
-            this.app.switchTab('tags');
+            // In the camera fullscreen: stay on the live picture
+            if (!this.app.cameraController.videoFullscreenId) this.app.switchTab('tags');
 
             // Wait for postTag duration before creating clip
             setTimeout(async () => {

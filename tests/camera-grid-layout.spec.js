@@ -246,3 +246,34 @@ test.describe('Camera Grid Layout', () => {
     expect(cameraBox.width).toBe(400);
   });
 });
+
+test.describe('Add Camera box', () => {
+    test('has the size of the camera cards, also when a card changes', async ({ page }) => {
+        await page.goto('/');
+        await page.evaluate(() => localStorage.clear());
+        await page.reload();
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        const id = await page.evaluate(() => {
+            const app = window.sportsDashcamApp;
+            const c = app.cameraManager.addCamera('Cam1', 'http://localhost:8900/stream');
+            app.cameraController.renderCamera(c);
+            app.cameraController.updateEmptyState();
+            return c.id;
+        });
+        const sizes = () => page.evaluate((i) => {
+            const card = document.getElementById(`camera-${i}`);
+            const add = document.getElementById('addCameraCard');
+            return [card.offsetWidth, card.offsetHeight, add.offsetWidth, add.offsetHeight];
+        }, id);
+        await expect.poll(async () => { const s = await sizes(); return s[1] === s[3] && s[0] === s[2]; }).toBe(true);
+        // The card grows (e.g. a turned camera): the box follows
+        await page.evaluate((i) => { document.getElementById(`camera-${i}`).style.height = '520px'; }, id);
+        await expect.poll(async () => (await sizes())[3]).toBe(520);
+        // No camera left: nothing to measure
+        await page.evaluate((i) => {
+            document.getElementById(`camera-${i}`).remove();
+            window.sportsDashcamApp.cameraController.matchAddCardSize();
+        }, id);
+    });
+});

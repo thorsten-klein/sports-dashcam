@@ -14,6 +14,7 @@
 class TimeshiftPlayer {
     static TAP_WINDOW = 300;    // ms to wait for one more tap
     static HIDE_AFTER = 3000;   // ms until the controls hide
+    static PIN_KEY = 'sportsDashcam_timeshiftPinned';
     static AHEAD = 20000;       // ms of video to have loaded ahead
     static KEEP = 30000;        // ms of played video to keep in memory
     static FREE_STEP = 10000;   // ms; free played video in steps this big
@@ -47,7 +48,18 @@ class TimeshiftPlayer {
             <img class="timeshift-media timeshift-frame hidden" alt="">
             <div class="timeshift-taps"></div>
             <div class="timeshift-flash hidden"></div>
+            <div class="timeshift-title">
+                <span class="timeshift-rec-dot"></span>
+                <span class="timeshift-name"></span>
+                <span class="timeshift-rec-text">REC</span>
+            </div>
+            <div class="timeshift-tags"></div>
+            <button class="timeshift-record" title="Start Recording">
+                <span class="material-icons">fiber_manual_record</span>
+                <span class="timeshift-record-label">Record</span>
+            </button>
             <div class="timeshift-bar">
+                <button class="timeshift-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
                 <button class="timeshift-play" title="Pause"><span class="material-icons">pause</span></button>
                 <span class="timeshift-time">LIVE</span>
                 <input class="timeshift-progress" type="range" min="0" max="1" step="100" value="1" aria-label="Position">
@@ -61,12 +73,21 @@ class TimeshiftPlayer {
         this.timeEl = this.layer.querySelector('.timeshift-time');
         this.progress = this.layer.querySelector('.timeshift-progress');
         this.liveBtn = this.layer.querySelector('.timeshift-live');
+        this.pinBtn = this.layer.querySelector('.timeshift-pin');
+        this.recordBtn = this.layer.querySelector('.timeshift-record');
+        this.titleEl = this.layer.querySelector('.timeshift-title');
+        this.tagsEl = this.layer.querySelector('.timeshift-tags');
+        // Like the Record button of the top bar (hidden in fullscreen): all cameras
+        this.recordBtn.addEventListener('click', () => this.app.recordingController.toggleRecordingAll());
+        this.pinned = TimeshiftPlayer.storedPin();
 
         // No click here may reach the video box (it shows error details)
         this.layer.addEventListener('click', (e) => e.stopPropagation());
         this.layer.querySelector('.timeshift-taps').addEventListener('click', (e) => this.onTap(e));
         this.playBtn.addEventListener('click', () => this.togglePlay());
         this.liveBtn.addEventListener('click', () => this.goLive());
+        this.pinBtn.addEventListener('click', () => this.setPinned(!this.pinned));
+        this.setPinned(this.pinned);
         this.progress.addEventListener('input', () => this.seekTo(Number(this.progress.value)));
         this.video.addEventListener('timeupdate', () => this.onVideoTime());
         this.video.addEventListener('ended', () => this.onFileEnd());
@@ -121,7 +142,29 @@ class TimeshiftPlayer {
         }, TimeshiftPlayer.TAP_WINDOW);
     }
 
+    /** Pinned: the controls stay (no hiding, also not with a tap). Kept for the next time. */
+    setPinned(on) {
+        this.pinned = on;
+        this.pinBtn.classList.toggle('active', on);
+        this.pinBtn.title = on ? 'Pinned: tap to let the controls hide again' : 'Pin: the controls stay';
+        try {
+            localStorage.setItem(TimeshiftPlayer.PIN_KEY, on ? '1' : '');
+        } catch (error) {
+            // Only a convenience
+        }
+        this.showControls();
+    }
+
+    static storedPin() {
+        try {
+            return localStorage.getItem(TimeshiftPlayer.PIN_KEY) === '1';
+        } catch (error) {
+            return false;
+        }
+    }
+
     toggleControls() {
+        if (this.pinned) return;
         if (this.container.classList.contains('timeshift-controls-hidden')) {
             this.showControls();
         } else {
@@ -133,7 +176,7 @@ class TimeshiftPlayer {
     showControls() {
         this.container.classList.remove('timeshift-controls-hidden');
         clearTimeout(this.hideTimer);
-        if (this.playing) {
+        if (this.playing && !this.pinned) {
             this.hideTimer = setTimeout(() => this.container.classList.add('timeshift-controls-hidden'),
                 TimeshiftPlayer.HIDE_AFTER);
         }
@@ -523,6 +566,7 @@ class TimeshiftPlayer {
 
     render() {
         const now = Date.now();
+        this.renderRecord();
         this.playBtn.querySelector('.material-icons').textContent = this.playing ? 'pause' : 'play_arrow';
         this.playBtn.title = this.playing ? 'Pause' : 'Play';
         this.liveBtn.classList.toggle('is-live', this.live);
@@ -531,6 +575,49 @@ class TimeshiftPlayer {
         this.progress.max = now;
         this.progress.value = this.live ? now : this.position;
         this.progress.disabled = this.oldest === null;
+    }
+
+    /**
+     * Top left: the camera name and if this camera records (red dot, REC).
+     * Top right: the Record button shows what the top bar's one shows.
+     */
+    renderRecord() {
+        const camera = this.app.cameraManager.getCamera(this.cameraId);
+        const recorder = this.app.videoRecorders.get(this.cameraId);
+        this.titleEl.querySelector('.timeshift-name').textContent = camera ? camera.name : '';
+        this.titleEl.classList.toggle('recording', Boolean(recorder && recorder.isRecording));
+
+        const top = document.getElementById('startRecordingBtn');
+        const recording = top.classList.contains('recording');
+        this.recordBtn.classList.toggle('recording', recording);
+        this.recordBtn.disabled = top.disabled;
+        this.recordBtn.title = recording ? 'Stop Recording' : 'Start Recording';
+        this.recordBtn.querySelector('.material-icons').textContent = recording ? 'stop' : 'fiber_manual_record';
+        this.recordBtn.querySelector('.timeshift-record-label').textContent = recording ? 'Stop' : 'Record';
+        this.renderTags(recording);
+    }
+
+    /**
+     * Top middle, only while recording: the tag buttons A, B, ... like the
+     * tag bar (it tags all recording cameras). They stay when the controls hide.
+     */
+    renderTags(recording) {
+        this.tagsEl.classList.toggle('hidden', !recording);
+        const count = this.app.settings.tagLabelCount || 4;
+        if (this.tagsEl.childElementCount === count) return;
+        this.tagsEl.innerHTML = '';
+        Object.entries(SportsDashcamApp.TAG_COLORS).slice(0, count).forEach(([label, color]) => {
+            const button = document.createElement('button');
+            button.className = 'timeshift-tag';
+            button.textContent = label;
+            button.style.backgroundColor = color;
+            button.title = `Tag ${label}`;
+            button.addEventListener('click', () => {
+                this.app.recordingController.tagAllRecordingCameras(label);
+                this.flash(`Tagged ${label}`);
+            });
+            this.tagsEl.appendChild(button);
+        });
     }
 
     /** 75000 → "1:15" */
