@@ -2643,7 +2643,8 @@ input[type="range"]::-moz-range-thumb {
         align-items: center;
         column-gap: 8px;
         row-gap: 0;
-        padding: 6px 12px;
+        /* Room for the camera notch: at least 32 px right, or the phone's own safe area */
+        padding: 6px max(32px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
     }
 
     .phone-sender-status,
