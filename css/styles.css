@@ -1094,9 +1094,117 @@ body {
     align-items: center;
 }
 
+/* Camera fullscreen: a bigger leave button, with room for the notch on the right */
+.camera-fullscreen .video-fullscreen-btn {
+    width: 48px;
+    height: 48px;
+    right: max(32px, env(safe-area-inset-right));
+    bottom: 8px;
+}
+
+.camera-fullscreen .video-fullscreen-btn .material-icons {
+    font-size: 30px;
+}
+
+/* The bar ends before the button */
+.camera-fullscreen .timeshift-bar {
+    padding-right: calc(max(32px, env(safe-area-inset-right)) + 60px);
+}
+
+/* Camera fullscreen: its title shows the recording; no second dot from the card */
+.camera-fullscreen .video-recording-indicator {
+    display: none;
+}
+
 /* Camera fullscreen: no reload button over the picture. It looks like a turn button. (It stays on the card.) */
 .camera-fullscreen .video-reload-btn {
     display: none;
+}
+
+/* Camera fullscreen, top left: name, and if it records. Always shown. */
+.timeshift-title {
+    position: absolute;
+    top: 12px;
+    left: max(12px, env(safe-area-inset-left));
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100% - 160px);
+    padding: 6px 12px;
+    border-radius: 16px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #ffffff;
+    font-size: 14px;
+    pointer-events: none;
+}
+
+.timeshift-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.timeshift-rec-dot {
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #9ca3af;
+}
+
+.timeshift-rec-text {
+    display: none;
+    color: #f44336;
+    font-weight: 700;
+    font-size: 12px;
+}
+
+.timeshift-title.recording .timeshift-rec-dot {
+    background: #f44336;
+    animation: rec-pulse 1.2s ease-in-out infinite;
+}
+
+.timeshift-title.recording .timeshift-rec-text {
+    display: inline;
+}
+
+@keyframes rec-pulse {
+    50% { opacity: 0.3; }
+}
+
+/* Record in the camera fullscreen: top right, like the top bar's button */
+.timeshift-record {
+    position: absolute;
+    top: 12px;
+    right: max(12px, env(safe-area-inset-right));
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 14px 0 10px;
+    border: none;
+    border-radius: 20px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #f44336;
+    font: inherit;
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.timeshift-record-label {
+    color: #ffffff;
+    font-size: 14px;
+}
+
+.timeshift-record.recording {
+    background: rgba(244, 67, 54, 0.25);
+}
+
+.timeshift-record:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
 }
 
 /* Pin: the controls stay. Lit when on. */
@@ -1162,6 +1270,7 @@ body {
 }
 
 /* Tap: hide the controls */
+.timeshift-controls-hidden .timeshift-record,
 .timeshift-controls-hidden .timeshift-bar,
 .timeshift-controls-hidden .video-fullscreen-btn,
 .timeshift-controls-hidden .video-reload-btn {

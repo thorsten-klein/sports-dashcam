@@ -48,6 +48,15 @@ class TimeshiftPlayer {
             <img class="timeshift-media timeshift-frame hidden" alt="">
             <div class="timeshift-taps"></div>
             <div class="timeshift-flash hidden"></div>
+            <div class="timeshift-title">
+                <span class="timeshift-rec-dot"></span>
+                <span class="timeshift-name"></span>
+                <span class="timeshift-rec-text">REC</span>
+            </div>
+            <button class="timeshift-record" title="Start Recording">
+                <span class="material-icons">fiber_manual_record</span>
+                <span class="timeshift-record-label">Record</span>
+            </button>
             <div class="timeshift-bar">
                 <button class="timeshift-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
                 <button class="timeshift-play" title="Pause"><span class="material-icons">pause</span></button>
@@ -64,6 +73,10 @@ class TimeshiftPlayer {
         this.progress = this.layer.querySelector('.timeshift-progress');
         this.liveBtn = this.layer.querySelector('.timeshift-live');
         this.pinBtn = this.layer.querySelector('.timeshift-pin');
+        this.recordBtn = this.layer.querySelector('.timeshift-record');
+        this.titleEl = this.layer.querySelector('.timeshift-title');
+        // Like the Record button of the top bar (hidden in fullscreen): all cameras
+        this.recordBtn.addEventListener('click', () => this.app.recordingController.toggleRecordingAll());
         this.pinned = TimeshiftPlayer.storedPin();
 
         // No click here may reach the video box (it shows error details)
@@ -551,6 +564,7 @@ class TimeshiftPlayer {
 
     render() {
         const now = Date.now();
+        this.renderRecord();
         this.playBtn.querySelector('.material-icons').textContent = this.playing ? 'pause' : 'play_arrow';
         this.playBtn.title = this.playing ? 'Pause' : 'Play';
         this.liveBtn.classList.toggle('is-live', this.live);
@@ -559,6 +573,25 @@ class TimeshiftPlayer {
         this.progress.max = now;
         this.progress.value = this.live ? now : this.position;
         this.progress.disabled = this.oldest === null;
+    }
+
+    /**
+     * Top left: the camera name and if this camera records (red dot, REC).
+     * Top right: the Record button shows what the top bar's one shows.
+     */
+    renderRecord() {
+        const camera = this.app.cameraManager.getCamera(this.cameraId);
+        const recorder = this.app.videoRecorders.get(this.cameraId);
+        this.titleEl.querySelector('.timeshift-name').textContent = camera ? camera.name : '';
+        this.titleEl.classList.toggle('recording', Boolean(recorder && recorder.isRecording));
+
+        const top = document.getElementById('startRecordingBtn');
+        const recording = top.classList.contains('recording');
+        this.recordBtn.classList.toggle('recording', recording);
+        this.recordBtn.disabled = top.disabled;
+        this.recordBtn.title = recording ? 'Stop Recording' : 'Start Recording';
+        this.recordBtn.querySelector('.material-icons').textContent = recording ? 'stop' : 'fiber_manual_record';
+        this.recordBtn.querySelector('.timeshift-record-label').textContent = recording ? 'Stop' : 'Record';
     }
 
     /** 75000 → "1:15" */

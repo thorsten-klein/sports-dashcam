@@ -462,6 +462,31 @@ test.describe('Camera video fullscreen', () => {
         expect(broken).toBe(false);
     });
 
+    test('top left: name and recording; top right: Record like the top bar', async ({ page }) => {
+        await enter(page);
+        const title = page.locator('.timeshift-title');
+        const record = page.locator('.timeshift-record');
+        await expect(title.locator('.timeshift-name')).toHaveText('Cam');
+        await expect(title.locator('.timeshift-rec-text')).toBeHidden();
+        await expect(record).toContainText('Record');
+        await expect(record).toBeEnabled();
+
+        // Record from the fullscreen: this camera records, the button says Stop
+        await record.click();
+        await expect(title.locator('.timeshift-rec-text')).toBeVisible();
+        await expect(page.locator(`#recording-indicator-${id}`)).toBeHidden(); // the card's own dot: not twice
+        await expect(record).toContainText('Stop');
+        await expect(record).toHaveClass(/recording/);
+        await record.click();
+        await expect(record).toContainText('Record');
+        await expect(title.locator('.timeshift-rec-text')).toBeHidden();
+
+        // Hidden with the controls; the name stays
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls());
+        await expect(record).toHaveCSS('opacity', '0');
+        await expect(title).toHaveCSS('opacity', '1');
+    });
+
     test('MJPEG: a gap or a newer seek', async ({ page }) => {
         // Frames 100 s ago and 10 s ago, nothing in between
         await addFrames(page, [100000, 10000]);
