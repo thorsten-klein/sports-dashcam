@@ -144,8 +144,8 @@ test.describe('Editor fullscreen turns the screen', () => {
             return ui.shownStart(ui.drawing.freezes[0]) / ui.totalTime();
         });
         expect(Math.abs(box.x - (bar.x + bar.width * at))).toBeLessThan(12);
-        expect(box.y + box.height / 2).toBeLessThan(bar.y + 2);
-        expect(box.y + box.height).toBeGreaterThan(bar.y - 12);
+        // Right on the track: 30 px of clear touch area above it
+        expect(Math.abs(box.y + box.height - (bar.y + 30))).toBeLessThanOrEqual(1);
 
         await mark.click();
         await expect.poll(() => page.evaluate(() => {

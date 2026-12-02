@@ -51,6 +51,22 @@ body {
     overscroll-behavior: none;
 }
 
+/* A long press marks no text and opens no text menu, anywhere. Text fields
+   still work; the phone link and the error log can be copied. */
+body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+}
+
 html {
     background-color: var(--background);
     color-scheme: dark;
@@ -3584,7 +3600,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* The editor's progress bars: our own track, the same in all browsers.
-   24 px high to touch; the track is the middle 12 px (the content box).
+   The track is the 12 px content box. The padding is a clear area to touch
+   and slide: up to the video and down to the buttons.
    --fill: how much is played (set by the editor). */
 .editor-seek,
 .editor-stage-seek {
@@ -3597,7 +3614,7 @@ input[type="range"]::-moz-range-thumb {
     padding: 6px 0;
     border: none;
     background: linear-gradient(to right, var(--primary-color) var(--fill, 0%), rgba(255, 255, 255, 0.25) var(--fill, 0%)) content-box;
-    cursor: pointer;
+    pointer-events: none; /* the editor handles the pointer (see watchSeekBar) */
 }
 
 .editor-seek::-webkit-slider-runnable-track,
@@ -3613,7 +3630,9 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .editor-seek {
-    margin: 14px 0 8px;
+    height: 46px;
+    padding: 20px 0 14px; /* from the video down to the buttons */
+    margin: 0;
 }
 
 /* Button on the picture: only the video (with its drawings) in fullscreen */
@@ -3716,16 +3735,19 @@ input[type="range"]::-moz-range-thumb {
 
 /* Video fullscreen: the freeze markers on the progress bar, a bit bigger */
 .editor-stage-timeline .editor-markers {
-    top: 6px; /* the track's top (its padding) */
+    top: 6px; /* the track's top: 30 px padding, 24 px of it above the row */
 }
 
 .editor-stage-timeline .editor-marker {
     height: 10px;
 }
 
+/* Fullscreen: the clear area to touch goes over the bar's own padding
+   (24 px above, 12 px below); the negative margins keep the bar's size. */
 .editor-stage-seek {
-    margin: 0;
-    accent-color: var(--primary-color);
+    height: 60px;
+    padding: 30px 0 18px;
+    margin: -24px 0 -12px;
 }
 
 .editor-stage:fullscreen .editor-canvas {
@@ -3911,15 +3933,18 @@ input[type="range"]::-moz-range-thumb {
     text-align: center;
 }
 
+/* All touch moves go to the bar (no scroll): it ignores up and down itself */
 .editor-timeline {
     position: relative;
+    touch-action: none;
+    cursor: pointer;
 }
 
 .editor-markers {
     position: absolute;
     left: 0;
     right: 0;
-    top: 20px; /* the track's top: margin 14 px + padding 6 px */
+    top: 20px; /* the track's top: the bar's top padding */
     height: 0;
 }
 

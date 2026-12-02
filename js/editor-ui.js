@@ -10,7 +10,8 @@
 class EditorUI {
     static ITEM_KEY = 'sportsDashcam_editorItem';
     static SMOOTH_AHEAD = 0.3;
-    static LOOP_KEY = 'sportsDashcam_editorLoop'; // s the bar may run before the video's clock
+    static LOOP_KEY = 'sportsDashcam_editorLoop';
+    static SWIPE_PX = 8; // a touch that moves this far sideways slides; up or down is ignored // s the bar may run before the video's clock
 
     constructor(app) {
         this.app = app;
@@ -457,25 +458,77 @@ class EditorUI {
     }
 
     /**
-     * A progress bar. Dragging it: playing stops, the picture shows the moment
-     * under the slider. Let go: it plays on if it played. Inside a freeze the
-     * slider stays where it is, and only the rest of the freeze is held.
+     * A progress bar. The pointer is handled here, not by the input, so that
+     * a move up or down on it is ignored, and only a move to the side (also
+     * after one up or down) or a tap moves the time. A mouse slides at once.
+     * Sliding: playing stops, the picture shows the moment under the
+     * pointer. Let go: it plays on if it played. Inside a freeze the bar
+     * stays where it is, and only the rest of the freeze is held.
      */
     watchSeekBar(bar) {
-        bar.addEventListener('pointerdown', () => {
-            if (!this.player || this.drag) return;
-            this.drag = { bar, wasPlaying: this.runner.active };
-            this.runner.stop();
-        });
+        const area = bar.parentElement; // the bar with its clear touch area and markers
         bar.addEventListener('input', () => {
             EditorUI.fill(bar);
-            if (this.drag) this.preview(Number(bar.value));
-            else this.seekShown(Number(bar.value)); // keys, or set by code
+            if (!this.drag) this.seekShown(Number(bar.value)); // keys, or set by code
         });
-        const end = () => { if (this.drag && this.drag.bar === bar) this.endDrag(Number(bar.value)); };
-        bar.addEventListener('change', end);
-        bar.addEventListener('pointerup', end);
-        bar.addEventListener('pointercancel', end);
+        // Shown time under the pointer
+        const valueAt = (e) => {
+            const r = bar.getBoundingClientRect();
+            const share = r.width ? (e.clientX - r.left) / r.width : 0;
+            return Math.min(1, Math.max(0, share)) * Number(bar.max);
+        };
+        const move = (e) => {
+            bar.value = valueAt(e);
+            EditorUI.fill(bar);
+            this.preview(Number(bar.value));
+        };
+        const slide = (e) => {
+            this.press.sliding = true;
+            try { area.setPointerCapture(e.pointerId); } catch (error) { /* gone already */ }
+            this.drag = { bar, wasPlaying: this.runner.active };
+            this.runner.stop();
+            move(e);
+        };
+        // A long press marks no text near it, and opens no menu
+        area.addEventListener('selectstart', (e) => e.preventDefault());
+        area.addEventListener('contextmenu', (e) => e.preventDefault());
+        area.addEventListener('pointerdown', (e) => {
+            if (!this.player || this.drag || e.button > 0 || e.target.closest('.editor-marker')) return;
+            this.press = { area, x: e.clientX, y: e.clientY, sliding: false };
+            if (e.pointerType === 'mouse') slide(e);
+        });
+        area.addEventListener('pointermove', (e) => {
+            const press = this.press;
+            if (!press || press.area !== area) return;
+            if (press.sliding) {
+                move(e);
+                return;
+            }
+            // Sideways counts from where the move up or down ended,
+            // so a finger that drifts a bit while going up does not slide
+            const step = { x: e.clientX - (press.lastX ?? press.x), y: e.clientY - (press.lastY ?? press.y) };
+            press.lastX = e.clientX;
+            press.lastY = e.clientY;
+            if (Math.abs(step.y) > Math.abs(step.x)) {
+                if (Math.abs(e.clientY - press.y) > EditorUI.SWIPE_PX) press.moved = true; // no tap
+                press.x = e.clientX; // up or down: start sideways again from here
+                return;
+            }
+            if (Math.abs(e.clientX - press.x) > EditorUI.SWIPE_PX) slide(e);
+        });
+        area.addEventListener('pointerup', (e) => {
+            const press = this.press;
+            if (!press || press.area !== area) return;
+            this.press = null;
+            if (press.sliding) this.endDrag(valueAt(e));
+            else if (!press.moved) this.seekShown(valueAt(e)); // a tap
+        });
+        area.addEventListener('pointercancel', () => {
+            // The browser took it
+            const press = this.press;
+            this.press = null;
+            if (press && press.sliding && this.drag) this.endDrag(Number(bar.value));
+        });
     }
 
     /** Show the moment at shown time `shown` (no playing). */
@@ -561,7 +614,7 @@ class EditorUI {
                 // A bar from where it starts to where it ends (CSS: a minimum width)
                 mark.style.left = `${(this.shownStart(freeze) / duration) * 100}%`;
                 mark.style.width = `${(this.drawing.freezeDuration(freeze) / duration) * 100}%`;
-                mark.title = `Freeze at ${EditorUI.clock(freeze.time)} for ${this.drawing.freezeDuration(freeze)}s`;
+                mark.title = `Freeze at ${EditorUI.clock(this.shownStart(freeze))} for ${this.drawing.freezeDuration(freeze)}s`;
                 mark.addEventListener('click', () => this.seek(freeze.time, true, true));
                 markers.appendChild(mark);
             });
@@ -590,7 +643,7 @@ class EditorUI {
             row.className = 'editor-freeze';
             row.classList.toggle('current', now !== null && Math.abs(freeze.time - now) < 0.01);
             row.innerHTML = `
-                <button class="editor-freeze-time" title="Go to this moment">${EditorUI.clock(freeze.time)}</button>
+                <button class="editor-freeze-time" title="Go to this moment">${EditorUI.clock(this.player ? this.shownStart(freeze) : freeze.time)}</button>
                 <span class="editor-freeze-drawings">${drawings} drawing${drawings !== 1 ? 's' : ''}</span>
                 <span class="editor-freeze-duration">
                     Freeze Duration:

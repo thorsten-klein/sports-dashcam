@@ -114,13 +114,14 @@ test.describe('Editor: jump while playing', () => {
         const mark = page.locator('#editorMarkers .editor-marker');
         const bar = await page.locator('#editorSeek').boundingBox();
         let box = await mark.boundingBox();
-        // 8 s video + 3 s freeze at 6: from 6/11 to 9/11 of the bar
-        expect(Math.abs(box.x - (bar.x + bar.width * 6 / 11))).toBeLessThan(12);
-        expect(Math.abs(box.width - bar.width * 3 / 11)).toBeLessThan(12);
+        // 8 s video + a freeze at 6 (default time): from 6 to 6 + its time on the bar
+        const hold = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.freezeDuration(window.sportsDashcamApp.editorUI.drawing.freezes[0]));
+        expect(Math.abs(box.x - (bar.x + bar.width * 6 / (8 + hold)))).toBeLessThan(12);
+        expect(Math.abs(box.width - bar.width * hold / (8 + hold))).toBeLessThan(12);
         expect(box.height).toBeGreaterThanOrEqual(8);
-        // Right on the track (the middle 12 px of the bar): no gap, no overlap
-        expect(bar.height).toBe(24);
-        expect(Math.abs(box.y + box.height - (bar.y + 6))).toBeLessThanOrEqual(1);
+        // Right on the track (12 px, after 20 px of clear touch area): no gap, no overlap
+        expect(bar.height).toBe(46);
+        expect(Math.abs(box.y + box.height - (bar.y + 20))).toBeLessThanOrEqual(1);
         // A small diamond above its start
         const diamond = await mark.evaluate(el => { const s = getComputedStyle(el, '::before'); return { content: s.content, transform: s.transform, left: s.left }; });
         expect(diamond.content).not.toBe('none');
@@ -178,8 +179,9 @@ test.describe('Editor: jump while playing', () => {
         const ui = 'window.sportsDashcamApp.editorUI';
         const bar = page.locator('#editorSeek');
         await page.locator('#editorPlay').click();
+        await page.evaluate(`${ui}.drawing.setFreezeDuration(${ui}.drawing.freezes[0], 3)`); // 8 s + 3 s
         const box = await bar.boundingBox();
-        const x = (s) => box.x + 8 + (box.width - 16) * s / 11; // 11 s on the bar
+        const x = (s) => box.x + box.width * s / 11; // 11 s on the bar
         const y = box.y + box.height / 2;
         await page.mouse.move(x(1), y);
         await page.mouse.down();
@@ -245,6 +247,136 @@ test.describe('Editor: jump while playing', () => {
         // The steps are small: at most about one frame (or a smoothing catch-up)
         const steps = samples.slice(1).map((s, i) => s[1] - samples[i][1]);
         expect(Math.max(...steps)).toBeLessThan(0.15);
+    });
+
+    test('the bar is easy to hit: a clear area above the track (to the video) and below it', async ({ page }) => {
+        const bar = await page.locator('#editorSeek').boundingBox();
+        const stage = await page.locator('#editorStage').boundingBox();
+        const buttons = await page.locator('.editor-controls').boundingBox();
+        expect(bar.y - (stage.y + stage.height)).toBeLessThanOrEqual(1); // up to the video
+        expect(buttons.y - (bar.y + bar.height)).toBeLessThanOrEqual(1); // down to the buttons
+        // A tap high above the track, left of the freeze (no marker there): it goes there
+        const shown = () => page.evaluate(() => window.sportsDashcamApp.editorUI.shownTime());
+        const total = await page.evaluate(() => window.sportsDashcamApp.editorUI.totalTime());
+        await page.mouse.click(bar.x + bar.width * 0.25, bar.y + 3);
+        await expect.poll(shown).toBeCloseTo(total * 0.25, 0);
+        // And low below the track
+        await page.mouse.click(bar.x + bar.width * 0.1, bar.y + bar.height - 3);
+        await expect.poll(shown).toBeCloseTo(total * 0.1, 0);
+    });
+
+    test('touch: up or down on the bar is ignored, also as a start; a slide or a tap moves the time', async ({ page }) => {
+        const ui = 'window.sportsDashcamApp.editorUI';
+        await page.evaluate(`${ui}.seek(1)`);
+        // Touch pointer events on the bar's area, like a finger
+        const touch = (points) => page.evaluate((points) => {
+            const area = document.getElementById('editorSeek').parentElement;
+            const r = document.getElementById('editorSeek').getBoundingClientRect();
+            points.forEach(([type, fx, dy]) => area.dispatchEvent(new PointerEvent(type, {
+                bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true,
+                clientX: r.left + r.width * fx, clientY: r.top + 20 + dy
+            })));
+        }, points);
+        const shown = () => page.evaluate(`${ui}.shownTime()`);
+        const total = await page.evaluate(`${ui}.totalTime()`);
+        // The browser does not take a move up or down away from the bar
+        expect(await page.locator('.editor-timeline').first().evaluate(el => getComputedStyle(el).touchAction)).toBe('none');
+
+        // Swipe up from the middle of the bar: nothing changes
+        await touch([['pointerdown', 0.5, 0], ['pointermove', 0.51, -15], ['pointermove', 0.52, -40], ['pointerup', 0.52, -40]]);
+        expect(await shown()).toBeCloseTo(1, 2);
+        // The browser takes a swipe over (it scrolls): nothing changes either
+        await touch([['pointerdown', 0.5, 0], ['pointercancel', 0.5, -20]]);
+        expect(await shown()).toBeCloseTo(1, 2);
+
+        // Up first, then to the side: it slides from there on
+        await touch([['pointerdown', 0.5, 0], ['pointermove', 0.5, -20], ['pointermove', 0.5, -35], ['pointermove', 0.6, -35]]);
+        expect(await shown()).toBeCloseTo(total * 0.6, 1);
+        await touch([['pointermove', 0.65, -40], ['pointerup', 0.65, -40]]);
+        expect(await shown()).toBeCloseTo(total * 0.65, 1);
+
+        // Slide to the side: the time follows the finger
+        await touch([['pointerdown', 0.1, 0], ['pointermove', 0.15, 2], ['pointermove', 0.3, 3]]);
+        expect(await shown()).toBeCloseTo(total * 0.3, 1);
+        await touch([['pointerup', 0.3, 3]]);
+        expect(await shown()).toBeCloseTo(total * 0.3, 1);
+
+        // A tap
+        await touch([['pointerdown', 0.2, 0], ['pointerup', 0.2, 0]]);
+        expect(await shown()).toBeCloseTo(total * 0.2, 1);
+    });
+
+    test('a long press marks no text anywhere (the bar opens no menu); text fields still can', async ({ page }) => {
+        const look = await page.evaluate(() => {
+            const area = document.getElementById('editorSeek').parentElement;
+            const style = (el) => getComputedStyle(el).userSelect;
+            const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+            const select = new Event('selectstart', { bubbles: true, cancelable: true });
+            area.dispatchEvent(menu);
+            area.dispatchEvent(select);
+            return {
+                bar: style(area), controls: style(document.querySelector('.editor-controls')),
+                stage: style(document.getElementById('editorStageBar')),
+                menu: menu.defaultPrevented, select: select.defaultPrevented
+            };
+        });
+        // Firefox shows "auto" for the parts: that takes "none" from the page
+        expect(look).toMatchObject({ menu: true, select: true });
+        for (const value of [look.bar, look.controls, look.stage]) expect(['none', 'auto']).toContain(value);
+
+        // Nowhere in the app; text fields and the phone link still can
+        const app = await page.evaluate(() => {
+            const style = (el) => getComputedStyle(el).userSelect;
+            const field = document.createElement('input');
+            document.body.appendChild(field);
+            const link = document.createElement('div');
+            link.className = 'camera-link';
+            document.body.appendChild(link);
+            const result = {
+                body: style(document.body), header: style(document.querySelector('.app-header')),
+                title: style(document.getElementById('editorTitle')),
+                field: style(field), link: style(link)
+            };
+            field.remove();
+            link.remove();
+            return result;
+        });
+        expect(app).toMatchObject({ body: 'none', field: 'text', link: 'text' });
+        // Dragging over text marks nothing (the time label, the title)
+        for (const id of ['#editorTime', '#editorTitle']) {
+            const box = await page.locator(id).boundingBox();
+            await page.mouse.move(box.x + 1, box.y + box.height / 2);
+            await page.mouse.down();
+            await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 5 });
+            await page.mouse.up();
+            expect(await page.evaluate(() => getSelection().toString())).toBe('');
+        }
+        // Holding the mouse down a while, then up: nothing is marked
+        const bar = await page.locator('#editorSeek').boundingBox();
+        await page.mouse.move(bar.x + bar.width * 0.3, bar.y + bar.height / 2);
+        await page.mouse.down();
+        await page.waitForTimeout(800);
+        await page.mouse.move(bar.x + bar.width * 0.3, bar.y - 40, { steps: 5 }); // drags up over the video
+        await page.mouse.up();
+        expect(await page.evaluate(() => getSelection().toString())).toBe('');
+    });
+
+    test('Jump to shows each freeze at its time on the progress bar', async ({ page }) => {
+        const ui = 'window.sportsDashcamApp.editorUI';
+        // A second freeze at 7: on the bar it starts after the first one's time
+        await page.evaluate(`${ui}.drawing.addFreeze(7)`);
+        const clock = (t) => page.evaluate((t) => EditorUI.clock(t), t);
+        const first = await page.evaluate(`${ui}.drawing.freezeDuration(${ui}.drawing.freezes[0])`);
+        const second = await clock(7 + first);
+        await page.locator('#editorJumpTo').click();
+        const times = page.locator('#editorJumpDialog .editor-freeze-time');
+        await expect(times).toHaveText(['0:06.00', second]);
+        // Click: the bar and the time label show the same time
+        await times.nth(1).click();
+        await expect(page.locator('#editorTime')).toContainText(`${second} /`);
+        expect(Number(await page.locator('#editorSeek').inputValue())).toBeCloseTo(7 + first, 2);
+        // The marker's tip too
+        expect(await page.locator('#editorMarkers .editor-marker').nth(1).getAttribute('title')).toContain(second);
     });
 
     test('pause in a freeze: the time stays; Play holds only the rest', async ({ page }) => {
