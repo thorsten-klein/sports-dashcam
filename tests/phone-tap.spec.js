@@ -102,12 +102,12 @@ test.describe('Recording the phone frames as they come', () => {
         expect(r.size).toEqual([320, 180]);
     });
 
-    test('VP8 from the phone: WebM pieces', async ({ page }) => {
+    test('VP8 from the phone: WebM pieces', async ({ page, browserName }) => {
         await call(page, 'VP8', { audio: false });
         const r = await record(page, 3000);
         expect(r.label).toBe('VP8 (from the phone)');
         expect(r.type).toBe('video/webm;codecs=vp8');
-        expect(r.stream).toBe(true);
+        expect(r.stream).toBe(browserName !== 'firefox'); // Firefox: one file (see VideoRecorder.canStream)
         expect(r.duration).toBeGreaterThan(2);
     });
 
