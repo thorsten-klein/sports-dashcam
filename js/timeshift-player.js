@@ -14,8 +14,9 @@
 class TimeshiftPlayer {
     static TAP_WINDOW = 300;    // ms to wait for one more tap
     static HIDE_AFTER = 3000;   // ms until the controls hide
-    static WINDOW = 30000;      // ms of video to load at once
-    static SEGMENT = 2000;      // ms of one recorded WebM piece
+    static AHEAD = 20000;       // ms of video to have loaded ahead
+    static KEEP = 30000;        // ms of played video to keep in memory
+    static FREE_STEP = 10000;   // ms; free played video in steps this big
 
     constructor(app, cameraId, container) {
         this.app = app;
@@ -24,8 +25,12 @@ class TimeshiftPlayer {
         this.position = null;   // shown time (ms); null: live
         this.playing = true;
         this.taps = 0;
-        this.load = 0;          // number of the newest load; older loads are dropped
+        this.load = 0;          // number of the newest seek; older seeks are dropped
+        this.session = 0;       // number of the shown playback; its loads stop when it ends
+        this.kind = null;       // 'mjpeg', 'stream' (MediaSource) or 'file' (one video file)
         this.frames = [];       // MJPEG: loaded frames
+        this.loaded = 0;        // time of the newest loaded chunk
+        this.noMore = false;    // the last load found no newer chunk
         this.url = null;
     }
 
@@ -64,7 +69,7 @@ class TimeshiftPlayer {
         this.liveBtn.addEventListener('click', () => this.goLive());
         this.progress.addEventListener('input', () => this.seekTo(Number(this.progress.value)));
         this.video.addEventListener('timeupdate', () => this.onVideoTime());
-        this.video.addEventListener('ended', () => this.loadNext());
+        this.video.addEventListener('ended', () => this.onFileEnd());
 
         // Only the fullscreen box is visible: show the app's toast in it, at the top
         this.toast = document.getElementById('toast');
@@ -80,11 +85,14 @@ class TimeshiftPlayer {
     /** Remove the controls and free the memory. */
     close() {
         clearInterval(this.ticker);
+        cancelAnimationFrame(this.frameRequest);
+        this.frameRequest = null;
+        this.pauseLive(false);
         clearTimeout(this.tapTimer);
         clearTimeout(this.hideTimer);
         clearTimeout(this.flashTimer);
         this.load++;
-        this.setUrl(null);
+        this.stopPlayback();
         this.toast.classList.remove('timeshift-toast');
         this.toastHome.appendChild(this.toast);
         this.layer.remove();
@@ -155,8 +163,10 @@ class TimeshiftPlayer {
             } else {
                 this.video.pause();
             }
-        } else if (!this.live) {
-            this.seekTo(this.position);
+        } else if (this.kind === 'mjpeg') {
+            this.setClock();
+        } else if (this.kind) {
+            this.video.play().catch(() => {});
         }
         this.showControls();
         this.render();
@@ -170,64 +180,194 @@ class TimeshiftPlayer {
         this.seekTo(base + seconds * 1000);
     }
 
-    /**
-     * Show the picture at time `time` (ms). Near the end: live.
-     * `next`: only go on with newer data; without it: live.
-     */
-    async seekTo(time, next = false) {
+    /** Show the picture at time `time` (ms). Near the end: live. */
+    async seekTo(time) {
         if (time >= Date.now() - 1000 && this.playing) {
             this.goLive();
             return;
         }
         time = Math.max(time, this.oldest);
-        this.position = time;
         const load = ++this.load;
-        // Only this recording: older data in the cache is from an earlier one
-        const chunks = await this.app.cacheManager.getRecordingChunks(
-            this.cameraId, Math.max(time - TimeshiftPlayer.WINDOW, this.oldest), time + TimeshiftPlayer.WINDOW);
+        // Already loaded: just jump there
+        if (this.jumpTo(time)) return;
+        this.position = time;
+
+        // Start at a key frame (video) or at the frame shown at `time` (MJPEG).
+        // Only this recording: older data in the cache is from an earlier one.
+        const cache = this.app.cacheManager;
+        const first = await cache.getRecordingStart(this.cameraId, time, this.oldest);
+        const from = first && !(first.type === 'mjpeg-frame' && time - first.timestamp > 1000) ? first.timestamp : time;
+        const chunks = await cache.getRecordingChunks(this.cameraId, from, time + TimeshiftPlayer.AHEAD);
         if (load !== this.load) return; // a newer seek came
-        // A WebM piece has the time of its end: start with the piece that holds `time`
-        let from = chunks.findIndex(c => c.timestamp >= time);
-        if (from === -1) {
-            if (next || chunks.length === 0) {
-                this.goLive();
-                return;
-            }
-            // After the newest data (pause while live): show its end
-            from = chunks.length - 1;
-            time = this.position = chunks[from].timestamp;
+        if (chunks.length === 0) {
+            this.goLive();
+            return;
         }
+        const last = chunks[chunks.length - 1];
+        if ((last.end ?? last.timestamp) < time) {
+            // After the newest data (pause while live): show its end
+            time = this.position = last.timestamp;
+        }
+
+        this.stopPlayback();
+        const session = this.session;
+        this.position = time;
+        this.loaded = last.timestamp;
+        this.noMore = false;
         if (chunks[0].type === 'mjpeg-frame') {
+            this.kind = 'mjpeg';
             this.frames = chunks;
+            this.setClock();
             this.showMedia(this.frame);
             this.showFrame();
+            if (!this.frameRequest) this.animate();
+        } else if (VideoRecorder.canStream(chunks[0].mimeType)) {
+            await this.startStream(chunks, time, session);
         } else {
-            await this.playChunks(chunks.slice(from), time, load);
+            await this.startFile(chunks, time, session);
         }
         this.render();
     }
 
-    /** Join the WebM pieces and play them from `time`. */
-    async playChunks(chunks, time, load) {
-        const blob = await VideoRecorder.joinSegments(chunks.map(c => c.data));
-        if (load !== this.load) return;
-        this.chunks = chunks;
-        this.start = chunks[0].timestamp - TimeshiftPlayer.SEGMENT;
+    /** `time` is in what is loaded: jump there, without loading again. */
+    jumpTo(time) {
+        if (this.kind === 'mjpeg' && this.frames.length && time >= this.frames[0].timestamp && time <= this.loaded) {
+            this.position = time;
+            this.setClock();
+            this.showFrame();
+        } else if (this.kind === 'stream' && this.inBuffer((time - this.base) / 1000)) {
+            this.position = time;
+            this.video.currentTime = (time - this.base) / 1000;
+        } else {
+            return false;
+        }
+        this.render();
+        return true;
+    }
+
+    inBuffer(seconds) {
+        const ranges = this.video.buffered;
+        for (let i = 0; i < ranges.length; i++) {
+            if (seconds >= ranges.start(i) && seconds <= ranges.end(i)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Video: stream the pieces into the player (MediaSource). More pieces
+     * are added while it plays, so it never has to load again.
+     */
+    async startStream(pieces, time, session) {
+        const Source = window.MediaSource || window.ManagedMediaSource;
+        const source = new Source();
+        this.video.disableRemotePlayback = true; // needed by ManagedMediaSource (Safari)
+        this.setUrl(URL.createObjectURL(source));
+        this.video.src = this.url;
+        await new Promise(resolve => source.addEventListener('sourceopen', resolve, { once: true }));
+        if (session !== this.session) return;
+        this.buffer = source.addSourceBuffer(pieces[0].mimeType);
+        this.base = null;   // video time 0 is this time (ms)
+        this.stream = null; // recording of the last added piece
+        this.keys = [];     // video times (s) of the added key frames
+        this.appending = Promise.resolve();
+        await this.append(pieces, session);
+        if (session !== this.session) return;
+        this.kind = 'stream'; // ready: now it may load more
+        this.video.currentTime = (time - this.base) / 1000;
+        this.skipGap(); // not before the first frame: Firefox waits there, it does not jump
+        this.showMedia(this.video);
+        this.video.autoplay = this.playing;
+        if (this.playing) this.video.play().catch(() => {});
+    }
+
+    /** Add pieces to the stream, one after the other. */
+    append(pieces, session) {
+        this.appending = this.appending.then(async () => {
+            for (const piece of pieces) {
+                if (session !== this.session) return;
+                if (piece.stream !== this.stream) {
+                    if (!piece.header) continue; // a new recording must start with its file start
+                    this.stream = piece.stream;
+                    if (this.base === null) this.base = piece.t0;
+                    // Recordings follow each other in real time
+                    this.buffer.timestampOffset = (piece.t0 - this.base) / 1000;
+                    await this.appendData(piece.header, session);
+                }
+                if (piece.key) this.keys.push((piece.timestamp - this.base) / 1000);
+                await this.appendData(piece.data, session);
+            }
+            await this.trim(session);
+        }).catch(error => console.warn('Timeshift playback failed:', error));
+        return this.appending;
+    }
+
+    async appendData(blob, session) {
+        const data = await blob.arrayBuffer();
+        if (session !== this.session) return;
+        await new Promise((resolve, reject) => {
+            this.buffer.addEventListener('updateend', resolve, { once: true });
+            this.buffer.addEventListener('error', reject, { once: true });
+            this.buffer.appendBuffer(data);
+        });
+    }
+
+    /**
+     * Free what was played long ago. Only up to a key frame: the browser also
+     * drops the frames after the freed part up to the next key frame
+     * (Firefox makes key frames rarely). Waits until it is done: the next
+     * append needs the buffer.
+     */
+    async trim(session) {
+        if (session !== this.session) return;
+        const keepFrom = this.video.currentTime - TimeshiftPlayer.KEEP / 1000;
+        const until = this.keys.filter(t => t <= keepFrom).pop();
+        const ranges = this.buffer.buffered;
+        // A little before the key frame: removing up to its exact time may
+        // take the key frame too (rounding; Firefox), and all frames after it
+        const end = until === undefined ? 0 : until - 0.05;
+        if (!(ranges.length && ranges.start(0) < end - TimeshiftPlayer.FREE_STEP / 1000)) return;
+        this.keys = this.keys.filter(t => t >= until);
+        await new Promise(resolve => {
+            this.buffer.addEventListener('updateend', resolve, { once: true });
+            this.buffer.remove(0, end);
+        });
+    }
+
+    /** No MediaSource for this type: play the pieces as one file. */
+    async startFile(pieces, time, session) {
+        const blob = await VideoRecorder.buildVideo(pieces);
+        if (session !== this.session) return;
+        this.kind = 'file';
+        this.base = pieces.find(p => p.key).timestamp;
         this.setUrl(URL.createObjectURL(blob));
         this.video.autoplay = this.playing;
         this.video.src = this.url;
-        this.video.currentTime = Math.max(0, (time - this.start) / 1000);
+        this.video.currentTime = Math.max(0, (time - this.base) / 1000);
         this.showMedia(this.video);
     }
 
-    /** The video played all loaded pieces: load the next ones. */
-    loadNext() {
-        this.seekTo(this.chunks[this.chunks.length - 1].timestamp + 1, true);
+    /** The file played to its end: load it again with the newer pieces, or go live. */
+    async onFileEnd() {
+        if (this.kind !== 'file') return;
+        const session = this.session;
+        const newer = await this.app.cacheManager.getRecordingChunks(this.cameraId, this.loaded + 1, Date.now());
+        if (session !== this.session) return;
+        if (newer.length === 0) {
+            this.goLive();
+        } else {
+            this.seekTo(this.loaded + 1);
+        }
     }
 
     onVideoTime() {
-        if (this.live) return;
-        this.position = this.start + this.video.currentTime * 1000;
+        if (this.live || this.kind === 'mjpeg' || this.base === undefined || this.base === null) return;
+        this.position = this.base + this.video.currentTime * 1000;
+    }
+
+    /** MJPEG: the position moves with the real time, from here on. */
+    setClock() {
+        this.clockStart = performance.now();
+        this.clockPosition = this.position;
     }
 
     /** MJPEG: show the newest frame up to the position. */
@@ -244,35 +384,136 @@ class TimeshiftPlayer {
         }
     }
 
-    /** Every 250 ms: move MJPEG playback on and update the bar. */
+    /** Each screen frame: move MJPEG playback on. */
+    animate() {
+        this.frameRequest = null;
+        if (this.kind !== 'mjpeg') return; // only MJPEG needs each screen frame
+        this.frameRequest = requestAnimationFrame(() => this.animate());
+        if (!this.playing) return;
+        this.position = this.clockPosition + (performance.now() - this.clockStart);
+        this.showFrame();
+    }
+
+    /** Every 250 ms: load more if needed, go live at the end, update the bar. */
     tick() {
-        if (!this.live && this.playing && this.frames.length) {
-            this.position += 250;
-            if (this.position > this.frames[this.frames.length - 1].timestamp) {
-                this.seekTo(this.position, true);
-            } else {
-                this.showFrame();
+        if (!this.live && this.playing && this.kind) {
+            if (this.kind === 'stream') this.skipGap();
+            if (this.atEnd() && this.noMore) {
+                this.goLive();
+                return;
             }
+            if (this.loaded - this.position < TimeshiftPlayer.AHEAD / 2) this.loadMore();
         }
         this.render();
+    }
+
+    /**
+     * A gap in the video (between two recordings, or before the first
+     * frame): jump over it. Chrome does that for small gaps, Firefox not.
+     */
+    skipGap() {
+        const time = this.video.currentTime;
+        const ranges = this.video.buffered;
+        if (ranges.length && time < ranges.start(0)) {
+            this.video.currentTime = ranges.start(0);
+            return;
+        }
+        for (let i = 1; i < ranges.length; i++) {
+            if (time >= ranges.end(i - 1) - 0.3 && time < ranges.start(i)) {
+                this.video.currentTime = ranges.start(i);
+                return;
+            }
+        }
+    }
+
+    /** Played all that is loaded? */
+    atEnd() {
+        if (this.kind === 'mjpeg') return this.position > this.loaded;
+        if (this.kind === 'file') return false; // its "ended" event says it
+        const ranges = this.video.buffered;
+        // No range yet: not ready, not the end (Firefox shows none for a moment)
+        return ranges.length > 0 && this.video.currentTime >= ranges.end(ranges.length - 1) - 0.3;
+    }
+
+    /** Load the chunks after the loaded ones. */
+    async loadMore() {
+        if (this.loading || this.kind === 'file') return;
+        this.loading = true;
+        const session = this.session;
+        try {
+            const cache = this.app.cacheManager;
+            let chunks = await cache.getRecordingChunks(this.cameraId, this.loaded + 1, this.position + TimeshiftPlayer.AHEAD);
+            if (chunks.length === 0) {
+                // A gap (between two recordings): load from the next chunk on
+                const [next] = await cache.getRecordingChunks(this.cameraId, this.loaded + 1, Date.now(), 1);
+                if (next) chunks = await cache.getRecordingChunks(this.cameraId, next.timestamp, next.timestamp + TimeshiftPlayer.AHEAD);
+            }
+            if (session !== this.session) return;
+            this.noMore = chunks.length === 0;
+            if (this.noMore) return;
+            this.loaded = chunks[chunks.length - 1].timestamp;
+            if (this.kind === 'mjpeg') {
+                // Keep a few seconds back, for the frame shown now
+                this.frames = this.frames.filter(f => f.timestamp >= this.position - 5000).concat(chunks);
+            } else {
+                await this.append(chunks, session);
+            }
+        } finally {
+            this.loading = false;
+        }
     }
 
     goLive() {
         this.load++;
         this.position = null;
         this.playing = true;
+        this.stopPlayback();
+        this.showMedia(null);
+        this.render();
+    }
+
+    /** End the shown playback and free its memory. */
+    stopPlayback() {
+        this.session++;
+        this.kind = null;
         this.frames = [];
         this.shownFrame = null;
+        this.buffer = null;
+        this.base = null;
+        this.loading = false;
         this.video.pause();
-        this.showMedia(null);
+        if (this.video.getAttribute('src')) {
+            this.video.removeAttribute('src');
+            this.video.load();
+        }
         this.setUrl(null);
-        this.render();
     }
 
     /** Show one playback element over the live picture, or none (live). */
     showMedia(element) {
         this.video.classList.toggle('hidden', element !== this.video);
         this.frame.classList.toggle('hidden', element !== this.frame);
+        this.pauseLive(Boolean(element));
+    }
+
+    /**
+     * While the player shows its own picture, the live picture behind it is
+     * not seen: pause it, less work for weak devices. Only a live stream
+     * (phone camera): it is live again at once on play. Not when the
+     * recording takes its picture from it.
+     */
+    pauseLive(pause) {
+        const live = document.getElementById(`video-${this.cameraId}`);
+        if (!live || !live.srcObject) return;
+        if (!pause) {
+            if (this.pausedLive) live.play().catch(() => {});
+            this.pausedLive = false;
+            return;
+        }
+        const recorder = this.app.videoRecorders.get(this.cameraId);
+        if (this.pausedLive || live.paused || (recorder && recorder.isRecording && recorder.needsElement)) return;
+        live.pause();
+        this.pausedLive = true;
     }
 
     setUrl(url) {

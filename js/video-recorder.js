@@ -20,6 +20,9 @@ class BaseRecorder {
         this.mirrored = false;
         this.isMjpeg = false; // overridden by MjpegRecorder
         this._intervalMs = 2000; // overridden by each subclass
+        this.written = Promise.resolve(); // all stores so far are done
+        this.stopped = Promise.resolve(); // the recorder gave its last data
+        this.startedAt = null;
     }
 
     updateSettings(settings) {
@@ -39,6 +42,7 @@ class BaseRecorder {
 
     async start() {
         if (this.isRecording) return;
+        this.startedAt = Date.now();
         await this._startRecording();
         this.isRecording = true;
     }
@@ -65,6 +69,8 @@ class BaseRecorder {
     async createFullVideo(sessionId, startTime) {
         const endTime = Date.now();
         try {
+            await this.stopped;
+            await this.written;
             const chunks = await this.cacheManager.getRecordingChunks(this.cameraId, startTime, endTime);
             if (chunks.length === 0) return { success: false, error: 'No recording data available' };
             return await this._storeFullVideo(chunks, sessionId, startTime, endTime);
@@ -78,7 +84,10 @@ class BaseRecorder {
         const startTime = tagTimestamp - (this.settings.preTagDuration || 10) * 1000;
         const endTime = tagTimestamp + (this.settings.postTagDuration || 2) * 1000;
         try {
-            const chunks = await this.cacheManager.getRecordingChunks(this.cameraId, startTime, endTime);
+            await this.stopped;
+            await this.written;
+            const from = await this._clipStart(startTime);
+            const chunks = await this.cacheManager.getRecordingChunks(this.cameraId, from, endTime);
             if (chunks.length === 0) return { success: false, error: 'No recording data available for this time range' };
             return await this._storeClip(chunks, clipId, startTime, endTime);
         } catch (error) {
@@ -86,14 +95,33 @@ class BaseRecorder {
             return { success: false, error: error.message };
         }
     }
+
+    /** How the recording is encoded, for the camera card. MJPEG: each frame as JPEG. */
+    async codecLabel() {
+        return 'JPEG';
+    }
+
+    /** Where a clip from `time` on starts in the cache. MJPEG: every frame stands alone. */
+    async _clipStart(time) {
+        return time;
+    }
 }
 
 // ---------------------------------------------------------------------------
 
 /**
  * VideoRecorder - MediaRecorder-based recording for regular video streams.
+ *
+ * One MediaRecorder runs the whole time. Each second it gives the next part
+ * of one long WebM file. A worker cuts it into pieces that play alone from
+ * each key frame (WebmSplitter). Each piece is stored in the cache.
+ * So no frame is lost between pieces, and the encoder never restarts.
  */
 class VideoRecorder extends BaseRecorder {
+    static TIMESLICE = 1000;        // ms per part from the recorder
+    static KEY_FRAME_EVERY = 2000;  // ms; clips and playback start at key frames
+    static hardware = new Map();    // type -> encoded by the GPU (asked once)
+
     /**
      * `sourceStream` is optional. Phone cameras pass their WebRTC stream,
      * so the recording keeps its audio.
@@ -102,10 +130,8 @@ class VideoRecorder extends BaseRecorder {
         super(videoElement, cameraId, settings, cacheManager);
         this.sourceStream = sourceStream;
         this.isMjpeg = false;
-        this.segmentDuration = 2000; // ms per segment
-        this._intervalMs = this.segmentDuration;
+        this._intervalMs = VideoRecorder.TIMESLICE;
         this.mediaRecorder = null;
-        this.recordedChunks = [];
         this.rotationCanvas = null;
         this.updateMaxSegments();
     }
@@ -122,9 +148,7 @@ class VideoRecorder extends BaseRecorder {
             } else if (this.sourceStream) {
                 stream = this.sourceStream;
             } else {
-                stream = this.videoElement.captureStream
-                    ? this.videoElement.captureStream()
-                    : this.videoElement.mozCaptureStream();
+                stream = this._capture();
             }
 
             if (!stream) {
@@ -133,31 +157,102 @@ class VideoRecorder extends BaseRecorder {
             }
 
             this.videoTrack = stream.getVideoTracks()[0] || null; // for its frame rate
-            const options = this._getMediaRecorderOptions(stream.getAudioTracks().length > 0);
-            const recorder = new MediaRecorder(stream, options);
+            const options = await this._getMediaRecorderOptions(stream.getAudioTracks().length > 0);
+            const recorder = new MediaRecorder(stream, {
+                ...options,
+                // Chrome: a key frame every 2 s (other browsers ignore it)
+                videoKeyFrameIntervalDuration: VideoRecorder.KEY_FRAME_EVERY
+            });
             this.mediaRecorder = recorder;
-            recorder.ondataavailable = (event) => {
-                if (event.data && event.data.size > 0) this.recordedChunks.push(event.data);
+            const take = {
+                id: `${this.cameraId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+                start: Date.now(),
+                mimeType: recorder.mimeType || 'video/webm',
+                header: null,
+                first: true,
+                last: null
             };
-            // Each stop ends one piece. Start the next one at once, also after an error.
-            recorder.onstop = async () => {
-                if (this.mediaRecorder !== recorder) return;
-                clearTimeout(this.segmentTimer); // after an error the 2 s timer still runs
-                if (this.isRecording) this.segmentTimer = setTimeout(() => this._startSegmentRecording(), 100);
-                await this._processSegment();
+            // WebM and our H.264 MP4 are cut into pieces; others (Safari) are kept as they come
+            take.format = take.mimeType.includes('webm') ? 'webm'
+                : options.mimeType && options.mimeType.startsWith('video/mp4;codecs=avc1') ? 'mp4' : 'raw';
+            recorder.ondataavailable = (event) => {
+                if (event.data && event.data.size > 0) this._queue(() => this._write(take, event.data));
+            };
+            recorder.onstop = () => {
+                this._queue(() => MediaWorkers.run('splitEnd', { id: take.id }, { key: take.id }));
+                this._queue(() => MediaWorkers.release(take.id));
+                // Stopped by itself (after an error): start a new one
+                if (this.mediaRecorder === recorder && this.isRecording) this._restart();
             };
             recorder.onerror = (event) => console.warn('MediaRecorder error:', event.error);
-            this._keepPlaying();
-            this._startSegmentRecording();
+            if (this.needsElement) this._keepPlaying();
+            try {
+                recorder.start(VideoRecorder.TIMESLICE);
+            } catch (error) {
+                this._restart();
+            }
         } catch (error) {
             console.error('MediaRecorder error:', error);
+        }
+    }
+
+    /**
+     * The picture of the video element as a stream. Kept for a new recorder
+     * after an error: Chrome gives a second capture of a video no frames.
+     */
+    _capture() {
+        const live = this.captured && this.captured.getVideoTracks().some(t => t.readyState === 'live');
+        if (!live) {
+            this.captured = this.videoElement.captureStream
+                ? this.videoElement.captureStream()
+                : this.videoElement.mozCaptureStream();
+        }
+        return this.captured;
+    }
+
+    /** The recording takes its picture from the video element (not from the camera's own stream). */
+    get needsElement() {
+        return !this.sourceStream || Boolean(this.rotationCanvas);
+    }
+
+    /** Do `work` after all earlier writes, in order. */
+    _queue(work) {
+        this.written = this.written.then(work).catch(error => console.error('Error storing recording:', error));
+        return this.written;
+    }
+
+    /** Store the next part of the recording as pieces. */
+    async _write(take, blob) {
+        const store = (data, timestamp, extra) => this.cacheManager.storeRecordingChunk(this.cameraId, data, Math.round(timestamp), 'video-piece', {
+            stream: take.id, t0: take.start, mimeType: take.mimeType, ...extra
+        });
+        if (take.format === 'raw') {
+            // Not cut (Safari): the parts only play from the first one on
+            const time = take.last ?? take.start;
+            take.last = Date.now();
+            await store(blob, time, { key: take.first, end: take.last });
+            take.first = false;
+            return;
+        }
+        const out = await MediaWorkers.run('split', { id: take.id, blob, format: take.format }, { key: take.id });
+        if (out.header) take.header = new Blob([out.header], { type: take.mimeType });
+        for (const piece of out.pieces) {
+            await store(new Blob([piece.data], { type: take.mimeType }), take.start + piece.start, {
+                key: piece.key,
+                end: Math.round(take.start + piece.end),
+                // A piece to start from carries the file start: it plays alone
+                header: piece.key ? take.header : undefined
+            });
         }
     }
 
     stop() {
         super.stop();
         if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-            this.mediaRecorder.stop();
+            // The last data comes after stop(), then the "stop" event (Firefox: late)
+            const recorder = this.mediaRecorder;
+            this.stopped = new Promise(resolve => recorder.addEventListener('stop', resolve, { once: true }));
+            recorder.stop();
         }
         this.rotationCanvas = null;
         this.videoElement.removeEventListener('pause', this._resume);
@@ -222,52 +317,140 @@ class VideoRecorder extends BaseRecorder {
         return this.rotationCanvas.captureStream(30);
     }
 
-    // VP8 first: it is much faster to encode than VP9. Recording runs all the
-    // time, and VP9 made tablets slow (the phone camera sends 1080p).
-    _getMediaRecorderOptions(hasAudio = false) {
+    /**
+     * The types to try, as [name, types (with sound first), the video-only type].
+     * H.264 only in MP4: the only H.264 type the browser can stream.
+     */
+    static codecs(hasAudio) {
+        const h264 = 'video/mp4;codecs=avc1.42E01E';
+        const webm = (c) => [hasAudio ? [`video/webm;codecs=${c},opus`] : [], `video/webm;codecs=${c}`];
+        return [
+            ['H.264', hasAudio ? [`${h264},mp4a.40.2`, `${h264},opus`] : [h264], h264],
+            ['VP8', ...webm('vp8')],
+            ['VP9', ...webm('vp9')]
+        ].map(([name, types, video]) => [name, types.length ? types : [video], video]);
+    }
+
+    /**
+     * Pick the recording type. The video must stay fluent: a tablet cannot
+     * encode VP8 at 720p on the CPU in time.
+     * 1. H.264 in MP4, if it can be recorded and streamed (timeshift). Phones
+     *    and tablets record H.264 only with the GPU; on a PC its CPU encoder
+     *    is fast too.
+     * 2. A type the GPU encodes (if the browser says so).
+     * 3. VP8 on the CPU: much faster than VP9.
+     */
+    async _getMediaRecorderOptions(hasAudio = false) {
+        const supported = (type) => MediaRecorder.isTypeSupported(type);
+        const usable = (types) => types.find(t => supported(t) && VideoRecorder.canStream(t));
+        const [h264, ...others] = VideoRecorder.codecs(hasAudio);
+        const first = usable(h264[1]);
+        if (first) return { mimeType: first };
+        for (const [, types, video] of others) {
+            const type = usable(types);
+            if (type && await this._isHardware(video)) return { mimeType: type };
+        }
         const withAudio = hasAudio ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus'] : [];
-        const mimeTypes = [...withAudio, 'video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm', 'video/mp4'];
-        for (const mimeType of mimeTypes) {
-            if (MediaRecorder.isTypeSupported(mimeType)) {
-                return { mimeType };
-            }
-        }
-        return {};
+        const mimeType = [...withAudio, 'video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find(supported);
+        return mimeType ? { mimeType } : {};
     }
 
-    _startSegmentRecording() {
-        const recorder = this.mediaRecorder;
-        if (!recorder) return;
-        this.recordedChunks = [];
-        try {
-            recorder.start();
-        } catch (error) {
-            this._restart();
-            return;
+    /**
+     * What this browser can do, for Camera Settings:
+     * "H.264: record ✓ · timeshift ✓ · GPU ?", one line per type.
+     * GPU "?": the browser does not say (it may still use the GPU).
+     */
+    async codecChecks() {
+        const audio = Boolean(this.sourceStream && this.sourceStream.getAudioTracks().length);
+        const mark = (ok) => (ok ? '✓' : '✗');
+        const lines = [];
+        for (const [name, types, video] of VideoRecorder.codecs(audio)) {
+            const type = types.find(t => MediaRecorder.isTypeSupported(t));
+            const gpu = await this._isHardware(video);
+            lines.push(`${name}: record ${mark(type)} · timeshift ${mark(type && VideoRecorder.canStream(type))} · GPU ${gpu ? '✓' : '?'}`);
         }
-        this.segmentTimer = setTimeout(() => {
-            // After an error the recorder is inactive: then start a new one
-            if (recorder.state === 'inactive') {
-                this._restart();
-            } else {
-                recorder.stop(); // onstop starts the next piece
-            }
-        }, this.segmentDuration);
+        return lines;
     }
 
-    async _processSegment() {
-        if (this.recordedChunks.length === 0) {
-            return;
+    /** Does the GPU encode this type at the camera's size? */
+    async _isHardware(type) {
+        const width = this.videoElement.videoWidth || 1280;
+        const height = this.videoElement.videoHeight || 720;
+        const key = `${type} ${width}x${height}`;
+        if (!VideoRecorder.hardware.has(key)) {
+            const ask = async () => {
+                const info = await navigator.mediaCapabilities.encodingInfo({
+                    type: 'record',
+                    video: { contentType: type, width, height, bitrate: 2500000, framerate: 30 }
+                });
+                return Boolean(info.supported && info.powerEfficient);
+            };
+            VideoRecorder.hardware.set(key, await ask().catch(() => false));
         }
-        const blob = new Blob(this.recordedChunks, { type: this.mediaRecorder.mimeType });
-        const timestamp = Date.now();
-        try {
-            const id = await this.cacheManager.storeRecordingChunk(this.cameraId, blob, timestamp, 'video-chunk');
-        } catch (error) {
-            console.error('Error storing chunk to cache:', error);
+        return VideoRecorder.hardware.get(key);
+    }
+
+    /**
+     * How the recording is encoded, e.g. "H.264 (GPU)" or "VP8".
+     * "(GPU)" only when the browser says so: many do not tell, even when the
+     * GPU encodes (Android records H.264 only with the GPU).
+     * Before it records: the type it will pick.
+     */
+    async codecLabel() {
+        let type = this.mediaRecorder && this.mediaRecorder.mimeType;
+        if (!type) {
+            const audio = Boolean(this.sourceStream && this.sourceStream.getAudioTracks().length);
+            type = (await this._getMediaRecorderOptions(audio)).mimeType || '';
         }
-        this.segments.push({ blob, timestamp, duration: this.segmentDuration / 1000 });
-        if (this.segments.length > this.maxSegments) this.segments.shift();
+        const name = VideoRecorder.codecName(type);
+        const video = { 'H.264': 'video/mp4;codecs=avc1.42E01E', VP8: 'video/webm;codecs=vp8', VP9: 'video/webm;codecs=vp9' }[name] || type;
+        return `${name}${await this._isHardware(video) ? ' (GPU)' : ''}`;
+    }
+
+    /** "H.264", "VP8", "VP9", "AV1", or the container ("WEBM", "MP4"). */
+    static codecName(type) {
+        if (/avc1|h264/i.test(type)) return 'H.264';
+        if (/vp9/i.test(type)) return 'VP9';
+        if (/vp8/i.test(type)) return 'VP8';
+        if (/av01|av1/i.test(type)) return 'AV1';
+        return (type.split(';')[0].split('/')[1] || '?').toUpperCase();
+    }
+
+    /** Can the browser play this type piece by piece (timeshift)? */
+    static canStream(type) {
+        // Firefox: its MediaSource drops WebM pieces that do not start with a
+        // key frame, and its recorder makes one only about every 10 s.
+        // There the timeshift plays one file instead.
+        if (/firefox/i.test(navigator.userAgent) && type.includes('webm')) return false;
+        const Source = window.MediaSource || window.ManagedMediaSource;
+        return Boolean(Source && Source.isTypeSupported(type));
+    }
+
+    /**
+     * Make one playable video of stored pieces (oldest first).
+     * Each recording starts at a piece with a key frame and the file start.
+     * The joining runs in a worker.
+     */
+    static async buildVideo(pieces) {
+        const files = [];
+        let file = null;
+        for (const piece of pieces) {
+            if (!file || piece.stream !== file.stream) {
+                if (!piece.key) continue; // cannot play from here
+                file = { stream: piece.stream, parts: piece.header ? [piece.header] : [] };
+                files.push(file);
+            }
+            file.parts.push(piece.data);
+        }
+        if (files.length === 0) throw new Error('No recording data available');
+        const type = pieces[0].mimeType;
+        return MediaWorkers.run('join', { blobs: files.map(f => new Blob(f.parts, { type })), type });
+    }
+
+    /** Clips start at the last key frame before `time`, but not before this recording. */
+    async _clipStart(time) {
+        const start = await this.cacheManager.getRecordingStart(this.cameraId, time, this.startedAt ?? 0);
+        return start ? start.timestamp : time;
     }
 
     generateThumbnail(videoBlob) {
@@ -283,27 +466,8 @@ class VideoRecorder extends BaseRecorder {
         return { width: width || null, height: height || null, frameRate: frameRate && Math.round(frameRate) };
     }
 
-    /**
-     * Join the 2-second WebM files into one playable file.
-     * Plain gluing would only play the first file.
-     */
-    _joinSegments(blobs) {
-        return VideoRecorder.joinSegments(blobs);
-    }
-
-    static async joinSegments(blobs) {
-        const type = blobs[0].type;
-        if (!type.includes('webm')) return new Blob(blobs, { type });
-        try {
-            return await WebmJoin.join(blobs, type);
-        } catch (error) {
-            console.warn('Could not join WebM files:', error);
-            return new Blob(blobs, { type });
-        }
-    }
-
     async _storeFullVideo(chunks, sessionId, startTime, endTime) {
-        const combinedBlob = await this._joinSegments(chunks.map(c => c.data));
+        const combinedBlob = await VideoRecorder.buildVideo(chunks);
         const duration = (endTime - startTime) / 1000;
         const thumbnail = await this.generateThumbnail(combinedBlob);
         await this.cacheManager.storeClip(sessionId, this.cameraId, combinedBlob, {
@@ -313,7 +477,7 @@ class VideoRecorder extends BaseRecorder {
     }
 
     async _storeClip(chunks, clipId, startTime, endTime) {
-        const combinedBlob = await this._joinSegments(chunks.map(c => c.data));
+        const combinedBlob = await VideoRecorder.buildVideo(chunks);
         const duration = (endTime - startTime) / 1000;
         const thumbnail = await this.generateThumbnail(combinedBlob);
         await this.cacheManager.storeClip(clipId, this.cameraId, combinedBlob, {
@@ -321,17 +485,6 @@ class VideoRecorder extends BaseRecorder {
         });
         return { success: true, clipId, mimeType: combinedBlob.type, duration, thumbnail };
     }
-
-    async getClipBlob() {
-        if (this.segments.length === 0) return { success: false, error: 'No video segments available. Start recording first.' };
-        try {
-            const combinedBlob = await this._joinSegments(this.segments.map(s => s.blob));
-            return { success: true, blob: combinedBlob, mimeType: this.mediaRecorder.mimeType };
-        } catch (error) {
-            return { success: false, error: error.message };
-        }
-    }
-
 }
 
 // ---------------------------------------------------------------------------
@@ -404,7 +557,9 @@ class MjpegRecorder extends BaseRecorder {
             this.applyCanvasTransform(ctx, sourceWidth, sourceHeight);
             ctx.restore();
 
-            return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.85));
+            // JPEG encoding is the slow part: a worker does it
+            const bitmap = await createImageBitmap(canvas);
+            return await MediaWorkers.run('jpeg', { bitmap, quality: 0.85 }, { transfer: [bitmap] });
         } catch (error) {
             if (!this.corsErrorLogged) {
                 console.warn('MJPEG frame capture blocked by CORS policy. Recording will track timing only.');

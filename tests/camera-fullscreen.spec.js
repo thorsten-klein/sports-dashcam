@@ -163,29 +163,38 @@ test.describe('Camera video fullscreen', () => {
         for (const ago of agos) await cache.storeRecordingChunk(i, blob, now - ago, 'mjpeg-frame');
     }, { i: id, agos });
 
-    // Short WebM pieces, like the recorder makes them, `ago` ms before now
-    const addWebm = (page, agos) => page.evaluate(async ({ i, agos }) => {
+    // A real WebM recording of `ms` ms for this camera, with the app's recorder.
+    // `gap`: stop and start again in the middle (a new recorder after an error).
+    const recordWebm = (page, ms, gap = 0) => page.evaluate(async ({ i, ms, gap }) => {
         const canvas = document.createElement('canvas');
         canvas.width = 64; canvas.height = 36;
         const ctx = canvas.getContext('2d');
         let n = 0;
         const draw = setInterval(() => { ctx.fillStyle = `hsl(${n++ * 20}, 80%, 50%)`; ctx.fillRect(0, 0, 64, 36); }, 30);
         const stream = canvas.captureStream(30);
-        const now = Date.now();
-        const cache = window.sportsDashcamApp.cacheManager;
-        for (const ago of agos) {
-            const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8' });
-            const parts = [];
-            recorder.ondataavailable = (e) => parts.push(e.data);
-            const stopped = new Promise(r => { recorder.onstop = r; });
-            recorder.start();
-            await new Promise(r => setTimeout(r, 500));
-            recorder.stop();
-            await stopped;
-            await cache.storeRecordingChunk(i, new Blob(parts, { type: 'video/webm' }), now - ago, 'video-chunk');
+        const video = document.createElement('video');
+        video.muted = true;
+        video.srcObject = stream;
+        await video.play();
+        const app = window.sportsDashcamApp;
+        const sleep = (t) => new Promise(r => setTimeout(r, t));
+        const take = async (t) => {
+            const rec = new VideoRecorder(video, i, app.settings, app.cacheManager, stream);
+            await rec.start();
+            await sleep(t);
+            rec.stop();
+            await rec.stopped;
+            await rec.written;
+        };
+        if (gap) {
+            await take(ms / 2);
+            await sleep(gap);
+            await take(ms / 2);
+        } else {
+            await take(ms);
         }
         clearInterval(draw);
-    }, { i: id, agos });
+    }, { i: id, ms, gap });
 
     // The camera records since `ago` ms
     const recordingSince = (page, ago) => page.evaluate(({ i, ago }) => {
@@ -270,7 +279,9 @@ test.describe('Camera video fullscreen', () => {
         // Before the start: the start of this recording, no older frame
         await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.seekTo(0));
         state = await player(page);
-        expect(state.position).toBe(state.oldest);
+        // It plays on from there
+        expect(state.position - state.oldest).toBeGreaterThanOrEqual(0);
+        expect(state.position - state.oldest).toBeLessThan(1000);
         await expect(page.locator('.timeshift-time')).toHaveText(/^−0:4\d$/);
         expect(await page.evaluate(() => {
             const p = window.sportsDashcamApp.cameraController.timeshift;
@@ -324,6 +335,74 @@ test.describe('Camera video fullscreen', () => {
         await expect(container).toHaveClass(/timeshift-controls-hidden/);
     });
 
+    test('while the player shows its own picture, a live stream behind it pauses', async ({ page }) => {
+        await addFrames(page, [6000, 5000, 4000, 3000]);
+        await recordingSince(page, 6500);
+        await enter(page);
+        // A live stream like a phone camera's, in place of the picture
+        await page.evaluate(async (i) => {
+            const old = document.getElementById(`video-${i}`);
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            let n = 0;
+            setInterval(() => { ctx.fillStyle = `hsl(${n++ * 20}, 80%, 50%)`; ctx.fillRect(0, 0, 300, 150); }, 50);
+            const live = document.createElement('video');
+            live.muted = true;
+            live.srcObject = canvas.captureStream(10);
+            old.replaceWith(live);
+            live.id = `video-${i}`;
+            await live.play();
+            window.__live = live;
+        }, id);
+        const paused = () => page.evaluate(() => window.__live.paused);
+        const seek = (ago) => page.evaluate((a) => window.sportsDashcamApp.cameraController.timeshift.seekTo(Date.now() - a), ago);
+
+        await seek(5500);
+        expect(await paused()).toBe(true);
+        await seek(4500); // again: stays paused
+        expect(await paused()).toBe(true);
+        await page.locator('.timeshift-live').click();
+        await expect.poll(paused).toBe(false);
+
+        // The recording takes its picture from it: it keeps playing
+        await page.evaluate((i) => {
+            const app = window.sportsDashcamApp;
+            window.__recorder = app.videoRecorders.get(i);
+            app.videoRecorders.set(i, { isRecording: true, needsElement: true, stop() {} });
+        }, id);
+        await seek(5500);
+        expect(await paused()).toBe(false);
+        await page.locator('.timeshift-live').click();
+
+        // Paused by someone else: left as it is; leaving the fullscreen plays a paused one again
+        await page.evaluate((i) => {
+            window.sportsDashcamApp.videoRecorders.set(i, window.__recorder);
+            window.__live.pause();
+        }, id);
+        await seek(5500);
+        await page.locator('.timeshift-live').click();
+        expect(await paused()).toBe(true);
+        await page.evaluate(() => window.__live.play());
+        await seek(5500);
+        expect(await paused()).toBe(true);
+        await page.locator(`#fullscreen-${id}`).click();
+        await expect.poll(paused).toBe(false);
+    });
+
+    test('the recorder needs the video element without its own stream, or when turned', async ({ page }) => {
+        const needs = await page.evaluate(() => {
+            const app = window.sportsDashcamApp;
+            const video = document.createElement('video');
+            const own = document.createElement('canvas').captureStream();
+            const plain = new VideoRecorder(video, 'a', app.settings, app.cacheManager);
+            const phone = new VideoRecorder(video, 'b', app.settings, app.cacheManager, own);
+            const turned = new VideoRecorder(video, 'c', app.settings, app.cacheManager, own);
+            turned.rotationCanvas = document.createElement('canvas');
+            return [plain.needsElement, phone.needsElement, turned.needsElement];
+        });
+        expect(needs).toEqual([true, false, true]);
+    });
+
     test('MJPEG: a gap or a newer seek', async ({ page }) => {
         // Frames 100 s ago and 10 s ago, nothing in between
         await addFrames(page, [100000, 10000]);
@@ -354,41 +433,149 @@ test.describe('Camera video fullscreen', () => {
         expect((await player(page)).live).toBe(true);
     });
 
-    test('WebM: plays the recorded pieces, then live', async ({ page }) => {
-        await addWebm(page, [9000, 7000, 5000]);
-        await recordingSince(page, 11000);
+    const video = (page, fn) => page.locator('.timeshift-video').evaluate(fn);
+
+    test('WebM: streams the recording, then live', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
+        await recordingSince(page, 500);
+        await recordWebm(page, 4000);
         await enter(page);
 
         // Paused: the video stands still
         await page.evaluate(() => {
             const p = window.sportsDashcamApp.cameraController.timeshift;
             p.playing = false;
-            return p.seekTo(Date.now() - 10000);
+            return p.seekTo(p.oldest);
         });
         await expect(page.locator('.timeshift-video')).toBeVisible();
-        expect(await page.locator('.timeshift-video').evaluate(v => v.autoplay)).toBe(false);
+        expect(await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.kind)).toBe('stream');
+        expect(await video(page, v => v.autoplay)).toBe(false);
+        expect(await video(page, v => v.src)).toMatch(/^blob:/);
 
         // Play: it plays, the position moves
+        const before = (await player(page)).position;
         await page.locator('.timeshift-play').click();
-        await expect.poll(() => page.locator('.timeshift-video').evaluate(v => v.currentTime)).toBeGreaterThan(0);
-        // Pause while playing back
+        await expect.poll(async () => (await player(page)).position).toBeGreaterThan(before + 300);
+        // Pause while playing back, and play on
         await page.locator('.timeshift-play').click();
-        expect(await page.locator('.timeshift-video').evaluate(v => v.paused)).toBe(true);
+        expect(await video(page, v => v.paused)).toBe(true);
         await page.locator('.timeshift-play').click();
-        // At the end of the pieces: live
+        await expect.poll(() => video(page, v => v.paused)).toBe(false);
+
+        // A seek inside what is loaded: no new load
+        const jumped = await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            const session = p.session;
+            await p.seekTo(p.oldest + 1500);
+            return { same: p.session === session, position: p.position - p.oldest };
+        });
+        expect(jumped).toEqual({ same: true, position: 1500 });
+        // Not loaded: no jump
+        expect(await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.inBuffer(-5))).toBe(false);
+        // Before the first frame: on to it (Firefox would wait there)
+        expect(await page.evaluate(() => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            const real = p.video;
+            const fake = { currentTime: 0, buffered: { length: 1, start: () => 2, end: () => 5 } };
+            p.video = fake;
+            p.skipGap();
+            p.video = real;
+            return fake.currentTime;
+        })).toBe(2);
+
+        // At the end of the recording: live
         await expect.poll(async () => (await player(page)).live, { timeout: 10000 }).toBe(true);
         await expect(page.locator('.timeshift-video')).toBeHidden();
+        expect(await video(page, v => v.getAttribute('src'))).toBe(null);
 
-        // A newer seek while the pieces are joined: the old one is dropped
+        // A newer seek while loading: the old one is dropped
         const dropped = await page.evaluate(async () => {
             const p = window.sportsDashcamApp.cameraController.timeshift;
-            const join = VideoRecorder.joinSegments;
-            VideoRecorder.joinSegments = async (blobs) => { p.goLive(); return join(blobs); };
-            await p.seekTo(Date.now() - 8000);
-            VideoRecorder.joinSegments = join;
-            return { live: p.live, src: p.video.getAttribute('src') };
+            const cache = window.sportsDashcamApp.cacheManager;
+            const read = cache.getRecordingChunks;
+            cache.getRecordingChunks = async (...args) => { p.goLive(); return read.apply(cache, args); };
+            await p.seekTo(p.oldest + 1000);
+            cache.getRecordingChunks = read;
+            return { live: p.live, kind: p.kind };
         });
-        expect(dropped.live).toBe(true);
+        expect(dropped).toEqual({ live: true, kind: null });
+    });
+
+    test('WebM: loads more while it plays, frees what was played, jumps over a gap', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
+        await recordingSince(page, 500);
+        // Two recordings with 1.5 s between them
+        await recordWebm(page, 6000, 1500);
+        await enter(page);
+        await page.evaluate(() => {
+            TimeshiftPlayer.AHEAD = 2000;
+            TimeshiftPlayer.KEEP = 1000;
+            TimeshiftPlayer.FREE_STEP = 0;
+            window.__freed = 0;
+            const remove = SourceBuffer.prototype.remove;
+            SourceBuffer.prototype.remove = function (...args) { window.__freed++; return remove.apply(this, args); };
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            p.video.playbackRate = 2;
+            p.video.defaultPlaybackRate = 2;
+            return p.seekTo(p.oldest);
+        });
+        // The second recording: loaded later, after the gap, and played
+        const second = await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            const pieces = await window.sportsDashcamApp.cacheManager.getRecordingChunks(p.cameraId, 0, Date.now());
+            const last = pieces[pieces.length - 1];
+            return { stream: last.stream, start: pieces.find(x => x.stream === last.stream).timestamp };
+        });
+        // Slow CI machines (Firefox): give it time
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.stream), { timeout: 20000 }).toBe(second.stream);
+        await expect.poll(async () => (await player(page)).position ?? Infinity, { timeout: 20000 }).toBeGreaterThan(second.start);
+        // Played parts are freed, up to a key frame (Firefox makes them rarely: only at a recording start)
+        await expect.poll(() => page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            if (p.kind === 'stream') await p.trim(p.session);
+            return window.__freed;
+        }), { timeout: 10000 }).toBeGreaterThan(0);
+        await expect.poll(async () => (await player(page)).live, { timeout: 15000 }).toBe(true);
+    });
+
+    test('WebM without MediaSource: plays one file, loads it again with newer pieces', async ({ page }) => {
+        await recordingSince(page, 500);
+        await recordWebm(page, 3000);
+        await enter(page);
+        const state = await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            VideoRecorder.canStream = () => false;
+            await p.seekTo(p.oldest + 500);
+            // Stays at its start until the test calls the end
+            p.video.autoplay = false;
+            p.video.pause();
+            return { kind: p.kind, base: p.base - p.oldest, loaded: p.loaded };
+        });
+        expect(state.kind).toBe('file');
+        await expect(page.locator('.timeshift-video')).toBeVisible();
+
+        // Newer pieces came: the file is made again with them
+        await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            const cache = window.sportsDashcamApp.cacheManager;
+            const pieces = await cache.getRecordingChunks(p.cameraId, 0, Date.now());
+            p.loaded = pieces[pieces.length - 2].timestamp; // one newer piece
+            window.__session = p.session;
+            p.playing = false; // the new file waits, so it cannot end before the check
+            await p.onFileEnd();
+        });
+        // The new file is made in a worker: wait for it
+        await expect.poll(() => page.evaluate(() => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            return { kind: p.kind, newSession: p.session !== window.__session };
+        })).toEqual({ kind: 'file', newSession: true });
+        // Play: at its end it goes live
+        await page.locator('.timeshift-play').click();
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.onVideoTime());
+        // At the end: live
+        await expect.poll(async () => (await player(page)).live, { timeout: 10000 }).toBe(true);
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.onFileEnd());
+        expect((await player(page)).live).toBe(true);
     });
 
     test('the screen turns like the picture, and back on leave', async ({ page }) => {

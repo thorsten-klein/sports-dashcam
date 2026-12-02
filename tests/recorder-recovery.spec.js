@@ -1,8 +1,7 @@
 const { test, expect } = require('./test-config');
 
 // The recording goes on when the browser pauses the video (Android: not
-// visible) or the MediaRecorder breaks. Before, it stopped after a few
-// seconds, and a tag clip showed one frame.
+// visible) or the MediaRecorder breaks.
 
 test.describe('Recorder keeps recording', () => {
     test.beforeEach(async ({ page }) => {
@@ -58,63 +57,73 @@ test.describe('Recorder keeps recording', () => {
         expect(await page.evaluate(() => window.__plays)).toBe(0);
     });
 
-    test('after a recorder error the next piece starts', async ({ page }) => {
+    test('a recorder that stops by itself (after an error) is made new', async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            const rec = new VideoRecorder(window.__video, 'error', app.settings, app.cacheManager);
-            rec.segmentDuration = 400;
+            // With its own stream, like a phone camera
+            const rec = new VideoRecorder(window.__video, 'error', app.settings, app.cacheManager, window.__video.srcObject);
             window.__rec = rec;
             await rec.start();
+            await new Promise(r => setTimeout(r, 500));
+            window.__old = rec.mediaRecorder;
             rec.mediaRecorder.onerror({ error: new Error('encoder lost') });
             // The browser stops the recorder after an error
             rec.mediaRecorder.stop();
         });
-        // A new piece runs with the same recorder; pieces keep coming
-        await expect.poll(() => page.evaluate(() => window.__rec.mediaRecorder.state)).toBe('recording');
-        await expect.poll(() => page.evaluate(() => window.__rec.segments.length), { timeout: 5000 }).toBeGreaterThan(2);
-        await page.evaluate(() => window.__rec.stop());
-        expect(await page.evaluate(() => window.__logs)).toContain('MediaRecorder error:');
-    });
-
-    test('a recorder that cannot start or stays stopped is made new', async ({ page }) => {
-        // Start fails: a new recorder after 1 s
-        await page.evaluate(async () => {
-            const app = window.sportsDashcamApp;
-            const rec = new VideoRecorder(window.__video, 'restart', app.settings, app.cacheManager);
-            rec.segmentDuration = 300;
-            window.__rec = rec;
-            await rec.start();
-            window.__old = rec.mediaRecorder;
-            clearTimeout(rec.segmentTimer);
-            window.__old.stop();
-            await new Promise(r => setTimeout(r, 50));
-            clearTimeout(rec.segmentTimer);
-            window.__old.start = () => { throw new Error('cannot start'); };
-            rec._startSegmentRecording();
-        });
-        expect(await page.evaluate(() => window.__rec.mediaRecorder)).toBe(null);
+        // A new recorder runs; pieces of both are stored
         await expect.poll(() => page.evaluate(() => {
             const r = window.__rec.mediaRecorder;
             return Boolean(r && r !== window.__old && r.state === 'recording');
-        })).toBe(true);
-        // The old recorder's stop is ignored
-        await page.evaluate(() => window.__old.onstop());
-        expect(await page.evaluate(() => window.__logs)).toContain('MediaRecorder stopped working; starting a new one');
-
-        // The recorder is inactive when its piece should end: made new too
-        await page.evaluate(() => {
-            const rec = window.__rec;
-            clearTimeout(rec.segmentTimer);
-            rec.mediaRecorder.onstop = null;
-            rec.mediaRecorder.stop();
-            window.__inactive = { state: 'inactive', start() {} };
-            rec.mediaRecorder = window.__inactive;
-            rec._startSegmentRecording();
-        });
-        await expect.poll(() => page.evaluate(() => {
-            const r = window.__rec.mediaRecorder;
-            return Boolean(r && r !== window.__inactive && r.state === 'recording');
         }), { timeout: 5000 }).toBe(true);
+        await page.waitForTimeout(1500);
+        const streams = await page.evaluate(async () => {
+            window.__rec.stop();
+            await window.__rec.stopped;
+            await window.__rec.written;
+            const pieces = await window.sportsDashcamApp.cacheManager.getRecordingChunks('error', 0, Date.now());
+            return new Set(pieces.map(p => p.stream)).size;
+        });
+        expect(streams).toBe(2);
+        expect(await page.evaluate(() => window.__logs)).toContain('MediaRecorder error:');
+        expect(await page.evaluate(() => window.__logs)).toContain('MediaRecorder stopped working; starting a new one');
+    });
+
+    test('the capture of the video is kept for a new recorder while it is live', async ({ page }) => {
+        const result = await page.evaluate(() => {
+            const app = window.sportsDashcamApp;
+            const rec = new VideoRecorder(window.__video, 'cap', app.settings, app.cacheManager);
+            const first = rec._capture();
+            const same = rec._capture() === first;
+            first.getTracks().forEach(t => t.stop());
+            const fresh = rec._capture() !== first;
+            return { same, fresh };
+        });
+        expect(result).toEqual({ same: true, fresh: true });
+    });
+
+    test('a recorder that cannot start is made new; not after stop', async ({ page }) => {
+        await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const start = MediaRecorder.prototype.start;
+            MediaRecorder.prototype.start = function () {
+                MediaRecorder.prototype.start = start; // only once
+                throw new Error('cannot start');
+            };
+            const rec = new VideoRecorder(window.__video, 'restart', app.settings, app.cacheManager);
+            window.__rec = rec;
+            await rec.start();
+        });
+        expect(await page.evaluate(() => window.__rec.mediaRecorder)).toBe(null);
+        await expect.poll(() => page.evaluate(() => window.__rec.mediaRecorder?.state), { timeout: 5000 }).toBe('recording');
+
+        // The stop of an old recorder is ignored
+        await page.evaluate(() => {
+            window.__old = window.__rec.mediaRecorder;
+            window.__rec.mediaRecorder = null;
+            window.__old.onstop();
+            window.__rec.mediaRecorder = window.__old;
+        });
+        expect(await page.evaluate(() => window.__rec.mediaRecorder === window.__old)).toBe(true);
 
         // Stopped while waiting for the new recorder: none is made
         await page.evaluate(() => {

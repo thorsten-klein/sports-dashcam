@@ -1,0 +1,196 @@
+const { test, expect } = require('./test-config');
+
+// Fragmented MP4, as Chrome records H.264 with the GPU: cut into pieces,
+// joined so the video starts at 0, and cut into scenes.
+// The files are built by hand from boxes, so every field can be tested.
+
+test.describe('Fragmented MP4', () => {
+    test.beforeEach(async ({ page }) => {
+        await page.goto('/');
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => {
+            const u32 = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n); return b; };
+            const u64 = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n)); return b; };
+            const text = (s) => new Uint8Array([...s].map(c => c.charCodeAt(0)));
+            const cat = (...parts) => Mp4Frag.concat(parts.flat(Infinity));
+            const box = (type, ...parts) => { const data = cat(...parts); return cat(u32(8 + data.length), text(type), data); };
+            const full = (type, version, flags, ...parts) => box(type, u32((version << 24) | flags), ...parts);
+            const zeros = (n) => new Uint8Array(n);
+
+            const tkhd = (id, v1) => v1 ? full('tkhd', 1, 0, zeros(16), u32(id), zeros(4)) : full('tkhd', 0, 0, zeros(8), u32(id), zeros(4));
+            const mdhd = (scale, v1) => v1 ? full('mdhd', 1, 0, zeros(16), u32(scale), u64(0)) : full('mdhd', 0, 0, zeros(8), u32(scale), u32(0));
+            const hdlr = (kind) => full('hdlr', 0, 0, zeros(4), text(kind), zeros(12));
+            const trak = (id, scale, kind, v1) => box('trak', tkhd(id, v1), box('mdia', mdhd(scale, v1), hdlr(kind)));
+            const trex = (id, duration, flags) => full('trex', 0, 0, u32(id), u32(1), u32(duration), u32(0), u32(flags));
+            const mvhd = (v1) => v1 ? full('mvhd', 1, 0, zeros(16), u32(1000), u64(0), zeros(8)) : full('mvhd', 0, 0, zeros(8), u32(1000), u32(0), zeros(8));
+
+            // Track 1: video, 30000 per second; track 2: sound, 48000 per second
+            const header = (opts = {}) => cat(
+                box('ftyp', text('isom'), zeros(4)),
+                box('moov',
+                    opts.noMvhd ? [] : mvhd(opts.mvhdV1),
+                    trak(1, 30000, 'vide', false),
+                    opts.noSound ? [] : trak(2, 48000, 'soun', true),
+                    opts.noMvex ? [] : box('mvex', trex(1, 1000, Mp4Frag.NON_SYNC), trex(2, 1024, 0), trex(9, 1, 0)))
+            );
+            const tfdt = (base, v1) => v1 ? full('tfdt', 1, 0, u64(base)) : full('tfdt', 0, 0, u32(base));
+            window.__mp4 = { u32, u64, text, cat, box, full, zeros, header, tfdt };
+        });
+    });
+
+    // Fragments with many kinds of fields
+    const build = (page, opts = {}) => page.evaluate((opts) => {
+        const { u32, cat, box, full, zeros, header, tfdt } = window.__mp4;
+        const mdat = (n) => box('mdat', zeros(n));
+        // 1: all tfhd fields; trun with first sample flags (a key frame) and durations
+        const f1 = box('moof', full('mfhd', 0, 0, u32(7)),
+            box('traf', full('tfhd', 0, 0x3B, u32(1), zeros(8), u32(1), u32(1000), u32(10), u32(Mp4Frag.NON_SYNC)),
+                tfdt(0, true),
+                full('trun', 0, 0xB05, u32(2), u32(0), u32(0), u32(1000), u32(5), u32(0), u32(1000), u32(5), u32(0))),
+            box('traf', full('tfhd', 0, 0, u32(2)), tfdt(0, false), full('trun', 0, 0x200, u32(2), u32(5), u32(5))));
+        // 2: defaults from trex; per-sample flags: not a key frame
+        const f2 = box('moof', full('mfhd', 0, 0, u32(8)),
+            box('traf', full('tfhd', 0, 0, u32(1)), tfdt(2000, true), full('trun', 0, 0x400, u32(1), u32(Mp4Frag.NON_SYNC))),
+            box('traf', full('tfhd', 0, 0, u32(2)), tfdt(2048, false), full('trun', 0, 0, u32(1))));
+        // 3: per-sample flags: a key frame again
+        const f3 = box('moof', full('mfhd', 0, 0, u32(9)),
+            box('traf', full('tfhd', 0, 0, u32(1)), tfdt(3000, true), full('trun', 0, 0x400, u32(2), u32(0), u32(Mp4Frag.NON_SYNC))));
+        // 4: no mfhd, a track not in moov, no tfdt, no trun
+        const f4 = box('moof',
+            box('traf', full('tfhd', 0, 0, u32(1)), tfdt(5000, true), full('trun', 0, 0x4, u32(1), u32(0))),
+            box('traf', full('tfhd', 0, 0, u32(7)), full('trun', 0, 0, u32(1))),
+            box('traf', full('tfhd', 0, 0, u32(2))));
+        const big = cat(u32(1), window.__mp4.text('free'), window.__mp4.u64(20), zeros(4)); // 64-bit size
+        const file = cat(header(opts), f1, mdat(30), box('styp', zeros(4)), f2, mdat(10), big, f3, mdat(20), f4, mdat(5));
+        window.__file = file;
+        return file.length;
+    }, opts);
+
+    test('the splitter: header once, one piece per fragment, also byte by byte', async ({ page }) => {
+        await build(page);
+        const result = await page.evaluate(() => {
+            const file = window.__file;
+            const run = (step) => {
+                const splitter = new Mp4Splitter();
+                let header = null;
+                const pieces = [];
+                for (let pos = 0; pos < file.length; pos += step) {
+                    const out = splitter.push(file.subarray(pos, pos + step));
+                    if (out.header) header = out.header;
+                    pieces.push(...out.pieces.map(p => [Math.round(p.start), Math.round(p.end), p.key, p.data.length]));
+                }
+                return { header: header.length, pieces, tracks: [...splitter.tracks.entries()].map(([id, t]) => [id, t.timescale, t.video, t.duration, t.flags]) };
+            };
+            return { whole: run(file.length), bytes: run(1), fives: run(5) };
+        });
+        expect(result.whole.tracks).toEqual([[1, 30000, true, 1000, 0x10000], [2, 48000, false, 1024, 0]]);
+        expect(result.whole.pieces.map(p => p.slice(0, 3))).toEqual([
+            [0, 67, true],      // 2 × 1000 / 30000 s
+            [67, 100, false],
+            [100, 167, true],
+            [167, 200, true]
+        ]);
+        expect(result.bytes).toEqual(result.whole);
+        expect(result.fives).toEqual(result.whole);
+    });
+
+    test('join: the video starts at 0, the next file follows, fragments are numbered again', async ({ page }) => {
+        await build(page);
+        const result = await page.evaluate(async () => {
+            const file = window.__file;
+            // The pieces from the 2nd fragment on: a recording that did not start at 0
+            const splitter = new Mp4Splitter();
+            const { pieces } = splitter.push(file);
+            const later = Mp4Frag.concat([splitter.header, ...pieces.slice(2).map(p => p.data)]);
+            const joined = new Uint8Array(await (await Mp4Frag.join([new Blob([later]), new Blob([later])], 'video/mp4')).arrayBuffer());
+            const again = new Mp4Splitter();
+            const out = again.push(joined);
+            const view = new DataView(joined.buffer);
+            const moov = Mp4Frag.boxes(joined, 0, joined.length).find(b => b.type === 'moov');
+            const mvhd = Mp4Frag.child(joined, moov, 'mvhd');
+            const sequences = Mp4Frag.boxes(joined, 0, joined.length).filter(b => b.type === 'moof').map(moof => {
+                const mfhd = Mp4Frag.child(joined, moof, 'mfhd');
+                return mfhd ? view.getUint32(mfhd.dataStart + 4) : null;
+            });
+            return {
+                starts: out.pieces.map(p => Math.round(p.start)),
+                duration: view.getUint32(mvhd.dataStart + 16),
+                sequences
+            };
+        });
+        // File 1 from 0 to 100 ms (with the second fragment of 2 frames), file 2 right after
+        expect(result.starts).toEqual([0, 67, 100, 167]);
+        expect(result.duration).toBe(200);
+        expect(result.sequences).toEqual([1, null, 2, null]);
+    });
+
+    test('cut: from the key frame before the start; a wide mvhd; errors', async ({ page }) => {
+        await build(page, { mvhdV1: true });
+        const result = await page.evaluate(async () => {
+            const blob = new Blob([window.__file], { type: 'video/mp4' });
+            const cut = await Mp4Frag.cut(blob, 0.12, 0.17);
+            const bytes = new Uint8Array(await cut.blob.arrayBuffer());
+            const moov = Mp4Frag.boxes(bytes, 0, bytes.length).find(b => b.type === 'moov');
+            const mvhd = Mp4Frag.child(bytes, moov, 'mvhd');
+            const duration = Number(new DataView(bytes.buffer).getBigUint64(mvhd.dataStart + 24));
+            const { cat, box, header, zeros, u32, text } = window.__mp4;
+            const error = (fn) => { try { fn(); return 'no error'; } catch (e) { return e.message; } };
+            const errors = [
+                await Mp4Frag.cut(new Blob([header()]), 0, 1).catch(e => e.message),
+                error(() => Mp4Frag.joinBuffers([header()])),
+                error(() => new Mp4Splitter().push(cat(box('moof'), box('free')))),
+                error(() => new Mp4Splitter().push(cat(header(), box('moof'), box('free')))),
+                error(() => Mp4Frag.box(cat(u32(4), text('free')), 0, 8))
+            ];
+            // A last box of size 0 runs to the end of the file
+            const tail = new Mp4Splitter().push(cat(header(), box('moof'), u32(0), text('mdat'), zeros(9)));
+            return {
+                start: Math.round(cut.start * 1000),
+                length: Math.round(cut.duration * 1000),
+                type: cut.blob.type,
+                duration,
+                errors,
+                tail: tail.pieces.length
+            };
+        });
+        expect(result).toEqual({
+            start: 100, length: 100, type: 'video/mp4', duration: 100,
+            errors: [
+                'Not a fragmented MP4 file',
+                'Not a fragmented MP4 file',
+                'Not a fragmented MP4 file',
+                'No media data after a fragment',
+                'Not an MP4 file'
+            ],
+            tail: 1
+        });
+    });
+
+    test('a file with sound only, without mvex or mvhd', async ({ page }) => {
+        const result = await page.evaluate(() => {
+            const { u32, cat, box, full, zeros, header, tfdt } = window.__mp4;
+            const moov = header({ noMvex: true, noMvhd: true });
+            const frag = box('moof', box('traf', full('tfhd', 0, 0x8, u32(2), u32(480)), tfdt(4800, false), full('trun', 0, 0x4, u32(1), u32(0))));
+            const soundOnly = cat(moov, frag, box('mdat', zeros(3)));
+            // Only track 2: the sound track counts
+            const out = new Mp4Splitter().push(soundOnly);
+            const joined = Mp4Frag.joinBuffers([soundOnly]);
+            return { piece: [out.pieces[0].start, out.pieces[0].end, out.pieces[0].key], parts: joined.length };
+        });
+        expect(result).toEqual({ piece: [100, 110, true], parts: 2 });
+    });
+
+    test('a scene of a recorded full video is cut from the MP4; the jobs join MP4', async ({ page }) => {
+        await build(page);
+        const result = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const blob = new Blob([window.__file], { type: 'video/mp4' });
+            const cut = await app.cutOrRecordScene(blob, 0.12, 0.17, 'A');
+            const joined = await MediaJobs.join({ blobs: [blob], type: 'video/mp4' });
+            const split = await MediaJobs.split({ id: 'mp4-job', blob, format: 'mp4' });
+            await MediaJobs.splitEnd({ id: 'mp4-job' });
+            return { start: Math.round(cut.start * 1000), joined: joined.size > 0, pieces: split.pieces.length };
+        });
+        expect(result).toEqual({ start: 100, joined: true, pieces: 4 });
+    });
+});

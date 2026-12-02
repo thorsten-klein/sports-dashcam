@@ -203,9 +203,9 @@ test.describe('Tag scenes from full videos', () => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             app.settings.tagLabelCount = 6;
-            // A 5 s video. Real MP4 if this browser can record it. No sound:
-            // headless Firefox (no sound device) stalls the second video with sound.
-            const mimeType = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm';
+            // A 5 s WebM. No sound: headless Firefox (no sound device) stalls
+            // the second video with sound. (A fragmented MP4 is cut directly.)
+            const mimeType = 'video/webm';
             const canvas = document.createElement('canvas');
             canvas.width = 160;
             canvas.height = 90;

@@ -116,7 +116,8 @@ class SettingsController {
             editorViewAngleMode: 'basic', // 'basic': 17°, same shape everywhere; 'none': from above (90°); 'custom'
             editorViewAngle: 17, // default camera on the middle line, looking down 17°
             editorFreezeSeconds: 3,
-            editorLineWidth: 4
+            editorLineWidth: 4,
+            labels: [] // project labels: to pick, also before a video has them
         };
 
         const saved = localStorage.getItem('sportsDashcam_settings');
@@ -154,6 +155,8 @@ class SettingsController {
         this.freezeInput.value = this.app.settings.editorFreezeSeconds;
         this.lineWidthInput.value = this.app.settings.editorLineWidth;
         this.renderAnglePreview();
+        this.labels = [...this.app.settings.labels];
+        this.renderLabels();
         this.app.hotkeyController.renderHotkeysList();
         this.switchTab('general');
         this.dialog.classList.add('active');
@@ -161,6 +164,44 @@ class SettingsController {
 
     close() {
         this.dialog.classList.remove('active');
+    }
+
+    /** Project labels: each with × to remove; + adds one. Saved with Save. */
+    renderLabels() {
+        const box = document.getElementById('projectLabels');
+        box.innerHTML = '';
+        this.labels.forEach(label => {
+            const chip = document.createElement('span');
+            chip.className = 'label-chip';
+            chip.textContent = label;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'label-remove';
+            remove.textContent = '×';
+            remove.title = `Remove "${label}" (videos keep it)`;
+            remove.addEventListener('click', () => {
+                this.labels = this.labels.filter(l => l !== label);
+                this.renderLabels();
+            });
+            chip.appendChild(remove);
+            box.appendChild(chip);
+        });
+        const add = document.createElement('button');
+        add.type = 'button';
+        add.className = 'label-add';
+        add.id = 'projectLabelAdd';
+        add.textContent = '+';
+        add.title = 'New label';
+        add.addEventListener('click', () => this.addLabel());
+        box.appendChild(add);
+    }
+
+    async addLabel() {
+        const text = await Modal.prompt('', { title: 'New label', ok: 'Add' });
+        const label = (text || '').trim();
+        if (!label || this.labels.some(l => l.toLowerCase() === label.toLowerCase())) return;
+        this.labels = [...this.labels, label].sort((a, b) => a.localeCompare(b));
+        this.renderLabels();
     }
 
     adjustDuration(type, change) {
@@ -210,7 +251,13 @@ class SettingsController {
         this.app.settings.editorViewAngle = viewAngle;
         this.app.settings.editorFreezeSeconds = freeze;
         this.app.settings.editorLineWidth = lineWidth;
+        this.app.settings.labels = this.labels;
         this.saveToStorage();
+        // The filters show the project labels too
+        this.app.tagUI.refreshLabelFilters();
+        this.app.tagUI.applyTagFilters();
+        this.app.fullVideoUI.refreshLabelFilters();
+        this.app.fullVideoUI.applyLabelFilters();
         this.app.editorUI.drawing.render();
 
         this.app.videoRecorders.forEach(recorder => recorder.updateSettings(this.app.settings));

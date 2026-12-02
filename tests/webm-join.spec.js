@@ -34,7 +34,8 @@ test.describe('WebM join', () => {
             await window.__rec.start();
             await new Promise(r => setTimeout(r, ms));
             window.__rec.stop();
-            await new Promise(r => setTimeout(r, 500));
+            await window.__rec.stopped;
+            await window.__rec.written;
         }, seconds * 1000);
     }
 
@@ -75,14 +76,20 @@ test.describe('WebM join', () => {
         expect(full).toBe(true);
         expect(await playableSeconds(page, 'window.__fullBlob')).toBeGreaterThan(5);
 
-        // In-memory segments (download)
-        const blob = await page.evaluate(async () => {
-            const result = await window.__rec.getClipBlob();
-            window.__memBlob = result.blob;
-            return result.success;
+        // The recording is one file in pieces: no frame is lost between them.
+        // Each piece is about 1 s; key pieces carry the file start.
+        const pieces = await page.evaluate(async () => {
+            const all = await window.sportsDashcamApp.cacheManager.getRecordingChunks('join-test', 0, Date.now());
+            return all.map(p => ({ type: p.type, key: p.key, header: Boolean(p.header), t: p.timestamp, end: p.end, stream: p.stream }));
         });
-        expect(blob).toBe(true);
-        expect(await playableSeconds(page, 'window.__memBlob')).toBeGreaterThan(3.5);
+        expect(pieces.length).toBeGreaterThan(4);
+        expect(pieces.every(p => p.type === 'video-piece' && p.stream === pieces[0].stream)).toBe(true);
+        expect(pieces[0].key).toBe(true);
+        expect(pieces.every(p => p.header === p.key)).toBe(true);
+        for (let i = 1; i < pieces.length; i++) {
+            // The next piece starts right after the last one: no gap
+            expect(pieces[i].t - pieces[i - 1].end).toBeLessThan(100);
+        }
     });
 
     test('joins hand-made WebM files and shifts cluster times', async ({ page }) => {
@@ -158,9 +165,8 @@ test.describe('WebM join', () => {
 
     test('falls back to plain joining for MP4 and broken files', async ({ page }) => {
         const result = await page.evaluate(async () => {
-            const rec = new VideoRecorder(document.createElement('video'), 'x', {}, null);
-            const mp4 = await rec._joinSegments([new Blob(['ab'], { type: 'video/mp4' }), new Blob(['cd'], { type: 'video/mp4' })]);
-            const broken = await rec._joinSegments([new Blob([new Uint8Array([0, 1])], { type: 'video/webm' })]);
+            const mp4 = await MediaJobs.join({ blobs: [new Blob(['ab'], { type: 'video/mp4' }), new Blob(['cd'], { type: 'video/mp4' })], type: 'video/mp4' });
+            const broken = await MediaJobs.join({ blobs: [new Blob([new Uint8Array([0, 1])], { type: 'video/webm' })], type: 'video/webm' });
             return { mp4: [mp4.type, mp4.size], broken: [broken.type, broken.size] };
         });
         expect(result).toEqual({ mp4: ['video/mp4', 4], broken: ['video/webm', 2] });

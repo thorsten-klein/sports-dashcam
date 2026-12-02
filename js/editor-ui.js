@@ -36,8 +36,9 @@ class EditorUI {
         this.drawing = new EditorDrawing(this);
         this.drawing.init();
         this.drawing.onChange = () => this.renderFreezes();
-        this.fieldDialog = new EditorFieldDialog(this);
+        this.fieldDialog = new EditorFieldDialog(this.app);
         this.fieldDialog.init();
+        document.getElementById('editorSettingsBtn').addEventListener('click', () => this.openField());
         // MJPEG: the picture size is known once the frame image has loaded
         this.image.addEventListener('load', () => this.drawing.render());
 
@@ -147,6 +148,21 @@ class EditorUI {
         this.runner = null;
         this.item = null;
         this.freezeBadge.classList.add('hidden');
+    }
+
+    /** Place the field of the open video on its still. */
+    async openField() {
+        const media = this.media();
+        if (!media) return;
+        this.pause();
+        const calibration = await this.fieldDialog.edit({
+            calibration: this.drawing.calibration,
+            draw: (canvas) => EditorFieldDialog.drawStill(media, canvas),
+            title: `Field: ${this.item.filename}`
+        });
+        if (calibration === undefined) return;
+        this.drawing.setCalibration(calibration);
+        this.app.showToast(calibration ? 'Field saved' : 'No field');
     }
 
     /** The element that shows the picture, or null. */

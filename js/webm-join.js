@@ -11,6 +11,8 @@
  * so no re-encoding is needed.
  *
  * WebM is made of EBML elements: ID, size, data.
+ *
+ * This file also runs in a worker (js/media-worker.js): no DOM here.
  */
 const WebmJoin = {
     ID: {
@@ -22,6 +24,7 @@ const WebmJoin = {
         TIMECODE: 0xE7,
         BLOCK_GROUP: 0xA0,
         BLOCK: 0xA1,
+        SIMPLE_BLOCK: 0xA3,
         REFERENCE_BLOCK: 0xFB,
         TRACK_ENTRY: 0xAE,
         TRACK_NUMBER: 0xD7,
@@ -59,10 +62,13 @@ const WebmJoin = {
         for (const bytes of buffers) {
             const file = this.parse(bytes);
             header = header || file;
+            // A piece of a longer recording does not start at 0: start it at `offset`
+            const start = file.clusters.reduce((min, c) => Math.min(min, c.time), Infinity);
+            const shift = offset - (file.clusters.length ? start : 0);
             for (const cluster of file.clusters) {
-                clusters.push({ ...cluster, time: cluster.time + offset });
+                clusters.push({ ...cluster, time: cluster.time + shift });
             }
-            offset += file.end + Math.round(this.FRAME_GAP_NS / header.scale);
+            offset = file.end + shift + Math.round(this.FRAME_GAP_NS / header.scale);
         }
         return this.build(header, clusters, offset);
     },
@@ -290,3 +296,186 @@ const WebmJoin = {
         return bytes;
     }
 };
+
+/**
+ * WebmSplitter - cuts a running WebM recording into pieces that play alone.
+ *
+ * The recorder sends its file in parts, one each second. A part can end in
+ * the middle of a frame. The splitter keeps the rest until the next part.
+ *
+ * Output of push():
+ *   header: start of the file (EBML, Segment, Info, Tracks), once
+ *   pieces: [{ start, end, key, data }]: a cluster with the new frames.
+ *           start / end: ms since the start of the recording.
+ *           key: it starts with a key frame, so it can be played from here.
+ * header + pieces from a key piece on make a playable WebM file.
+ */
+class WebmSplitter {
+    constructor() {
+        this.buffer = new Uint8Array(0);
+        this.header = null;
+        this.scale = 1000000;   // ns per time unit
+        this.videoTrack = null;
+        this.cluster = null;    // open cluster: { time, blocks }
+    }
+
+    push(bytes) {
+        const buffer = new Uint8Array(this.buffer.length + bytes.length);
+        buffer.set(this.buffer);
+        buffer.set(bytes, this.buffer.length);
+        this.buffer = buffer;
+
+        const out = { header: null, pieces: [] };
+        let pos = 0;
+        if (!this.header) {
+            pos = this.readHeader();
+            if (pos === null) return out;
+            out.header = this.header;
+        }
+        pos = this.readClusters(pos, out.pieces);
+        this.flush(out.pieces); // the frames so far; the cluster may go on
+        this.buffer = this.buffer.slice(pos);
+        return out;
+    }
+
+    /** ID and size of the element at `pos`, or null if not all there yet. */
+    peek(pos) {
+        const bytes = this.buffer;
+        if (pos >= bytes.length) return null;
+        const idLength = WebmJoin.vintLength(bytes[pos]);
+        if (pos + idLength >= bytes.length) return null;
+        const size = WebmJoin.readSize(bytes, pos + idLength);
+        const dataStart = pos + idLength + size.length;
+        if (dataStart > bytes.length) return null;
+        return {
+            id: WebmJoin.readUint(bytes, pos, pos + idLength),
+            start: pos,
+            dataStart,
+            dataEnd: size.unknown ? null : dataStart + size.value
+        };
+    }
+
+    /** Find the first cluster. Returns its position, or null: more bytes needed. */
+    readHeader() {
+        const W = WebmJoin;
+        const ebml = this.peek(0);
+        if (!ebml || ebml.dataEnd > this.buffer.length) return null;
+        const segment = this.peek(ebml.dataEnd);
+        if (!segment) return null;
+        if (segment.id !== W.ID.SEGMENT) throw new Error('Not a WebM file');
+        let pos = segment.dataStart;
+        for (;;) {
+            const el = this.peek(pos);
+            if (!el) return null;
+            if (el.id === W.ID.CLUSTER) break;
+            if (el.dataEnd === null || el.dataEnd > this.buffer.length) return null;
+            pos = el.dataEnd;
+        }
+        const bytes = this.buffer;
+        const children = W.elements(bytes, segment.dataStart, pos);
+        const info = children.find(e => e.id === W.ID.INFO);
+        const scale = info && W.elements(bytes, info.dataStart, info.dataEnd).find(e => e.id === W.ID.TIMECODE_SCALE);
+        if (scale) this.scale = W.readUint(bytes, scale.dataStart, scale.dataEnd);
+        const tracks = children.find(e => e.id === W.ID.TRACKS);
+        if (tracks) this.videoTrack = W.videoTrackNumber(bytes, tracks);
+        // The segment size is "unknown": more clusters can follow
+        this.header = this.concat([
+            bytes.slice(0, ebml.dataEnd),
+            W.uint(W.ID.SEGMENT),
+            new Uint8Array([0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
+            bytes.slice(segment.dataStart, pos)
+        ]);
+        return pos;
+    }
+
+    /** Read clusters and their frames from `pos` on. Returns where it stopped. */
+    readClusters(pos, pieces) {
+        const W = WebmJoin;
+        for (;;) {
+            const el = this.peek(pos);
+            if (!el) return pos;
+            if (this.cluster) {
+                // Inside a cluster of unknown size. A new cluster (or Cues...) ends it.
+                if (W.SEGMENT_CHILDREN.has(el.id)) {
+                    this.flush(pieces);
+                    this.cluster = null;
+                    continue;
+                }
+                if (el.dataEnd === null || el.dataEnd > this.buffer.length) return pos;
+                this.addChild(el);
+                pos = el.dataEnd;
+            } else if (el.id === W.ID.CLUSTER) {
+                if (el.dataEnd === null) {
+                    this.cluster = { time: 0, blocks: [] };
+                    pos = el.dataStart;
+                    continue;
+                }
+                if (el.dataEnd > this.buffer.length) return pos;
+                this.cluster = { time: 0, blocks: [] };
+                for (const child of W.elements(this.buffer, el.dataStart, el.dataEnd)) this.addChild(child);
+                this.flush(pieces);
+                this.cluster = null;
+                pos = el.dataEnd;
+            } else {
+                // Cues, Tags...: not needed
+                if (el.dataEnd === null || el.dataEnd > this.buffer.length) return pos;
+                pos = el.dataEnd;
+            }
+        }
+    }
+
+    addChild(el) {
+        const W = WebmJoin;
+        const bytes = this.buffer;
+        if (el.id === W.ID.TIMECODE) {
+            this.cluster.time = W.readUint(bytes, el.dataStart, el.dataEnd);
+        } else if (el.id === W.ID.SIMPLE_BLOCK || el.id === W.ID.BLOCK_GROUP) {
+            const video = this.videoTrack === null || W.blockTrack(bytes, el) === this.videoTrack;
+            // Where its time is written: after the track number (null: no Block in the group)
+            const data = W.blockData(bytes, el);
+            this.cluster.blocks.push({
+                bytes: bytes.slice(el.start, el.dataEnd),
+                time: W.blockTime(bytes, el),
+                timeAt: data === null ? null : data + W.readSize(bytes, data).length - el.start,
+                video,
+                key: video && W.isKeyFrame(bytes, el)
+            });
+        }
+    }
+
+    /**
+     * Make a piece of the new frames of the open cluster. The piece is its
+     * own cluster, with the time of its first frame: Firefox writes one long
+     * cluster, and its MediaSource refuses pieces that all start at its time.
+     */
+    flush(pieces) {
+        const cluster = this.cluster;
+        if (!cluster || cluster.blocks.length === 0) return;
+        const W = WebmJoin;
+        const blocks = cluster.blocks;
+        cluster.blocks = [];
+        const first = Math.min(...blocks.map(b => b.time));
+        for (const block of blocks) {
+            if (block.timeAt !== null) new DataView(block.bytes.buffer).setInt16(block.timeAt, block.time - first);
+        }
+        const firstVideo = blocks.find(b => b.video);
+        const ms = (units) => (cluster.time + units) * this.scale / 1e6;
+        pieces.push({
+            start: ms(first),
+            end: ms(Math.max(...blocks.map(b => b.time))),
+            key: Boolean(firstVideo && firstVideo.key),
+            data: this.concat(W.element(W.ID.CLUSTER, [W.element(W.ID.TIMECODE, [W.uint(cluster.time + first)]), ...blocks.map(b => b.bytes)]))
+        });
+    }
+
+    concat(parts) {
+        const flat = parts.flat(Infinity);
+        const out = new Uint8Array(flat.reduce((n, p) => n + p.length, 0));
+        let pos = 0;
+        for (const part of flat) {
+            out.set(part, pos);
+            pos += part.length;
+        }
+        return out;
+    }
+}

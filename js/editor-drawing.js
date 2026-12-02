@@ -138,10 +138,37 @@ class EditorDrawing {
     }
 
     readAll() {
+        return EditorDrawing.readStored();
+    }
+
+    static readStored() {
         try {
             return JSON.parse(localStorage.getItem(EditorDrawing.STORAGE_KEY)) || {};
         } catch (error) {
             return {};
+        }
+    }
+
+    /** The field of a video (by clip ID), or null. */
+    static calibrationOf(clipId) {
+        const saved = EditorDrawing.readStored()[clipId];
+        return (saved && saved.calibration) || null;
+    }
+
+    /** Set the field of a video that is not open in the Editor. */
+    static storeCalibration(clipId, calibration) {
+        const all = EditorDrawing.readStored();
+        const entry = all[clipId] || { freezes: [], drawings: [] };
+        entry.calibration = calibration;
+        if (calibration || entry.drawings.length || entry.freezes.length) {
+            all[clipId] = entry;
+        } else {
+            delete all[clipId];
+        }
+        try {
+            localStorage.setItem(EditorDrawing.STORAGE_KEY, JSON.stringify(all));
+        } catch (error) {
+            console.warn('Could not save editor data:', error);
         }
     }
 

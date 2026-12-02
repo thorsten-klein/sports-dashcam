@@ -10,12 +10,37 @@
  * settings for this camera there: { type: 'settings', height, frameRate }
  * (e.g. 720 and 30). The phone then sends that size and frame rate.
  * Smaller is less work for the PC.
+ * The phone sends what its camera can do: { type: 'capabilities', height, frameRate }
+ * (the largest). It does so on each new connection, so also after a camera switch.
+ *
+ * The settings also hold the turn of the camera: rotation (0, 90, 180, 270)
+ * and mirrored. The phone turns its picture before sending, if its browser
+ * can (then the PC need not: less work there). It answers what it does:
+ * { type: 'turned', rotation, mirrored }. The PC turns the rest itself.
  */
 const PhoneCamera = {
     PEERJS_URL: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
     QRCODE_URL: 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js',
     RETRY_MS: 3000,
     MAX_BITRATE: 8000000, // 8 Mbps, fine on local Wi-Fi
+    NO_TURN: { rotation: 0, mirrored: false },
+
+    /**
+     * What is left to turn when `done` is done already: want = rest ∘ done.
+     * A turn is "rotate by rotation, after mirroring" (like the CSS
+     * rotate() scaleX(-1)). Mirroring flips the direction of a rotation.
+     */
+    restTurn(want, done) {
+        const inverse = done.mirrored ? done : { rotation: (360 - done.rotation) % 360, mirrored: false };
+        const rotation = want.rotation + (want.mirrored ? -inverse.rotation : inverse.rotation);
+        return { rotation: ((rotation % 360) + 360) % 360, mirrored: want.mirrored !== inverse.mirrored };
+    },
+
+    /** Can this browser turn the frames of a camera (Chrome, Edge)? */
+    canTurn() {
+        return typeof MediaStreamTrackProcessor !== 'undefined' && typeof MediaStreamTrackGenerator !== 'undefined'
+            && typeof OffscreenCanvas !== 'undefined';
+    },
 
     /** Load a script once. Resolves when `globalName` exists. */
     loadScript(url, globalName) {
@@ -88,11 +113,15 @@ const PhoneCamera = {
  * destroyed peer are ignored. PeerJS even fires "disconnected" inside destroy().
  */
 class PhoneReceiver {
-    constructor(peerId, { onStream, onEnd, onStatus }) {
+    constructor(peerId, { onStream, onEnd, onStatus, onCapabilities = () => {}, onTurned = () => {} }) {
         this.peerId = peerId;
         this.onStream = onStream;
         this.onEnd = onEnd;
         this.onStatus = onStatus;
+        this.onCapabilities = onCapabilities; // the phone's camera can do this
+        this.capabilities = null; // { height, frameRate }: the largest; null: not known
+        this.onTurned = onTurned; // the phone turns its picture now like this
+        this.turned = null; // { rotation, mirrored } the phone does; null: not known (it does nothing)
         this.lastStatus = '';
         this.peer = null;
         this.call = null;
@@ -125,9 +154,9 @@ class PhoneReceiver {
         if (peer) peer.destroy();
     }
 
-    /** Size and frame rate the phone shall send, e.g. { height: 720, frameRate: 30 }. */
-    setVideo({ height, frameRate }) {
-        this.video = { height: height || null, frameRate: frameRate || null };
+    /** Size, frame rate and turn the phone shall send, e.g. { height: 720, frameRate: 30, rotation: 90, mirrored: false }. */
+    setVideo({ height, frameRate, rotation = 0, mirrored = false }) {
+        this.video = { height: height || null, frameRate: frameRate || null, rotation, mirrored };
         this._sendSettings();
     }
 
@@ -137,13 +166,25 @@ class PhoneReceiver {
         this.control = conn;
         if (old) old.close();
         conn.on('open', () => this._sendSettings());
+        // A new connection: what the phone does is not known until it says so
+        this.turned = null;
+        conn.on('data', (message) => {
+            if (message && message.type === 'capabilities') {
+                this.capabilities = { height: message.height || null, frameRate: message.frameRate || null };
+                this.onCapabilities(this.capabilities);
+            } else if (message && message.type === 'turned') {
+                const before = this.turned;
+                this.turned = { rotation: message.rotation || 0, mirrored: Boolean(message.mirrored) };
+                this.onTurned(this.turned, before);
+            }
+        });
         conn.on('close', () => { if (this.control === conn) this.control = null; });
     }
 
     _sendSettings() {
         const conn = this.control;
-        const { height, frameRate } = this.video;
-        if (conn && conn.open && (height || frameRate)) conn.send({ type: 'settings', height, frameRate });
+        const { height, frameRate, rotation = 0, mirrored = false } = this.video;
+        if (conn && conn.open && (height || frameRate || rotation || mirrored)) conn.send({ type: 'settings', height, frameRate, rotation, mirrored });
     }
 
     _openPeer() {
@@ -215,6 +256,10 @@ class PhoneSender {
         this.peerTimer = null;
         this.deviceId = null; // camera in use
         this.settings = { ...PhoneSender.DEFAULT_SETTINGS };
+        this.camera = null; // the stream of the camera; `stream` is what is sent (maybe turned)
+        this.turn = PhoneCamera.NO_TURN; // what the PC wants
+        this.turned = PhoneCamera.NO_TURN; // what this phone does
+        this.turnTrack = null; // the turned video track
     }
 
     static DEFAULT_SETTINGS = { height: 1080, frameRate: 30, audio: true };
@@ -233,9 +278,77 @@ class PhoneSender {
         } else {
             video.facingMode = 'environment';
         }
-        this.stream = await navigator.mediaDevices.getUserMedia({ video, audio });
-        this.deviceId = this.stream.getVideoTracks()[0].getSettings().deviceId;
+        this.camera = await navigator.mediaDevices.getUserMedia({ video, audio });
+        this.deviceId = this.cameraTrack().getSettings().deviceId;
+        this.stream = this.turnedStream();
         return this.stream;
+    }
+
+    cameraTrack() {
+        return this.camera && this.camera.getVideoTracks()[0];
+    }
+
+    /**
+     * The stream to send: the camera, turned like the PC wants, if this
+     * browser can. Each frame is drawn turned and goes on as a new frame.
+     */
+    turnedStream() {
+        if (this.turnTrack) this.turnTrack.stop();
+        this.turnTrack = null;
+        const { rotation, mirrored } = this.turn;
+        if ((!rotation && !mirrored) || !PhoneCamera.canTurn()) {
+            this.turned = PhoneCamera.NO_TURN;
+            return this.camera;
+        }
+        const processor = new MediaStreamTrackProcessor({ track: this.cameraTrack() });
+        const generator = new MediaStreamTrackGenerator({ kind: 'video' });
+        const canvas = new OffscreenCanvas(1, 1);
+        const ctx = canvas.getContext('2d');
+        const turned = rotation % 180 !== 0;
+        processor.readable.pipeThrough(new TransformStream({
+            transform(frame, controller) {
+                const w = frame.displayWidth;
+                const h = frame.displayHeight;
+                const width = turned ? h : w;
+                const height = turned ? w : h;
+                if (canvas.width !== width || canvas.height !== height) {
+                    canvas.width = width;
+                    canvas.height = height;
+                }
+                ctx.setTransform(1, 0, 0, 1, width / 2, height / 2);
+                ctx.rotate((rotation * Math.PI) / 180);
+                if (mirrored) ctx.scale(-1, 1);
+                ctx.drawImage(frame, -w / 2, -h / 2, w, h);
+                const timestamp = frame.timestamp;
+                frame.close();
+                controller.enqueue(new VideoFrame(canvas, { timestamp }));
+            }
+        })).pipeTo(generator.writable).catch(() => {}); // ends when the camera stops
+        this.turnTrack = generator;
+        this.turned = { rotation, mirrored };
+        return new MediaStream([generator, ...this.camera.getAudioTracks()]);
+    }
+
+    /**
+     * The PC wants the picture turned like this. Turn it here, and send the
+     * new video track in the running call: no new call needed.
+     */
+    async setTurn(turn) {
+        if (turn.rotation === this.turn.rotation && turn.mirrored === this.turn.mirrored) return;
+        this.turn = turn;
+        if (!this.camera) return;
+        this.stream = this.turnedStream();
+        const pc = this.call && this.call.peerConnection;
+        const sender = pc && pc.getSenders().find(s => s.track && s.track.kind === 'video');
+        if (sender) await sender.replaceTrack(this.stream.getVideoTracks()[0]);
+        this.sendTurned();
+        this.onSettings(this.settings);
+    }
+
+    /** Tell the PC what this phone turns: it turns the rest. */
+    sendTurned() {
+        const conn = this.control;
+        if (conn && conn.open) conn.send({ type: 'turned', ...this.turned });
     }
 
     /** All cameras, e.g. front, back and wide angle. */
@@ -273,7 +386,7 @@ class PhoneSender {
 
     /** What the camera really delivers, e.g. "1920×1080 @ 30 fps". */
     videoInfo() {
-        const { width, height, frameRate } = this.stream.getVideoTracks()[0].getSettings();
+        const { width, height, frameRate } = this.cameraTrack().getSettings();
         if (!width || !height) return '';
         return `${width}×${height}` + (frameRate ? ` @ ${Math.round(frameRate)} fps` : '');
     }
@@ -288,10 +401,13 @@ class PhoneSender {
         if (peer) peer.destroy();
         this._stopTracks();
         this.stream = null;
+        this.camera = null;
     }
 
     _stopTracks() {
-        if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+        if (this.camera) this.camera.getTracks().forEach(t => t.stop());
+        if (this.turnTrack) this.turnTrack.stop();
+        this.turnTrack = null;
     }
 
     _openPeer() {
@@ -392,7 +508,27 @@ class PhoneSender {
         const conn = this.peer.connect(this.targetId);
         this.control = conn;
         conn.on('data', (message) => this._onControl(message));
+        conn.on('open', () => {
+            conn.send({ type: 'capabilities', ...this.capabilities() });
+            conn.send({ type: 'turned', ...this.turned });
+        });
         conn.on('close', () => { if (this.control === conn) this.control = null; });
+    }
+
+    /**
+     * The largest size (short side, like "1080" in 1080p) and frame rate
+     * the camera in use can do. null where the browser does not tell.
+     */
+    capabilities() {
+        const track = this.cameraTrack();
+        const caps = (track && track.getCapabilities && track.getCapabilities()) || {};
+        const max = (range) => (range && range.max > 0 ? range.max : null);
+        const width = max(caps.width);
+        const height = max(caps.height);
+        return {
+            height: width && height ? Math.min(width, height) : height,
+            frameRate: max(caps.frameRate) && Math.round(max(caps.frameRate))
+        };
     }
 
     _onControl(message) {
@@ -401,6 +537,7 @@ class PhoneSender {
         if (message.height > 0) video.height = message.height;
         if (message.frameRate > 0) video.frameRate = message.frameRate;
         this.setVideo(video);
+        this.setTurn({ rotation: message.rotation || 0, mirrored: Boolean(message.mirrored) });
     }
 
     /**
@@ -412,7 +549,7 @@ class PhoneSender {
         if (settings.height === this.settings.height && settings.frameRate === this.settings.frameRate) return;
         this.settings = settings;
         const { height, frameRate } = settings;
-        const track = this.stream && this.stream.getVideoTracks()[0];
+        const track = this.cameraTrack();
         if (track) {
             try {
                 await track.applyConstraints({
@@ -450,6 +587,7 @@ class PhoneSender {
  */
 class PhoneSenderPage {
     static SETTINGS_KEY = 'sportsDashcam_phoneSettings';
+    static LANDSCAPE_KEY = 'sportsDashcam_phoneLandscape';
 
     constructor(targetId) {
         this.preview = document.getElementById('phoneSenderPreview');
@@ -483,6 +621,11 @@ class PhoneSenderPage {
         document.getElementById('unlockBtn').addEventListener('click', () => this.unlock());
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
         document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
+
+        // Top bar: landscape (the camera sends a wide picture: nothing to turn)
+        this.landscapeBtn = document.getElementById('landscapeBtn');
+        this.landscapeBtn.addEventListener('click', () => this.toggleLandscape());
+        this.landscape = false;
 
         // Top bar: settings (resolution, frame rate, audio)
         this.settingsDialog = document.getElementById('phoneSettingsDialog');
@@ -528,9 +671,10 @@ class PhoneSenderPage {
         this.cameraInfo.textContent = [this.cameraLabel, video].filter(Boolean).join(' · ');
     }
 
-    /** The PC changed resolution or frame rate: keep it and show the new size. */
+    /** The PC changed resolution, frame rate or turn: keep it, show the new size and picture. */
     onRemoteSettings(settings) {
         this.storeSettings(settings);
+        if (this.sender.stream && this.preview.srcObject !== this.sender.stream) this.preview.srcObject = this.sender.stream;
         this.updateCameraInfo();
     }
 
@@ -575,6 +719,8 @@ class PhoneSenderPage {
     }
 
     async start() {
+        // Landscape from the last visit: now, with the tap (and before the camera opens)
+        if (this.storedLandscape()) await this.enterLandscape();
         try {
             this.preview.srcObject = await this.sender.getStream(this.sender.deviceId);
         } catch (error) {
@@ -624,6 +770,53 @@ class PhoneSenderPage {
         const on = Boolean(document.fullscreenElement);
         this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'fullscreen_exit' : 'fullscreen';
         this.fullscreenBtn.title = on ? 'Exit Fullscreen' : 'Toggle Fullscreen';
+        // Leaving fullscreen ends the lock of the screen
+        if (!on && this.landscape) this.setLandscape(false);
+    }
+
+    /**
+     * Landscape: fullscreen, and the screen stays wide even when the phone
+     * cannot turn by itself (auto-rotate off). The camera then sends a wide
+     * picture: no turn needed on the PC, which saves a lot of work there.
+     * Kept for the next visit; it starts again with Start (browsers allow
+     * fullscreen only after a tap).
+     */
+    async toggleLandscape() {
+        if (this.landscape) {
+            screen.orientation.unlock();
+            this.setLandscape(false);
+            return;
+        }
+        await this.enterLandscape();
+    }
+
+    async enterLandscape() {
+        try {
+            if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+            await screen.orientation.lock('landscape');
+            this.setLandscape(true);
+        } catch (error) {
+            this.setStatus('This browser cannot keep the screen wide. Turn the picture in the Camera Settings on the PC instead.');
+        }
+    }
+
+    storedLandscape() {
+        try {
+            return localStorage.getItem(PhoneSenderPage.LANDSCAPE_KEY) === '1';
+        } catch (error) {
+            return false;
+        }
+    }
+
+    setLandscape(on) {
+        this.landscape = on;
+        this.landscapeBtn.classList.toggle('active', on);
+        this.landscapeBtn.title = on ? 'Landscape is on: tap to let the screen turn freely' : 'Landscape: fullscreen, and the screen stays wide';
+        try {
+            localStorage.setItem(PhoneSenderPage.LANDSCAPE_KEY, on ? '1' : '');
+        } catch (error) {
+            // Only a convenience
+        }
     }
 
     /** The browser stops the camera when the screen turns off. */

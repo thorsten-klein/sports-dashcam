@@ -27,6 +27,9 @@
                         <span class="material-icons">fiber_manual_record</span>
                         <span class="record-btn-label">Record</span>
                     </button>
+                    <button class="icon-button" id="landscapeBtn" title="Landscape: fullscreen, and the screen stays wide. The camera then sends a wide picture, so nothing has to be turned.">
+                        <span class="material-icons">stay_current_landscape</span>
+                    </button>
                     <button class="icon-button" id="blackScreenBtn" title="Black screen: lock and turn the screen black to save battery. Streaming goes on.">
                         <span class="material-icons">dark_mode</span>
                     </button>
@@ -277,7 +280,7 @@
                                         <button class="icon-button" id="editorRedo" title="Redo (Ctrl+Y)">
                                             <span class="material-icons">redo</span>
                                         </button>
-                                        <button class="icon-button" id="editorSettingsBtn" title="Editor settings: place the field on the video">
+                                        <button class="icon-button" id="editorSettingsBtn" title="Field: place it on the video">
                                             <span class="material-icons">settings</span>
                                         </button>
                                         <button class="icon-button" id="editorFullscreen" title="Play in fullscreen">
@@ -480,55 +483,106 @@
     </div>
 
     <!-- Editor settings: the field on the video and its real size -->
-    <div class="dialog-overlay" id="editorFieldDialog">
-        <div class="dialog dialog-large">
+    <div class="dialog-overlay field-dialog" id="editorFieldDialog">
+        <div class="dialog dialog-full">
             <div class="dialog-header">
-                <h2>Editor Settings</h2>
+                <h2 id="editorFieldTitle">Field</h2>
                 <button class="icon-button" id="closeEditorField">
                     <span class="material-icons">close</span>
                 </button>
             </div>
-            <div class="dialog-content">
-                <div class="form-group">
-                    <label>Field type</label>
+            <div class="dialog-content field-dialog-content">
+                <div class="field-bar">
                     <div class="choice-buttons" role="group" aria-label="Field type">
                         <button type="button" class="choice-btn" data-type="none">None</button>
                         <button type="button" class="choice-btn" data-type="soccer">Soccer (105 × 68 m)</button>
                         <button type="button" class="choice-btn" data-type="indoor">Indoor (40 × 20 m)</button>
                         <button type="button" class="choice-btn" data-type="custom">Custom</button>
                     </div>
-                </div>
-                <div id="fieldSetup">
-                    <div class="form-group">
-                        <div class="field-canvas-header">
-                            <label>Field on the video</label>
-                            <div class="field-zoom-controls">
-                                <button type="button" class="field-zoom-btn" id="fieldZoomOut" title="Zoom out">−</button>
-                                <span class="field-zoom-level" id="fieldZoomLevel">100%</span>
-                                <button type="button" class="field-zoom-btn" id="fieldZoomIn" title="Zoom in">+</button>
-                                <button type="button" class="field-zoom-btn field-zoom-reset" id="fieldZoomReset" title="Zoom back to 100%">Reset</button>
-                            </div>
-                        </div>
-                        <canvas class="field-canvas" id="editorFieldCanvas"></canvas>
-                        <small class="form-hint">Drag the 4 corners onto the corners of the field. They can lie outside the video. 1 → 2 is the length, 2 → 3 the width. Drag the white middle points when the lens bends the lines. The halfway line and the center circle help to check it.</small>
-                        <small class="form-hint" id="fieldInfo"></small>
+                    <div class="field-history">
+                        <button type="button" class="btn btn-secondary field-reset" id="fieldReset" title="Put the corners and sides back to the start">
+                            <span class="material-icons">restart_alt</span>
+                            Reset
+                        </button>
+                        <button type="button" class="icon-button" id="fieldUndo" title="Undo">
+                            <span class="material-icons">undo</span>
+                        </button>
+                        <button type="button" class="icon-button" id="fieldRedo" title="Redo">
+                            <span class="material-icons">redo</span>
+                        </button>
                     </div>
-                    <div class="field-size">
-                        <div class="form-group">
-                            <label for="fieldLength">Field length (m)</label>
+                </div>
+                <div class="field-setup">
+                    <div class="field-bar">
+                        <div class="field-size" id="fieldSetup">
+                            <label for="fieldLength">Length (m)</label>
                             <input type="number" id="fieldLength" min="1" max="500" step="0.5">
-                        </div>
-                        <div class="form-group">
-                            <label for="fieldWidth">Field width (m)</label>
+                            <label for="fieldWidth">Width (m)</label>
                             <input type="number" id="fieldWidth" min="1" max="500" step="0.5">
                         </div>
+                        <div class="field-zoom-controls">
+                            <button type="button" class="field-zoom-btn" id="fieldZoomOut" title="Zoom out">−</button>
+                            <span class="field-zoom-level" id="fieldZoomLevel">100%</span>
+                            <button type="button" class="field-zoom-btn" id="fieldZoomIn" title="Zoom in">+</button>
+                            <button type="button" class="field-zoom-btn field-zoom-reset" id="fieldZoomReset" title="Zoom back to 100%">Reset</button>
+                        </div>
                     </div>
+                    <div class="field-stage" id="fieldStage">
+                        <canvas class="field-canvas" id="editorFieldCanvas"></canvas>
+                    </div>
+                    <small class="form-hint" id="fieldHint">Drag the 4 corners onto the corners of the field. They can lie in the black frame, outside the picture. 1 → 2 is the length, 2 → 3 the width. Drag the white middle points when the lens bends the lines.</small>
+                    <small class="form-hint" id="fieldInfo"></small>
                 </div>
-                <small class="form-hint">With a field, circles and rectangles get the true perspective everywhere on the pitch. Without one, the view angle from Settings → Editor is used.</small>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="cancelEditorField">Cancel</button>
                 <button class="btn btn-primary" id="saveEditorField">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings of one tag or full video -->
+    <div class="dialog-overlay" id="itemSettingsDialog">
+        <div class="dialog dialog-medium">
+            <div class="dialog-header">
+                <h2>Video Settings</h2>
+                <button class="icon-button" id="closeItemSettings">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="form-group">
+                    <label for="itemSettingsName">Name</label>
+                    <input type="text" id="itemSettingsName">
+                </div>
+                <div class="form-group" id="itemSettingsCategoryGroup">
+                    <label>Category</label>
+                    <div class="item-settings-categories" id="itemSettingsCategories"></div>
+                </div>
+                <div class="form-group">
+                    <label>Labels</label>
+                    <div class="label-filters item-labels-choice" id="itemSettingsLabels"></div>
+                    <small class="form-hint">Click a label to add it to this video or take it away. + makes a new label.</small>
+                </div>
+                <div class="form-group">
+                    <label>Field</label>
+                    <div class="field-summary">
+                        <span id="itemFieldSummary">None</span>
+                        <button type="button" class="btn btn-secondary" id="itemFieldBtn">
+                            <span class="material-icons">crop_free</span>
+                            Place field
+                        </button>
+                    </div>
+                    <small class="form-hint">Circles and rectangles in the Editor get the true perspective on this field.</small>
+                </div>
+                <div class="form-group">
+                    <label for="itemSettingsNotes">Notes</label>
+                    <textarea id="itemSettingsNotes" rows="3" placeholder="e.g. opponent, score, what to look at"></textarea>
+                </div>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelItemSettings">Cancel</button>
+                <button class="btn btn-primary" id="saveItemSettings">Save</button>
             </div>
         </div>
     </div>
@@ -617,6 +671,7 @@
                     <small class="form-hint">Supported formats: MJPEG, MP4, HLS (HTTP/HTTPS)</small>
                 </div>
                 <div class="hidden" id="editCameraResolutionGroup">
+                <div class="form-row">
                 <div class="form-group">
                     <label for="editCameraResolution">Resolution</label>
                     <select id="editCameraResolution">
@@ -639,8 +694,9 @@
                         <option value="50">50 fps</option>
                         <option value="60">60 fps</option>
                     </select>
-                    <small class="form-hint">The phone sends this size and frame rate, or the closest its camera can do. Smaller is less work for this device: smoother, also while recording.</small>
                 </div>
+                </div>
+                <small class="form-hint form-row-hint">The phone sends this size and frame rate, or the closest its camera can do. Smaller is less work for this device: smoother, also while recording.</small>
                 </div>
                 <div class="form-group">
                     <label>Preview</label>
@@ -648,6 +704,7 @@
                         <canvas id="cameraSettingsPreview"></canvas>
                         <div class="settings-preview-empty" id="cameraSettingsPreviewEmpty">No live picture</div>
                     </div>
+                    <small class="form-hint codec-checks" id="cameraCodecChecks"></small>
                 </div>
                 <div class="form-group">
                     <label>Rotation</label>
@@ -666,6 +723,17 @@
                         </button>
                     </div>
                     <small class="form-hint" id="currentRotation">Current rotation: 0°</small>
+                </div>
+                <div class="form-group">
+                    <label>Field</label>
+                    <div class="field-summary">
+                        <span id="cameraFieldSummary">None</span>
+                        <button type="button" class="btn btn-secondary" id="cameraFieldBtn">
+                            <span class="material-icons">crop_free</span>
+                            Place field
+                        </button>
+                    </div>
+                    <small class="form-hint">Place it on the live picture. New tags and full videos of this camera get this field, so the Editor has it at once.</small>
                 </div>
             </div>
             <div class="dialog-actions">
@@ -811,6 +879,11 @@
 
                 <!-- Project Settings Tab -->
                 <div class="settings-tab-content hidden" id="projectSettingsContent">
+                    <div class="form-group">
+                        <label>Labels</label>
+                        <div class="label-filters" id="projectLabels"></div>
+                        <small class="form-hint">Labels to pick for videos, also before any video has them. They show as filters and in Video Settings.</small>
+                    </div>
                     <div class="form-group">
                         <label>Project</label>
                         <div class="rotation-controls">
@@ -1003,6 +1076,9 @@
     <script src="js/tag-manager.js"></script>
     <script src="js/fullvideo-manager.js"></script>
     <script src="js/webm-join.js"></script>
+    <script src="js/mp4-frag.js"></script>
+    <script src="js/media-jobs.js"></script>
+    <script src="js/worker-pool.js"></script>
     <script src="js/mp4-cut.js"></script>
     <script src="js/scene-recorder.js"></script>
     <script src="js/zip.js"></script>
@@ -1014,6 +1090,7 @@
     <script src="js/tag-ui.js"></script>
     <script src="js/fullvideo-ui.js"></script>
     <script src="js/timeshift-player.js"></script>
+    <script src="js/item-settings.js"></script>
     <script src="js/camera-controller.js"></script>
     <script src="js/hotkey-controller.js"></script>
     <script src="js/recording-controller.js"></script>

@@ -4,7 +4,7 @@
 class CacheManager {
     constructor() {
         this.dbName = 'SportsDashcamDB';
-        this.version = 2; // 2: store "thumbnails"
+        this.version = 3; // 2: store "thumbnails"; 3: recordings by camera and time
         this.db = null;
     }
 
@@ -34,6 +34,13 @@ class CacheManager {
                     recordingStore.createIndex('cameraId', 'cameraId', { unique: false });
                     recordingStore.createIndex('timestamp', 'timestamp', { unique: false });
                 }
+                const recordings = event.target.transaction.objectStore('recordings');
+                if (!recordings.indexNames.contains('cameraTime')) {
+                    // Old recordings are 2-second files; the new ones are pieces of one
+                    // file. They do not mix. It is only a cache: start empty.
+                    recordings.clear();
+                    recordings.createIndex('cameraTime', ['cameraId', 'timestamp'], { unique: false });
+                }
 
                 // Store for tagged clips
                 if (!db.objectStoreNames.contains('clips')) {
@@ -62,52 +69,59 @@ class CacheManager {
     }
 
     /**
-     * Store a recording frame/chunk
+     * Store a recording frame or piece. `extra`: more fields of the record.
      */
-    async storeRecordingChunk(cameraId, data, timestamp, type = 'blob') {
+    async storeRecordingChunk(cameraId, data, timestamp, type = 'blob', extra = {}) {
         if (!this.db) {
             console.error('Database not initialized');
             return;
         }
 
         const store = this.db.transaction(['recordings'], 'readwrite').objectStore('recordings');
-        return this._req(store.add({ cameraId, data, timestamp, type }));
+        return this._req(store.add({ ...extra, cameraId, data, timestamp, type }));
     }
 
     /**
-     * Get recording chunks within a time range
+     * Recording chunks of a camera from `startTime` to `endTime` (ms), oldest first.
+     * `limit`: at most this many.
      */
-    async getRecordingChunks(cameraId, startTime, endTime) {
+    async getRecordingChunks(cameraId, startTime, endTime, limit = undefined) {
         if (!this.db) {
             console.error('Database not initialized');
             return [];
         }
+        if (!(startTime <= endTime)) return [];
+        const index = this.db.transaction(['recordings'], 'readonly').objectStore('recordings').index('cameraTime');
+        const range = IDBKeyRange.bound([cameraId, startTime], [cameraId, endTime]);
+        try {
+            return await this._req(index.getAll(range, limit));
+        } catch (error) {
+            console.error('Error getting chunks:', error);
+            throw error;
+        }
+    }
 
+    /**
+     * The newest chunk at or before `time` that playback can start with
+     * (a piece with a key frame, or any MJPEG frame). Not older than `oldest`.
+     * Null if there is none.
+     */
+    async getRecordingStart(cameraId, time, oldest = 0) {
+        if (!this.db || !(oldest <= time)) return null;
+        const index = this.db.transaction(['recordings'], 'readonly').objectStore('recordings').index('cameraTime');
+        const request = index.openCursor(IDBKeyRange.bound([cameraId, oldest], [cameraId, time]), 'prev');
         return new Promise((resolve, reject) => {
-            const transaction = this.db.transaction(['recordings'], 'readonly');
-            const store = transaction.objectStore('recordings');
-            const index = store.index('cameraId');
-
-            const chunks = [];
-            const range = IDBKeyRange.only(cameraId);
-
-            const request = index.openCursor(range);
-            request.onsuccess = (event) => {
-                const cursor = event.target.result;
-                if (cursor) {
-                    const record = cursor.value;
-                    if (record.timestamp >= startTime && record.timestamp <= endTime) {
-                        chunks.push(record);
-                    }
+            request.onsuccess = () => {
+                const cursor = request.result;
+                if (!cursor) {
+                    resolve(null);
+                } else if (cursor.value.key === false) {
                     cursor.continue();
                 } else {
-                    resolve(chunks.sort((a, b) => a.timestamp - b.timestamp));
+                    resolve(cursor.value);
                 }
             };
-            request.onerror = () => {
-                console.error('Error getting chunks:', request.error);
-                reject(request.error);
-            };
+            request.onerror = () => reject(request.error);
         });
     }
 

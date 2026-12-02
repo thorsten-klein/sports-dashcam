@@ -31,6 +31,10 @@ class CameraController {
         document.getElementById('editCameraResolutionGroup').classList.toggle('hidden', !this.isPhoneCamera(camera));
         document.getElementById('editCameraResolution').value = String(camera.resolution || PhoneSender.DEFAULT_SETTINGS.height);
         document.getElementById('editCameraFrameRate').value = String(camera.frameRate || PhoneSender.DEFAULT_SETTINGS.frameRate);
+        this.showPhoneOptions(camera.capabilities);
+        // The field is saved with Save, like the other settings
+        this.pendingField = camera.field || null;
+        document.getElementById('cameraFieldSummary').textContent = EditorFieldDialog.describe(this.pendingField);
 
         // Update rotation display
         const rotation = camera.rotation || 0;
@@ -41,6 +45,61 @@ class CameraController {
 
         this.app.cameraSettingsDialog.classList.add('active');
         this.startSettingsPreview();
+        this.showCodecChecks(cameraId);
+    }
+
+    /** Camera Settings: how it records, and what the browser can do. */
+    async showCodecChecks(cameraId) {
+        const el = document.getElementById('cameraCodecChecks');
+        el.textContent = '';
+        const recorder = this.app.videoRecorders.get(cameraId);
+        if (!recorder || recorder.isMjpeg) return;
+        const label = await recorder.codecLabel();
+        const lines = await recorder.codecChecks();
+        if (this.currentCameraId === cameraId) el.textContent = [`Recording: ${label}`, ...lines].join('\n');
+    }
+
+    /** Place the field on the live picture of the camera in Camera Settings. */
+    async placeCameraField() {
+        const cameraId = this.currentCameraId;
+        const camera = this.app.cameraManager.getCamera(cameraId);
+        const calibration = await this.app.editorUI.fieldDialog.edit({
+            calibration: this.pendingField,
+            draw: (canvas) => this.drawCameraPicture(cameraId, canvas, 1280),
+            live: true,
+            title: `Field: ${camera.name}`
+        });
+        if (calibration === undefined || this.currentCameraId !== cameraId) return;
+        this.pendingField = calibration;
+        document.getElementById('cameraFieldSummary').textContent = EditorFieldDialog.describe(calibration);
+    }
+
+    /** The phone told what its camera can do: keep it, and update an open Camera Settings. */
+    setPhoneCapabilities(cameraId, capabilities) {
+        this.app.cameraManager.updateCamera(cameraId, { capabilities });
+        if (this.currentCameraId === cameraId) this.showPhoneOptions(capabilities);
+    }
+
+    /**
+     * Offer only the sizes and frame rates the phone's camera can do.
+     * Not known: all. A choice it cannot do moves to the best it can.
+     */
+    showPhoneOptions(capabilities) {
+        const limit = (id, max) => {
+            const select = document.getElementById(id);
+            const options = [...select.options];
+            options.forEach((option, i) => {
+                // The smallest stays, so there is always a choice
+                const off = Boolean(max) && Number(option.value) > max && i > 0;
+                option.hidden = off;
+                option.disabled = off;
+            });
+            if (select.selectedOptions[0]?.disabled) {
+                select.value = options.filter(o => !o.disabled).pop().value;
+            }
+        };
+        limit('editCameraResolution', capabilities?.height);
+        limit('editCameraFrameRate', capabilities?.frameRate);
     }
 
     closeCameraSettingsDialog() {
@@ -58,35 +117,40 @@ class CameraController {
     startSettingsPreview() {
         const canvas = document.getElementById('cameraSettingsPreview');
         const empty = document.getElementById('cameraSettingsPreviewEmpty');
-        const ctx = canvas.getContext('2d');
         const MAX_SIZE = 480;
 
         const draw = () => {
-            const camera = this.app.cameraManager.getCamera(this.currentCameraId);
-            const source = document.getElementById(`video-${this.currentCameraId}`);
-            const width = source.videoWidth || source.naturalWidth || 0;
-            const height = source.videoHeight || source.naturalHeight || 0;
-            const live = width > 0 && height > 0;
+            const live = this.drawCameraPicture(this.currentCameraId, canvas, MAX_SIZE);
             canvas.classList.toggle('hidden', !live);
             empty.classList.toggle('hidden', live);
-
-            if (live) {
-                const scale = Math.min(1, MAX_SIZE / Math.max(width, height));
-                const w = Math.round(width * scale);
-                const h = Math.round(height * scale);
-                const rotation = camera.rotation || 0;
-                const turned = rotation === 90 || rotation === 270;
-                canvas.width = turned ? h : w;
-                canvas.height = turned ? w : h;
-                ctx.translate(canvas.width / 2, canvas.height / 2);
-                ctx.rotate((rotation * Math.PI) / 180);
-                if (camera.mirrored) ctx.scale(-1, 1);
-                ctx.drawImage(source, -w / 2, -h / 2, w, h);
-            }
             this.previewFrame = requestAnimationFrame(draw);
         };
         cancelAnimationFrame(this.previewFrame);
         draw();
+    }
+
+    /**
+     * Draw the camera's picture into `canvas`, turned and mirrored like the
+     * recording, at most `maxSize` px. false if there is no picture yet.
+     */
+    drawCameraPicture(cameraId, canvas, maxSize) {
+        const source = document.getElementById(`video-${cameraId}`);
+        const width = source.videoWidth || source.naturalWidth || 0;
+        const height = source.videoHeight || source.naturalHeight || 0;
+        if (!(width > 0 && height > 0)) return false;
+        const scale = Math.min(1, maxSize / Math.max(width, height));
+        const w = Math.round(width * scale);
+        const h = Math.round(height * scale);
+        const { rotation, mirrored } = this.localTurn(cameraId);
+        const turned = rotation === 90 || rotation === 270;
+        canvas.width = turned ? h : w;
+        canvas.height = turned ? w : h;
+        const ctx = canvas.getContext('2d');
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((rotation * Math.PI) / 180);
+        if (mirrored) ctx.scale(-1, 1);
+        ctx.drawImage(source, -w / 2, -h / 2, w, h);
+        return true;
     }
 
     saveCameraSettings() {
@@ -125,14 +189,15 @@ class CameraController {
             if (restart) this.app.recordingController.toggleRecording(this.currentCameraId);
             this.app.cameraManager.updateCamera(this.currentCameraId, video);
             const receiver = this.phoneReceivers.get(this.currentCameraId);
-            if (receiver) receiver.setVideo({ height: video.resolution, frameRate: video.frameRate });
+            if (receiver) receiver.setVideo(this.phoneVideo(this.app.cameraManager.getCamera(this.currentCameraId)));
             if (restart) this.recordWhenResized(this.currentCameraId);
         }
 
         // Update camera in manager
         this.app.cameraManager.updateCamera(this.currentCameraId, {
             name: newName,
-            url: newUrl
+            url: newUrl,
+            field: this.pendingField
         });
 
         // Update camera card display
@@ -167,6 +232,41 @@ class CameraController {
         }
     }
 
+    /** What a phone shall send: size, frame rate and turn. */
+    phoneVideo(camera) {
+        return { height: camera.resolution, frameRate: camera.frameRate, rotation: camera.rotation || 0, mirrored: Boolean(camera.mirrored) };
+    }
+
+    /** A phone camera turns its own picture: tell it the new turn. */
+    sendPhoneTurn(cameraId) {
+        const receiver = this.phoneReceivers.get(cameraId);
+        if (receiver) receiver.setVideo(this.phoneVideo(this.app.cameraManager.getCamera(cameraId)));
+    }
+
+    /**
+     * The turn this PC still has to do: the camera's turn (`rotation`, or
+     * its own), less what the phone does already.
+     */
+    localTurn(cameraId, rotation) {
+        const camera = this.app.cameraManager.getCamera(cameraId);
+        const want = { rotation: rotation ?? (camera.rotation || 0), mirrored: Boolean(camera.mirrored) };
+        const receiver = this.phoneReceivers.get(cameraId);
+        return receiver && receiver.turned ? PhoneCamera.restTurn(want, receiver.turned) : want;
+    }
+
+    /**
+     * The phone turns its picture in another way now. Show and record the
+     * rest. Recording: the picture changed, so save the video and record again.
+     */
+    onPhoneTurned(cameraId, turned, before) {
+        const camera = this.app.cameraManager.getCamera(cameraId);
+        const changed = Boolean(before) && (before.rotation !== turned.rotation || before.mirrored !== turned.mirrored);
+        const restart = changed && this.app.videoRecorders.get(cameraId)?.isRecording;
+        if (restart) this.app.recordingController.toggleRecording(cameraId);
+        this.applyRotation(cameraId, camera.rotation || 0);
+        if (restart) this.recordWhenResized(cameraId);
+    }
+
     rotateCamera(degrees) {
         if (!this.currentCameraId) return;
 
@@ -181,20 +281,22 @@ class CameraController {
         // Update camera rotation
         this.app.cameraManager.updateCamera(this.currentCameraId, { rotation: newRotation });
 
-        // Apply rotation to video element
+        // Apply rotation to video element; a phone turns its picture itself
         this.applyRotation(this.currentCameraId, newRotation);
+        this.sendPhoneTurn(this.currentCameraId);
 
         // Update display
         document.getElementById('currentRotation').textContent = `Current rotation: ${newRotation}°`;
     }
 
-    applyRotation(cameraId, rotation) {
+    applyRotation(cameraId, wanted) {
         const camera = this.app.cameraManager.getCamera(cameraId);
         const videoElement = document.getElementById(`video-${cameraId}`);
         const videoContainer = document.querySelector(`#camera-${cameraId} .camera-video-container`);
 
         if (videoElement && camera) {
-            const mirrored = camera.mirrored || false;
+            // A phone may turn its picture itself: here only the rest
+            const { rotation, mirrored } = this.localTurn(cameraId, wanted);
             const scaleX = mirrored ? -1 : 1;
             const turned = rotation === 90 || rotation === 270;
 
@@ -244,8 +346,9 @@ class CameraController {
         // Update camera mirrored property
         this.app.cameraManager.updateCamera(this.currentCameraId, { mirrored: newMirrored });
 
-        // Apply transform to video element
+        // Apply transform to video element; a phone turns its picture itself
         this.applyRotation(this.currentCameraId, camera.rotation || 0);
+        this.sendPhoneTurn(this.currentCameraId);
 
         // Update button state
         this.updateMirrorButtonState();
@@ -270,6 +373,14 @@ class CameraController {
         }
     }
 
+    /** Name for a new phone: "Cam1", "Cam2", ... the first one not taken. */
+    defaultPhoneName() {
+        const names = new Set(this.app.cameraManager.getAllCameras().map(c => c.name));
+        let n = 1;
+        while (names.has(`Cam${n}`)) n++;
+        return `Cam${n}`;
+    }
+
     /** Switch the Add Camera dialog between "Stream URL" and "Phone". */
     setAddSource(source) {
         const isPhone = source === 'phone';
@@ -283,7 +394,7 @@ class CameraController {
         this.stopPendingPhone();
 
         if (!isPhone) {
-            if (this.app.cameraNameInput.value === 'Phone camera') this.app.cameraNameInput.value = '';
+            if (this.app.cameraNameInput.value === this.defaultPhoneName()) this.app.cameraNameInput.value = '';
             return;
         }
 
@@ -300,7 +411,7 @@ class CameraController {
 
         this.renderQr(document.getElementById('phoneQr'), link);
         if (!this.app.cameraNameInput.value.trim()) {
-            this.app.cameraNameInput.value = 'Phone camera';
+            this.app.cameraNameInput.value = this.defaultPhoneName();
         }
 
         // Listen already now, so the dialog can show a live preview.
@@ -379,7 +490,7 @@ class CameraController {
     }
 
     addPhoneCamera() {
-        const name = this.app.cameraNameInput.value.trim() || 'Phone camera';
+        const name = this.app.cameraNameInput.value.trim() || this.defaultPhoneName();
         const peerId = this.pendingPeerId;
         const url = PhoneCamera.senderUrl(peerId);
         const camera = this.app.cameraManager.addCamera(name, url, { type: 'phone', peerId });
@@ -509,7 +620,10 @@ class CameraController {
                         ${Utils.escapeHtml(camera.name)}
                     </h3>
                     <div class="camera-url" title="${Utils.escapeHtml(camera.url)}">${Utils.escapeHtml(camera.url)}</div>
-                    <div class="camera-stream-status" id="stream-status-${camera.id}">Connecting...</div>
+                    <div class="camera-stream-line">
+                        <span class="camera-stream-status" id="stream-status-${camera.id}">Connecting...</span>
+                        <span class="camera-codec" id="codec-${camera.id}" title="How the recording is encoded. (GPU): the browser says the GPU does it."></span>
+                    </div>
                 </div>
                 <div class="camera-actions">
                     ${this.isPhoneCamera(camera) ? `
@@ -1003,7 +1117,7 @@ class CameraController {
         const media = document.getElementById(`video-${cameraId}`);
         const width = media.videoWidth || media.naturalWidth;
         const height = media.videoHeight || media.naturalHeight;
-        const rotation = this.app.cameraManager.getCamera(cameraId).rotation || 0;
+        const { rotation } = this.localTurn(cameraId);
         const turned = rotation === 90 || rotation === 270;
         this.orientationLocked = true;
         if (turned) Utils.lockOrientation(height, width);
@@ -1023,7 +1137,18 @@ class CameraController {
 
     /** The camera is ready (again): start the recording a reload stopped. */
     onCameraReady(cameraId) {
+        this.showCodec(cameraId);
         if (this.recordAfterReload.delete(cameraId)) this.app.recordingController.toggleRecording(cameraId);
+    }
+
+    /** Show how the camera is (or will be) recorded, e.g. "H.264 (GPU)". */
+    async showCodec(cameraId) {
+        const recorder = this.app.videoRecorders.get(cameraId);
+        if (!recorder) return;
+        const label = await recorder.codecLabel();
+        const el = document.getElementById(`codec-${cameraId}`);
+        // Still the same recorder (a reload makes a new one)
+        if (el && this.app.videoRecorders.get(cameraId) === recorder) el.textContent = label;
     }
 
     reloadVideoStream(cameraId) {
@@ -1323,7 +1448,9 @@ class CameraController {
                 if (this.app.cameraReady.get(camera.id)) return;
                 const status = document.getElementById(`stream-status-${camera.id}`);
                 if (status) status.textContent = text;
-            }
+            },
+            onCapabilities: (caps) => this.setPhoneCapabilities(camera.id, caps),
+            onTurned: (turned, before) => this.onPhoneTurned(camera.id, turned, before)
         };
 
         const handover = this.handover.get(camera.peerId);
@@ -1331,13 +1458,14 @@ class CameraController {
         if (handover) {
             // Camera was just added from the dialog: keep its connection.
             const receiver = Object.assign(handover.receiver, callbacks);
-            receiver.setVideo({ height: camera.resolution, frameRate: camera.frameRate });
+            receiver.setVideo(this.phoneVideo(camera));
             this.phoneReceivers.set(camera.id, receiver);
             if (receiver.lastStatus) callbacks.onStatus(receiver.lastStatus);
+            if (receiver.capabilities) callbacks.onCapabilities(receiver.capabilities);
             if (handover.stream) this.attachPhoneStream(camera.id, handover.stream);
         } else {
             const receiver = new PhoneReceiver(camera.peerId, callbacks);
-            receiver.setVideo({ height: camera.resolution, frameRate: camera.frameRate });
+            receiver.setVideo(this.phoneVideo(camera));
             this.phoneReceivers.set(camera.id, receiver);
             receiver.start();
         }
@@ -1382,7 +1510,7 @@ class CameraController {
             this.app.cameraReady.set(cameraId, true);
             document.getElementById(`overlay-${cameraId}`).classList.add('hidden');
             const status = document.getElementById(`stream-status-${cameraId}`);
-            status.textContent = 'Connected (phone)';
+            status.textContent = 'Connected';
             this.applyRotation(cameraId, camera.rotation || 0);
             if (wasRecording) {
                 await recorder.start();

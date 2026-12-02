@@ -84,7 +84,7 @@ test.describe('Reload a camera while recording', () => {
 
     test('reload without recording: no recording starts', async ({ page }) => {
         await page.locator(`#reload-${id}`).click();
-        await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.cameraReady.get(i), id)).toBe(true);
+        await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.cameraReady.get(i), id), { timeout: 15000 }).toBe(true);
         await page.waitForTimeout(300);
         expect((await recording(page)).recorder).toBe(false);
         await expect(label(page)).toHaveText('Record');

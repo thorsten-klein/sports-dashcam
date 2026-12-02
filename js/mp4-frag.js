@@ -1,0 +1,288 @@
+/**
+ * Mp4Frag - fragmented MP4, as Chrome records H.264 with the GPU:
+ * the file start (ftyp, moov) once, then pairs of moof + mdat.
+ * Each pair holds some frames and starts with a key frame.
+ *
+ * Mp4Splitter cuts a running recording into these pairs. Mp4Frag joins
+ * them into a file that starts at 0, and cuts scenes out of one.
+ *
+ * MP4 is made of boxes: size (4 bytes), type (4 letters), data.
+ * No DOM here: this file also runs in a worker.
+ */
+const Mp4Frag = {
+    NON_SYNC: 0x10000, // sample flag: not a key frame
+
+    /** The box at `pos`: { type, start, dataStart, end }, or null if not all there yet. */
+    box(bytes, pos, end) {
+        if (pos + 8 > end) return null;
+        const view = new DataView(bytes.buffer, bytes.byteOffset);
+        let size = view.getUint32(pos);
+        const type = String.fromCharCode(...bytes.subarray(pos + 4, pos + 8));
+        let header = 8;
+        if (size === 1) {
+            if (pos + 16 > end) return null;
+            size = Number(view.getBigUint64(pos + 8));
+            header = 16;
+        } else if (size === 0) {
+            size = end - pos; // to the end of the file
+        }
+        if (size < header) throw new Error('Not an MP4 file');
+        return { type, start: pos, dataStart: pos + header, end: pos + size };
+    },
+
+    /** The complete boxes from `start` to `end`. */
+    boxes(bytes, start, end) {
+        const list = [];
+        for (let pos = start; ;) {
+            const box = this.box(bytes, pos, end);
+            if (!box || box.end > end) return list;
+            list.push(box);
+            pos = box.end;
+        }
+    },
+
+    child(bytes, box, type) {
+        return this.boxes(bytes, box.dataStart, box.end).find(b => b.type === type);
+    },
+
+    view(bytes) {
+        return new DataView(bytes.buffer, bytes.byteOffset);
+    },
+
+    /** Tracks of the moov box: Map id -> { timescale, video, duration, flags } (defaults from trex). */
+    tracks(bytes, moov) {
+        const view = this.view(bytes);
+        const tracks = new Map();
+        for (const trak of this.boxes(bytes, moov.dataStart, moov.end).filter(b => b.type === 'trak')) {
+            const tkhd = this.child(bytes, trak, 'tkhd');
+            const id = view.getUint32(tkhd.dataStart + (bytes[tkhd.dataStart] === 1 ? 20 : 12));
+            const mdia = this.child(bytes, trak, 'mdia');
+            const mdhd = this.child(bytes, mdia, 'mdhd');
+            const timescale = view.getUint32(mdhd.dataStart + (bytes[mdhd.dataStart] === 1 ? 20 : 12));
+            const hdlr = this.child(bytes, mdia, 'hdlr');
+            const handler = String.fromCharCode(...bytes.subarray(hdlr.dataStart + 8, hdlr.dataStart + 12));
+            tracks.set(id, { timescale, video: handler === 'vide', duration: 0, flags: 0 });
+        }
+        const mvex = this.child(bytes, moov, 'mvex');
+        for (const trex of mvex ? this.boxes(bytes, mvex.dataStart, mvex.end).filter(b => b.type === 'trex') : []) {
+            const track = tracks.get(view.getUint32(trex.dataStart + 4));
+            if (!track) continue;
+            track.duration = view.getUint32(trex.dataStart + 12);
+            track.flags = view.getUint32(trex.dataStart + 20);
+        }
+        return tracks;
+    },
+
+    /**
+     * One moof box: for each track its start time (base), its length and
+     * whether its first frame is a key frame. `times`: where the start
+     * times are written, to change them when joining.
+     */
+    fragment(bytes, moof, tracks) {
+        const view = this.view(bytes);
+        const parts = [];
+        const mfhd = this.child(bytes, moof, 'mfhd');
+        for (const traf of this.boxes(bytes, moof.dataStart, moof.end).filter(b => b.type === 'traf')) {
+            const tfhd = this.child(bytes, traf, 'tfhd');
+            const flags = view.getUint32(tfhd.dataStart) & 0xFFFFFF;
+            const id = view.getUint32(tfhd.dataStart + 4);
+            const track = tracks.get(id) || { timescale: 1000, video: false, duration: 0, flags: 0 };
+            let pos = tfhd.dataStart + 8;
+            if (flags & 0x1) pos += 8; // base data offset
+            if (flags & 0x2) pos += 4; // sample description index
+            let duration = track.duration;
+            let sampleFlags = track.flags;
+            if (flags & 0x8) { duration = view.getUint32(pos); pos += 4; }
+            if (flags & 0x10) pos += 4; // sample size
+            if (flags & 0x20) sampleFlags = view.getUint32(pos);
+
+            const tfdt = this.child(bytes, traf, 'tfdt');
+            const wide = tfdt && bytes[tfdt.dataStart] === 1;
+            const base = !tfdt ? 0 : wide ? Number(view.getBigUint64(tfdt.dataStart + 4)) : view.getUint32(tfdt.dataStart + 4);
+
+            let length = 0;
+            let firstFlags = null;
+            for (const trun of this.boxes(bytes, traf.dataStart, traf.end).filter(b => b.type === 'trun')) {
+                const runFlags = view.getUint32(trun.dataStart) & 0xFFFFFF;
+                const count = view.getUint32(trun.dataStart + 4);
+                let at = trun.dataStart + 8;
+                if (runFlags & 0x1) at += 4; // data offset
+                let first = null;
+                if (runFlags & 0x4) { first = view.getUint32(at); at += 4; }
+                for (let k = 0; k < count; k++) {
+                    let sampleDuration = duration;
+                    if (runFlags & 0x100) { sampleDuration = view.getUint32(at); at += 4; }
+                    if (runFlags & 0x200) at += 4; // size
+                    let own = sampleFlags;
+                    if (runFlags & 0x400) { own = view.getUint32(at); at += 4; }
+                    if (runFlags & 0x800) at += 4; // composition offset
+                    if (firstFlags === null && k === 0) firstFlags = first ?? own;
+                    length += sampleDuration;
+                }
+            }
+            parts.push({
+                id, track, base, length,
+                key: firstFlags !== null && !(firstFlags & this.NON_SYNC),
+                time: tfdt ? { pos: tfdt.dataStart + 4, wide } : null
+            });
+        }
+        return { parts, sequence: mfhd ? mfhd.dataStart + 4 : null };
+    },
+
+    /** Start, end (ms) and key of a fragment: from its video track, else its first track. */
+    timing(fragment) {
+        const main = fragment.parts.find(p => p.track.video) || fragment.parts[0];
+        if (!main) return { start: 0, end: 0, key: false }; // no frames
+        const ms = (units) => (units / main.track.timescale) * 1000;
+        return { start: ms(main.base), end: ms(main.base + main.length), key: main.key };
+    },
+
+    /** Join fragmented MP4 files (each: file start + fragments) into one that starts at 0. */
+    async join(blobs, type) {
+        const buffers = await Promise.all(blobs.map(async b => new Uint8Array(await b.arrayBuffer())));
+        return new Blob(this.joinBuffers(buffers), { type });
+    },
+
+    joinBuffers(buffers) {
+        let header = null;
+        let sequence = 1;
+        let offset = 0; // seconds: where the next file starts
+        const parts = [];
+        for (const bytes of buffers) {
+            const splitter = new Mp4Splitter();
+            const { pieces } = splitter.push(bytes);
+            if (!splitter.header) throw new Error('Not a fragmented MP4 file');
+            header = header || splitter.header;
+            // Each track of this file starts at `offset`
+            const first = new Map();
+            let end = offset;
+            for (const piece of pieces) {
+                const data = piece.data.slice();
+                const view = this.view(data);
+                const moof = this.box(data, 0, data.length);
+                const fragment = this.fragment(data, moof, splitter.tracks);
+                for (const part of fragment.parts) {
+                    if (!first.has(part.id)) first.set(part.id, part.base);
+                    const base = part.base - first.get(part.id) + Math.round(offset * part.track.timescale);
+                    if (part.time) {
+                        if (part.time.wide) view.setBigUint64(part.time.pos, BigInt(base));
+                        else view.setUint32(part.time.pos, base);
+                    }
+                    end = Math.max(end, (base + part.length) / part.track.timescale);
+                }
+                if (fragment.sequence !== null) view.setUint32(fragment.sequence, sequence++);
+                parts.push(data);
+            }
+            offset = end;
+        }
+        return [this.withDuration(header, offset), ...parts];
+    },
+
+    /** The file start with the length of the whole video in mvhd. */
+    withDuration(header, seconds) {
+        const data = header.slice();
+        const view = this.view(data);
+        const moov = this.boxes(data, 0, data.length).find(b => b.type === 'moov');
+        const mvhd = moov && this.child(data, moov, 'mvhd');
+        if (mvhd) {
+            const wide = data[mvhd.dataStart] === 1;
+            const timescale = view.getUint32(mvhd.dataStart + (wide ? 20 : 12));
+            const units = Math.round(seconds * timescale);
+            if (wide) view.setBigUint64(mvhd.dataStart + 24, BigInt(units));
+            else view.setUint32(mvhd.dataStart + 16, units);
+        }
+        return data;
+    },
+
+    /**
+     * Cut the part from `fromSeconds` to `toSeconds` out of a fragmented MP4.
+     * Starts at the last key frame at or before `fromSeconds`.
+     * Returns { blob, start, duration } in seconds, like WebmJoin.cut.
+     */
+    async cut(blob, fromSeconds, toSeconds) {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const splitter = new Mp4Splitter();
+        const { pieces } = splitter.push(bytes);
+        if (!splitter.header || pieces.length === 0) throw new Error('Not a fragmented MP4 file');
+        const from = fromSeconds * 1000;
+        const to = toSeconds * 1000;
+        let first = 0;
+        pieces.forEach((p, i) => { if (p.key && p.start <= from) first = i; });
+        const picked = pieces.filter((p, i) => i >= first && (i === first || p.start < to));
+        const parts = this.joinBuffers([this.concat([splitter.header, ...picked.map(p => p.data)])]);
+        const start = picked[0].start / 1000;
+        return {
+            blob: new Blob(parts, { type: blob.type }),
+            start,
+            duration: Math.max(...picked.map(p => p.end)) / 1000 - start
+        };
+    },
+
+    concat(parts) {
+        const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+        let pos = 0;
+        for (const part of parts) {
+            out.set(part, pos);
+            pos += part.length;
+        }
+        return out;
+    }
+};
+
+/**
+ * Mp4Splitter - cuts a running fragmented MP4 recording into pieces,
+ * like WebmSplitter: push() returns { header, pieces: [{ start, end, key, data }] }.
+ * A piece is one moof + mdat pair. start / end: ms since the recording start.
+ */
+class Mp4Splitter {
+    constructor() {
+        this.buffer = new Uint8Array(0);
+        this.header = null;
+        this.tracks = null;
+    }
+
+    push(bytes) {
+        this.buffer = Mp4Frag.concat([this.buffer, bytes]);
+        const out = { header: null, pieces: [] };
+        const data = this.buffer;
+        let pos = 0;
+        if (!this.header) {
+            pos = this.readHeader();
+            if (pos === null) return out;
+            out.header = this.header;
+        }
+        for (;;) {
+            const box = Mp4Frag.box(data, pos, data.length);
+            if (!box || box.end > data.length) break;
+            if (box.type !== 'moof') {
+                pos = box.end; // styp, sidx, free, mfra: not needed
+                continue;
+            }
+            const mdat = Mp4Frag.box(data, box.end, data.length);
+            if (!mdat || mdat.end > data.length) break;
+            if (mdat.type !== 'mdat') throw new Error('No media data after a fragment');
+            const fragment = Mp4Frag.fragment(data, box, this.tracks);
+            out.pieces.push({ ...Mp4Frag.timing(fragment), data: data.slice(box.start, mdat.end) });
+            pos = mdat.end;
+        }
+        this.buffer = data.slice(pos);
+        return out;
+    }
+
+    /** All boxes before the first moof. Returns where the moof starts, or null: more bytes needed. */
+    readHeader() {
+        const data = this.buffer;
+        for (let pos = 0; ;) {
+            const box = Mp4Frag.box(data, pos, data.length);
+            if (!box || box.end > data.length) return null;
+            if (box.type === 'moof') {
+                const moov = Mp4Frag.boxes(data, 0, pos).find(b => b.type === 'moov');
+                if (!moov) throw new Error('Not a fragmented MP4 file');
+                this.header = data.slice(0, pos);
+                this.tracks = Mp4Frag.tracks(data, moov);
+                return pos;
+            }
+            pos = box.end;
+        }
+    }
+}
