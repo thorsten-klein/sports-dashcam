@@ -420,7 +420,8 @@ class TimeshiftPlayer {
         if (this.kind === 'mjpeg') return this.position > this.loaded;
         if (this.kind === 'file') return false; // its "ended" event says it
         const ranges = this.video.buffered;
-        return !ranges.length || this.video.currentTime >= ranges.end(ranges.length - 1) - 0.3;
+        // No range yet: not ready, not the end (Firefox shows none for a moment)
+        return ranges.length > 0 && this.video.currentTime >= ranges.end(ranges.length - 1) - 0.3;
     }
 
     /** Load the chunks after the loaded ones. */
