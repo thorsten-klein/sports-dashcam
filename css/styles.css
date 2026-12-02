@@ -1267,11 +1267,14 @@ body {
     border: 1px solid rgba(255,255,255,0.06);
 }
 
-.icon-button:hover {
-    background: rgba(14, 165, 233, 0.15);
-    color: var(--primary-light);
-    border-color: rgba(14, 165, 233, 0.3);
-    box-shadow: 0 0 12px rgba(14, 165, 233, 0.2);
+/* Only with a mouse: on a touch screen the hover look stays after a tap */
+@media (hover: hover) {
+    .icon-button:hover {
+        background: rgba(14, 165, 233, 0.15);
+        color: var(--primary-light);
+        border-color: rgba(14, 165, 233, 0.3);
+        box-shadow: 0 0 12px rgba(14, 165, 233, 0.2);
+    }
 }
 
 .icon-button:disabled {
@@ -1354,13 +1357,19 @@ body {
     filter: none;
 }
 
-.icon-button.recording:hover {
-    background: rgba(244, 67, 54, 0.1);
+/* Only with a mouse: on a touch screen the hover look stays after a tap */
+@media (hover: hover) {
+    .icon-button.recording:hover {
+        background: rgba(244, 67, 54, 0.1);
+    }
 }
 
-.camera-header .icon-button:hover {
-    background: rgba(14, 165, 233, 0.15);
-    color: var(--primary-light);
+/* Only with a mouse: on a touch screen the hover look stays after a tap */
+@media (hover: hover) {
+    .camera-header .icon-button:hover {
+        background: rgba(14, 165, 233, 0.15);
+        color: var(--primary-light);
+    }
 }
 
 /* Floating Action Button */
@@ -2525,8 +2534,10 @@ input[type="range"]::-moz-range-thumb {
     max-height: 160px;
 }
 
+/* Landscape on: clearly lit, unlike a hover */
 #landscapeBtn.active {
-    color: var(--primary-color);
+    color: #ffffff;
+    background: var(--primary-color);
 }
 
 /* Phone: keep Lock and Fullscreen. Record and Settings are for the PC. */

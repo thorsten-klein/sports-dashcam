@@ -396,8 +396,16 @@ class PhoneSender {
         const stats = await pc.getStats();
         let codec = '';
         stats.forEach(report => {
-            if (report.type === 'outbound-rtp' && report.kind === 'video' && stats.get(report.codecId)) codec = stats.get(report.codecId).mimeType;
+            // Older browsers call "kind" "mediaType"
+            const video = (report.kind || report.mediaType) === 'video';
+            if (report.type === 'outbound-rtp' && video && stats.get(report.codecId)) codec = stats.get(report.codecId).mimeType;
         });
+        if (!codec) {
+            // No codec in the numbers: the first codec of the video sender
+            const sender = pc.getSenders().find(s => s.track && s.track.kind === 'video');
+            const codecs = (sender && sender.getParameters().codecs) || [];
+            codec = codecs.length ? codecs[0].mimeType : '';
+        }
         return codec ? VideoRecorder.codecName(codec) : '';
     }
 
@@ -750,11 +758,12 @@ class PhoneSenderPage {
      * The size of the shown picture: it changes when the phone turns.
      */
     updateCameraInfo() {
-        let video = this.sender.stream ? this.sender.videoInfo() : '';
+        const running = Boolean(this.sender.stream);
+        const settings = running ? this.sender.cameraTrack().getSettings() : {};
         const { videoWidth, videoHeight } = this.preview;
-        if (video && videoWidth) video = video.replace(/^\d+×\d+/, `${videoWidth}×${videoHeight}`);
-        const codec = this.sender.stream ? this.codec : '';
-        this.cameraInfo.textContent = [this.cameraLabel, video, codec].filter(Boolean).join(' · ');
+        const size = videoWidth ? `${videoWidth}×${videoHeight}` : settings.width ? `${settings.width}×${settings.height}` : '';
+        const video = size && settings.frameRate ? `${size} @ ${Math.round(settings.frameRate)} fps` : size;
+        this.cameraInfo.textContent = [this.cameraLabel, video, running ? this.codec : ''].filter(Boolean).join(' · ');
     }
 
     /** The PC changed resolution, frame rate or turn: keep it, show the new size and picture. */
