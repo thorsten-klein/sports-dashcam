@@ -1108,7 +1108,7 @@ test.describe('Phone camera (phone side)', () => {
 
         const info = page.locator('#phoneSenderCamera');
         await page.locator('#phoneSenderSwitch').click();
-        await expect(info).toHaveText('Camera 2 of 3: camera2 1, facing front');
+        await expect(info).toContainText('Camera 2 of 3: camera2 1, facing front');
         await page.waitForFunction(() => window.__calls && window.__calls.length === 2);
         const switched = await page.evaluate(() => ({
             deviceId: window.__gumCalls[1].video.deviceId.exact,
@@ -1118,9 +1118,9 @@ test.describe('Phone camera (phone side)', () => {
         expect(switched).toEqual({ deviceId: 'cam-front', preview: true, oldTracksStopped: true });
 
         await page.locator('#phoneSenderSwitch').click();
-        await expect(info).toHaveText('Camera 3 of 3: unnamed');
+        await expect(info).toContainText('Camera 3 of 3: unnamed');
         await page.locator('#phoneSenderSwitch').click();
-        await expect(info).toHaveText('Camera 1 of 3: camera2 0, facing back');
+        await expect(info).toContainText('Camera 1 of 3: camera2 0, facing back');
         await page.waitForFunction(() => window.__calls && window.__calls.length === 4);
 
         // Switching while the peer reopens: no call until "open"
@@ -1552,7 +1552,7 @@ test.describe('Phone camera (phone side)', () => {
         await page.reload();
         await page.waitForFunction(() => window.phoneSenderPage);
         expect(await page.evaluate(() => window.phoneSenderPage.sender.settings))
-            .toEqual({ height: 2160, frameRate: 60, audio: false });
+            .toEqual({ height: 2160, frameRate: 60, audio: false, codec: 'auto' });
         await page.locator('#settingsBtn').click();
         await expect(page.locator('#phoneAudio')).not.toBeChecked();
         await page.locator('#closePhoneSettings').click();
@@ -1596,9 +1596,9 @@ test.describe('Phone camera (phone side)', () => {
             { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
             { width: { ideal: 853 }, height: { ideal: 480 }, frameRate: { ideal: 60 } }
         ]);
-        expect(result.settings).toEqual({ height: 480, frameRate: 60, audio: true });
+        expect(result.settings).toEqual({ height: 480, frameRate: 60, audio: true, codec: 'auto' });
         expect(result.calls).toBe(1); // no new call
-        expect(result.saved).toEqual({ height: 480, frameRate: 60, audio: true });
+        expect(result.saved).toEqual({ height: 480, frameRate: 60, audio: true, codec: 'auto' });
 
         // Values the camera cannot do: still saved, no crash
         const failed = await page.evaluate(async () => {
@@ -1645,8 +1645,10 @@ test.describe('Phone camera (phone side)', () => {
         await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
         await page.evaluate(() => { window.__gumFail = true; });
         await page.locator('#settingsBtn').click();
-        await page.locator('#savePhoneSettings').click();
+        // Sound off: the camera opens again, and fails
+        await page.locator('#phoneAudio').uncheck();
         await expect(status(page)).toHaveText('Could not apply settings: denied');
+        await page.locator('#savePhoneSettings').click();
     });
 
     test('Black screen in the top bar: locks with a black screen; streaming goes on', async ({ page }) => {
@@ -1713,7 +1715,8 @@ test.describe('Phone camera (phone side)', () => {
             return out;
         });
         expect(infos).toEqual(['1920×1080 @ 30 fps', '1280×720', '']);
-        await expect(page.locator('#phoneSenderCamera')).toHaveText('1920×1080 @ 30 fps');
+        // The line: the size of the shown picture, the frame rate, the codec
+        await expect(page.locator('#phoneSenderCamera')).toHaveText(/^\d+×\d+ @ 30 fps · Codec: (H\.264|VP8)$/);
     });
 
     test('shows an error without camera access', async ({ page }) => {
