@@ -1489,8 +1489,17 @@ test.describe('Phone camera (phone side)', () => {
         const info = await page.evaluate(async () => {
             const page = window.phoneSenderPage;
             const sender = page.sender;
-            // No call yet: no codec
+            // No call yet: no codec; the line shows the chosen one
             const none = await sender.usedCodec();
+            page.updateCameraInfo();
+            const chosen = page.cameraInfo.textContent;
+            sender.settings.codec = 'vp8';
+            page.updateCameraInfo();
+            const vp8 = page.cameraInfo.textContent;
+            sender.settings.codec = 'other';
+            page.updateCameraInfo();
+            const other = page.cameraInfo.textContent;
+            sender.settings.codec = 'auto';
             sender.call.peerConnection = {
                 getStats: async () => new Map([
                     ['o', { type: 'outbound-rtp', kind: 'video', codecId: 'c' }],
@@ -1517,10 +1526,13 @@ test.describe('Phone camera (phone side)', () => {
             page.preview.dispatchEvent(new Event('resize'));
             const turned = page.cameraInfo.textContent;
             page.stop();
-            return { none, line, turned, older, fromSender, unknown, noSender };
+            return { none, line, turned, older, fromSender, unknown, noSender, chosen, vp8, other };
         });
         expect(info.none).toBe('');
-        expect(info.line).toMatch(/H\.264$/);
+        expect(info.chosen).toMatch(/Codec: Auto$/);
+        expect(info.vp8).toMatch(/Codec: VP8$/);
+        expect(info.other).toMatch(/Codec: Auto$/);
+        expect(info.line).toMatch(/Codec: H\.264$/);
         expect(info.turned).toContain('180×320');
         expect([info.older, info.fromSender, info.unknown, info.noSender]).toEqual(['VP9', 'VP8', '', '']);
     });

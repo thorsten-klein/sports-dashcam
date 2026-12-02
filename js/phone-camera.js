@@ -763,7 +763,10 @@ class PhoneSenderPage {
         const { videoWidth, videoHeight } = this.preview;
         const size = videoWidth ? `${videoWidth}×${videoHeight}` : settings.width ? `${settings.width}×${settings.height}` : '';
         const video = size && settings.frameRate ? `${size} @ ${Math.round(settings.frameRate)} fps` : size;
-        this.cameraInfo.textContent = [this.cameraLabel, video, running ? this.codec : ''].filter(Boolean).join(' · ');
+        // The codec in use; before the call runs: the one chosen in the settings
+        const chosen = { auto: 'Auto', h264: 'H.264', vp8: 'VP8', vp9: 'VP9' }[this.sender.settings.codec] || 'Auto';
+        const codec = `Codec: ${(running && this.codec) || chosen}`;
+        this.cameraInfo.textContent = [this.cameraLabel, video, codec].filter(Boolean).join(' · ');
     }
 
     /** The PC changed resolution, frame rate or turn: keep it, show the new size and picture. */
