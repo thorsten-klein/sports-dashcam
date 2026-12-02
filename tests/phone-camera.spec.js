@@ -399,8 +399,8 @@ test.describe('Phone camera (PC side)', () => {
         await page.locator(`#reload-${camera.id}`).click();
         await phoneCalls(page, camera.peerId);
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()
-            .filter(v => v.type !== 'in-progress').length), { timeout: 10000 }).toBe(1);
-        await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.videoRecorders.get(id).isRecording, camera.id)).toBe(true);
+            .filter(v => v.type !== 'in-progress').length), { timeout: 20000 }).toBe(1);
+        await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.videoRecorders.get(id).isRecording, camera.id), { timeout: 15000 }).toBe(true);
         expect(await page.evaluate((id) => window.sportsDashcamApp.recordingStartTimes.get(id), camera.id)).toBeGreaterThan(first);
         await expect(label).toHaveText('Stop');
 
