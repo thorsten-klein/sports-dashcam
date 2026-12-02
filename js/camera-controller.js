@@ -1640,5 +1640,22 @@ class CameraController {
             this.app.cameraGrid.classList.add('hidden');
             this.app.addCameraCard.classList.add('hidden');
         }
+        this.matchAddCardSize();
+    }
+
+    /**
+     * The Add Camera box is as big as a camera card. Cards are as tall as
+     * their picture, so measure the first one, and again when it changes.
+     */
+    matchAddCardSize() {
+        const card = this.app.cameraGrid.querySelector('.camera-card');
+        if (!this.cardObserver) {
+            this.cardObserver = new ResizeObserver(() => this.matchAddCardSize());
+        }
+        this.cardObserver.disconnect();
+        if (!card) return;
+        this.cardObserver.observe(card);
+        this.app.addCameraCard.style.height = `${card.offsetHeight}px`;
+        this.app.addCameraCard.style.width = `${card.offsetWidth}px`;
     }
 }

@@ -53,6 +53,7 @@ class TimeshiftPlayer {
                 <span class="timeshift-name"></span>
                 <span class="timeshift-rec-text">REC</span>
             </div>
+            <div class="timeshift-tags"></div>
             <button class="timeshift-record" title="Start Recording">
                 <span class="material-icons">fiber_manual_record</span>
                 <span class="timeshift-record-label">Record</span>
@@ -75,6 +76,7 @@ class TimeshiftPlayer {
         this.pinBtn = this.layer.querySelector('.timeshift-pin');
         this.recordBtn = this.layer.querySelector('.timeshift-record');
         this.titleEl = this.layer.querySelector('.timeshift-title');
+        this.tagsEl = this.layer.querySelector('.timeshift-tags');
         // Like the Record button of the top bar (hidden in fullscreen): all cameras
         this.recordBtn.addEventListener('click', () => this.app.recordingController.toggleRecordingAll());
         this.pinned = TimeshiftPlayer.storedPin();
@@ -592,6 +594,30 @@ class TimeshiftPlayer {
         this.recordBtn.title = recording ? 'Stop Recording' : 'Start Recording';
         this.recordBtn.querySelector('.material-icons').textContent = recording ? 'stop' : 'fiber_manual_record';
         this.recordBtn.querySelector('.timeshift-record-label').textContent = recording ? 'Stop' : 'Record';
+        this.renderTags(recording);
+    }
+
+    /**
+     * Top middle, only while recording: the tag buttons A, B, ... like the
+     * tag bar (it tags all recording cameras). They stay when the controls hide.
+     */
+    renderTags(recording) {
+        this.tagsEl.classList.toggle('hidden', !recording);
+        const count = this.app.settings.tagLabelCount || 4;
+        if (this.tagsEl.childElementCount === count) return;
+        this.tagsEl.innerHTML = '';
+        Object.entries(SportsDashcamApp.TAG_COLORS).slice(0, count).forEach(([label, color]) => {
+            const button = document.createElement('button');
+            button.className = 'timeshift-tag';
+            button.textContent = label;
+            button.style.backgroundColor = color;
+            button.title = `Tag ${label}`;
+            button.addEventListener('click', () => {
+                this.app.recordingController.tagAllRecordingCameras(label);
+                this.flash(`Tagged ${label}`);
+            });
+            this.tagsEl.appendChild(button);
+        });
     }
 
     /** 75000 → "1:15" */

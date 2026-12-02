@@ -804,7 +804,8 @@ body {
     justify-content: center;
     width: 400px;
     flex-shrink: 0;
-    min-height: 300px;
+    min-height: 200px; /* the real size comes from the camera cards (matchAddCardSize) */
+    box-sizing: border-box;
     border: 2px dashed rgba(14, 165, 233, 0.25);
     cursor: pointer;
     box-shadow: var(--elevation-1);
@@ -1171,6 +1172,39 @@ body {
 
 @keyframes rec-pulse {
     50% { opacity: 0.3; }
+}
+
+/* Camera fullscreen, top middle: the tag buttons while recording */
+.timeshift-tags {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    display: flex;
+    gap: 8px;
+}
+
+.timeshift-tags.hidden {
+    display: none;
+}
+
+.timeshift-tag {
+    width: 44px;
+    height: 40px;
+    border: none;
+    border-radius: 10px;
+    color: #ffffff;
+    font: inherit;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+    opacity: 0.9;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.timeshift-tag:active {
+    transform: scale(0.92);
 }
 
 /* Record in the camera fullscreen: top right, like the top bar's button */

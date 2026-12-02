@@ -484,7 +484,10 @@ class VideoRecorder extends BaseRecorder {
 
     async _storeClip(chunks, clipId, startTime, endTime) {
         const combinedBlob = await VideoRecorder.buildVideo(chunks);
-        const duration = (endTime - startTime) / 1000;
+        // The real length: from the first piece to the end of the last one.
+        // Right after the recording started there is less than "pre-tag" before.
+        const last = chunks.reduce((end, c) => Math.max(end, c.end ?? c.timestamp), 0);
+        const duration = Math.max(0, last - chunks[0].timestamp) / 1000;
         const thumbnail = await this.generateThumbnail(combinedBlob);
         await this.cacheManager.storeClip(clipId, this.cameraId, combinedBlob, {
             startTime, endTime, duration, mimeType: combinedBlob.type, thumbnail

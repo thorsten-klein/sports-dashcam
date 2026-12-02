@@ -477,14 +477,37 @@ test.describe('Camera video fullscreen', () => {
         await expect(page.locator(`#recording-indicator-${id}`)).toBeHidden(); // the card's own dot: not twice
         await expect(record).toContainText('Stop');
         await expect(record).toHaveClass(/recording/);
+        // Tag buttons at the top, while recording; a tag stays on the live picture
+        const tags = page.locator('.timeshift-tag');
+        await expect(tags).toHaveText(['A', 'B', 'C', 'D']);
+        await tags.nth(1).click();
+        await expect(page.locator('.timeshift-flash')).toHaveText('Tagged B');
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().map(t => t.label))).toEqual(['B']);
+        await expect(page.locator('#tagsTabContent')).toBeHidden();
+        await expect(page.locator(`#video-container-${id}`)).toHaveClass(/camera-fullscreen/);
+        await expect(page.locator('.timeshift-tags')).toBeVisible();
+
         await record.click();
         await expect(record).toContainText('Record');
         await expect(title.locator('.timeshift-rec-text')).toBeHidden();
+        await expect(page.locator('.timeshift-tags')).toBeHidden();
 
         // Hidden with the controls; the name stays
         await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls());
         await expect(record).toHaveCSS('opacity', '0');
         await expect(title).toHaveCSS('opacity', '1');
+    });
+
+    test('a tag right after the start: the length of the video there is, not 10 + 2 s', async ({ page }) => {
+        await page.locator('#startRecordingBtn').click();
+        await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.videoRecorders.get(i).isRecording, id)).toBe(true);
+        await page.waitForTimeout(1000);
+        await page.evaluate(() => window.sportsDashcamApp.recordingController.tagAllRecordingCameras('A'));
+        const tag = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0]);
+        expect(tag.preTagDuration).toBeGreaterThanOrEqual(0.5);
+        expect(tag.preTagDuration).toBeLessThan(2.5);
+        expect(tag.duration).toBeCloseTo(tag.preTagDuration + 2, 1);
+        await page.locator('#startRecordingBtn').click();
     });
 
     test('MJPEG: a gap or a newer seek', async ({ page }) => {
