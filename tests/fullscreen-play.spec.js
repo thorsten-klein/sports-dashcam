@@ -260,6 +260,7 @@ test.describe('Play a tag in fullscreen', () => {
         await page.locator('#fullVideosTab').click();
         await item.locator('.tag-open-editor').click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.item && window.sportsDashcamApp.editorUI.item.clipId)).toBe('fullvideo_fs');
+        await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
         await page.evaluate(() => document.exitFullscreen());
         await expect(page.locator('#fullVideosTab')).toHaveClass(/active/);
         // Details opens the dialog
