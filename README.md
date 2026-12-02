@@ -62,6 +62,7 @@ Things to know:
 - Some phones do not give browsers access to every lens. Then the wide angle camera is missing from the list.
 - Keep the phone screen on and the page open. The phone keeps the screen awake while it streams.
 - If the PC reloads or the link drops, the phone connects again by itself.
+- Phone and PC must be in the same local network. On mobile internet the video finds no way to the PC. Then both show an error. Connect them to the same Wi-Fi.
 - The phone audio is muted on the PC. Click the speaker icon on the camera card to hear it. Recordings always include audio.
 - In **Camera Settings** you set the resolution and frame rate the phone sends. Only the values its camera can do are offered. The phone tells them on each connection, so they update after a camera switch or a reload.
 
