@@ -1496,9 +1496,16 @@ test.describe('Phone camera (phone side)', () => {
             sender.settings.codec = 'vp8';
             page.updateCameraInfo();
             const vp8 = page.cameraInfo.textContent;
-            sender.settings.codec = 'other';
+            // VP9 this browser cannot send: the next one it can
+            const caps = RTCRtpSender.getCapabilities;
+            RTCRtpSender.getCapabilities = () => ({ codecs: [{ mimeType: 'video/VP8' }, { mimeType: 'video/rtx' }] });
+            sender.settings.codec = 'vp9';
             page.updateCameraInfo();
             const other = page.cameraInfo.textContent;
+            // Nothing known: the chosen one
+            RTCRtpSender.getCapabilities = () => null;
+            const guess = PhoneCamera.expectedCodec('vp9');
+            RTCRtpSender.getCapabilities = caps;
             sender.settings.codec = 'auto';
             sender.call.peerConnection = {
                 getStats: async () => new Map([
@@ -1526,12 +1533,14 @@ test.describe('Phone camera (phone side)', () => {
             page.preview.dispatchEvent(new Event('resize'));
             const turned = page.cameraInfo.textContent;
             page.stop();
-            return { none, line, turned, older, fromSender, unknown, noSender, chosen, vp8, other };
+            return { none, line, turned, older, fromSender, unknown, noSender, chosen, vp8, other, guess };
         });
         expect(info.none).toBe('');
-        expect(info.chosen).toMatch(/Codec: Auto$/);
+        // Before the call: the codec it will use (Auto: H.264 if this browser can send it)
+        expect(info.chosen).toMatch(/Codec: (H\.264|VP8)$/);
         expect(info.vp8).toMatch(/Codec: VP8$/);
-        expect(info.other).toMatch(/Codec: Auto$/);
+        expect(info.other).toMatch(/Codec: VP8$/);
+        expect(info.guess).toBe('VP9');
         expect(info.line).toMatch(/Codec: H\.264$/);
         expect(info.turned).toContain('180×320');
         expect([info.older, info.fromSender, info.unknown, info.noSender]).toEqual(['VP9', 'VP8', '', '']);

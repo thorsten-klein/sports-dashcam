@@ -95,6 +95,18 @@ const PhoneCamera = {
     /** The video codecs to pick in Camera Settings. 'auto': H.264 (most phones encode it with the GPU). */
     CODECS: { auto: 'H264', h264: 'H264', vp8: 'VP8', vp9: 'VP9' },
 
+    /**
+     * The codec a call will use, e.g. "H.264": the chosen one (Auto: H.264)
+     * if this browser can send it, else the next it can (like the call).
+     */
+    expectedCodec(codec) {
+        const caps = typeof RTCRtpSender !== 'undefined' && RTCRtpSender.getCapabilities && RTCRtpSender.getCapabilities('video');
+        const can = new Set(((caps && caps.codecs) || []).map(c => c.mimeType.split('/')[1].toUpperCase()));
+        const wanted = PhoneCamera.CODECS[codec] || 'H264';
+        const name = [wanted, 'H264', 'VP8', 'VP9'].find(n => can.has(n)) || wanted;
+        return VideoRecorder.codecName(`video/${name}`);
+    },
+
     /** An SDP transform that puts this codec (a CODECS key) first. */
     codecTransform(codec) {
         const name = PhoneCamera.CODECS[codec] || 'H264';
@@ -763,9 +775,8 @@ class PhoneSenderPage {
         const { videoWidth, videoHeight } = this.preview;
         const size = videoWidth ? `${videoWidth}×${videoHeight}` : settings.width ? `${settings.width}×${settings.height}` : '';
         const video = size && settings.frameRate ? `${size} @ ${Math.round(settings.frameRate)} fps` : size;
-        // The codec in use; before the call runs: the one chosen in the settings
-        const chosen = { auto: 'Auto', h264: 'H.264', vp8: 'VP8', vp9: 'VP9' }[this.sender.settings.codec] || 'Auto';
-        const codec = `Codec: ${(running && this.codec) || chosen}`;
+        // The codec in use; before the call runs: the one it will use
+        const codec = `Codec: ${(running && this.codec) || PhoneCamera.expectedCodec(this.sender.settings.codec)}`;
         this.cameraInfo.textContent = [this.cameraLabel, video, codec].filter(Boolean).join(' · ');
     }
 
