@@ -2491,13 +2491,19 @@ input[type="range"]::-moz-range-thumb {
     height: 100dvh;
 }
 
-/* Black screen (lock with a black background): only in the phone view */
-#blackScreenBtn {
+/* Black screen (lock with a black background) and Landscape: only in the phone view */
+#blackScreenBtn,
+#landscapeBtn {
     display: none;
 }
 
-.sender-mode #blackScreenBtn {
+.sender-mode #blackScreenBtn,
+.sender-mode #landscapeBtn {
     display: flex;
+}
+
+#landscapeBtn.active {
+    color: var(--primary-color);
 }
 
 /* Phone: keep Lock and Fullscreen. Record and Settings are for the PC. */

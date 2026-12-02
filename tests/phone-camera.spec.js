@@ -754,6 +754,7 @@ test.describe('Phone camera (PC side)', () => {
             const c = new window.__FakeConn(id);
             peer.emit('connection', c);
             c.emit('data', { type: 'capabilities', height: 1080, frameRate: 30 });
+            c.emit('data', { type: 'turned', rotation: 0, mirrored: false });
         }, peerId);
         await page.locator('#confirmAddCamera').click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraManager.getAllCameras()[0].capabilities))
@@ -1267,6 +1268,64 @@ test.describe('Phone camera (phone side)', () => {
         ]);
         expect(result.idle).toEqual({ rotation: 90, mirrored: false });
         expect(result.camera).toBe(null);
+    });
+
+    test('Landscape: fullscreen, the screen stays wide; kept for the next start', async ({ page }) => {
+        await page.evaluate(() => {
+            window.__locks = [];
+            window.__lockFails = false;
+            screen.orientation.lock = async (o) => {
+                if (window.__lockFails) throw new Error('not allowed');
+                window.__locks.push(o);
+            };
+            screen.orientation.unlock = () => window.__locks.push('unlock');
+        });
+        const button = page.locator('#landscapeBtn');
+        await expect(button).toBeVisible();
+        const stored = () => page.evaluate(() => localStorage.getItem('sportsDashcam_phoneLandscape'));
+
+        await button.click();
+        await expect(button).toHaveClass(/active/);
+        expect(await page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+        expect(await stored()).toBe('1');
+        // Off: the screen turns freely again
+        await button.click();
+        await expect(button).not.toHaveClass(/active/);
+        expect(await stored()).toBe('');
+        // On again; leaving fullscreen ends it
+        await button.click();
+        await expect(button).toHaveClass(/active/);
+        await page.evaluate(() => document.exitFullscreen());
+        await expect(button).not.toHaveClass(/active/);
+        expect(await page.evaluate(() => window.__locks)).toEqual(['landscape', 'unlock', 'landscape']);
+
+        // The browser cannot: a hint
+        await page.evaluate(() => { window.__lockFails = true; });
+        await button.click();
+        await expect(page.locator('#phoneSenderStatus')).toContainText('cannot keep the screen wide');
+        await expect(button).not.toHaveClass(/active/);
+
+        // Stored from the last visit: on again with Start
+        await page.evaluate(() => {
+            window.__lockFails = false;
+            localStorage.setItem('sportsDashcam_phoneLandscape', '1');
+        });
+        await page.locator('#phoneSenderStart').click();
+        await expect(button).toHaveClass(/active/);
+
+        // Storage broken: not stored, no error
+        await page.evaluate(() => {
+            const page = window.phoneSenderPage;
+            const get = Storage.prototype.getItem;
+            const set = Storage.prototype.setItem;
+            Storage.prototype.getItem = () => { throw new Error('no'); };
+            Storage.prototype.setItem = () => { throw new Error('no'); };
+            window.__storedWhenBroken = page.storedLandscape();
+            page.setLandscape(false);
+            Storage.prototype.getItem = get;
+            Storage.prototype.setItem = set;
+        });
+        expect(await page.evaluate(() => window.__storedWhenBroken)).toBe(false);
     });
 
     test('saved settings are loaded on the next visit', async ({ page }) => {

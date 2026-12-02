@@ -469,6 +469,8 @@ test.describe('Camera video fullscreen', () => {
             return { same: p.session === session, position: p.position - p.oldest };
         });
         expect(jumped).toEqual({ same: true, position: 1500 });
+        // Not loaded: no jump
+        expect(await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.inBuffer(-5))).toBe(false);
 
         // At the end of the recording: live
         await expect.poll(async () => (await player(page)).live, { timeout: 10000 }).toBe(true);

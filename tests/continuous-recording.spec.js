@@ -117,6 +117,17 @@ test.describe('Continuous recording', () => {
     test('worker pool: 75% of the cores and 2 free; runs jobs in workers', async ({ page }) => {
         const result = await page.evaluate(async () => {
             const sizes = [1, 2, 4, 8, 16, 32].map(n => WorkerPool.size(n));
+            // The browser does not tell its cores: 4 are assumed
+            const cores = Object.getOwnPropertyDescriptor(Navigator.prototype, 'hardwareConcurrency');
+            Object.defineProperty(navigator, 'hardwareConcurrency', { configurable: true, get: () => 0 });
+            const unknown = WorkerPool.size();
+            delete navigator.hardwareConcurrency;
+            Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', cores);
+            // Without workers the JPEG is made on the page
+            const page = document.createElement('canvas');
+            page.width = 4;
+            page.height = 4;
+            const here = await MediaJobs.jpeg({ bitmap: await createImageBitmap(page), quality: 0.8 });
             const pool = new WorkerPool('js/media-worker.js', 2);
             const joined = await pool.run('join', { blobs: [new Blob(['ab']), new Blob(['cd'])], type: 'video/mp4' });
             // A key stays with its worker; others go to the least busy one
@@ -138,6 +149,8 @@ test.describe('Continuous recording', () => {
             const split = await pool.run('splitEnd', { id: 'x' }, { key: 'x' });
             return {
                 sizes,
+                unknown,
+                here: here.type,
                 joined: [joined.size, joined.type],
                 sticky: first === again,
                 spread: second !== first || third !== first,
@@ -151,6 +164,8 @@ test.describe('Continuous recording', () => {
         });
         expect(result).toEqual({
             sizes: [1, 1, 2, 6, 12, 24],
+            unknown: 2,
+            here: 'image/jpeg',
             joined: [4, 'video/mp4'],
             sticky: true,
             spread: true,

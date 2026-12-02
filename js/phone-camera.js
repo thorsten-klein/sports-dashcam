@@ -587,6 +587,7 @@ class PhoneSender {
  */
 class PhoneSenderPage {
     static SETTINGS_KEY = 'sportsDashcam_phoneSettings';
+    static LANDSCAPE_KEY = 'sportsDashcam_phoneLandscape';
 
     constructor(targetId) {
         this.preview = document.getElementById('phoneSenderPreview');
@@ -620,6 +621,11 @@ class PhoneSenderPage {
         document.getElementById('unlockBtn').addEventListener('click', () => this.unlock());
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
         document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
+
+        // Top bar: landscape (the camera sends a wide picture: nothing to turn)
+        this.landscapeBtn = document.getElementById('landscapeBtn');
+        this.landscapeBtn.addEventListener('click', () => this.toggleLandscape());
+        this.landscape = false;
 
         // Top bar: settings (resolution, frame rate, audio)
         this.settingsDialog = document.getElementById('phoneSettingsDialog');
@@ -713,6 +719,8 @@ class PhoneSenderPage {
     }
 
     async start() {
+        // Landscape from the last visit: now, with the tap (and before the camera opens)
+        if (this.storedLandscape()) await this.enterLandscape();
         try {
             this.preview.srcObject = await this.sender.getStream(this.sender.deviceId);
         } catch (error) {
@@ -762,6 +770,53 @@ class PhoneSenderPage {
         const on = Boolean(document.fullscreenElement);
         this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'fullscreen_exit' : 'fullscreen';
         this.fullscreenBtn.title = on ? 'Exit Fullscreen' : 'Toggle Fullscreen';
+        // Leaving fullscreen ends the lock of the screen
+        if (!on && this.landscape) this.setLandscape(false);
+    }
+
+    /**
+     * Landscape: fullscreen, and the screen stays wide even when the phone
+     * cannot turn by itself (auto-rotate off). The camera then sends a wide
+     * picture: no turn needed on the PC, which saves a lot of work there.
+     * Kept for the next visit; it starts again with Start (browsers allow
+     * fullscreen only after a tap).
+     */
+    async toggleLandscape() {
+        if (this.landscape) {
+            screen.orientation.unlock();
+            this.setLandscape(false);
+            return;
+        }
+        await this.enterLandscape();
+    }
+
+    async enterLandscape() {
+        try {
+            if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+            await screen.orientation.lock('landscape');
+            this.setLandscape(true);
+        } catch (error) {
+            this.setStatus('This browser cannot keep the screen wide. Turn the picture in the Camera Settings on the PC instead.');
+        }
+    }
+
+    storedLandscape() {
+        try {
+            return localStorage.getItem(PhoneSenderPage.LANDSCAPE_KEY) === '1';
+        } catch (error) {
+            return false;
+        }
+    }
+
+    setLandscape(on) {
+        this.landscape = on;
+        this.landscapeBtn.classList.toggle('active', on);
+        this.landscapeBtn.title = on ? 'Landscape is on: tap to let the screen turn freely' : 'Landscape: fullscreen, and the screen stays wide';
+        try {
+            localStorage.setItem(PhoneSenderPage.LANDSCAPE_KEY, on ? '1' : '');
+        } catch (error) {
+            // Only a convenience
+        }
     }
 
     /** The browser stops the camera when the screen turns off. */
