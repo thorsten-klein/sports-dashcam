@@ -16,6 +16,9 @@ test.describe('Camera video fullscreen', () => {
             const camera = app.cameraManager.addCamera('Cam', 'http://localhost:8900/stream');
             app.cameraController.renderCamera(camera);
             app.cameraController.updateEmptyState();
+            // The controls stay (a slow machine could hide them between two clicks);
+            // tests about hiding set their own time
+            TimeshiftPlayer.HIDE_AFTER = 60000;
             return camera.id;
         });
         // Wait until the stream runs (an MJPEG stream swaps the video element)
@@ -419,6 +422,108 @@ test.describe('Camera video fullscreen', () => {
         await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.recordingStartTimes.get(i), id)).toBeGreaterThan(start);
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos().filter(v => v.type !== 'in-progress').length)).toBe(1);
         await page.locator('#startRecordingBtn').click();
+    });
+
+    test('fullscreen draws only the video box: the rest of the app and hidden controls are not drawn', async ({ page }) => {
+        await page.evaluate(() => { TimeshiftPlayer.HIDE_AFTER = 300; });
+        await expect(page.locator('.app-header')).toBeVisible();
+        await enter(page);
+        // The rest of the app: hidden, not only covered
+        const hidden = await page.evaluate((i) => ({
+            header: getComputedStyle(document.querySelector('.app-header')).visibility,
+            card: getComputedStyle(document.getElementById(`camera-${i}`)).visibility,
+            box: getComputedStyle(document.getElementById(`video-container-${i}`)).visibility,
+            video: getComputedStyle(document.getElementById(`video-${i}`)).visibility
+        }), id);
+        expect(hidden).toEqual({ header: 'hidden', card: 'hidden', box: 'visible', video: 'visible' });
+        await expect(page.locator('.timeshift-bar')).toBeVisible();
+
+        // Controls hide: not drawn at all once faded out
+        const container = page.locator(`#video-container-${id}`);
+        await expect(container).toHaveClass(/timeshift-controls-hidden/);
+        await expect(page.locator('.timeshift-bar')).toBeHidden();
+        await expect(page.locator('.timeshift-record')).toBeHidden();
+        await expect(page.locator(`#fullscreen-${id}`)).toBeHidden();
+        // The camera name stays
+        await expect(page.locator('.timeshift-title')).toBeVisible();
+
+        // Leave: the app is drawn again
+        await page.locator('.timeshift-taps').click();
+        await page.locator(`#fullscreen-${id}`).click();
+        await expect(page.locator('.app-header')).toBeVisible();
+        await expect(page.locator(`#fullscreen-${id}`)).toBeVisible();
+    });
+
+    test('Settings → Debug shows the measure boxes in live fullscreen; kept after a reload', async ({ page }) => {
+        // Off by default
+        await enter(page);
+        await expect(page.locator('.live-stats')).toHaveCount(0);
+        await page.locator(`#fullscreen-${id}`).click();
+
+        const setDebug = async (on) => {
+            await page.locator('#settingsBtn').click();
+            await page.locator('#developerSettingsTab').click();
+            const box = page.locator('#debugMode');
+            await expect(box).toBeVisible();
+            expect(await box.isChecked()).toBe(!on);
+            await box.setChecked(on);
+            await page.locator('#saveSettings').click();
+        };
+        await setDebug(true);
+        expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_settings')).debug)).toBe(true);
+        await enter(page);
+        await expect(page.locator(`#video-container-${id} .live-stats-video`)).toBeVisible();
+        await expect(page.locator(`#video-container-${id} .live-stats-device`)).toBeVisible();
+        await page.locator('.timeshift-taps').click(); // controls back
+        await page.locator(`#fullscreen-${id}`).click();
+        await expect(page.locator('.live-stats')).toHaveCount(0);
+
+        // Kept after a reload
+        await page.reload();
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        expect(await page.evaluate(() => window.sportsDashcamApp.settings.debug)).toBe(true);
+
+        // Off again
+        await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.cameraReady.get(i), id)).toBe(true);
+        await setDebug(false);
+        await enter(page);
+        await expect(page.locator('.live-stats')).toHaveCount(0);
+    });
+
+    test('Keep screen at 60 Hz: a tiny moving dot in live fullscreen, only when on', async ({ page }) => {
+        // Without page fullscreen: its late exit event would close the next view
+        await page.evaluate((i) => window.sportsDashcamApp.cameraController.enterVideoFullscreen(i), id);
+        await expect(page.locator('.timeshift-bar')).toBeVisible();
+        await expect(page.locator('.screen-keeper')).toHaveCount(0);
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.leaveVideoFullscreen());
+
+        await page.evaluate(() => { window.sportsDashcamApp.settings.keepScreenFast = true; });
+        await page.evaluate((i) => window.sportsDashcamApp.cameraController.enterVideoFullscreen(i), id);
+        const dot = page.locator(`#video-container-${id} .screen-keeper`);
+        await expect(dot).toHaveCount(1);
+        expect(await page.evaluate(() => getComputedStyle(document.querySelector('.screen-keeper')).animationName)).toBe('screen-keeper');
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.leaveVideoFullscreen());
+        await expect(page.locator('.screen-keeper')).toHaveCount(0);
+    });
+
+    test('live without a recording: the bar over the video is not drawn again', async ({ page }) => {
+        await page.evaluate(() => { TimeshiftPlayer.HIDE_AFTER = 60000; });
+        await enter(page);
+        // Count all changes in the player layer for a second (4 ticks)
+        const changes = await page.evaluate(async () => {
+            const layer = document.querySelector('.timeshift');
+            let count = 0;
+            const observer = new MutationObserver(list => { count += list.length; });
+            observer.observe(layer, { subtree: true, childList: true, characterData: true, attributes: true });
+            await new Promise(r => setTimeout(r, 1100));
+            observer.disconnect();
+            return count;
+        });
+        expect(changes).toBe(0);
+        const bar = page.locator('.timeshift-progress');
+        await expect(bar).toBeDisabled();
+        expect(await bar.evaluate(el => [el.min, el.max, el.value])).toEqual(['0', '1', '0']);
     });
 
     test('the pin keeps the controls; kept for the next time', async ({ page }) => {

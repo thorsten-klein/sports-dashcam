@@ -57,11 +57,11 @@ class PhoneTap {
         return codec ? codec.mimeType.split('/')[1].toUpperCase() : 'H264';
     }
 
-    /** Start writing pieces; `onPiece` gets each one. */
-    async start(size, onPiece) {
+    /** Start writing pieces; `onPiece` gets each one. A key frame each `keyEvery` ms. */
+    async start(size, onPiece, keyEvery = VideoRecorder.KEY_FRAME_EVERY) {
         this.onPiece = onPiece;
         const codec = await this.codec();
-        PhoneTap.getWorker().postMessage({ type: 'start', id: this.id, codec, size, audio: this.hasAudio() });
+        PhoneTap.getWorker().postMessage({ type: 'start', id: this.id, codec, size, audio: this.hasAudio(), keyEvery });
         return codec;
     }
 
@@ -114,7 +114,7 @@ class TapRecorder extends VideoRecorder {
         this.videoTrack = this.sourceStream.getVideoTracks()[0] || null;
         const take = `${this.cameraId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
         const size = { width: this.videoElement.videoWidth || 1280, height: this.videoElement.videoHeight || 720 };
-        this.tapCodec = await this.tap.start(size, (out) => this._queue(() => this._storeTapped(take, out)));
+        this.tapCodec = await this.tap.start(size, (out) => this._queue(() => this._storeTapped(take, out)), this.keyFrameEvery);
     }
 
     /** Store a piece from the tap, like the pieces of VideoRecorder. */

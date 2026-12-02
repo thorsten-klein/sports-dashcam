@@ -402,7 +402,10 @@ class CameraController {
                 videoElement.classList.add('turned');
             } else {
                 Object.assign(videoElement.style, { position: '', top: '', left: '', width: '100%', height: '100%' });
-                videoElement.style.transform = `rotate(${rotation}deg) scaleX(${scaleX})`;
+                // Not turned: no transform at all. Then the browser can give the
+                // video straight to the screen; a transform makes it draw each frame
+                // again (slow on tablets in fullscreen).
+                videoElement.style.transform = rotation || mirrored ? `rotate(${rotation}deg) scaleX(${scaleX})` : '';
                 if (videoContainer) videoContainer.style.aspectRatio = '16 / 9';
                 videoElement.classList.remove('turned');
             }
@@ -513,6 +516,7 @@ class CameraController {
                 if (!this.pendingStream || receiver.networkError) this.setPhoneStatus(text);
             }
         });
+        receiver.setBuffer(this.app.settings.liveBufferMs);
         this.pendingReceiver = receiver;
         receiver.start();
     }
@@ -1162,6 +1166,19 @@ class CameraController {
         this.setFullscreenButton(cameraId, true);
         this.timeshift = new TimeshiftPlayer(this.app, cameraId, container);
         this.timeshift.open();
+        // Measure mode (Settings → Debug, or "?debug=1"): why the live picture stalls
+        if (this.app.settings.debug || LiveStats.enabled()) {
+            const video = document.getElementById(`video-${cameraId}`);
+            this.liveStats = new LiveStats(video, () => this.phoneReceivers.get(cameraId)?.call?.peerConnection || null, container,
+                { hidden: this.app.settings.debugHiddenEvents });
+            this.liveStats.start();
+        }
+        // Settings → Developer: keep the screen at 60 Hz (a tiny moving dot)
+        if (this.app.settings.keepScreenFast) {
+            this.screenKeeper = document.createElement('div');
+            this.screenKeeper.className = 'screen-keeper';
+            container.appendChild(this.screenKeeper);
+        }
         this.lockOrientation(cameraId);
     }
 
@@ -1170,6 +1187,10 @@ class CameraController {
         this.videoFullscreenId = null;
         this.timeshift.close();
         this.timeshift = null;
+        if (this.liveStats) this.liveStats.stop();
+        this.liveStats = null;
+        if (this.screenKeeper) this.screenKeeper.remove();
+        this.screenKeeper = null;
         document.getElementById(`video-container-${cameraId}`).classList.remove('camera-fullscreen');
         document.body.classList.remove('camera-fullscreen-open');
         this.setFullscreenButton(cameraId, false);
@@ -1558,10 +1579,17 @@ class CameraController {
         } else {
             const receiver = new PhoneReceiver(camera.peerId, callbacks);
             receiver.setVideo(this.phoneVideo(camera));
+            receiver.setBuffer(this.app.settings.liveBufferMs);
             this.phoneReceivers.set(camera.id, receiver);
             receiver.start();
         }
         this.app.updateTagButtonVisibility();
+    }
+
+    /** Settings → Developer → Live video buffer: for all phone cameras, at once. */
+    setLiveBuffer(ms) {
+        this.phoneReceivers.forEach(receiver => receiver.setBuffer(ms));
+        if (this.pendingReceiver) this.pendingReceiver.setBuffer(ms);
     }
 
     stopPhoneReceiver(cameraId) {

@@ -1,7 +1,7 @@
 const { test, expect } = require('./test-config');
 
-// Editor: the video area has the shape of the video. No black bars beside
-// or above it, so the page can be scrolled by touch anywhere beside the video.
+// Editor: the video area has the shape of the video (no black bars), and
+// takes the room the tools and controls leave: the page does not scroll.
 
 async function open(page, w, h) {
     await page.evaluate(async ({ w, h }) => {
@@ -19,15 +19,23 @@ async function open(page, w, h) {
 
 const shape = (page) => page.evaluate(() => {
     const r = document.getElementById('editorStage').getBoundingClientRect();
-    return { ratio: r.width / r.height, width: r.width, height: r.height, screen: innerHeight, page: document.getElementById('editorMain').getBoundingClientRect().width };
+    const area = document.querySelector('.editor-stage-area').getBoundingClientRect();
+    const editor = document.querySelector('#editorTabContent .editor');
+    return {
+        ratio: r.width / r.height, width: r.width, height: r.height,
+        areaWidth: area.width, areaHeight: area.height,
+        scrolls: editor.scrollHeight > editor.clientHeight + 1,
+        pageScrolls: document.documentElement.scrollHeight > innerHeight + 1
+    };
 });
 
 for (const [name, viewport, w, h] of [
     ['phone, wide video', { width: 390, height: 844 }, 320, 180],
     ['tablet, wide video', { width: 1280, height: 800 }, 320, 180],
-    ['tablet, tall video', { width: 1280, height: 800 }, 180, 320]
+    ['tablet, tall video', { width: 1280, height: 800 }, 180, 320],
+    ['small laptop, wide video', { width: 1366, height: 650 }, 320, 180]
 ]) {
-    test(`${name}: the video area has the shape of the video`, async ({ page }) => {
+    test(`${name}: the video keeps its shape, fills the room left, and nothing scrolls`, async ({ page }) => {
         await page.setViewportSize(viewport);
         await page.goto('/');
         await page.evaluate(() => localStorage.clear());
@@ -37,11 +45,29 @@ for (const [name, viewport, w, h] of [
         await open(page, w, h);
         const s = await shape(page);
         expect(Math.abs(s.ratio - w / h)).toBeLessThan(0.02); // no black bars
-        expect(s.width).toBeLessThanOrEqual(s.page + 1); // not wider than the page
-        expect(s.height).toBeLessThanOrEqual(s.screen * 0.62 + 1); // not higher than 62% of the screen
-        expect(Math.abs(s.width - s.page) < 2 || Math.abs(s.height - Math.min(s.screen * 0.62, 640)) < 2).toBe(true); // as big as it may be
+        expect(s.scrolls).toBe(false); // the editor fits the screen
+        expect(s.pageScrolls).toBe(false);
+        expect(s.width).toBeLessThanOrEqual(s.areaWidth + 1);
+        expect(s.height).toBeLessThanOrEqual(s.areaHeight + 1);
+        // As big as it may be: as wide or as high as the room
+        expect(Math.abs(s.width - s.areaWidth) < 2 || Math.abs(s.height - s.areaHeight) < 2).toBe(true);
     });
 }
+
+test('a phone held wide is too low for all: the video keeps 140 px, the editor scrolls', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/');
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
+    await open(page, 320, 180);
+    const s = await shape(page);
+    expect(Math.abs(s.ratio - 16 / 9)).toBeLessThan(0.02);
+    expect(s.height).toBeGreaterThanOrEqual(139);
+    expect(s.scrolls).toBe(true); // the editor, not the page
+    expect(s.pageScrolls).toBe(false);
+});
 
 test('size not known: the shape stays as it is', async ({ page }) => {
     await page.goto('/');

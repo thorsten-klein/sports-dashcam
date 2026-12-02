@@ -3,6 +3,40 @@
  */
 const Utils = {
     /**
+     * A dialog that opens while an element is fullscreen (e.g. the Editor)
+     * would stay behind it: only the fullscreen element is shown. So it moves
+     * into that element while open, and back to its place when it closes.
+     */
+    showDialogsInFullscreen() {
+        const moved = new Map(); // overlay -> { parent, next }
+        const back = (overlay) => {
+            const home = moved.get(overlay);
+            if (!home) return;
+            moved.delete(overlay);
+            home.parent.insertBefore(overlay, home.next);
+        };
+        const update = (overlay) => {
+            const host = document.fullscreenElement;
+            const open = overlay.classList.contains('active');
+            if (!open || !host || host === document.documentElement || host.contains(overlay)) {
+                if (!open || !host || !host.contains(overlay)) back(overlay);
+                return;
+            }
+            if (overlay.contains(host)) return; // the dialog's own video is fullscreen
+            if (!moved.has(overlay)) moved.set(overlay, { parent: overlay.parentNode, next: overlay.nextSibling });
+            host.appendChild(overlay);
+        };
+        const observer = new MutationObserver(records => records.forEach(r => update(r.target)));
+        document.querySelectorAll('.dialog-overlay').forEach(overlay => {
+            observer.observe(overlay, { attributes: true, attributeFilter: ['class'] });
+        });
+        // Fullscreen ended (or began) while a dialog is open
+        document.addEventListener('fullscreenchange', () => {
+            document.querySelectorAll('.dialog-overlay').forEach(update);
+        });
+    },
+
+    /**
      * In fullscreen: turn the screen like a picture of this size, as a video
      * in fullscreen does (tablets and phones). Wide: landscape, tall: portrait.
      * Size not known (0): landscape. Desktop browsers cannot lock: nothing happens.

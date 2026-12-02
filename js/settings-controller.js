@@ -61,6 +61,20 @@ class SettingsController {
         this.viewAngleInput = document.getElementById('editorViewAngle');
         this.freezeInput = document.getElementById('editorFreezeSeconds');
         this.lineWidthInput = document.getElementById('editorLineWidth');
+        // Developer tab
+        this.debugInput = document.getElementById('debugMode');
+        this.renderEventToggles();
+        this.keepScreenFastInput = document.getElementById('keepScreenFast');
+        this.liveBufferInput = document.getElementById('liveBufferMs');
+        this.keyFrameInput = document.getElementById('keyFrameEvery');
+        this.errorLogInput = document.getElementById('errorLogOnScreen');
+        this.devLogList = document.getElementById('devLogList');
+        document.getElementById('devLogCopy').addEventListener('click', () => this.copyLog());
+        document.getElementById('devLogClear').addEventListener('click', () => DevLog.clear());
+        DevLog.onChange(() => this.renderLog());
+        // Project → Clear Data
+        document.getElementById('clearRecordingCache').addEventListener('click', () => this.clearRecordingCache());
+        document.getElementById('clearAllData').addEventListener('click', () => this.clearAllData());
         this.viewAngleInput.addEventListener('input', () => this.renderAnglePreview());
         this.angleModeButtons = document.querySelectorAll('[data-angle-mode]');
         this.angleModeButtons.forEach(button => button.addEventListener('click', () => this.setAngleMode(button.dataset.angleMode)));
@@ -115,9 +129,16 @@ class SettingsController {
             // Editor drawing
             editorViewAngleMode: 'basic', // 'basic': 17°, same shape everywhere; 'none': from above (90°); 'custom'
             editorViewAngle: 17, // default camera on the middle line, looking down 17°
-            editorFreezeSeconds: 3,
+            editorFreezeSeconds: 2,
             editorLineWidth: 4,
-            labels: [] // project labels: to pick, also before a video has them
+            labels: [], // project labels: to pick, also before a video has them
+            // Developer
+            debug: false, // live fullscreen shows measurements (LiveStats)
+            debugHiddenEvents: [], // kinds of events left out of its log
+            keepScreenFast: false, // live fullscreen: keep the screen at 60 Hz
+            liveBufferMs: 0, // phone cameras: hold live video this long (jitterBufferTarget)
+            keyFrameEvery: 1000, // ms between key frames while recording
+            errorLogOnScreen: false // DevLog box over the app
         };
 
         const saved = localStorage.getItem('sportsDashcam_settings');
@@ -154,6 +175,14 @@ class SettingsController {
         this.setAngleMode(this.app.settings.editorViewAngleMode || 'basic');
         this.freezeInput.value = this.app.settings.editorFreezeSeconds;
         this.lineWidthInput.value = this.app.settings.editorLineWidth;
+        const s = this.app.settings;
+        this.debugInput.checked = Boolean(s.debug);
+        this.eventInputs().forEach(input => { input.checked = !(s.debugHiddenEvents || []).includes(input.dataset.event); });
+        this.keepScreenFastInput.checked = Boolean(s.keepScreenFast);
+        this.liveBufferInput.value = String(s.liveBufferMs || 0);
+        this.keyFrameInput.value = String(s.keyFrameEvery || VideoRecorder.KEY_FRAME_EVERY);
+        this.errorLogInput.checked = Boolean(s.errorLogOnScreen);
+        this.renderLog();
         this.renderAnglePreview();
         this.labels = [...this.app.settings.labels];
         this.renderLabels();
@@ -252,7 +281,15 @@ class SettingsController {
         this.app.settings.editorFreezeSeconds = freeze;
         this.app.settings.editorLineWidth = lineWidth;
         this.app.settings.labels = this.labels;
+        this.app.settings.debug = this.debugInput.checked;
+        this.app.settings.debugHiddenEvents = this.eventInputs().filter(input => !input.checked).map(input => input.dataset.event);
+        this.app.settings.keepScreenFast = this.keepScreenFastInput.checked;
+        this.app.settings.liveBufferMs = Number(this.liveBufferInput.value);
+        this.app.settings.keyFrameEvery = Number(this.keyFrameInput.value);
+        this.app.settings.errorLogOnScreen = this.errorLogInput.checked;
         this.saveToStorage();
+        DevLog.show(this.app.settings.errorLogOnScreen);
+        this.app.cameraController.setLiveBuffer(this.app.settings.liveBufferMs);
         // The filters show the project labels too
         this.app.tagUI.refreshLabelFilters();
         this.app.tagUI.applyTagFilters();
@@ -265,16 +302,134 @@ class SettingsController {
         this.close();
     }
 
+    /** Like "12.3 MB". */
+    static formatBytes(bytes) {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+        if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(1)} MB`;
+        return `${(bytes / 1073741824).toFixed(2)} GB`;
+    }
+
+    /** Bytes of this app's keys in localStorage (2 bytes a character). */
+    static settingsBytes() {
+        let bytes = 0;
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key.startsWith('sportsDashcam')) bytes += (key.length + (localStorage.getItem(key) || '').length) * 2;
+        }
+        return bytes;
+    }
+
+    /** Project → Clear Data: how much is stored now. */
+    async renderStorage() {
+        const set = (id, text) => { document.getElementById(id).textContent = text; };
+        const size = SettingsController.formatBytes;
+        const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+        try {
+            const stats = await this.app.cacheManager.storageStats();
+            set('storageRecordings', `${size(stats.recordings.bytes)} · ${count(stats.recordings.count, 'piece', 'pieces')}`);
+            set('storageClips', `${size(stats.clips.bytes)} · ${count(stats.clips.count, 'video', 'videos')}`);
+            set('storageThumbnails', `${size(stats.thumbnails.bytes)} · ${stats.thumbnails.count}`);
+        } catch (error) {
+            console.warn('Could not measure the stored data:', error);
+            ['storageRecordings', 'storageClips', 'storageThumbnails'].forEach(id => set(id, '?'));
+        }
+        set('storageSettings', size(SettingsController.settingsBytes()));
+        // The browser's own number: all of this site, with what it needs itself
+        const estimate = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null;
+        set('storageTotal', estimate && estimate.usage !== undefined
+            ? `${size(estimate.usage)} of ${size(estimate.quota)} available`
+            : '?');
+    }
+
+    isRecording() {
+        return [...this.app.videoRecorders.values()].some(recorder => recorder.isRecording);
+    }
+
+    async clearRecordingCache() {
+        if (this.isRecording()) {
+            this.app.showToast('Stop recording first');
+            return;
+        }
+        if (!(await Modal.confirm('Clear the recording cache? Saved videos stay. Rewinding and new tags can only use what is recorded from now on.', { ok: 'Clear cache', danger: true }))) return;
+        await this.app.cacheManager.clearRecordings();
+        this.app.showToast('Recording cache cleared');
+        await this.renderStorage();
+    }
+
+    async clearAllData() {
+        if (!(await Modal.confirm('Clear all data? This removes all videos, tags, full videos, cameras, settings and the cache on this device. It cannot be undone.', { ok: 'Clear all data', danger: true }))) return;
+        this.app.videoRecorders.forEach(recorder => recorder.stop());
+        const cache = this.app.cacheManager;
+        await cache.clearClips();
+        await cache.clearRecordings();
+        await cache.clearThumbnails();
+        const keys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key.startsWith('sportsDashcam')) keys.push(key);
+        }
+        keys.forEach(key => localStorage.removeItem(key));
+        this.app.showToast('All data cleared. Reloading...');
+        setTimeout(() => this.app.reloadPage(), 1000);
+    }
+
+    /** One switch per kind of event in the Debug log (LiveStats.EVENTS). */
+    renderEventToggles() {
+        const box = document.getElementById('debugEventToggles');
+        Object.entries(LiveStats.EVENTS).forEach(([kind, meaning]) => {
+            const id = `debugEvent-${kind.replace(/\s+/g, '-')}`;
+            const row = document.createElement('label');
+            row.className = 'toggle-row toggle-row-small';
+            row.htmlFor = id;
+            row.title = meaning;
+            row.innerHTML = `<span><code></code> <small></small></span>
+                <input type="checkbox" role="switch" class="toggle-switch toggle-switch-small" id="${id}">`;
+            row.querySelector('code').textContent = kind;
+            row.querySelector('small').textContent = meaning;
+            row.querySelector('input').dataset.event = kind;
+            box.appendChild(row);
+        });
+    }
+
+    eventInputs() {
+        return [...document.querySelectorAll('#debugEventToggles input')];
+    }
+
+    /** All collected warnings and errors, newest first. */
+    renderLog() {
+        this.devLogList.textContent = DevLog.lines.length ? [...DevLog.lines].reverse().join('\n') : 'No warnings or errors';
+    }
+
+    async copyLog() {
+        try {
+            await navigator.clipboard.writeText(DevLog.text());
+            this.app.showToast('Log copied');
+        } catch (error) {
+            // No clipboard (e.g. plain HTTP): select it, to copy by hand
+            const range = document.createRange();
+            range.selectNodeContents(this.devLogList);
+            const selection = getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            this.app.showToast('Selected. Copy it by hand.');
+        }
+    }
+
     switchTab(tab) {
         document.getElementById('generalSettingsTab').classList.toggle('active', tab === 'general');
         document.getElementById('hotkeySettingsTab').classList.toggle('active', tab === 'hotkey');
         document.getElementById('projectSettingsTab').classList.toggle('active', tab === 'project');
         document.getElementById('editorSettingsTab').classList.toggle('active', tab === 'editor');
+        document.getElementById('developerSettingsTab').classList.toggle('active', tab === 'developer');
         document.getElementById('editorSettingsContent').classList.toggle('hidden', tab !== 'editor');
+        document.getElementById('developerSettingsContent').classList.toggle('hidden', tab !== 'developer');
         document.getElementById('generalSettingsContent').classList.toggle('hidden', tab !== 'general');
         document.getElementById('hotkeySettingsContent').classList.toggle('hidden', tab !== 'hotkey');
         document.getElementById('projectSettingsContent').classList.toggle('hidden', tab !== 'project');
         document.getElementById('hotkeyControlsBar').classList.toggle('hidden', tab !== 'hotkey');
+
+        if (tab === 'project') this.renderStorage();
 
         if (tab === 'hotkey') {
             this.app.hotkeyController.renderHotkeysList();

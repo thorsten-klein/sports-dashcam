@@ -51,6 +51,22 @@ body {
     overscroll-behavior: none;
 }
 
+/* A long press marks no text and opens no text menu, anywhere. Text fields
+   still work; the phone link and the error log can be copied. */
+body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+}
+
 html {
     background-color: var(--background);
     color-scheme: dark;
@@ -1492,6 +1508,9 @@ body {
 .timeshift-controls-hidden .video-reload-btn {
     opacity: 0;
     pointer-events: none;
+    /* After fading out: not drawn at all (less work over the video) */
+    visibility: hidden;
+    transition: opacity 0.2s, visibility 0s 0.2s;
 }
 
 /* A camera video over the whole page (see toggleVideoFullscreen) */
@@ -1511,6 +1530,43 @@ body {
 
 .camera-fullscreen-open {
     overflow: hidden;
+}
+
+/* Fullscreen: do not draw the rest of the app behind the video (header,
+   other cards with their live pictures, shadows). Slow tablets drew it
+   each frame. Dialogs and the toast are outside .app: not affected. */
+.camera-fullscreen-open .app {
+    visibility: hidden;
+}
+
+.camera-fullscreen-open .app .camera-fullscreen {
+    visibility: visible;
+}
+
+/* Measure mode in live fullscreen ("?debug=1"), see LiveStats */
+.live-stats {
+    position: absolute;
+    top: 56px;
+    right: 12px;
+    z-index: 20;
+    max-width: 60%;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.7);
+    color: #a7f3d0;
+    font: 12px/1.35 monospace;
+    white-space: pre;
+    pointer-events: none;
+}
+
+/* The device box: on the left */
+.live-stats.live-stats-device {
+    right: auto;
+    left: 12px;
+    max-width: 38%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #bae6fd;
 }
 
 /* A turned video (90° or 270°) fills the whole screen in fullscreen */
@@ -2975,6 +3031,171 @@ input[type="range"]::-moz-range-thumb {
     width: auto;
 }
 
+/* A setting that is on or off: name left, switch right */
+.toggle-row {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+}
+
+.toggle-switch {
+    appearance: none;
+    -webkit-appearance: none;
+    flex-shrink: 0;
+    position: relative;
+    width: 44px !important;
+    height: 24px;
+    margin: 0;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 12px !important;
+    background: rgba(148, 163, 184, 0.35) !important;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.toggle-switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #ffffff;
+    transition: transform 0.2s;
+}
+
+.toggle-switch:checked {
+    background: #0ea5e9 !important;
+}
+
+.toggle-switch:checked::after {
+    transform: translateX(20px);
+}
+
+.toggle-switch:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+
+/* Project → Clear Data: what is stored */
+.storage-table {
+    width: 100%;
+    margin-bottom: 10px;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.storage-table td {
+    padding: 4px 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.storage-table td:last-child {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.storage-table .storage-total td {
+    font-weight: 600;
+    border-bottom: none;
+}
+
+/* Debug: one small switch per kind of event in its log */
+.debug-events {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.2);
+}
+
+.debug-events-title {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    color: var(--on-surface-variant);
+}
+
+.toggle-row-small {
+    padding: 4px 0;
+    font-size: 13px;
+}
+
+.toggle-row-small small {
+    color: var(--on-surface-variant);
+}
+
+.toggle-switch.toggle-switch-small {
+    width: 34px !important;
+    height: 18px;
+    border-radius: 9px !important;
+}
+
+.toggle-switch.toggle-switch-small::after {
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+}
+
+.toggle-switch.toggle-switch-small:checked::after {
+    transform: translateX(16px);
+}
+
+/* Settings → Developer: all collected warnings and errors */
+.dev-log-list {
+    max-height: 160px;
+    overflow: auto;
+    margin: 8px 0;
+    padding: 8px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.35);
+    font: 11px/1.4 monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+/* Error log on screen: over everything, bottom left */
+.dev-log-box {
+    position: fixed;
+    left: 8px;
+    bottom: 8px;
+    z-index: 100000;
+    max-width: min(90vw, 520px);
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fde68a;
+    font: 11px/1.35 monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+
+.dev-log-box.has-error {
+    color: #fca5a5;
+}
+
+/* Keep the screen at 60 Hz in live fullscreen: a tiny dot that always moves */
+.screen-keeper {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 2px;
+    height: 2px;
+    background: #000000;
+    pointer-events: none;
+    animation: screen-keeper 1s linear infinite;
+}
+
+@keyframes screen-keeper {
+    50% { opacity: 0.99; }
+}
+
 .phone-sender-camera:empty {
     display: none;
 }
@@ -3318,12 +3539,32 @@ input[type="range"]::-moz-range-thumb {
     font-weight: 600;
 }
 
-/* Editor tab: scrolls on its own, like the other tabs */
+/* Editor tab: fits the screen, no scrolling. The video takes the room the
+   tools and controls leave. Very small screens: it scrolls after all. */
 .editor {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 0 16px 16px; /* no space above the title */
+    display: flex;
+    flex-direction: column;
+    padding: 0 16px 8px; /* no space above the title */
+}
+
+.editor-main {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+/* The room for the video: what is left. The video keeps its shape in it. */
+.editor-stage-area {
+    flex: 1 1 0;
+    min-height: 140px;
+    container-type: size;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .editor-title {
@@ -3339,9 +3580,8 @@ input[type="range"]::-moz-range-thumb {
        as the page but at most 62% of the screen high: no black bars around it,
        and the page can be scrolled by touch anywhere beside the video */
     aspect-ratio: var(--ratio, 16 / 9);
-    width: min(100%, calc(min(62vh, 640px) * var(--ratio, 16 / 9)));
-    width: min(100%, calc(min(62dvh, 640px) * var(--ratio, 16 / 9)));
-    margin: 0 auto;
+    width: min(100cqw, calc(100cqh * var(--ratio, 16 / 9)));
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -3359,10 +3599,40 @@ input[type="range"]::-moz-range-thumb {
     object-fit: contain;
 }
 
-.editor-seek {
+/* The editor's progress bars: our own track, the same in all browsers.
+   The track is the 12 px content box. The padding is a clear area to touch
+   and slide: up to the video and down to the buttons.
+   --fill: how much is played (set by the editor). */
+.editor-seek,
+.editor-stage-seek {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
     width: 100%;
-    margin: 12px 0 8px;
-    accent-color: var(--primary-color);
+    height: 24px;
+    box-sizing: border-box;
+    padding: 6px 0;
+    border: none;
+    background: linear-gradient(to right, var(--primary-color) var(--fill, 0%), rgba(255, 255, 255, 0.25) var(--fill, 0%)) content-box;
+    pointer-events: none; /* the editor handles the pointer (see watchSeekBar) */
+}
+
+.editor-seek::-webkit-slider-runnable-track,
+.editor-stage-seek::-webkit-slider-runnable-track {
+    background: transparent;
+}
+
+.editor-seek::-moz-range-track,
+.editor-stage-seek::-moz-range-track,
+.editor-seek::-moz-range-progress,
+.editor-stage-seek::-moz-range-progress {
+    background: transparent;
+}
+
+.editor-seek {
+    height: 46px;
+    padding: 20px 0 14px; /* from the video down to the buttons */
+    margin: 0;
 }
 
 /* Button on the picture: only the video (with its drawings) in fullscreen */
@@ -3463,20 +3733,21 @@ input[type="range"]::-moz-range-thumb {
     flex: 1;
 }
 
-/* Video fullscreen: the freeze markers above the progress bar, a bit bigger */
+/* Video fullscreen: the freeze markers on the progress bar, a bit bigger */
 .editor-stage-timeline .editor-markers {
-    top: -12px;
+    top: 6px; /* the track's top: 30 px padding, 24 px of it above the row */
 }
 
 .editor-stage-timeline .editor-marker {
-    width: 14px;
-    height: 14px;
-    margin-left: -7px;
+    height: 10px;
 }
 
+/* Fullscreen: the clear area to touch goes over the bar's own padding
+   (24 px above, 12 px below); the negative margins keep the bar's size. */
 .editor-stage-seek {
-    width: 100%;
-    accent-color: var(--primary-color);
+    height: 60px;
+    padding: 30px 0 18px;
+    margin: -24px 0 -12px;
 }
 
 .editor-stage:fullscreen .editor-canvas {
@@ -3497,16 +3768,12 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .editor-main:fullscreen .editor-stage {
-    flex: 1 1 auto;
     width: 100%;
-    height: auto;
-    min-height: 0;
+    height: 100%;
     aspect-ratio: auto;
 }
 
-.editor-main:fullscreen .editor-title,
-.editor-main:fullscreen .editor-freeze-list,
-.editor-main:fullscreen .editor-export-actions {
+.editor-main:fullscreen .editor-title {
     display: none;
 }
 
@@ -3515,6 +3782,11 @@ input[type="range"]::-moz-range-thumb {
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
+}
+
+/* Loop on: the repeat icon in the main color */
+.editor-loop.active {
+    color: var(--primary-color);
 }
 
 .editor-play {
@@ -3530,7 +3802,6 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .editor-speed {
-    margin-left: auto;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -3623,12 +3894,16 @@ input[type="range"]::-moz-range-thumb {
 
 /* Editor: freeze moments and export */
 /* Export buttons below the list of freeze moments */
-.editor-export-actions {
+/* Jump to, Export frame, Export video: right of the time, left of Speed */
+.editor-control-actions {
+    margin-left: auto;
     display: flex;
-    justify-content: flex-end;
     flex-wrap: wrap;
     gap: 8px;
-    margin-top: 12px;
+}
+
+.editor-jump-empty {
+    color: var(--on-surface-variant);
 }
 
 .editor-freeze-badge {
@@ -3658,40 +3933,67 @@ input[type="range"]::-moz-range-thumb {
     text-align: center;
 }
 
+/* All touch moves go to the bar (no scroll): it ignores up and down itself */
 .editor-timeline {
     position: relative;
+    touch-action: none;
+    cursor: pointer;
 }
 
 .editor-markers {
     position: absolute;
     left: 0;
     right: 0;
-    top: 2px;
+    top: 20px; /* the track's top: the bar's top padding */
     height: 0;
 }
 
+/* A freeze moment: a bar over the time it stands still. At least 14 px wide
+   (a short freeze in a long video), with a bigger area around it to touch. */
 .editor-marker {
     position: absolute;
-    width: 10px;
-    height: 10px;
-    margin-left: -5px;
+    bottom: 0; /* sits right on the progress bar, no gap */
+    min-width: 14px;
+    height: 8px;
     padding: 0;
-    border: 2px solid #000000;
-    border-radius: 2px;
+    border: 1px solid #000000;
+    border-bottom: none;
+    border-radius: 0 3px 0 0;
     background: #FFEB3B;
-    transform: rotate(45deg);
     cursor: pointer;
 }
 
+/* A small diamond above its start, like the old marker */
+.editor-marker::before {
+    content: '';
+    position: absolute;
+    left: -7px; /* its middle on the start (the 1 px border included) */
+    bottom: calc(100% + 3px);
+    width: 10px;
+    height: 10px;
+    border: 1px solid #000000;
+    border-radius: 2px;
+    background: #FFEB3B;
+    transform: rotate(45deg);
+}
+
+/* The touch area, invisible: around the bar and its diamond */
+.editor-marker::after {
+    content: '';
+    position: absolute;
+    inset: -18px -6px 0 -12px; /* the diamond too */
+}
+
+/* In the Jump to dialog */
 .editor-freeze-list {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin-top: 12px;
 }
 
 .editor-freeze {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     padding: 6px 10px;
@@ -3700,8 +4002,14 @@ input[type="range"]::-moz-range-thumb {
     background: rgba(15, 23, 42, 0.6);
 }
 
+/* Where the video stands now */
+.editor-freeze.current {
+    border-color: var(--primary-color);
+}
+
 .editor-freeze-time {
-    padding: 4px 8px;
+    min-height: 36px; /* easy to touch */
+    padding: 4px 12px;
     border: none;
     border-radius: 6px;
     background: rgba(255, 235, 59, 0.15);

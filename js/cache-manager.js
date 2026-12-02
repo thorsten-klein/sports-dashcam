@@ -203,6 +203,42 @@ class CacheManager {
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').clear());
     }
 
+    async clearThumbnails() {
+        await this._req(this.db.transaction(['thumbnails'], 'readwrite').objectStore('thumbnails').clear());
+    }
+
+    /** Bytes of a stored value: its blobs, buffers and texts. */
+    static sizeOf(value) {
+        if (!value) return 0;
+        if (value instanceof Blob) return value.size;
+        if (value instanceof ArrayBuffer) return value.byteLength;
+        if (ArrayBuffer.isView(value)) return value.byteLength;
+        if (typeof value === 'string') return value.length * 2;
+        if (Array.isArray(value)) return value.reduce((sum, v) => sum + CacheManager.sizeOf(v), 0);
+        if (typeof value === 'object') return Object.values(value).reduce((sum, v) => sum + CacheManager.sizeOf(v), 0);
+        return 8;
+    }
+
+    /** How much each store holds: { recordings, clips, thumbnails } with { count, bytes }. */
+    async storageStats() {
+        const stats = {};
+        for (const name of ['recordings', 'clips', 'thumbnails']) {
+            stats[name] = await new Promise((resolve, reject) => {
+                const result = { count: 0, bytes: 0 };
+                const request = this.db.transaction([name], 'readonly').objectStore(name).openCursor();
+                request.onsuccess = () => {
+                    const cursor = request.result;
+                    if (!cursor) return resolve(result);
+                    result.count++;
+                    result.bytes += CacheManager.sizeOf(cursor.value);
+                    cursor.continue();
+                };
+                request.onerror = () => reject(request.error);
+            });
+        }
+        return stats;
+    }
+
     async clearRecordings() {
         await this._req(this.db.transaction(['recordings'], 'readwrite').objectStore('recordings').clear());
     }

@@ -288,61 +288,66 @@
                                         </button>
                                     </div>
                                 </div>
-                                <div class="editor-stage" id="editorStage">
-                                    <video id="editorVideo" class="hidden" playsinline></video>
-                                    <img id="editorImage" class="hidden" alt="">
-                                    <canvas class="editor-canvas" id="editorCanvas"></canvas>
-                                    <button class="editor-stage-fullscreen" id="editorStageFullscreen" title="Play only the video in fullscreen">
-                                        <span class="material-icons">fullscreen</span>
-                                    </button>
-                                    <!-- Player controls, only when the video alone is fullscreen -->
-                                    <div class="editor-stage-bar" id="editorStageBar">
-                                        <button class="editor-stage-btn" id="editorStagePlay" title="Play">
-                                            <span class="material-icons">play_arrow</span>
+                                <div class="editor-stage-area">
+                                    <div class="editor-stage" id="editorStage">
+                                        <video id="editorVideo" class="hidden" playsinline></video>
+                                        <img id="editorImage" class="hidden" alt="">
+                                        <canvas class="editor-canvas" id="editorCanvas"></canvas>
+                                        <button class="editor-stage-fullscreen" id="editorStageFullscreen" title="Play only the video in fullscreen">
+                                            <span class="material-icons">fullscreen</span>
                                         </button>
-                                        <span class="editor-stage-time" id="editorStageTime">0:00.00 / 0:00.00</span>
-                                        <div class="editor-timeline editor-stage-timeline">
-                                            <input type="range" class="editor-stage-seek" id="editorStageSeek" min="0" max="0" step="0.01" value="0">
-                                            <div class="editor-markers" id="editorStageMarkers"></div>
+                                        <!-- Player controls, only when the video alone is fullscreen -->
+                                        <div class="editor-stage-bar" id="editorStageBar">
+                                            <button class="editor-stage-btn" id="editorStagePlay" title="Play">
+                                                <span class="material-icons">play_arrow</span>
+                                            </button>
+                                            <button class="editor-stage-btn editor-loop" id="editorStageLoop" title="Play in a loop" aria-pressed="false">
+                                                <span class="material-icons">repeat</span>
+                                            </button>
+                                            <span class="editor-stage-time" id="editorStageTime">0:00.00 / 0:00.00</span>
+                                            <div class="editor-timeline editor-stage-timeline">
+                                                <input type="range" class="editor-stage-seek" id="editorStageSeek" min="0" max="0" step="0.01" value="0">
+                                                <div class="editor-markers" id="editorStageMarkers"></div>
+                                            </div>
+                                            <button class="editor-stage-btn" id="editorStageExit" title="Close fullscreen">
+                                                <span class="material-icons">close</span>
+                                            </button>
                                         </div>
-                                        <button class="editor-stage-btn" id="editorStageExit" title="Close fullscreen">
-                                            <span class="material-icons">close</span>
-                                        </button>
-                                    </div>
-                                    <input type="text" class="editor-text-input hidden" id="editorTextInput" placeholder="Text, then Enter">
-                                    <div class="editor-size-controls hidden" id="editorSizeControls">
-                                        <button data-step="-1" title="Smaller">−</button>
-                                        <button data-step="1" title="Bigger">+</button>
-                                        <button class="editor-remove-btn" id="editorRemoveDrawing" title="Remove">
-                                            <span class="material-icons">delete</span>
-                                        </button>
-                                    </div>
-                                    <div class="editor-side-controls hidden" id="editorSideControls">
-                                        <div data-side="top">
-                                            <button data-move="-1" title="Top side up">↑</button>
-                                            <button data-move="1" title="Top side down">↓</button>
+                                        <input type="text" class="editor-text-input hidden" id="editorTextInput" placeholder="Text, then Enter">
+                                        <div class="editor-size-controls hidden" id="editorSizeControls">
+                                            <button data-step="-1" title="Smaller">−</button>
+                                            <button data-step="1" title="Bigger">+</button>
+                                            <button class="editor-remove-btn" id="editorRemoveDrawing" title="Remove">
+                                                <span class="material-icons">delete</span>
+                                            </button>
                                         </div>
-                                        <div data-side="bottom">
-                                            <button data-move="-1" title="Bottom side up">↑</button>
-                                            <button data-move="1" title="Bottom side down">↓</button>
+                                        <div class="editor-side-controls hidden" id="editorSideControls">
+                                            <div data-side="top">
+                                                <button data-move="-1" title="Top side up">↑</button>
+                                                <button data-move="1" title="Top side down">↓</button>
+                                            </div>
+                                            <div data-side="bottom">
+                                                <button data-move="-1" title="Bottom side up">↑</button>
+                                                <button data-move="1" title="Bottom side down">↓</button>
+                                            </div>
+                                            <div data-side="left">
+                                                <button data-move="-1" title="Left side to the left">←</button>
+                                                <button data-move="1" title="Left side to the right">→</button>
+                                            </div>
+                                            <div data-side="right">
+                                                <button data-move="-1" title="Right side to the left">←</button>
+                                                <button data-move="1" title="Right side to the right">→</button>
+                                            </div>
                                         </div>
-                                        <div data-side="left">
-                                            <button data-move="-1" title="Left side to the left">←</button>
-                                            <button data-move="1" title="Left side to the right">→</button>
+                                        <div class="editor-freeze-badge hidden" id="editorFreezeBadge">
+                                            <span class="material-icons">pause_presentation</span> Freeze
                                         </div>
-                                        <div data-side="right">
-                                            <button data-move="-1" title="Right side to the left">←</button>
-                                            <button data-move="1" title="Right side to the right">→</button>
+                                        <div class="editor-export-overlay hidden" id="editorExportOverlay">
+                                            <div class="spinner"></div>
+                                            <p>Exporting video... <span id="editorExportProgress">0%</span></p>
+                                            <small>This runs in real time. Keep this tab open.</small>
+                                            <button class="btn btn-secondary" id="editorExportCancel">Cancel</button>
                                         </div>
-                                    </div>
-                                    <div class="editor-freeze-badge hidden" id="editorFreezeBadge">
-                                        <span class="material-icons">pause_presentation</span> Freeze
-                                    </div>
-                                    <div class="editor-export-overlay hidden" id="editorExportOverlay">
-                                        <div class="spinner"></div>
-                                        <p>Exporting video... <span id="editorExportProgress">0%</span></p>
-                                        <small>This runs in real time. Keep this tab open.</small>
-                                        <button class="btn btn-secondary" id="editorExportCancel">Cancel</button>
                                     </div>
                                 </div>
                                 <div class="editor-timeline">
@@ -359,7 +364,24 @@
                                     <button class="icon-button" id="editorForward" title="One frame forward">
                                         <span class="material-icons">skip_next</span>
                                     </button>
+                                    <button class="icon-button editor-loop" id="editorLoop" title="Play in a loop" aria-pressed="false">
+                                        <span class="material-icons">repeat</span>
+                                    </button>
                                     <span class="editor-time" id="editorTime">0:00.00 / 0:00.00</span>
+                                    <div class="editor-control-actions">
+                                        <button class="btn btn-secondary btn-small" id="editorJumpTo" title="Jump to a freeze moment">
+                                            <span class="material-icons">format_list_bulleted</span>
+                                            Jump to…
+                                        </button>
+                                        <button class="btn btn-secondary btn-small" id="editorExportFrame" title="Save this frame with its drawings as a picture">
+                                            <span class="material-icons">photo_camera</span>
+                                            Export frame
+                                        </button>
+                                        <button class="btn btn-primary btn-small" id="editorExport" title="Make a video with the freeze moments and drawings">
+                                            <span class="material-icons">movie</span>
+                                            Export video
+                                        </button>
+                                    </div>
                                     <label class="editor-speed">
                                         Speed
                                         <select id="editorSpeed">
@@ -371,17 +393,6 @@
                                             <option value="2">2×</option>
                                         </select>
                                     </label>
-                                </div>
-                                <div class="editor-freeze-list" id="editorFreezeList"></div>
-                                <div class="editor-export-actions">
-                                    <button class="btn btn-secondary btn-small" id="editorExportFrame" title="Save this frame with its drawings as a picture">
-                                        <span class="material-icons">photo_camera</span>
-                                        Export frame
-                                    </button>
-                                    <button class="btn btn-primary btn-small" id="editorExport" title="Make a video with the freeze moments and drawings">
-                                        <span class="material-icons">movie</span>
-                                        Export video
-                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -436,6 +447,22 @@
     </div>
 
     <!-- Confirm and message dialog (see js/modal.js) -->
+    <!-- Editor: jump to a freeze moment -->
+    <div class="dialog-overlay" id="editorJumpDialog">
+        <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="editorJumpTitle">
+            <div class="dialog-header">
+                <h2 id="editorJumpTitle">Jump to</h2>
+                <button class="icon-button" id="editorJumpClose" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="editor-freeze-list" id="editorFreezeList"></div>
+                <p class="editor-jump-empty hidden" id="editorJumpEmpty">No freeze moments yet. Draw on the video, or press F, to add one.</p>
+            </div>
+        </div>
+    </div>
+
     <div class="dialog-overlay" id="modalDialog">
         <div class="dialog dialog-small" role="alertdialog" aria-modal="true" aria-labelledby="modalTitle" aria-describedby="modalMessage">
             <div class="dialog-header">
@@ -832,6 +859,7 @@
                 <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
                 <button class="settings-tab" id="projectSettingsTab">Project</button>
                 <button class="settings-tab" id="editorSettingsTab">Editor</button>
+                <button class="settings-tab" id="developerSettingsTab">Developer</button>
             </div>
 
             <!-- Tag Selection and Detect Buttons (anchored below tabs) -->
@@ -936,12 +964,72 @@
                     </div>
                     <div class="form-group">
                         <label for="editorFreezeSeconds">Default freeze time (seconds)</label>
-                        <input type="number" id="editorFreezeSeconds" min="0.5" max="60" step="0.5" value="3">
+                        <input type="number" id="editorFreezeSeconds" min="0.5" max="60" step="0.5" value="2">
                         <small class="form-hint">How long the video stops at a new freeze moment. Each freeze moment can change it.</small>
                     </div>
                     <div class="form-group">
                         <label for="editorLineWidth">Line width</label>
                         <input type="number" id="editorLineWidth" min="1" max="20" step="1" value="4">
+                    </div>
+                </div>
+
+                <!-- Developer Settings Tab: to find problems -->
+                <div class="settings-tab-content hidden" id="developerSettingsContent">
+                    <div class="form-group">
+                        <label class="toggle-row" for="debugMode">
+                            <span>Debug</span>
+                            <input type="checkbox" role="switch" class="toggle-switch" id="debugMode">
+                        </label>
+                        <small class="form-hint">Live fullscreen shows two boxes with measurements: video frames and stalls on the right, CPU, GPU and RAM on the left. Also on with <code>?debug=1</code> in the address.</small>
+                        <div class="debug-events">
+                            <span class="debug-events-title">Events in the log</span>
+                            <div id="debugEventToggles"></div>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="toggle-row" for="keepScreenFast">
+                            <span>Keep screen at 60 Hz</span>
+                            <input type="checkbox" role="switch" class="toggle-switch" id="keepScreenFast">
+                        </label>
+                        <small class="form-hint">Some tablets redraw the screen less often while only a video plays. Then a live picture can stall. This keeps the screen at full speed in live fullscreen. Costs a little battery.</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="liveBufferMs">Live video buffer</label>
+                        <select id="liveBufferMs">
+                            <option value="0">Off (smallest delay)</option>
+                            <option value="100">100 ms</option>
+                            <option value="200">200 ms</option>
+                            <option value="300">300 ms</option>
+                            <option value="500">500 ms</option>
+                        </select>
+                        <small class="form-hint">Phone cameras: hold the live video this long before showing it. Frames that arrive in bunches are then shown evenly. The live picture comes that much later. Chrome and Edge only.</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="keyFrameEvery">Key frame interval while recording</label>
+                        <select id="keyFrameEvery">
+                            <option value="1000">1 s (default)</option>
+                            <option value="2000">2 s</option>
+                            <option value="4000">4 s</option>
+                        </select>
+                        <small class="form-hint">Clips and rewinding start at a key frame. Shorter: they start closer to the wanted time, but more data. Longer: less data and fewer stalls from big key frames. Used from the next recording on.</small>
+                    </div>
+                    <div class="form-group">
+                        <label class="toggle-row" for="errorLogOnScreen">
+                            <span>Error log on screen</span>
+                            <input type="checkbox" role="switch" class="toggle-switch" id="errorLogOnScreen">
+                        </label>
+                        <small class="form-hint">Shows the app's last warnings and errors in a box at the bottom left. For devices without a console.</small>
+                        <pre class="dev-log-list" id="devLogList"></pre>
+                        <div class="rotation-controls">
+                            <button class="btn btn-secondary" id="devLogCopy" type="button">
+                                <span class="material-icons">content_copy</span>
+                                Copy
+                            </button>
+                            <button class="btn btn-secondary" id="devLogClear" type="button">
+                                <span class="material-icons">delete_sweep</span>
+                                Clear
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -972,6 +1060,30 @@
                         <small class="form-hint"><strong>New:</strong> removes all videos, tags, full videos, cameras and settings.</small>
                         <small class="form-hint"><strong>Export:</strong> a ZIP file with everything.</small>
                         <small class="form-hint"><strong>Open:</strong> loads such a ZIP. It replaces the current project.</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Clear Data</label>
+                        <table class="storage-table" id="storageTable">
+                            <tbody>
+                                <tr><td>Recording cache</td><td id="storageRecordings">…</td></tr>
+                                <tr><td>Videos (tags and full videos)</td><td id="storageClips">…</td></tr>
+                                <tr><td>Thumbnails</td><td id="storageThumbnails">…</td></tr>
+                                <tr><td>Settings and lists</td><td id="storageSettings">…</td></tr>
+                                <tr class="storage-total"><td>Used on this device</td><td id="storageTotal">…</td></tr>
+                            </tbody>
+                        </table>
+                        <div class="rotation-controls">
+                            <button class="btn btn-secondary" id="clearRecordingCache" type="button">
+                                <span class="material-icons">cleaning_services</span>
+                                Clear recording cache
+                            </button>
+                            <button class="btn btn-danger" id="clearAllData" type="button">
+                                <span class="material-icons">delete_forever</span>
+                                Clear all data
+                            </button>
+                        </div>
+                        <small class="form-hint"><strong>Recording cache:</strong> what was recorded, kept for rewinding and new tags. Saved videos stay. Not while recording.</small>
+                        <small class="form-hint"><strong>Clear all data:</strong> removes everything this app stored on this device: videos, tags, full videos, cameras, settings and the cache. Export the project first to keep it.</small>
                     </div>
                 </div>
             </div>
@@ -1136,6 +1248,7 @@
     </div>
 
     <!-- Scripts -->
+    <script src="js/dev-log.js"></script>
     <script src="js/utils.js"></script>
     <script src="js/modal.js"></script>
     <script src="js/local-storage-repository.js"></script>
@@ -1160,6 +1273,7 @@
     <script src="js/tag-ui.js"></script>
     <script src="js/fullvideo-ui.js"></script>
     <script src="js/timeshift-player.js"></script>
+    <script src="js/live-stats.js"></script>
     <script src="js/fullscreen-controls.js"></script>
     <script src="js/item-settings.js"></script>
     <script src="js/camera-controller.js"></script>

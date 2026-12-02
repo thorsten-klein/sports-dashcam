@@ -160,6 +160,7 @@ class PhoneReceiver {
         this.call = null;
         this.control = null; // data connection from the phone
         this.video = {}; // { height, frameRate } the phone shall send; unset: the phone's default
+        this.bufferMs = 0; // hold live video this long (Settings → Developer)
         this.stopped = false;
         this.retryTimer = null;
     }
@@ -194,6 +195,23 @@ class PhoneReceiver {
     setVideo({ height, frameRate, rotation = 0, mirrored = false, codec = 'auto' }) {
         this.video = { height: height || null, frameRate: frameRate || null, rotation, mirrored, codec };
         this._sendSettings();
+    }
+
+    /**
+     * Hold the live video `ms` before showing it (0: as soon as possible).
+     * Frames that arrive in bunches are then shown evenly. Chrome and Edge only.
+     */
+    setBuffer(ms) {
+        this.bufferMs = ms || 0;
+        this._applyBuffer(this.call);
+    }
+
+    _applyBuffer(call) {
+        const pc = call && call.peerConnection;
+        if (!pc || !pc.getReceivers) return;
+        pc.getReceivers().forEach(receiver => {
+            if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = this.bufferMs || null;
+        });
     }
 
     /** The data connection of the phone: send our settings once it is open. */
@@ -268,7 +286,9 @@ class PhoneReceiver {
         };
 
         call.on('stream', (stream) => {
-            if (this.call === call) this.onStream(stream);
+            if (this.call !== call) return;
+            this._applyBuffer(call); // the receivers are there now
+            this.onStream(stream);
         });
         call.on('close', end);
         call.on('error', end);

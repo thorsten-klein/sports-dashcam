@@ -25,6 +25,11 @@ class BaseRecorder {
         this.startedAt = null;
     }
 
+    /** ms between key frames (Settings → Developer), default 1 s. */
+    get keyFrameEvery() {
+        return (this.settings && this.settings.keyFrameEvery) || VideoRecorder.KEY_FRAME_EVERY;
+    }
+
     updateSettings(settings) {
         this.settings = settings;
         this.updateMaxSegments();
@@ -119,7 +124,7 @@ class BaseRecorder {
  */
 class VideoRecorder extends BaseRecorder {
     static TIMESLICE = 1000;        // ms per part from the recorder
-    static KEY_FRAME_EVERY = 2000;  // ms; clips and playback start at key frames
+    static KEY_FRAME_EVERY = 1000;  // ms; clips and playback start at key frames
     static hardware = new Map();    // type -> encoded by the GPU (asked once)
 
     /**
@@ -161,8 +166,8 @@ class VideoRecorder extends BaseRecorder {
             const options = await this._getMediaRecorderOptions(stream.getAudioTracks().length > 0);
             const recorder = new MediaRecorder(stream, {
                 ...options,
-                // Chrome: a key frame every 2 s (other browsers ignore it)
-                videoKeyFrameIntervalDuration: VideoRecorder.KEY_FRAME_EVERY
+                // Chrome: a key frame every second or as set (other browsers ignore it)
+                videoKeyFrameIntervalDuration: this.keyFrameEvery
             });
             this.mediaRecorder = recorder;
             const take = {
