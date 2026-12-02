@@ -16,6 +16,9 @@ test.describe('Camera video fullscreen', () => {
             const camera = app.cameraManager.addCamera('Cam', 'http://localhost:8900/stream');
             app.cameraController.renderCamera(camera);
             app.cameraController.updateEmptyState();
+            // The controls stay (a slow machine could hide them between two clicks);
+            // tests about hiding set their own time
+            TimeshiftPlayer.HIDE_AFTER = 60000;
             return camera.id;
         });
         // Wait until the stream runs (an MJPEG stream swaps the video element)

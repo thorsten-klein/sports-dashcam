@@ -9,6 +9,8 @@ test.describe('Play a tag in fullscreen', () => {
         await page.reload();
         await page.waitForFunction(() => window.sportsDashcamApp);
         await page.evaluate(() => window.sportsDashcamApp.ready);
+        // The player's controls stay (a slow machine could hide them before a click)
+        await page.evaluate(() => { FullscreenControls.HIDE_AFTER = 60000; });
     });
 
     // A tag of 1 s: MJPEG frames, or a WebM without sound

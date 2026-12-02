@@ -268,8 +268,8 @@ test.describe('Phone camera (PC side)', () => {
         }, camera.id);
         const expected = { sameStream: true, transform: '', computed: 'none', turned: false, position: '', canvases: 0, otherVideos: 0, playing: true };
 
-        // Not turned
-        expect(await direct()).toEqual(expected);
+        // Not turned (the video may need a moment to start playing)
+        await expect.poll(direct).toEqual(expected);
 
         // Every turn the phone does itself: the PC shows it as it comes
         for (const [rotation, mirrored] of [[90, false], [180, true], [270, false], [0, true], [0, false]]) {
@@ -278,15 +278,15 @@ test.describe('Phone camera (PC side)', () => {
                 Object.assign(app.cameraManager.getCamera(id), { rotation: r, mirrored: m });
                 window.__phoneConn.emit('data', { type: 'turned', rotation: r, mirrored: m });
             }, [camera.id, rotation, mirrored]);
-            expect(await direct(), `turned ${rotation}° mirrored ${mirrored}`).toEqual(expected);
+            await expect.poll(direct, `turned ${rotation}° mirrored ${mirrored}`).toEqual(expected);
         }
 
         // Live fullscreen: still the same, the player shows nothing of its own
         await page.evaluate((id) => window.sportsDashcamApp.cameraController.enterVideoFullscreen(id), camera.id);
         await expect(page.locator('.timeshift-bar')).toBeVisible();
-        expect(await direct()).toEqual(expected);
+        await expect.poll(direct).toEqual(expected);
         await page.evaluate(() => window.sportsDashcamApp.cameraController.leaveVideoFullscreen());
-        expect(await direct()).toEqual(expected);
+        await expect.poll(direct).toEqual(expected);
     });
 
     test('settings changed on the phone are kept on the PC; the codec goes to the phone', async ({ page }) => {
@@ -423,7 +423,8 @@ test.describe('Phone camera (PC side)', () => {
         await expect.poll(startOf).toBeGreaterThan(start);
         await expect(label).toHaveText('Stop');
         start = await startOf();
-        await page.waitForTimeout(1200);
+        // Long enough for some data (slow CI machines need more): else nothing is saved
+        await page.waitForTimeout(2500);
 
         // New frame rate only: no new size, the new recording starts after 2 s
         await settings('720', '60');
