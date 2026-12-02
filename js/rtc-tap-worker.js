@@ -3,12 +3,12 @@
  * (RTCRtpScriptTransform). They go on unchanged, to be shown. While
  * recording, a StreamMux writes them into pieces: no new encoding.
  *
- * From the page: { type: 'start', id, codec, size, audio }, { type: 'stop', id }, { type: 'close', id }.
+ * From the page: { type: 'start', id, codec, size, audio, keyEvery }, { type: 'stop', id }, { type: 'close', id }.
  * To the page: { type: 'piece', id, index, t0, mimeType, header, piece } and { type: 'stopped', id }.
  */
 importScripts('webm-join.js', 'stream-mux.js');
 
-const KEY_EVERY = 2000; // ms: ask the phone for a key frame, so pieces can be played from
+const KEY_EVERY = 1000; // ms: ask the phone for a key frame, so pieces can be played from (default)
 const taps = new Map(); // id -> { transformers: { video, audio }, mux, keyTimer }
 
 function tapOf(id) {
@@ -55,7 +55,7 @@ onmessage = ({ data: message }) => {
             postMessage({ type: 'piece', id, ...out }, transfer);
         });
         askKeyFrame(tap);
-        tap.keyTimer = setInterval(() => askKeyFrame(tap), KEY_EVERY);
+        tap.keyTimer = setInterval(() => askKeyFrame(tap), message.keyEvery || KEY_EVERY);
     } else if (type === 'stop') {
         clearInterval(tap.keyTimer);
         if (tap.mux) tap.mux.finish();

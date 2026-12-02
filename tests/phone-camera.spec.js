@@ -232,6 +232,63 @@ test.describe('Phone camera (PC side)', () => {
         expect(await local()).toEqual({ rotation: 90, mirrored: true });
     });
 
+    test('the incoming video is shown directly: not turned, not drawn again, also in fullscreen', async ({ page }) => {
+        const camera = await addPhoneCamera(page);
+        // The call's own stream, to compare with what the video shows
+        await page.evaluate((id) => {
+            const peer = window.__peers.filter(p => p.id === id && !p.destroyed).pop();
+            const call = new window.__FakeCall(id, null, {});
+            peer.emit('call', call);
+            window.__inStream = window.__makeStream(320, 180);
+            call.emit('stream', window.__inStream);
+            const conn = new window.__FakeConn(id);
+            window.__phoneConn = conn;
+            peer.emit('connection', conn);
+            conn.open = true;
+            conn.emit('open');
+        }, camera.peerId);
+        await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Connected');
+
+        const direct = () => page.evaluate((id) => {
+            const video = document.getElementById(`video-${id}`);
+            const container = document.getElementById(`video-container-${id}`);
+            const style = getComputedStyle(video);
+            const shown = (el) => !el.classList.contains('hidden') && getComputedStyle(el).display !== 'none';
+            return {
+                sameStream: video.srcObject === window.__inStream,
+                transform: video.style.transform,
+                computed: style.transform,
+                turned: video.classList.contains('turned'),
+                position: video.style.position,
+                // Nothing else shows the live picture: no canvas, no player video
+                canvases: [...container.querySelectorAll('canvas')].filter(shown).length,
+                otherVideos: [...container.querySelectorAll('video')].filter(v => v !== video && shown(v)).length,
+                playing: !video.paused
+            };
+        }, camera.id);
+        const expected = { sameStream: true, transform: '', computed: 'none', turned: false, position: '', canvases: 0, otherVideos: 0, playing: true };
+
+        // Not turned
+        expect(await direct()).toEqual(expected);
+
+        // Every turn the phone does itself: the PC shows it as it comes
+        for (const [rotation, mirrored] of [[90, false], [180, true], [270, false], [0, true], [0, false]]) {
+            await page.evaluate(([id, r, m]) => {
+                const app = window.sportsDashcamApp;
+                Object.assign(app.cameraManager.getCamera(id), { rotation: r, mirrored: m });
+                window.__phoneConn.emit('data', { type: 'turned', rotation: r, mirrored: m });
+            }, [camera.id, rotation, mirrored]);
+            expect(await direct(), `turned ${rotation}° mirrored ${mirrored}`).toEqual(expected);
+        }
+
+        // Live fullscreen: still the same, the player shows nothing of its own
+        await page.evaluate((id) => window.sportsDashcamApp.cameraController.enterVideoFullscreen(id), camera.id);
+        await expect(page.locator('.timeshift-bar')).toBeVisible();
+        expect(await direct()).toEqual(expected);
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.leaveVideoFullscreen());
+        expect(await direct()).toEqual(expected);
+    });
+
     test('settings changed on the phone are kept on the PC; the codec goes to the phone', async ({ page }) => {
         const camera = await addPhoneCamera(page);
         await phoneCalls(page, camera.peerId);
@@ -688,6 +745,97 @@ test.describe('Phone camera (PC side)', () => {
         await page.evaluate(() => window.sportsDashcamApp.cameraController.pendingReceiver.call.emit('iceStateChanged', 'connected'));
         await page.evaluate(() => window.sportsDashcamApp.cameraController.pendingReceiver.call.emit('close'));
         await expect(page.locator('#phoneStatus')).toHaveText('Phone disconnected. Waiting...');
+    });
+
+    test('measure mode in live fullscreen: only with ?debug=1, shows stalls and what the phone sends', async ({ page }) => {
+        // Off without ?debug=1
+        let camera = await addPhoneCamera(page);
+        await phoneCalls(page, camera.peerId);
+        await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Connected');
+        // Not turned: no transform, so the browser can show the video directly
+        expect(await page.locator(`#video-${camera.id}`).evaluate(v => v.style.transform)).toBe('');
+        await page.evaluate((id) => window.sportsDashcamApp.cameraController.enterVideoFullscreen(id), camera.id);
+        await expect(page.locator('.live-stats')).toHaveCount(0);
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.leaveVideoFullscreen());
+
+        await page.goto('/?debug=1');
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        camera = await page.evaluate(() => window.sportsDashcamApp.cameraManager.getAllCameras()[0]);
+        await phoneCalls(page, camera.peerId);
+        await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Connected');
+
+        // Fake WebRTC stats: each read, one key frame more; then the size changes
+        await page.evaluate((id) => {
+            let n = 0;
+            const receiver = window.sportsDashcamApp.cameraController.phoneReceivers.get(id);
+            receiver.call.peerConnection = {
+                getStats: async () => {
+                    n++;
+                    const wide = n >= 3;
+                    return new Map([['in', {
+                        type: 'inbound-rtp', kind: 'video', framesPerSecond: 30,
+                        frameWidth: wide ? 1280 : 640, frameHeight: wide ? 720 : 360,
+                        decoderImplementation: 'FakeDecoder', keyFramesDecoded: n, packetsLost: n * 2,
+                        freezeCount: 0, framesDropped: 0, bytesReceived: n * 500000,
+                        jitterBufferDelay: n * 3, jitterBufferEmittedCount: n * 30
+                    }]]);
+                }
+            };
+        }, camera.id);
+        await page.evaluate((id) => window.sportsDashcamApp.cameraController.enterVideoFullscreen(id), camera.id);
+        const box = page.locator(`#video-container-${camera.id} .live-stats-video`);
+        await expect(box).toBeVisible();
+        await expect(box).toContainText('decoder FakeDecoder', { timeout: 5000 });
+        await expect(box).toContainText('buffer 100 ms');
+        await expect(box).toContainText('4.0 Mbit/s');
+        await expect(box).toContainText(/KEY \+1/);
+        await expect(box).toContainText(/LOST \+2/);
+        await expect(box).toContainText('SIZE 640x360 → 1280x720', { timeout: 5000 });
+        await expect(box).toContainText(/shown \d+ fps/);
+
+        // The device box on the left: CPU, GPU and RAM
+        const device = page.locator(`#video-container-${camera.id} .live-stats-device`);
+        await expect(device).toBeVisible();
+        await expect(device).toContainText(/screen redraws \d+ \/s/, { timeout: 5000 });
+        await expect(device).toContainText(/cores \d+/);
+        await expect(device).toContainText(/page busy \d+ %/);
+        await expect(device).toContainText('RAM');
+        const [left, right] = await Promise.all([device.boundingBox(), box.boundingBox()]);
+        expect(left.x + left.width).toBeLessThan(right.x);
+
+        // The page blocked: the timer runs late, the page was busy
+        await page.evaluate(() => { const end = performance.now() + 300; while (performance.now() < end) {} });
+        await expect(box).toContainText(/TIMER LATE \d+ ms/);
+        await expect.poll(() => device.textContent().then(t => Number(t.match(/page busy (\d+) %/)[1])), { timeout: 5000 }).toBeGreaterThan(0);
+
+        // Leaving fullscreen removes it
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.leaveVideoFullscreen());
+        await expect(page.locator('.live-stats')).toHaveCount(0);
+    });
+
+    test('measure mode without a phone connection says so', async ({ page }) => {
+        const box = await page.evaluate(async () => {
+            const container = document.createElement('div');
+            document.body.appendChild(container);
+            const stats = new LiveStats(null, () => null, container);
+            stats.start();
+            await stats.readStats();
+            for (let i = 0; i < 15; i++) stats.log(`E${i}`);
+            const text = stats.box.textContent;
+            const device = stats.deviceBox.textContent;
+            stats.stop();
+            return { text, device, gone: !container.querySelector('.live-stats'), on: LiveStats.enabled('?debug=1'), off: LiveStats.enabled('?debug=0') };
+        });
+        expect(box.text).toContain('no phone connection');
+        expect(box.text).toContain('no frame info in this browser');
+        expect(box.device).toContain('player dropped ? /s'); // no video
+
+        expect(box.text).toContain('E14');
+        expect(box.text).not.toContain('E2\n');
+        expect(box.gone).toBe(true);
+        expect(box.on).toBe(true);
+        expect(box.off).toBe(false);
     });
 
     test('a second call replaces the first one', async ({ page }) => {

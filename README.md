@@ -123,6 +123,7 @@ Access settings via the gear icon:
 
 - **Tag durations** - When does the clip start before Tag button was clicked and how many seconds after the click it will end
 - **Hotkeys** - Configure Hotkeys for specific actions (e.g. Tagging). A button or gesture can be specified or detected.
+- **Debug** - Live fullscreen shows measurements: video frames and stalls on the right, CPU, GPU and RAM on the left. Also on with `?debug=1` in the address.
 
 ## Troubleshooting
 
@@ -142,7 +143,7 @@ Access settings via the gear icon:
 ## How Recording Works
 
 - One recorder runs the whole time for each camera. Each second it adds the next part of one long WebM file. So no frame is lost.
-- The parts are cut into pieces that play alone from each key frame (about every 2 s in Chrome; Firefox makes key frames less often, so its clips can start a bit earlier).
+- The parts are cut into pieces that play alone from each key frame (about every second in Chrome; Firefox makes key frames less often, so its clips can start a bit earlier).
 - If the GPU can encode a video type, and the browser can stream it, that type is used. Else VP8 on the CPU.
 - Heavy work (cutting the pieces, joining clips and full videos, encoding MJPEG frames as JPEG) runs in background workers. They use at most 75% of the CPU cores, and at least 2 cores stay free, so the page stays smooth.
 

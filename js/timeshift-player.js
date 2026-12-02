@@ -567,14 +567,32 @@ class TimeshiftPlayer {
     render() {
         const now = Date.now();
         this.renderRecord();
-        this.playBtn.querySelector('.material-icons').textContent = this.playing ? 'pause' : 'play_arrow';
-        this.playBtn.title = this.playing ? 'Pause' : 'Play';
+        TimeshiftPlayer.setText(this.playBtn.querySelector('.material-icons'), this.playing ? 'pause' : 'play_arrow');
+        TimeshiftPlayer.setProp(this.playBtn, 'title', this.playing ? 'Pause' : 'Play');
         this.liveBtn.classList.toggle('is-live', this.live);
-        this.timeEl.textContent = this.live ? 'LIVE' : `−${TimeshiftPlayer.format(now - this.position)}`;
-        this.progress.min = this.oldest ?? now;
+        TimeshiftPlayer.setText(this.timeEl, this.live ? 'LIVE' : `−${TimeshiftPlayer.format(now - this.position)}`);
+        // Live without a recording: nothing to show on the bar. Leave it alone,
+        // so it is not drawn again over the video 4 times a second.
+        const oldest = this.oldest;
+        TimeshiftPlayer.setProp(this.progress, 'disabled', oldest === null);
+        if (oldest === null) {
+            TimeshiftPlayer.setProp(this.progress, 'min', '0');
+            TimeshiftPlayer.setProp(this.progress, 'max', '1');
+            TimeshiftPlayer.setProp(this.progress, 'value', '0'); // step 100: 1 would become 0
+            return;
+        }
+        this.progress.min = oldest;
         this.progress.max = now;
         this.progress.value = this.live ? now : this.position;
-        this.progress.disabled = this.oldest === null;
+    }
+
+    /** Change a text only when it is new: each change is drawn again. */
+    static setText(element, text) {
+        if (element.textContent !== text) element.textContent = text;
+    }
+
+    static setProp(element, name, value) {
+        if (element[name] !== value) element[name] = value;
     }
 
     /**
@@ -584,16 +602,16 @@ class TimeshiftPlayer {
     renderRecord() {
         const camera = this.app.cameraManager.getCamera(this.cameraId);
         const recorder = this.app.videoRecorders.get(this.cameraId);
-        this.titleEl.querySelector('.timeshift-name').textContent = camera ? camera.name : '';
+        TimeshiftPlayer.setText(this.titleEl.querySelector('.timeshift-name'), camera ? camera.name : '');
         this.titleEl.classList.toggle('recording', Boolean(recorder && recorder.isRecording));
 
         const top = document.getElementById('startRecordingBtn');
         const recording = top.classList.contains('recording');
         this.recordBtn.classList.toggle('recording', recording);
-        this.recordBtn.disabled = top.disabled;
-        this.recordBtn.title = recording ? 'Stop Recording' : 'Start Recording';
-        this.recordBtn.querySelector('.material-icons').textContent = recording ? 'stop' : 'fiber_manual_record';
-        this.recordBtn.querySelector('.timeshift-record-label').textContent = recording ? 'Stop' : 'Record';
+        TimeshiftPlayer.setProp(this.recordBtn, 'disabled', top.disabled);
+        TimeshiftPlayer.setProp(this.recordBtn, 'title', recording ? 'Stop Recording' : 'Start Recording');
+        TimeshiftPlayer.setText(this.recordBtn.querySelector('.material-icons'), recording ? 'stop' : 'fiber_manual_record');
+        TimeshiftPlayer.setText(this.recordBtn.querySelector('.timeshift-record-label'), recording ? 'Stop' : 'Record');
         this.renderTags(recording);
     }
 

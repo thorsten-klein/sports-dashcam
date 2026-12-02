@@ -33,6 +33,8 @@ class SportsDashcamApp {
         this.cameraReady = new Map();
         this.settingsController = new SettingsController(this);
         this.settings = this.settingsController.load();
+        DevLog.show(this.settings.errorLogOnScreen);
+        Utils.showDialogsInFullscreen();
         this.wakeLock = null;
         this.tagUI = new TagUI(this);
         this.fullVideoUI = new FullVideoUI(this);
@@ -143,6 +145,7 @@ class SportsDashcamApp {
         document.getElementById('hotkeySettingsTab').addEventListener('click', () => this.switchSettingsTab('hotkey'));
         document.getElementById('projectSettingsTab').addEventListener('click', () => this.switchSettingsTab('project'));
         document.getElementById('editorSettingsTab').addEventListener('click', () => this.switchSettingsTab('editor'));
+        document.getElementById('developerSettingsTab').addEventListener('click', () => this.switchSettingsTab('developer'));
         this.tagLabelCountInput.addEventListener('input', () => this.settingsController.renderTagCountPreview());
 
         // New, export and open the whole project
