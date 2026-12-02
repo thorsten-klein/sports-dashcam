@@ -138,7 +138,10 @@ class FullscreenControls {
     }
 
     down(e) {
-        if (this.onControl(e)) return;
+        if (this.onControl(e)) {
+            this.show(); // in use: do not hide now
+            return;
+        }
         this.start = { x: e.clientX, y: e.clientY, time: this.video.currentTime, swiping: false };
     }
 

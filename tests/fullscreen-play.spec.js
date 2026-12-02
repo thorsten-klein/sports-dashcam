@@ -125,11 +125,18 @@ test.describe('Play a tag in fullscreen', () => {
         expect([size[0], size[1]]).toEqual([size[2], size[3]]);
 
         // Repeat, and pin: the bar stays while it plays
-        await page.locator('.fsc-repeat').click();
         await page.locator('.fsc-pin').click();
+        await page.locator('.fsc-repeat').click();
         await expect(page.locator('.fsc-pin')).toHaveClass(/active/);
         await expect(page.locator('.fsc-repeat')).toHaveClass(/active/);
         expect(await page.evaluate(() => [localStorage.getItem('sportsDashcam_playerPinned'), localStorage.getItem('sportsDashcam_playerRepeat')])).toEqual(['1', '1']);
+        // A touch on the bar keeps it (also when not pinned)
+        await page.evaluate(() => {
+            const c = document.querySelector('#videoPlayerFullscreen');
+            c.classList.add('fsc-hidden');
+            c.querySelector('.fsc-time').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        });
+        await expect(wrapper).not.toHaveClass(/fsc-hidden/);
 
         // Past the end it plays again from the start, still in fullscreen
         expect(await page.locator('#videoPlayer').evaluate(v => v.loop)).toBe(true);
