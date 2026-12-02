@@ -353,28 +353,29 @@ test.describe('Editor', () => {
         await page.locator('#editorSeek').fill(await shownAt(page, 1.5)); // after the freeze at 0.5
         await page.keyboard.press('f');
         await expect(page.locator('.editor-freeze')).toHaveCount(2);
-        await expect(page.locator('.editor-freeze-time')).toHaveText(['0:00.50', '0:01.50']);
+        // At their time on the bar: the second one after the first one's 2 s
+        await expect(page.locator('.editor-freeze-time')).toHaveText(['0:00.50', '0:03.50']);
         // The list is in the "Jump to" dialog; where the video stands is marked
         await page.locator('#editorJumpTo').click();
         await expect(page.locator('#editorJumpDialog')).toHaveClass(/active/);
         await expect(page.locator('.editor-freeze').nth(1)).toHaveClass(/current/);
         await expect(page.locator('.editor-freeze').first()).not.toHaveClass(/current/);
 
-        // Freeze Duration: − Default +  (default 3 s, 0.5 s steps, at least 0.5 s)
+        // Freeze Duration: − Default +  (default 2 s, 0.5 s steps, at least 0.5 s)
         const first = page.locator('.editor-freeze').first();
         const value = first.locator('.editor-freeze-value');
         await expect(first.locator('.editor-freeze-duration')).toContainText('Freeze Duration:');
         await expect(value).toHaveText('Default');
         await first.locator('[data-step="-0.5"]').click();
-        await expect(value).toHaveText('2.5s');
+        await expect(value).toHaveText('1.5s');
         await first.locator('[data-step="0.5"]').click();
         await expect(value).toHaveText('Default'); // back to the default time
         await first.locator('[data-step="0.5"]').click();
-        await expect(value).toHaveText('3.5s');
+        await expect(value).toHaveText('2.5s');
         for (let i = 0; i < 6; i++) await first.locator('[data-step="-0.5"]').click();
         await expect(value).toHaveText('0.5s');
         await page.locator('.editor-freeze').nth(1).locator('[data-step="0.5"]').click();
-        await expect(page.locator('.editor-freeze-value').nth(1)).toHaveText('3.5s');
+        await expect(page.locator('.editor-freeze-value').nth(1)).toHaveText('2.5s');
         // A freeze with "Default" follows the default time
         await page.locator('#editorJumpClose').click(); // keys work again
         await page.keyboard.press('Control+z');
@@ -1049,10 +1050,10 @@ test.describe('Editor tools and keys', () => {
         await page.locator('#editorStagePlay').click();
         await expect.poll(active).toBe(false);
         await expect(page.locator('#editorStagePlay .material-icons')).toHaveText('play_arrow');
-        // The bar and time count the 3 s freeze at 0 too (the drawing's)
+        // The bar and time count the 2 s freeze at 0 too (the drawing's)
         await page.locator('#editorStageSeek').fill(await shownAt(page, 0.5));
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(0.5, 1);
-        await expect(page.locator('#editorStageTime')).toContainText('0:03.50 / 0:05.00');
+        await expect(page.locator('#editorStageTime')).toContainText('0:02.50 / 0:04.00');
         await page.evaluate(() => { const s = document.getElementById('editorSpeed'); s.value = '0.25'; s.dispatchEvent(new Event('change')); });
         await page.locator('#editorStagePlay').click();
         await expect(page.locator('#editorStage')).toHaveClass(/idle/, { timeout: 5000 });
@@ -1139,7 +1140,7 @@ test.describe('Editor settings', () => {
         await expect(page.locator('#editorViewAngle')).toBeVisible();
         await expect(page.locator('#editorViewAngleValue')).toHaveText('17°');
         await expect(page.locator('#editorViewAngle')).toHaveAttribute('min', '5');
-        await expect(page.locator('#editorFreezeSeconds')).toHaveValue('3');
+        await expect(page.locator('#editorFreezeSeconds')).toHaveValue('2');
 
         await page.locator('#editorViewAngle').fill('60');
         await expect(page.locator('#editorViewAngleValue')).toHaveText('60°');

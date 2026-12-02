@@ -148,7 +148,12 @@ test.describe('Editor: jump while playing', () => {
 
     test('the time runs on during a freeze; the total includes the freezes', async ({ page }) => {
         const label = page.locator('#editorTime');
-        await expect(label).toContainText('/ 0:11.00'); // 8 s + 3 s freeze
+        await expect(label).toContainText('/ 0:10.00'); // 8 s + 2 s freeze (the default)
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI;
+            ui.drawing.setFreezeDuration(ui.drawing.freezes[0], 3); // 3 s from here on
+        });
+        await expect(label).toContainText('/ 0:11.00');
         const shown = () => page.evaluate(() => window.sportsDashcamApp.editorUI.shownTime());
         await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(6));
         expect(await shown()).toBe(6);
