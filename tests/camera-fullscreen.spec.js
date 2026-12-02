@@ -38,6 +38,8 @@ test.describe('Camera video fullscreen', () => {
         await button.click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
         await expect(container).toHaveClass(/camera-fullscreen/);
+        // No reload button over the picture: it could look like a turn button
+        await expect(page.locator(`#reload-${id}`)).toBeHidden();
         // The whole window (in fullscreen it can differ from the set viewport).
         // Wait for the layout: the window grows to the screen a moment later.
         await expect.poll(async () => {
@@ -56,6 +58,7 @@ test.describe('Camera video fullscreen', () => {
         await expect(container).not.toHaveClass(/camera-fullscreen/);
         await expect(button.locator('.material-icons')).toHaveText('fullscreen');
         await expect(button).toHaveAttribute('title', 'Fullscreen');
+        await expect(page.locator(`#reload-${id}`)).toBeVisible();
     });
 
     test('page already fullscreen: no new fullscreen, and it stays', async ({ page }) => {

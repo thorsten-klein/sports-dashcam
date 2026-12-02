@@ -1094,6 +1094,11 @@ body {
     align-items: center;
 }
 
+/* Camera fullscreen: no reload button over the picture. It looks like a turn button. (It stays on the card.) */
+.camera-fullscreen .video-reload-btn {
+    display: none;
+}
+
 /* Pin: the controls stay. Lit when on. */
 .timeshift-pin {
     opacity: 0.6;
