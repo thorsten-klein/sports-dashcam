@@ -56,6 +56,7 @@ test.describe('Recording the phone frames as they come', () => {
 
     const record = (page, ms) => page.evaluate(async (ms) => {
         const rec = window.__rec;
+        window.__before = await rec.codecLabel(); // before recording: from the call
         await rec.start();
         const during = rec.needsElement;
         await new Promise(r => setTimeout(r, ms));
@@ -75,6 +76,7 @@ test.describe('Recording the phone frames as they come', () => {
         await new Promise(r => { v.onseeked = r; setTimeout(r, 3000); });
         return {
             label: await rec.codecLabel(),
+            before: window.__before,
             during,
             type: pieces[0].mimeType,
             pieces: pieces.length,
@@ -106,6 +108,7 @@ test.describe('Recording the phone frames as they come', () => {
         await call(page, 'VP8', { audio: false });
         const r = await record(page, 3000);
         expect(r.label).toBe('VP8 (from the phone)');
+        expect(r.before).toBe(r.label);
         expect(r.type).toBe('video/webm;codecs=vp8');
         expect(r.stream).toBe(browserName !== 'firefox'); // Firefox: one file (see VideoRecorder.canStream)
         expect(r.duration).toBeGreaterThan(2);

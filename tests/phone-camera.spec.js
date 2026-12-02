@@ -858,6 +858,7 @@ test.describe('Phone camera (PC side)', () => {
             peer.emit('connection', c);
             c.emit('data', { type: 'capabilities', height: 1080, frameRate: 30 });
             c.emit('data', { type: 'turned', rotation: 0, mirrored: false });
+            c.emit('data', { type: 'phoneSettings', height: 720, frameRate: 30 }); // no camera yet: ignored
         }, peerId);
         await page.locator('#confirmAddCamera').click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraManager.getAllCameras()[0].capabilities))
