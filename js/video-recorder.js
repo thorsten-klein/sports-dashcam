@@ -418,6 +418,10 @@ class VideoRecorder extends BaseRecorder {
 
     /** Can the browser play this type piece by piece (timeshift)? */
     static canStream(type) {
+        // Firefox: its MediaSource drops WebM pieces that do not start with a
+        // key frame, and its recorder makes one only about every 10 s.
+        // There the timeshift plays one file instead.
+        if (/firefox/i.test(navigator.userAgent) && type.includes('webm')) return false;
         const Source = window.MediaSource || window.ManagedMediaSource;
         return Boolean(Source && Source.isTypeSupported(type));
     }

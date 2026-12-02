@@ -265,6 +265,9 @@ test.describe('Continuous recording', () => {
             };
             const supported = MediaRecorder.isTypeSupported;
             MediaRecorder.isTypeSupported = (t) => t.includes('vp8') || t.includes('vp9');
+            // The GPU rule, in any browser: these types can be streamed
+            const realCanStream = VideoRecorder.canStream;
+            VideoRecorder.canStream = () => true;
             const gpu = await rec._getMediaRecorderOptions(false);
             const again = await rec._getMediaRecorderOptions(false);
             const count = asked.length;
@@ -277,15 +280,21 @@ test.describe('Continuous recording', () => {
             const canStream = VideoRecorder.canStream;
             VideoRecorder.canStream = () => false;
             const noStream = await rec._getMediaRecorderOptions(false);
-            VideoRecorder.canStream = canStream;
+            VideoRecorder.canStream = realCanStream;
             navigator.mediaCapabilities.encodingInfo = real;
             MediaRecorder.isTypeSupported = supported;
+            // Firefox: no WebM streaming (one file instead); MP4 is fine
+            const agent = Object.getOwnPropertyDescriptor(Navigator.prototype, 'userAgent');
+            Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => 'Mozilla/5.0 Firefox/150.0' });
+            const firefox = [VideoRecorder.canStream('video/webm;codecs=vp8'), VideoRecorder.canStream('video/mp4;codecs=avc1.42E01E')];
+            delete navigator.userAgent;
+            Object.defineProperty(Navigator.prototype, 'userAgent', agent);
             // No MediaSource at all
             const MS = window.MediaSource;
             window.MediaSource = undefined;
             const none = VideoRecorder.canStream('video/webm;codecs=vp8');
             window.MediaSource = MS;
-            return { gpu: gpu.mimeType, again: again.mimeType, count, cpu: cpu.mimeType, noStream: noStream.mimeType, none };
+            return { gpu: gpu.mimeType, again: again.mimeType, count, cpu: cpu.mimeType, noStream: noStream.mimeType, none, firefox };
         });
         expect(result).toEqual({
             gpu: 'video/webm;codecs=vp9',
@@ -293,7 +302,8 @@ test.describe('Continuous recording', () => {
             count: 2, // vp8 and vp9, only the first time
             cpu: 'video/webm;codecs=vp8,opus',
             noStream: 'video/webm;codecs=vp8',
-            none: false
+            none: false,
+            firefox: [false, true]
         });
     });
 

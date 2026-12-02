@@ -435,7 +435,8 @@ test.describe('Camera video fullscreen', () => {
 
     const video = (page, fn) => page.locator('.timeshift-video').evaluate(fn);
 
-    test('WebM: streams the recording, then live', async ({ page }) => {
+    test('WebM: streams the recording, then live', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
         await recordingSince(page, 500);
         await recordWebm(page, 4000);
         await enter(page);
@@ -471,6 +472,16 @@ test.describe('Camera video fullscreen', () => {
         expect(jumped).toEqual({ same: true, position: 1500 });
         // Not loaded: no jump
         expect(await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.inBuffer(-5))).toBe(false);
+        // Before the first frame: on to it (Firefox would wait there)
+        expect(await page.evaluate(() => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            const real = p.video;
+            const fake = { currentTime: 0, buffered: { length: 1, start: () => 2, end: () => 5 } };
+            p.video = fake;
+            p.skipGap();
+            p.video = real;
+            return fake.currentTime;
+        })).toBe(2);
 
         // At the end of the recording: live
         await expect.poll(async () => (await player(page)).live, { timeout: 10000 }).toBe(true);
@@ -490,7 +501,8 @@ test.describe('Camera video fullscreen', () => {
         expect(dropped).toEqual({ live: true, kind: null });
     });
 
-    test('WebM: loads more while it plays, frees what was played, jumps over a gap', async ({ page }) => {
+    test('WebM: loads more while it plays, frees what was played, jumps over a gap', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
         await recordingSince(page, 500);
         // Two recordings with 1.5 s between them
         await recordWebm(page, 6000, 1500);

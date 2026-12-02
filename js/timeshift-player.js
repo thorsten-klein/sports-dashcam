@@ -274,6 +274,7 @@ class TimeshiftPlayer {
         if (session !== this.session) return;
         this.kind = 'stream'; // ready: now it may load more
         this.video.currentTime = (time - this.base) / 1000;
+        this.skipGap(); // not before the first frame: Firefox waits there, it does not jump
         this.showMedia(this.video);
         this.video.autoplay = this.playing;
         if (this.playing) this.video.play().catch(() => {});
@@ -321,11 +322,14 @@ class TimeshiftPlayer {
         const keepFrom = this.video.currentTime - TimeshiftPlayer.KEEP / 1000;
         const until = this.keys.filter(t => t <= keepFrom).pop();
         const ranges = this.buffer.buffered;
-        if (until === undefined || !(ranges.length && ranges.start(0) < until - TimeshiftPlayer.FREE_STEP / 1000)) return;
+        // A little before the key frame: removing up to its exact time may
+        // take the key frame too (rounding; Firefox), and all frames after it
+        const end = until === undefined ? 0 : until - 0.05;
+        if (!(ranges.length && ranges.start(0) < end - TimeshiftPlayer.FREE_STEP / 1000)) return;
         this.keys = this.keys.filter(t => t >= until);
         await new Promise(resolve => {
             this.buffer.addEventListener('updateend', resolve, { once: true });
-            this.buffer.remove(0, until);
+            this.buffer.remove(0, end);
         });
     }
 
@@ -403,10 +407,17 @@ class TimeshiftPlayer {
         this.render();
     }
 
-    /** Between two recordings there is a gap in the video: jump over it. */
+    /**
+     * A gap in the video (between two recordings, or before the first
+     * frame): jump over it. Chrome does that for small gaps, Firefox not.
+     */
     skipGap() {
         const time = this.video.currentTime;
         const ranges = this.video.buffered;
+        if (ranges.length && time < ranges.start(0)) {
+            this.video.currentTime = ranges.start(0);
+            return;
+        }
         for (let i = 1; i < ranges.length; i++) {
             if (time >= ranges.end(i - 1) - 0.3 && time < ranges.start(i)) {
                 this.video.currentTime = ranges.start(i);
