@@ -62,7 +62,8 @@ test.describe('Editor: jump while playing', () => {
         // A freeze marker: jumps there, shows the freeze (holds), then plays on
         await page.locator('#editorStageMarkers .editor-marker').click();
         expect((await state(page)).playing).toBe(true);
-        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.runner.holding !== null)).toBe(true);
+        // The hold starts with the player's next step
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.holding !== null)).toBe(true);
         await expect.poll(async () => (await state(page)).time, { timeout: 8000 }).toBeGreaterThan(6.2);
         await page.evaluate(() => document.exitFullscreen());
     });

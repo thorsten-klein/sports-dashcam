@@ -514,8 +514,9 @@ test.describe('Camera video fullscreen', () => {
             const last = pieces[pieces.length - 1];
             return { stream: last.stream, start: pieces.find(x => x.stream === last.stream).timestamp };
         });
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.stream), { timeout: 10000 }).toBe(second.stream);
-        await expect.poll(async () => (await player(page)).position ?? Infinity, { timeout: 10000 }).toBeGreaterThan(second.start);
+        // Slow CI machines (Firefox): give it time
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.stream), { timeout: 20000 }).toBe(second.stream);
+        await expect.poll(async () => (await player(page)).position ?? Infinity, { timeout: 20000 }).toBeGreaterThan(second.start);
         // Played parts are freed, up to a key frame (Firefox makes them rarely: only at a recording start)
         await expect.poll(() => page.evaluate(async () => {
             const p = window.sportsDashcamApp.cameraController.timeshift;
