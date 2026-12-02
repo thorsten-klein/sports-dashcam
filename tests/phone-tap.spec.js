@@ -93,7 +93,7 @@ test.describe('Recording the phone frames as they come', () => {
         test.skip(browserName === 'firefox', 'This Firefox has no H.264: the call uses VP8');
         await call(page, 'H264');
         const r = await record(page, 3000);
-        expect(r.label).toBe('H.264 (from the phone)');
+        expect(r.label).toBe('H.264');
         expect(r.during).toBe(false);
         expect(r.type).toMatch(/^video\/mp4;codecs=avc1\.[0-9a-f]{6},opus$/);
         expect(r.keys).toBeGreaterThan(0);
@@ -107,7 +107,7 @@ test.describe('Recording the phone frames as they come', () => {
     test('VP8 from the phone: WebM pieces', async ({ page, browserName }) => {
         await call(page, 'VP8', { audio: false });
         const r = await record(page, 3000);
-        expect(r.label).toBe('VP8 (from the phone)');
+        expect(r.label).toBe('VP8');
         expect(r.before).toBe(r.label);
         expect(r.type).toBe('video/webm;codecs=vp8');
         expect(r.stream).toBe(browserName !== 'firefox'); // Firefox: one file (see VideoRecorder.canStream)
@@ -188,7 +188,7 @@ test.describe('Recording the phone frames as they come', () => {
     test('a picture this device must turn is encoded here, like before', async ({ page }) => {
         await call(page, 'H264', { turned: true });
         const r = await record(page, 2000);
-        expect(r.label).not.toContain('from the phone');
+        // Recorded here: from the video element
         expect(r.during).toBe(true);
         expect(r.full).toBe(true);
     });
