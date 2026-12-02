@@ -34,8 +34,10 @@ jobs:
       - name: Install Python dependencies
         run: pip install Pillow
 
-      - name: Install Playwright browsers and system deps
-        run: npx playwright install --with-deps
+      # Only this job's browser: far fewer system packages (no WebKit ones).
+      # A slow Ubuntu mirror once took 29 min for all of them.
+      - name: Install Playwright browser and system deps
+        run: npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Run tests
         run: ./test.sh --project=${{ matrix.browser }}
