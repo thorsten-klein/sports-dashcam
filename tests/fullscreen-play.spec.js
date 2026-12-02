@@ -231,6 +231,17 @@ test.describe('Play a tag in fullscreen', () => {
         expect(broken).toBe(false);
     });
 
+    test('top left in the fullscreen player: open the video in the Editor, in fullscreen', async ({ page }) => {
+        await addTag(page, 'webm');
+        await page.locator('#tagsTab').click();
+        await page.locator('.tag-play-fullscreen').click();
+        await expect.poll(() => fullscreenId(page)).toBe('videoPlayerFullscreen');
+        await page.locator('.fsc-editor').click();
+        await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.item && window.sportsDashcamApp.editorUI.item.clipId)).toBe('clip_fs');
+        await expect.poll(() => fullscreenId(page)).toBe('editorMain');
+    });
+
     test('a full video has the Editor and Play-in-fullscreen buttons too', async ({ page }) => {
         await addTag(page, 'webm');
         await page.evaluate(async () => {

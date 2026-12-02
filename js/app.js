@@ -960,7 +960,12 @@ class SportsDashcamApp {
             video.parentNode.insertBefore(wrapper, video);
             wrapper.appendChild(video);
             video.controls = false;
-            controls = new FullscreenControls(wrapper, video, () => document.exitFullscreen().catch(() => {}));
+            controls = new FullscreenControls(wrapper, video, () => document.exitFullscreen().catch(() => {}), async () => {
+                // Close the player, then the same video in the Editor, in fullscreen
+                await done();
+                await this.editorUI.open(tag);
+                this.editorUI.toggleFullscreen();
+            });
         }
         const target = mjpeg || wrapper;
         // The app may be fullscreen already. It stays so after the tag.

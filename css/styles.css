@@ -1292,6 +1292,35 @@ body {
     font-size: 28px;
 }
 
+/* Top left: open in the Editor */
+.fsc-editor {
+    display: none;
+}
+
+.fsc-wrapper:fullscreen .fsc-editor {
+    position: absolute;
+    top: 12px;
+    left: max(12px, env(safe-area-inset-left));
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    padding: 0 16px 0 12px;
+    border: none;
+    border-radius: 22px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #ffffff;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.fsc-wrapper.fsc-hidden .fsc-editor {
+    opacity: 0;
+    pointer-events: none;
+}
+
 /* "+5 s" in the middle after a jump */
 .fsc-flash {
     position: absolute;

@@ -7,6 +7,7 @@
  * Pin: the bar stays. Else it hides after a while; a tap shows it again.
  * Repeat: at the end the video plays again from the start.
  * Both are kept for the next time. ✕ top right: close the player.
+ * Top left: open the video in the Editor (`onEditor`).
  *
  * On the picture, like on YouTube: tap: play / pause. Double tap left /
  * right: back / forward 5 s, triple tap: 15 s. Swipe: move through the
@@ -19,7 +20,7 @@ class FullscreenControls {
     static TAP_WINDOW = 300; // ms to wait for one more tap
     static SWIPE = 15;       // px: a move this far is a swipe, not a tap
 
-    constructor(wrapper, video, onLeave) {
+    constructor(wrapper, video, onLeave, onEditor) {
         this.wrapper = wrapper;
         this.video = video;
         this.bar = document.createElement('div');
@@ -36,9 +37,14 @@ class FullscreenControls {
         this.closeBtn.title = 'Close';
         this.closeBtn.innerHTML = '<span class="material-icons">close</span>';
         this.closeBtn.addEventListener('click', onLeave);
+        this.editorBtn = document.createElement('button');
+        this.editorBtn.className = 'fsc-editor';
+        this.editorBtn.title = 'Open in the Editor, in fullscreen';
+        this.editorBtn.innerHTML = '<span class="material-icons">video_settings</span><span>Open in Editor</span>';
+        this.editorBtn.addEventListener('click', onEditor);
         this.flashEl = document.createElement('div');
         this.flashEl.className = 'fsc-flash hidden';
-        wrapper.append(this.bar, this.closeBtn, this.flashEl);
+        wrapper.append(this.bar, this.closeBtn, this.editorBtn, this.flashEl);
         const $ = (cls) => this.bar.querySelector(cls);
         this.pinBtn = $('.fsc-pin');
         this.playBtn = $('.fsc-play');
@@ -128,7 +134,7 @@ class FullscreenControls {
 
     /** On a button: not a gesture. */
     onControl(e) {
-        return this.bar.contains(e.target) || this.closeBtn.contains(e.target);
+        return this.bar.contains(e.target) || this.closeBtn.contains(e.target) || this.editorBtn.contains(e.target);
     }
 
     down(e) {
@@ -193,6 +199,7 @@ class FullscreenControls {
         this.wrapper.removeEventListener('pointermove', this.onMove);
         this.wrapper.removeEventListener('pointerup', this.onUp);
         this.closeBtn.remove();
+        this.editorBtn.remove();
         this.video.loop = false;
         this.flashEl.remove();
         for (const event of ['timeupdate', 'play', 'pause', 'durationchange', 'loadedmetadata']) this.video.removeEventListener(event, this.onUpdate);
