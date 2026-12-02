@@ -26,7 +26,14 @@ class CameraController {
         // Populate fields with current camera data
         document.getElementById('editCameraName').value = camera.name;
         document.getElementById('editCameraUrl').value = camera.url;
-        document.getElementById('editCameraUrlGroup').classList.toggle('hidden', this.isPhoneCamera(camera));
+        // Phone cameras: the fixed link in full, as text that wraps
+        const phone = this.isPhoneCamera(camera);
+        document.getElementById('editCameraUrlLabel').textContent = phone ? 'Phone link' : 'Stream URL';
+        document.getElementById('editCameraUrl').classList.toggle('hidden', phone);
+        document.getElementById('editCameraUrlHint').classList.toggle('hidden', phone);
+        const link = document.getElementById('editCameraLink');
+        link.textContent = phone ? camera.url : '';
+        link.classList.toggle('hidden', !phone);
         // Phone cameras: the size the phone sends
         document.getElementById('editCameraResolutionGroup').classList.toggle('hidden', !this.isPhoneCamera(camera));
         document.getElementById('editCameraResolution').value = String(camera.resolution || PhoneSender.DEFAULT_SETTINGS.height);
@@ -494,6 +501,8 @@ class CameraController {
             onStream: (stream) => {
                 this.pendingStream = stream;
                 this.showPhonePreview(stream);
+                // A new try after a failed one: keep the error until it works
+                if (receiver.networkError) this.setPhoneStatus(PhoneCamera.NETWORK_ERROR);
             },
             onEnd: () => {
                 this.pendingStream = null;
@@ -501,7 +510,7 @@ class CameraController {
                 this.setPhoneStatus('Phone disconnected. Waiting...');
             },
             onStatus: (text) => {
-                if (!this.pendingStream) this.setPhoneStatus(text);
+                if (!this.pendingStream || receiver.networkError) this.setPhoneStatus(text);
             }
         });
         this.pendingReceiver = receiver;
@@ -1522,6 +1531,13 @@ class CameraController {
             onStatus: (text) => {
                 if (this.app.cameraReady.get(camera.id)) return;
                 const status = document.getElementById(`stream-status-${camera.id}`);
+                if (text === PhoneCamera.NETWORK_ERROR) {
+                    // Too long for the status line: show it big on the picture
+                    if (status) status.textContent = 'Not in local network';
+                    const waiting = document.querySelector(`#overlay-${camera.id} .phone-waiting`);
+                    if (waiting) waiting.textContent = text;
+                    return;
+                }
                 if (status) status.textContent = text;
             },
             onCapabilities: (caps) => this.setPhoneCapabilities(camera.id, caps),

@@ -629,6 +629,7 @@ test.describe('Phone camera (PC side)', () => {
         await page.evaluate(() => {
             const receiver = [...window.sportsDashcamApp.cameraController.phoneReceivers.values()][0];
             receiver.call.emit('iceStateChanged', 'checking'); // ignored
+            receiver.call.emit('iceStateChanged', 'connected');
             receiver.call.emit('iceStateChanged', 'failed');
         });
         await expect(status).toHaveText('Phone disconnected. Waiting...');
@@ -640,6 +641,53 @@ test.describe('Phone camera (PC side)', () => {
         const isRecording = await page.evaluate((id) => window.sportsDashcamApp.videoRecorders.get(id).isRecording, camera.id);
         expect(isRecording).toBe(true);
         await page.evaluate((id) => window.sportsDashcamApp.toggleRecording(id), camera.id);
+    });
+
+    test('no link to the phone at all: the card says it is not in the local network', async ({ page }) => {
+        const camera = await addPhoneCamera(page);
+        const status = page.locator(`#stream-status-${camera.id}`);
+        const waiting = page.locator(`#overlay-${camera.id} .phone-waiting`);
+        const fail = () => page.evaluate(() => {
+            const receiver = [...window.sportsDashcamApp.cameraController.phoneReceivers.values()][0];
+            receiver.call.emit('iceStateChanged', 'checking');
+            receiver.call.emit('iceStateChanged', 'failed');
+        });
+
+        // Fake frames arrive; real ones would not. Let them settle first.
+        await phoneCalls(page, camera.peerId);
+        await expect(status).toHaveText('Connected');
+        await fail();
+        await expect(status).toHaveText('Not in local network');
+        await expect(waiting).toHaveText(await page.evaluate(() => PhoneCamera.NETWORK_ERROR));
+        await expect(page.locator(`#overlay-${camera.id}`)).toBeVisible();
+
+        // The link comes up: the error goes away
+        await phoneCalls(page, camera.peerId);
+        await expect(status).toHaveText('Connected');
+        expect(await page.evaluate(() => {
+            const receiver = [...window.sportsDashcamApp.cameraController.phoneReceivers.values()][0];
+            receiver.call.emit('iceStateChanged', 'connected');
+            return receiver.networkError;
+        })).toBe(false);
+    });
+
+    test('no link to the phone at all: the dialog says it is not in the local network', async ({ page }) => {
+        await page.locator('#addFirstCamera').click();
+        const peerId = await pendingPeerId(page);
+        const error = await page.evaluate(() => PhoneCamera.NETWORK_ERROR);
+        const fail = () => page.evaluate(() => window.sportsDashcamApp.cameraController.pendingReceiver.call.emit('iceStateChanged', 'failed'));
+
+        await phoneCalls(page, peerId);
+        await fail();
+        await expect(page.locator('#phoneStatus')).toHaveText(error);
+        await expect(page.locator('#phoneQr')).toBeVisible();
+
+        // The phone tries again: the error stays until the link is up
+        await phoneCalls(page, peerId);
+        await expect(page.locator('#phoneStatus')).toHaveText(error);
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.pendingReceiver.call.emit('iceStateChanged', 'connected'));
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.pendingReceiver.call.emit('close'));
+        await expect(page.locator('#phoneStatus')).toHaveText('Phone disconnected. Waiting...');
     });
 
     test('a second call replaces the first one', async ({ page }) => {
@@ -796,10 +844,16 @@ test.describe('Phone camera (PC side)', () => {
         await expect.poll(() => page.locator('#cameraSettingsPreview').evaluate(c => [c.width, c.height])).toEqual([480, 270]);
     });
 
-    test('settings dialog hides the URL for phone cameras and saves the name', async ({ page }) => {
+    test('settings dialog shows the full phone link below the name and saves the name', async ({ page }) => {
         const camera = await addPhoneCamera(page);
         await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
-        await expect(page.locator('#editCameraUrlGroup')).toBeHidden();
+        await expect(page.locator('#editCameraUrlLabel')).toHaveText('Phone link');
+        await expect(page.locator('#editCameraLink')).toHaveText(camera.url);
+        await expect(page.locator('#editCameraUrl')).toBeHidden();
+        await expect(page.locator('#editCameraUrlHint')).toBeHidden();
+        // The whole link fits: it wraps instead of being cut off
+        const box = await page.locator('#editCameraLink').evaluate(el => [el.scrollWidth, el.clientWidth]);
+        expect(box[0]).toBeLessThanOrEqual(box[1]);
         await page.locator('#editCameraName').fill('Corner');
         await page.locator('#saveCameraSettings').click();
         const saved = await page.evaluate((id) => window.sportsDashcamApp.cameraManager.getCamera(id), camera.id);
@@ -920,7 +974,7 @@ test.describe('Phone camera (PC side)', () => {
         expect(states).toEqual({ oldClosed: true, current: true, nextClosed: true });
     });
 
-    test('URL cameras have no Resolution or Frame rate option', async ({ page }) => {
+    test('URL cameras have no Resolution or Frame rate option; their URL can be edited', async ({ page }) => {
         await page.locator('#addFirstCamera').click();
         await page.locator('#cameraName').fill('Ip');
         await page.locator('#sourceUrlBtn').click();
@@ -929,6 +983,10 @@ test.describe('Phone camera (PC side)', () => {
         const camera = await page.evaluate(() => window.sportsDashcamApp.cameraManager.getAllCameras()[0]);
         await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
         await expect(page.locator('#editCameraResolutionGroup')).toBeHidden();
+        await expect(page.locator('#editCameraUrlLabel')).toHaveText('Stream URL');
+        await expect(page.locator('#editCameraUrl')).toHaveValue('http://localhost:8900/stream');
+        await expect(page.locator('#editCameraUrlHint')).toBeVisible();
+        await expect(page.locator('#editCameraLink')).toBeHidden();
     });
 
     test('shows a message when PeerJS cannot load', async ({ page }) => {
@@ -1079,6 +1137,26 @@ test.describe('Phone camera (phone side)', () => {
         await expect(status(page)).toHaveText(/Waiting for the PC...|Calling the PC.../);
         await page.waitForFunction(() => window.__calls && window.__calls.length === 5);
         await expect(status(page)).toHaveText('Calling the PC...');
+    });
+
+    test('no link to the PC at all: says it is not in the local network', async ({ page }) => {
+        await page.locator('#phoneSenderStart').click();
+        await expect(status(page)).toHaveText('Calling the PC...');
+        const error = await page.evaluate(() => PhoneCamera.PHONE_NETWORK_ERROR);
+
+        await page.evaluate(() => window.__calls[0].emit('iceStateChanged', 'failed'));
+        await expect(status(page)).toHaveText(error);
+        // It calls again; the error stays meanwhile
+        await page.waitForFunction(() => window.__calls && window.__calls.length === 2);
+        await expect(status(page)).toHaveText(error);
+
+        // The link comes up: streaming
+        await page.evaluate(() => window.__calls[1].emit('iceStateChanged', 'connected'));
+        await expect(status(page)).toHaveText(/^Streaming/);
+
+        // A drop after a working link is no network error
+        await page.evaluate(() => window.__calls[1].emit('iceStateChanged', 'failed'));
+        await expect(status(page)).toHaveText(/Connection lost. Retrying...|Calling the PC.../);
     });
 
     test('reopens the peer after a server error', async ({ page }) => {

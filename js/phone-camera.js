@@ -24,6 +24,10 @@ const PhoneCamera = {
     RETRY_MS: 3000,
     MAX_BITRATE: 8000000, // 8 Mbps, fine on local Wi-Fi
     NO_TURN: { rotation: 0, mirrored: false },
+    // The link never came up: mostly the phone is on mobile internet.
+    // Then the video finds no path from the phone to the PC.
+    NETWORK_ERROR: 'Error: The connected camera is not in the same local network. Please connect them to the same WiFi network.',
+    PHONE_NETWORK_ERROR: 'Error: This phone is not in the same local network as the PC. Please connect them to the same WiFi network.',
 
     /**
      * What is left to turn when `done` is done already: want = rest ∘ done.
@@ -151,6 +155,7 @@ class PhoneReceiver {
         this.onPhoneSettings = onPhoneSettings; // settings changed on the phone
         this.turned = null; // { rotation, mirrored } the phone does; null: not known (it does nothing)
         this.lastStatus = '';
+        this.networkError = false; // the last call never got a link
         this.peer = null;
         this.call = null;
         this.control = null; // data connection from the phone
@@ -267,8 +272,20 @@ class PhoneReceiver {
         });
         call.on('close', end);
         call.on('error', end);
+        let linked = false;
         call.on('iceStateChanged', (state) => {
-            if (state === 'failed' || state === 'closed' || state === 'disconnected') end();
+            if (state === 'connected' || state === 'completed') {
+                linked = true;
+                this.networkError = false;
+            } else if (state === 'failed' && !linked) {
+                // No path to the phone at all, not a drop
+                if (this.call !== call) return;
+                this.networkError = true;
+                end();
+                this._status(PhoneCamera.NETWORK_ERROR);
+            } else if (state === 'failed' || state === 'closed' || state === 'disconnected') {
+                end();
+            }
         });
         call.answer(undefined, { sdpTransform: PhoneCamera.codecTransform(this.video.codec) });
         // Tap the phone's encoded frames to record them as they are. From the
@@ -298,6 +315,7 @@ class PhoneSender {
         this.peerTimer = null;
         this.deviceId = null; // camera in use
         this.settings = { ...PhoneSender.DEFAULT_SETTINGS };
+        this.networkError = false; // the last call never got a link
         this.camera = null; // the stream of the camera; `stream` is what is sent (maybe turned)
         this.turn = PhoneCamera.NO_TURN; // what the PC wants
         this.turned = PhoneCamera.NO_TURN; // what this phone does
@@ -520,11 +538,13 @@ class PhoneSender {
 
         const call = this.peer.call(this.targetId, this.stream, { sdpTransform: PhoneCamera.codecTransform(this.settings.codec) });
         this.call = call;
-        this.onStatus('Calling the PC...');
+        // Keep the error on screen while it tries again
+        this.onStatus(this.networkError ? PhoneCamera.PHONE_NETWORK_ERROR : 'Calling the PC...');
 
+        let linked = false;
         const lost = () => {
             if (this.call !== call) return;
-            this.onStatus('Connection lost. Retrying...');
+            this.onStatus(this.networkError ? PhoneCamera.PHONE_NETWORK_ERROR : 'Connection lost. Retrying...');
             this._callLater(PhoneCamera.RETRY_MS);
         };
 
@@ -532,8 +552,12 @@ class PhoneSender {
         call.on('error', lost);
         call.on('iceStateChanged', (state) => {
             if (state === 'connected' || state === 'completed') {
+                linked = true;
+                this.networkError = false;
                 this._onConnected(call);
             } else if (state === 'failed' || state === 'closed' || state === 'disconnected') {
+                // No path to the PC at all, not a drop
+                if (state === 'failed' && !linked && this.call === call) this.networkError = true;
                 lost();
             }
         });
