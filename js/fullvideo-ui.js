@@ -119,7 +119,28 @@ class FullVideoUI {
                         ${Utils.notesRow(video.notes)}
                     </div>
                 </div>
+                <div class="tag-item-actions">
+                    <button class="tag-open-editor" title="Open in the Editor, in fullscreen">
+                        <span class="material-icons">video_settings</span>
+                    </button>
+                    <button class="tag-play-fullscreen" title="Play in fullscreen">
+                        <span class="material-icons">play_arrow</span>
+                    </button>
+                </div>
             `;
+
+            // Open in the Editor (switches to the Editor tab), in fullscreen
+            item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
+                e.stopPropagation();
+                await this.app.editorUI.open(this.playerItem(video));
+                this.app.editorUI.toggleFullscreen();
+            });
+
+            // Play in fullscreen, without the dialog
+            item.querySelector('.tag-play-fullscreen').addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.app.playInFullscreen(this.playerItem(video));
+            });
 
             // Don't attach click event for in-progress videos
         return item;
@@ -161,7 +182,28 @@ class FullVideoUI {
                         ${Utils.notesRow(video.notes)}
                     </div>
                 </div>
+                <div class="tag-item-actions">
+                    <button class="tag-open-editor" title="Open in the Editor, in fullscreen">
+                        <span class="material-icons">video_settings</span>
+                    </button>
+                    <button class="tag-play-fullscreen" title="Play in fullscreen">
+                        <span class="material-icons">play_arrow</span>
+                    </button>
+                </div>
             `;
+
+            // Open in the Editor (switches to the Editor tab), in fullscreen
+            item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
+                e.stopPropagation();
+                await this.app.editorUI.open(this.playerItem(video));
+                this.app.editorUI.toggleFullscreen();
+            });
+
+            // Play in fullscreen, without the dialog
+            item.querySelector('.tag-play-fullscreen').addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.app.playInFullscreen(this.playerItem(video));
+            });
 
             // Attach delete event listener
             item.querySelector('.tag-delete').addEventListener('click', async (e) => {
@@ -178,7 +220,7 @@ class FullVideoUI {
 
             // Attach click event to open video player
             item.addEventListener('click', (e) => {
-                if (e.target.closest('.tag-delete, .tag-settings')) return;
+                if (e.target.closest('.tag-delete, .tag-settings, .tag-item-actions')) return;
                 this.openFullVideoPlayer(video);
             });
         }
@@ -226,8 +268,12 @@ class FullVideoUI {
     }
 
     async openFullVideoPlayer(video) {
-        // Reuse the same video player logic as tags
-        const fullVideoData = {
+        await this.app.openVideoPlayer(this.playerItem(video));
+    }
+
+    /** A full video as the player and the Editor want it (like a tag). */
+    playerItem(video) {
+        return {
             clipId: video.sessionId,
             filename: video.filename || `${video.cameraName} - Full Recording`,
             timestamp: video.timestamp,
@@ -238,8 +284,6 @@ class FullVideoUI {
             fullVideoId: video.id,
             labels: video.labels || []
         };
-
-        await this.app.openVideoPlayer(fullVideoData);
     }
 
     updateFullVideosEmptyState() {

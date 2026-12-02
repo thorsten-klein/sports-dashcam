@@ -1174,6 +1174,154 @@ body {
     50% { opacity: 0.3; }
 }
 
+/* Fullscreen video of a tag or full video: our own bar (pin, stay open) */
+.fsc-wrapper {
+    position: relative;
+    background: #000000;
+}
+
+.fsc-wrapper video {
+    display: block;
+    width: 100%;
+}
+
+.fsc-wrapper:fullscreen {
+    width: 100%;
+    height: 100%;
+}
+
+/* The dialog gives the video a maximum height: not in fullscreen */
+.fsc-wrapper:fullscreen video {
+    width: 100% !important;
+    height: 100% !important;
+    max-height: none !important;
+    border-radius: 0 !important;
+    object-fit: contain;
+}
+
+.fsc-bar {
+    display: none;
+}
+
+.fsc-wrapper:fullscreen .fsc-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 24px max(32px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+    color: #ffffff;
+    transition: opacity 0.2s;
+}
+
+.fsc-wrapper.fsc-hidden .fsc-bar {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.fsc-bar button {
+    display: flex;
+    align-items: center;
+    padding: 4px;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: #ffffff;
+    cursor: pointer;
+}
+
+.fsc-bar .material-icons {
+    font-size: 26px;
+}
+
+.fsc-pin,
+.fsc-repeat {
+    opacity: 0.6;
+}
+
+.fsc-pin .material-icons {
+    transform: rotate(45deg);
+}
+
+.fsc-pin.active,
+.fsc-repeat.active,
+#mjpegRepeatBtn.active {
+    opacity: 1;
+    background: rgba(14, 165, 233, 0.35) !important;
+}
+
+.fsc-pin.active .material-icons {
+    transform: none;
+}
+
+.fsc-leave .material-icons {
+    font-size: 32px;
+}
+
+/* ✕ top right: close the player */
+.fsc-close {
+    display: none;
+}
+
+.fsc-wrapper:fullscreen .fsc-close {
+    position: absolute;
+    top: 12px;
+    right: max(12px, env(safe-area-inset-right));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    color: #ffffff;
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.fsc-wrapper.fsc-hidden .fsc-close {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.fsc-close .material-icons {
+    font-size: 28px;
+}
+
+/* "+5 s" in the middle after a jump */
+.fsc-flash {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding: 8px 16px;
+    border-radius: 20px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #ffffff;
+    font-size: 20px;
+    font-weight: 700;
+    pointer-events: none;
+}
+
+.fsc-flash.hidden {
+    display: none;
+}
+
+.fsc-time {
+    min-width: 90px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+.fsc-progress {
+    flex: 1;
+    accent-color: #ef4444;
+}
+
 /* Camera fullscreen, top middle: the tag buttons while recording */
 .timeshift-tags {
     position: absolute;
