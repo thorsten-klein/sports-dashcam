@@ -9,6 +9,8 @@
  */
 class EditorUI {
     static ITEM_KEY = 'sportsDashcam_editorItem';
+    static SMOOTH_AHEAD = 0.3;
+    static LOOP_KEY = 'sportsDashcam_editorLoop'; // s the bar may run before the video's clock
 
     constructor(app) {
         this.app = app;
@@ -48,8 +50,19 @@ class EditorUI {
         document.getElementById('editorExport').addEventListener('click', () => this.exportVideo());
         document.getElementById('editorExportFrame').addEventListener('click', () => this.exportFrame());
         document.getElementById('editorExportCancel').addEventListener('click', () => this.exporter.cancel());
-        this.speed.addEventListener('change', () => this.player.setSpeed(Number(this.speed.value)));
-        this.seekBar.addEventListener('input', () => this.seek(Number(this.seekBar.value), true));
+        // Jump to a freeze moment
+        this.jumpDialog = document.getElementById('editorJumpDialog');
+        document.getElementById('editorJumpTo').addEventListener('click', () => this.openJump());
+        document.getElementById('editorJumpClose').addEventListener('click', () => this.closeJump());
+        this.jumpDialog.addEventListener('click', (e) => { if (e.target === this.jumpDialog) this.closeJump(); });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && this.jumpDialog.classList.contains('active')) this.closeJump();
+        });
+        this.speed.addEventListener('change', () => {
+            this.player.setSpeed(Number(this.speed.value));
+            this.runner.speedChanged(); // a freeze held now goes faster or slower too
+        });
+        this.watchSeekBar(this.seekBar);
         this.fullscreenBtn = document.getElementById('editorFullscreen');
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
         this.stage = document.getElementById('editorStage');
@@ -62,7 +75,11 @@ class EditorUI {
             seek: document.getElementById('editorStageSeek')
         };
         this.stageBar.play.addEventListener('click', () => this.togglePlay());
-        this.stageBar.seek.addEventListener('input', () => this.seek(Number(this.stageBar.seek.value), true));
+        // Loop: at the end it starts over (kept for the next time)
+        this.loopBtns = [document.getElementById('editorLoop'), document.getElementById('editorStageLoop')];
+        this.loopBtns.forEach(btn => btn.addEventListener('click', () => this.setLoop(!this.loop)));
+        this.loop = localStorage.getItem(EditorUI.LOOP_KEY) === '1';
+        this.watchSeekBar(this.stageBar.seek);
         document.getElementById('editorStageExit').addEventListener('click', () => document.exitFullscreen().catch(() => {}));
         // Moving or tapping shows the controls; while playing they hide after a while
         ['pointermove', 'pointerdown'].forEach(name => this.stage.addEventListener(name, () => this.wakeStageBar()));
@@ -126,8 +143,9 @@ class EditorUI {
         this.player = EditorUI.createPlayer(clip, this.video, this.image, () => this.updateControls());
         this.runner = new FreezeRunner(this.player, () => this.drawing.effectiveFreezes(), (freeze, holding) => {
             this.freezeBadge.classList.toggle('hidden', !holding);
-            this.updateControls();
+            this.updateControls(); // the ticker moves the time on while it stands still
         });
+        this.setLoop(this.loop);
         this.video.classList.toggle('hidden', this.player instanceof MjpegEditorPlayer);
         this.image.classList.toggle('hidden', !(this.player instanceof MjpegEditorPlayer));
         this.drawing.load(item.clipId);
@@ -142,6 +160,8 @@ class EditorUI {
     }
 
     close() {
+        cancelAnimationFrame(this.tickFrame);
+        this.tickFrame = null;
         if (this.runner) this.runner.stop();
         if (this.player) this.player.destroy();
         this.player = null;
@@ -318,9 +338,32 @@ class EditorUI {
         this.saveItem(this.item);
     }
 
+    /** Loop on or off: the buttons show it, the runner starts over at the end. */
+    setLoop(on) {
+        this.loop = on;
+        localStorage.setItem(EditorUI.LOOP_KEY, on ? '1' : '0');
+        if (this.runner) this.runner.loop = on;
+        this.loopBtns.forEach(btn => {
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-pressed', String(on));
+            btn.title = on ? 'Loop on: click to stop the loop' : 'Play in a loop';
+        });
+    }
+
     togglePlay() {
-        if (this.runner.active) this.runner.stop();
-        else this.runner.play();
+        if (this.runner.active) {
+            // Paused in a freeze: the time stays where it is, Play holds only the rest
+            const runner = this.runner;
+            const inside = runner.holding !== null ? { time: runner.holdTime, into: runner.held() } : null;
+            runner.stop();
+            this.pendingInto = inside;
+            this.updateControls();
+            return;
+        }
+        // Paused inside a freeze (by the slider): only the rest of it
+        const inside = this.pendingInto;
+        this.pendingInto = null;
+        this.runner.play(inside ? { holdHere: true, heldBefore: inside.into } : {});
     }
 
     /** Stop playing (e.g. when the user leaves the Editor tab or starts to draw). */
@@ -330,6 +373,8 @@ class EditorUI {
 
     step(direction) {
         this.runner.stop();
+        this.runner.moved();
+        this.pendingInto = null;
         this.player.step(direction);
     }
 
@@ -340,27 +385,159 @@ class EditorUI {
     seek(time, playOn = false, holdHere = false) {
         const playing = this.runner.active;
         this.runner.stop();
+        this.runner.moved();
+        this.pendingInto = null;
         this.player.seek(time);
         if (playOn && playing) this.runner.play({ holdHere });
     }
 
+    // ── Time with the freeze moments ────────────────────────────────────────
+    // Each freeze moment stands still for its time, and the clock runs on.
+    // So the shown time and the total include the freeze times.
+
+    /** The freeze moments in time order, with their durations (s). */
+    timelineFreezes() {
+        return this.drawing.effectiveFreezes().sort((a, b) => a.time - b.time);
+    }
+
+    /** Video length plus all freeze times. */
+    totalTime() {
+        return (this.player ? this.player.duration : 0) + this.timelineFreezes().reduce((sum, f) => sum + f.duration, 0);
+    }
+
+    /** The shown time at video time `time`: with the freezes before it, and the one held now. */
+    shownTime(time = this.player.time) {
+        const runner = this.runner;
+        const same = (a, b) => a !== null && Math.abs(a - b) < 0.001;
+        let shown = time;
+        this.timelineFreezes().forEach(f => {
+            if (f.time < time - 0.001 || (runner && same(runner.doneTime, f.time))) shown += f.duration;
+            else if (runner && same(runner.holdTime, f.time)) shown += Math.min(runner.held(), f.duration);
+            else if (this.pendingInto && same(this.pendingInto.time, f.time) && same(time, f.time)) shown += this.pendingInto.into;
+        });
+        return shown;
+    }
+
+    /** Where a freeze moment starts on the shown timeline. */
+    shownStart(freeze) {
+        return freeze.time + this.timelineFreezes().filter(f => f.time < freeze.time - 0.001).reduce((sum, f) => sum + f.duration, 0);
+    }
+
+    /** The video time at shown time `shown`. In a freeze: its moment, and `inFreeze`. */
+    videoTimeAt(shown) {
+        let before = 0;
+        for (const f of this.timelineFreezes()) {
+            const start = f.time + before;
+            if (shown <= start) break;
+            if (shown < start + f.duration) return { time: f.time, inFreeze: true, into: shown - start };
+            before += f.duration;
+        }
+        const time = Math.max(0, shown - before);
+        const done = before > 0 && this.timelineFreezes().find(f => Math.abs(f.time - time) < 0.001);
+        if (done) return { time: done.time, inFreeze: true, into: done.duration };
+        return { time, inFreeze: false, into: 0 };
+    }
+
+    /**
+     * While playing, the shown time moves on with the real time, up to
+     * SMOOTH_AHEAD before the video's own clock: the video starts a moment
+     * late after a freeze, and MJPEG moves in frame steps. So the bar runs
+     * evenly. A jump (e.g. a seek) shows at once.
+     */
+    smoothTime(shown, active, duration) {
+        const now = performance.now();
+        const last = this.lastShown;
+        this.lastShown = null;
+        if (active && last) {
+            const guess = last.time + (now - last.at) / 1000 * (this.player.speed || 1);
+            if (guess > shown) shown = Math.min(guess, shown + EditorUI.SMOOTH_AHEAD, duration);
+        }
+        if (active) this.lastShown = { time: shown, at: now };
+        return shown;
+    }
+
+    /**
+     * A progress bar. Dragging it: playing stops, the picture shows the moment
+     * under the slider. Let go: it plays on if it played. Inside a freeze the
+     * slider stays where it is, and only the rest of the freeze is held.
+     */
+    watchSeekBar(bar) {
+        bar.addEventListener('pointerdown', () => {
+            if (!this.player || this.drag) return;
+            this.drag = { bar, wasPlaying: this.runner.active };
+            this.runner.stop();
+        });
+        bar.addEventListener('input', () => {
+            EditorUI.fill(bar);
+            if (this.drag) this.preview(Number(bar.value));
+            else this.seekShown(Number(bar.value)); // keys, or set by code
+        });
+        const end = () => { if (this.drag && this.drag.bar === bar) this.endDrag(Number(bar.value)); };
+        bar.addEventListener('change', end);
+        bar.addEventListener('pointerup', end);
+        bar.addEventListener('pointercancel', end);
+    }
+
+    /** Show the moment at shown time `shown` (no playing). */
+    preview(shown) {
+        const { time, inFreeze, into } = this.videoTimeAt(shown);
+        this.runner.moved();
+        if (this.drag && this.player.preview) this.player.preview(time);
+        else this.player.seek(time);
+        this.pendingInto = inFreeze ? { time, into } : null;
+        this.updateControls();
+    }
+
+    endDrag(shown) {
+        const { wasPlaying } = this.drag;
+        this.drag = null;
+        this.preview(shown);
+        if (wasPlaying) this.togglePlay(); // plays on, with the rest of a freeze it is in
+    }
+
+    /** Color the played part of a progress bar (CSS --fill). */
+    static fill(bar) {
+        const max = Number(bar.max);
+        bar.style.setProperty('--fill', `${max ? Number(bar.value) / max * 100 : 0}%`);
+    }
+
+    /** The progress bar moved without a drag (e.g. arrow keys): go there, play on if it played. */
+    seekShown(shown) {
+        const playing = this.runner.active;
+        this.runner.stop();
+        this.preview(shown);
+        if (playing) this.togglePlay();
+    }
+
     updateControls() {
         if (!this.player) return; // e.g. a late event from a closed video
-        const { time, duration } = this.player;
         const active = this.runner ? this.runner.active : false;
+        const duration = this.totalTime();
+        const time = this.smoothTime(this.shownTime(), active, duration);
         this.seekBar.max = duration || 0;
-        this.seekBar.value = time;
+        if (!this.drag || this.drag.bar !== this.seekBar) this.seekBar.value = time;
+        EditorUI.fill(this.seekBar);
         const frame = this.player.frameText ? ` · ${this.player.frameText}` : '';
         this.timeLabel.textContent = `${EditorUI.clock(time)} / ${EditorUI.clock(duration)}${frame}`;
         this.playBtn.querySelector('.material-icons').textContent = active ? 'pause' : 'play_arrow';
         this.playBtn.title = active ? 'Pause' : 'Play';
         // The same on the controls of the video fullscreen
         this.stageBar.seek.max = duration || 0;
-        this.stageBar.seek.value = time;
+        if (!this.drag || this.drag.bar !== this.stageBar.seek) this.stageBar.seek.value = time;
+        EditorUI.fill(this.stageBar.seek);
         this.stageBar.time.textContent = `${EditorUI.clock(time)} / ${EditorUI.clock(duration)}`;
         this.stageBar.play.querySelector('.material-icons').textContent = active ? 'pause' : 'play_arrow';
         this.stageBar.play.title = active ? 'Pause' : 'Play';
         if (!active) this.stage.classList.remove('idle'); // paused: controls stay
+        // Playing or frozen: the time and the bar move on each screen frame.
+        // The video itself tells its time only about 4 times a second.
+        if (active && !this.tickFrame) {
+            const tick = () => {
+                this.tickFrame = null;
+                if (this.runner && this.runner.active) this.updateControls();
+            };
+            this.tickFrame = requestAnimationFrame(tick);
+        }
         this.renderMarkers();
         this.drawing.render();
     }
@@ -369,14 +546,21 @@ class EditorUI {
 
     /** Marks on the timeline for each freeze moment (also on the one of the video fullscreen). */
     renderMarkers() {
-        const duration = this.player ? this.player.duration : 0;
+        const duration = this.player ? this.totalTime() : 0;
+        // Only when something changed: a marker made new between touch and
+        // click would lose the tap (this runs on each frame while playing)
+        const key = JSON.stringify([duration, this.drawing.freezes.map(f => [f.time, this.drawing.freezeDuration(f)])]);
+        if (key === this.markersKey && this.markers.childElementCount === (duration ? this.drawing.freezes.length : 0)) return;
+        this.markersKey = key;
         for (const markers of [this.markers, this.stageMarkers]) {
             markers.innerHTML = '';
             if (!duration) continue;
             this.drawing.freezes.forEach(freeze => {
                 const mark = document.createElement('button');
                 mark.className = 'editor-marker';
-                mark.style.left = `${(freeze.time / duration) * 100}%`;
+                // A bar from where it starts to where it ends (CSS: a minimum width)
+                mark.style.left = `${(this.shownStart(freeze) / duration) * 100}%`;
+                mark.style.width = `${(this.drawing.freezeDuration(freeze) / duration) * 100}%`;
                 mark.title = `Freeze at ${EditorUI.clock(freeze.time)} for ${this.drawing.freezeDuration(freeze)}s`;
                 mark.addEventListener('click', () => this.seek(freeze.time, true, true));
                 markers.appendChild(mark);
@@ -384,13 +568,27 @@ class EditorUI {
         }
     }
 
+    /** Jump to: a dialog with all freeze moments. A tap on a time jumps there. */
+    openJump() {
+        if (!this.player) return;
+        this.renderFreezes();
+        this.jumpDialog.classList.add('active');
+    }
+
+    closeJump() {
+        this.jumpDialog.classList.remove('active');
+    }
+
     /** List of freeze moments: jump there, change the time, remove. */
     renderFreezes() {
         this.freezeList.innerHTML = '';
+        document.getElementById('editorJumpEmpty').classList.toggle('hidden', this.drawing.freezes.length > 0);
+        const now = this.player ? this.player.time : null;
         this.drawing.freezes.forEach(freeze => {
             const drawings = this.drawing.visible(freeze.time).length;
             const row = document.createElement('div');
             row.className = 'editor-freeze';
+            row.classList.toggle('current', now !== null && Math.abs(freeze.time - now) < 0.01);
             row.innerHTML = `
                 <button class="editor-freeze-time" title="Go to this moment">${EditorUI.clock(freeze.time)}</button>
                 <span class="editor-freeze-drawings">${drawings} drawing${drawings !== 1 ? 's' : ''}</span>
@@ -403,7 +601,11 @@ class EditorUI {
                 <button class="icon-button editor-freeze-remove" title="Remove this freeze moment and its drawings">
                     <span class="material-icons">delete</span>
                 </button>`;
-            row.querySelector('.editor-freeze-time').addEventListener('click', () => this.seek(freeze.time));
+            // Jump there; playing goes on there, with the freeze first (like a marker)
+            row.querySelector('.editor-freeze-time').addEventListener('click', () => {
+                this.closeJump();
+                this.seek(freeze.time, true, true);
+            });
             row.querySelectorAll('.editor-freeze-step').forEach(button => {
                 button.addEventListener('click', () => {
                     // Start from the time it uses now (also "Default"), 0.5 s steps, 0.5 to 60 s
@@ -414,7 +616,9 @@ class EditorUI {
             row.querySelector('.editor-freeze-remove').addEventListener('click', () => this.drawing.removeFreeze(freeze));
             this.freezeList.appendChild(row);
         });
-        this.renderMarkers();
+        // The total time and the markers change with the freezes
+        if (this.player) this.updateControls();
+        else this.renderMarkers();
     }
 
     // ── Export ──────────────────────────────────────────────────────────────
@@ -491,7 +695,50 @@ class FreezeRunner {
         this.onFreeze = onFreeze;
         this.lastTime = player.time;
         this.holding = null;
+        this.holdTime = null;   // video time of the freeze held now
+        this.holdStart = 0;     // performance.now() when it began (or the speed changed)
+        this.heldBefore = 0;    // seconds held before that (at the earlier speed)
+        this.holdFreeze = null;
+        this.doneTime = null;   // video time of the freeze held last, to the end
         this.frame = null;
+    }
+
+    /**
+     * Seconds of the freeze held now that are done (0: none). In video
+     * seconds: at speed 2 it goes twice as fast, like the video.
+     */
+    held() {
+        if (this.holding === null) return 0;
+        return this.heldBefore + (performance.now() - this.holdStart) / 1000 * (this.player.speed || 1);
+    }
+
+    /** The speed changed: a freeze held now goes on at the new speed. */
+    speedChanged() {
+        if (this.holding === null) return;
+        this.heldBefore = this.held();
+        this.holdStart = performance.now();
+        this.scheduleHoldEnd();
+    }
+
+    scheduleHoldEnd() {
+        clearTimeout(this.holding);
+        const freeze = this.holdFreeze;
+        const left = Math.max(0, freeze.duration - this.heldBefore) / (this.player.speed || 1);
+        this.holding = setTimeout(() => {
+            this.holding = null;
+            this.holdTime = null;
+            this.holdFreeze = null;
+            this.doneTime = freeze.time;
+            // Play first: in between it would count as "not playing" (the bar would stop)
+            this.player.play();
+            this.watch();
+            this.onFreeze(freeze, false);
+        }, left * 1000);
+    }
+
+    /** The video moved by hand: the last held freeze is not "done" any more. */
+    moved() {
+        this.doneTime = null;
     }
 
     /** Playing, or standing still at a freeze moment. */
@@ -499,9 +746,20 @@ class FreezeRunner {
         return this.player.playing || this.holding !== null;
     }
 
-    /** Play from here. `holdHere`: also stop at a freeze moment right here. */
-    play({ holdHere = false } = {}) {
+    /**
+     * Play from here. A freeze moment right here is held first (e.g. one on
+     * the first frame). `holdHere: false`: not this one (it was just held).
+     * At the end: from the start again, with its freeze moments.
+     */
+    play({ holdHere = true, heldBefore = 0 } = {}) {
         this.cancelHold();
+        if (this.player.atEnd) {
+            this.player.seek(0);
+            holdHere = true;
+        }
+        if (holdHere) this.doneTime = null;
+        // A freeze right here that is partly done already (the slider was in it)
+        this.nextHeld = holdHere && heldBefore > 0 ? { time: this.player.time, held: heldBefore } : null;
         this.lastTime = holdHere ? this.player.time - 1 : this.player.time;
         this.player.play();
         this.watch();
@@ -516,7 +774,11 @@ class FreezeRunner {
     watch() {
         cancelAnimationFrame(this.frame);
         const tick = () => {
-            if (!this.player.playing) return; // paused or at the end
+            if (!this.player.playing) {
+                // At the end with the loop on: from the start again (with its freezes)
+                if (this.loop && this.player.atEnd) this.play();
+                return; // paused or at the end
+            }
             const time = this.player.time;
             const freeze = this.getFreezes().find(f => this.lastTime < f.time && f.time <= time + 0.001);
             this.lastTime = Math.max(this.lastTime, time);
@@ -530,12 +792,15 @@ class FreezeRunner {
         this.player.pause();
         this.player.seek(freeze.time);
         this.lastTime = freeze.time;
-        this.holding = setTimeout(() => {
-            this.holding = null;
-            this.onFreeze(freeze, false);
-            this.player.play();
-            this.watch();
-        }, freeze.duration * 1000);
+        this.holdTime = freeze.time;
+        this.holdFreeze = freeze;
+        this.holdStart = performance.now();
+        const partly = this.nextHeld && Math.abs(this.nextHeld.time - freeze.time) < 0.001;
+        this.heldBefore = partly ? Math.min(this.nextHeld.held, freeze.duration) : 0;
+        this.nextHeld = null;
+        this.doneTime = null;
+        this.holding = 0; // set by scheduleHoldEnd; not null: holding
+        this.scheduleHoldEnd();
         this.onFreeze(freeze, true);
     }
 
@@ -543,6 +808,8 @@ class FreezeRunner {
         if (this.holding === null) return;
         clearTimeout(this.holding);
         this.holding = null;
+        this.holdTime = null;
+        this.holdFreeze = null;
         this.onFreeze(null, false);
     }
 }
@@ -572,15 +839,39 @@ class VideoEditorPlayer {
         video.src = this.url;
     }
 
-    get time() { return this.video.currentTime || 0; }
+    get time() { return this.pendingSeek ?? (this.video.currentTime || 0); }
     get duration() { return Number.isFinite(this.video.duration) ? this.video.duration : this.knownDuration; }
     get playing() { return !this.video.paused; }
     get atEnd() { return this.video.ended || (this.duration > 0 && this.time >= this.duration - 0.05); }
 
     play() { this.video.play(); }
     pause() { this.video.pause(); }
-    seek(t) { this.video.currentTime = t; }
+    seek(t) {
+        this.pendingSeek = null;
+        this.video.currentTime = t;
+    }
+
+    /**
+     * Seek while the slider is dragged. A new seek during a running one
+     * stops the old one, so no picture shows until the drag stops. So:
+     * one seek at a time, and on 'seeked' the newest slider place.
+     */
+    preview(t) {
+        if (!this.video.seeking) {
+            this.seek(t);
+            return;
+        }
+        if (this.pendingSeek === null || this.pendingSeek === undefined) {
+            this.video.addEventListener('seeked', () => {
+                const next = this.pendingSeek;
+                this.pendingSeek = null;
+                if (next !== null && next !== undefined) this.preview(next);
+            }, { once: true });
+        }
+        this.pendingSeek = t;
+    }
     setSpeed(speed) { this.video.playbackRate = speed; }
+    get speed() { return this.video.playbackRate || 1; }
 
     step(direction) {
         this.pause();

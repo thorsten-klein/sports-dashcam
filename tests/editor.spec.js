@@ -70,6 +70,8 @@ const openInEditor = (page, clipId) => page.evaluate((id) => {
 }, clipId);
 
 const editorTime = (page) => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time);
+// The progress bar shows the time with the freezes: where video time `t` is on it
+const shownAt = (page, t) => page.evaluate((t) => String(Math.round(window.sportsDashcamApp.editorUI.shownTime(t) * 100) / 100), t);
 
 // Drag on the drawing canvas, from/to as parts (0..1) of the canvas.
 async function drag(page, from, to) {
@@ -225,7 +227,7 @@ test.describe('Editor', () => {
         expect(painted).toBe(true);
 
         // Other moment: nothing shows
-        await page.locator('#editorSeek').fill('1');
+        await page.locator('#editorSeek').fill(await shownAt(page, 1));
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.visible().length)).toBe(0);
         await page.locator('#editorSeek').fill('0.1');
 
@@ -244,8 +246,10 @@ test.describe('Editor', () => {
 
         // Removing the freeze moment (with its drawings) is one step too
         await expect(page.locator('#editorClear')).toHaveCount(0); // no extra "clear" button
+        await page.locator('#editorJumpTo').click(); // the list is in "Jump to"
         await page.locator('.editor-freeze-remove').click();
         await expect(page.locator('.editor-freeze')).toHaveCount(0);
+        await page.locator('#editorJumpClose').click(); // keys work again
         await page.keyboard.press('Control+z');
         await expect(count()).toHaveText('4 drawings');
         await page.keyboard.press('Control+Shift+Z');
@@ -346,10 +350,15 @@ test.describe('Editor', () => {
         await page.locator('#editorSeek').fill('0.5');
         await page.keyboard.press('f');
         await page.keyboard.press('f'); // same moment: no second one
-        await page.locator('#editorSeek').fill('1.5');
+        await page.locator('#editorSeek').fill(await shownAt(page, 1.5)); // after the freeze at 0.5
         await page.keyboard.press('f');
         await expect(page.locator('.editor-freeze')).toHaveCount(2);
         await expect(page.locator('.editor-freeze-time')).toHaveText(['0:00.50', '0:01.50']);
+        // The list is in the "Jump to" dialog; where the video stands is marked
+        await page.locator('#editorJumpTo').click();
+        await expect(page.locator('#editorJumpDialog')).toHaveClass(/active/);
+        await expect(page.locator('.editor-freeze').nth(1)).toHaveClass(/current/);
+        await expect(page.locator('.editor-freeze').first()).not.toHaveClass(/current/);
 
         // Freeze Duration: − Default +  (default 3 s, 0.5 s steps, at least 0.5 s)
         const first = page.locator('.editor-freeze').first();
@@ -367,12 +376,15 @@ test.describe('Editor', () => {
         await page.locator('.editor-freeze').nth(1).locator('[data-step="0.5"]').click();
         await expect(page.locator('.editor-freeze-value').nth(1)).toHaveText('3.5s');
         // A freeze with "Default" follows the default time
+        await page.locator('#editorJumpClose').click(); // keys work again
         await page.keyboard.press('Control+z');
         await page.evaluate(() => { window.sportsDashcamApp.settings.editorFreezeSeconds = 4; });
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.effectiveFreezes().map(f => f.duration))).toEqual([0.5, 4]);
 
-        // Jump by list and by timeline marker
+        // Jump by list (closes the dialog) and by timeline marker
+        await page.locator('#editorJumpTo').click();
         await page.locator('.editor-freeze-time').first().click();
+        await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
         await expect.poll(() => editorTime(page)).toBeCloseTo(0.5, 1);
         await page.locator('#editorMarkers .editor-marker').nth(1).click();
         await expect.poll(() => editorTime(page)).toBeCloseTo(1.5, 1);
@@ -380,6 +392,7 @@ test.describe('Editor', () => {
         // Remove one (and its drawings)
         await page.locator('[data-tool="line"]').click();
         await drag(page, [0.1, 0.1], [0.3, 0.1]);
+        await page.locator('#editorJumpTo').click();
         await page.locator('.editor-freeze-remove').nth(1).click();
         const left = await page.evaluate(() => {
             const d = window.sportsDashcamApp.editorUI.drawing;
@@ -390,6 +403,13 @@ test.describe('Editor', () => {
         // Last one removed: nothing saved for this video
         await page.locator('.editor-freeze-remove').click();
         expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_editor')))).toEqual({});
+        await expect(page.locator('#editorJumpEmpty')).toBeVisible(); // "No freeze moments yet"
+        // Escape and a click beside it close the dialog too
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
+        await page.locator('#editorJumpTo').click();
+        await page.locator('#editorJumpDialog').click({ position: { x: 5, y: 5 } });
+        await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
     });
 
     test('playback stops at a freeze moment for its time', async ({ page }) => {
@@ -682,7 +702,7 @@ test.describe('Editor tools and keys', () => {
         await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.resizeSelected(2)); // no selection: nothing
     });
 
-    test('toolbar: tools on the left, actions on the right; export below the freezes', async ({ page }) => {
+    test('toolbar: tools on the left, actions on the right; Jump to and export left of Speed', async ({ page }) => {
         await expect(page.locator('#editorFreeze')).toHaveCount(0); // F key instead
         const bar = await page.locator('#editorTools').boundingBox();
         const actions = await page.locator('.editor-tools-actions').boundingBox();
@@ -691,11 +711,21 @@ test.describe('Editor tools and keys', () => {
         expect(tools.x).toBeCloseTo(bar.x, 0);
         expect(actions.x + actions.width).toBeCloseTo(bar.x + bar.width, 0);
 
-        await page.keyboard.press('f');
-        const list = await page.locator('#editorFreezeList').boundingBox();
-        for (const id of ['#editorExportFrame', '#editorExport']) {
-            expect((await page.locator(id).boundingBox()).y).toBeGreaterThanOrEqual(list.y + list.height);
+        // In the controls row, in this order: Jump to, Export frame, Export video, Speed
+        const row = await page.locator('.editor-controls').boundingBox();
+        const xs = [];
+        for (const id of ['#editorJumpTo', '#editorExportFrame', '#editorExport', '#editorSpeed']) {
+            const box = await page.locator(id).boundingBox();
+            expect(box.y).toBeGreaterThanOrEqual(row.y);
+            expect(box.y + box.height).toBeLessThanOrEqual(row.y + row.height + 1);
+            xs.push(box.x);
         }
+        expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+        // The freeze list is not on the page any more (it is in "Jump to")
+        await page.keyboard.press('f');
+        await expect(page.locator('#editorJumpDialog .editor-freeze')).toHaveCount(1);
+        await expect(page.locator('#editorMain .editor-freeze')).toHaveCount(0);
+        await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
     });
 
     test('Remove next to the selected drawing deletes it', async ({ page }) => {
@@ -1019,9 +1049,10 @@ test.describe('Editor tools and keys', () => {
         await page.locator('#editorStagePlay').click();
         await expect.poll(active).toBe(false);
         await expect(page.locator('#editorStagePlay .material-icons')).toHaveText('play_arrow');
-        await page.locator('#editorStageSeek').fill('0.5');
+        // The bar and time count the 3 s freeze at 0 too (the drawing's)
+        await page.locator('#editorStageSeek').fill(await shownAt(page, 0.5));
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(0.5, 1);
-        await expect(page.locator('#editorStageTime')).toContainText('0:00.50 / 0:02.00');
+        await expect(page.locator('#editorStageTime')).toContainText('0:03.50 / 0:05.00');
         await page.evaluate(() => { const s = document.getElementById('editorSpeed'); s.value = '0.25'; s.dispatchEvent(new Event('change')); });
         await page.locator('#editorStagePlay').click();
         await expect(page.locator('#editorStage')).toHaveClass(/idle/, { timeout: 5000 });
@@ -1064,20 +1095,18 @@ test.describe('Editor tools and keys', () => {
         expect(info).toEqual({ w: 160, h: 90, drawn: true });
     });
 
-    test('the Editor tab scrolls', async ({ page }) => {
+    test('many freeze moments: the Jump to list scrolls', async ({ page }) => {
         await page.setViewportSize({ width: 800, height: 500 });
         await page.evaluate(() => {
             const d = window.sportsDashcamApp.editorUI.drawing;
             for (let i = 1; i <= 15; i++) d.addFreeze(i * 0.1);
         });
-        const scrolled = await page.evaluate(() => {
-            const editor = document.querySelector('#editorTabContent .editor');
-            editor.scrollTop = 10000;
-            return { canScroll: editor.scrollHeight > editor.clientHeight, top: editor.scrollTop };
-        });
-        expect(scrolled.canScroll).toBe(true);
-        expect(scrolled.top).toBeGreaterThan(0);
-        await expect(page.locator('.editor-freeze').last()).toBeInViewport();
+        await page.locator('#editorJumpTo').click();
+        const last = page.locator('.editor-freeze').last();
+        await last.scrollIntoViewIfNeeded();
+        await expect(last).toBeInViewport();
+        await last.locator('.editor-freeze-time').click(); // reachable
+        await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
     });
 });
 

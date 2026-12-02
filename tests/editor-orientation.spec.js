@@ -135,11 +135,15 @@ test.describe('Editor fullscreen turns the screen', () => {
         await expect(mark).toBeVisible();
         if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/editor-stage-markers.png` });
 
-        // In the middle of the bar, above it
+        // A bar from where the freeze starts (the bar counts the freeze time too), above it
         const bar = await page.locator('#editorStageSeek').boundingBox();
         const box = await mark.boundingBox();
         const middle = box.x + box.width / 2;
-        expect(Math.abs(middle - (bar.x + bar.width / 2))).toBeLessThan(12);
+        const at = await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI;
+            return ui.shownStart(ui.drawing.freezes[0]) / ui.totalTime();
+        });
+        expect(Math.abs(box.x - (bar.x + bar.width * at))).toBeLessThan(12);
         expect(box.y + box.height / 2).toBeLessThan(bar.y + 2);
         expect(box.y + box.height).toBeGreaterThan(bar.y - 12);
 
