@@ -418,6 +418,47 @@ test.describe('Camera video fullscreen', () => {
         await page.locator('#startRecordingBtn').click();
     });
 
+    test('the pin keeps the controls; kept for the next time', async ({ page }) => {
+        await enter(page);
+        const container = page.locator(`#video-container-${id}`);
+        const pin = page.locator('.timeshift-pin');
+        // The first button, at the left
+        expect(await page.locator('.timeshift-bar > *').first().getAttribute('class')).toBe('timeshift-pin');
+        await page.evaluate(() => { TimeshiftPlayer.HIDE_AFTER = 300; });
+        await pin.click();
+        await expect(pin).toHaveClass(/active/);
+        expect(await page.evaluate(() => localStorage.getItem('sportsDashcam_timeshiftPinned'))).toBe('1');
+        await page.waitForTimeout(600);
+        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+        // A tap does not hide them either
+        await tap(page, 'left', 1);
+        await page.waitForTimeout(600);
+        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+
+        // Next time: still pinned
+        await page.locator(`#fullscreen-${id}`).click();
+        await enter(page);
+        await expect(pin).toHaveClass(/active/);
+        // Unpinned: they hide again
+        await pin.click();
+        await expect(pin).not.toHaveClass(/active/);
+        await expect(container).toHaveClass(/timeshift-controls-hidden/);
+
+        // Storage broken: no error, not pinned
+        const broken = await page.evaluate(() => {
+            const get = Storage.prototype.getItem;
+            const set = Storage.prototype.setItem;
+            Storage.prototype.getItem = () => { throw new Error('no'); };
+            Storage.prototype.setItem = () => { throw new Error('no'); };
+            const stored = TimeshiftPlayer.storedPin();
+            window.sportsDashcamApp.cameraController.timeshift.setPinned(true);
+            Storage.prototype.getItem = get;
+            Storage.prototype.setItem = set;
+            return stored;
+        });
+        expect(broken).toBe(false);
+    });
+
     test('MJPEG: a gap or a newer seek', async ({ page }) => {
         // Frames 100 s ago and 10 s ago, nothing in between
         await addFrames(page, [100000, 10000]);

@@ -1094,6 +1094,27 @@ body {
     align-items: center;
 }
 
+/* Pin: the controls stay. Lit when on. */
+.timeshift-pin {
+    opacity: 0.6;
+    border-radius: 50%;
+    padding: 4px;
+}
+
+.timeshift-pin .material-icons {
+    font-size: 20px;
+    transform: rotate(45deg);
+}
+
+.timeshift-pin.active {
+    opacity: 1;
+    background: rgba(14, 165, 233, 0.35) !important;
+}
+
+.timeshift-pin.active .material-icons {
+    transform: none;
+}
+
 .timeshift-time {
     min-width: 48px;
     font-variant-numeric: tabular-nums;

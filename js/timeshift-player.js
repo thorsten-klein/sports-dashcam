@@ -14,6 +14,7 @@
 class TimeshiftPlayer {
     static TAP_WINDOW = 300;    // ms to wait for one more tap
     static HIDE_AFTER = 3000;   // ms until the controls hide
+    static PIN_KEY = 'sportsDashcam_timeshiftPinned';
     static AHEAD = 20000;       // ms of video to have loaded ahead
     static KEEP = 30000;        // ms of played video to keep in memory
     static FREE_STEP = 10000;   // ms; free played video in steps this big
@@ -48,6 +49,7 @@ class TimeshiftPlayer {
             <div class="timeshift-taps"></div>
             <div class="timeshift-flash hidden"></div>
             <div class="timeshift-bar">
+                <button class="timeshift-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
                 <button class="timeshift-play" title="Pause"><span class="material-icons">pause</span></button>
                 <span class="timeshift-time">LIVE</span>
                 <input class="timeshift-progress" type="range" min="0" max="1" step="100" value="1" aria-label="Position">
@@ -61,12 +63,16 @@ class TimeshiftPlayer {
         this.timeEl = this.layer.querySelector('.timeshift-time');
         this.progress = this.layer.querySelector('.timeshift-progress');
         this.liveBtn = this.layer.querySelector('.timeshift-live');
+        this.pinBtn = this.layer.querySelector('.timeshift-pin');
+        this.pinned = TimeshiftPlayer.storedPin();
 
         // No click here may reach the video box (it shows error details)
         this.layer.addEventListener('click', (e) => e.stopPropagation());
         this.layer.querySelector('.timeshift-taps').addEventListener('click', (e) => this.onTap(e));
         this.playBtn.addEventListener('click', () => this.togglePlay());
         this.liveBtn.addEventListener('click', () => this.goLive());
+        this.pinBtn.addEventListener('click', () => this.setPinned(!this.pinned));
+        this.setPinned(this.pinned);
         this.progress.addEventListener('input', () => this.seekTo(Number(this.progress.value)));
         this.video.addEventListener('timeupdate', () => this.onVideoTime());
         this.video.addEventListener('ended', () => this.onFileEnd());
@@ -121,7 +127,29 @@ class TimeshiftPlayer {
         }, TimeshiftPlayer.TAP_WINDOW);
     }
 
+    /** Pinned: the controls stay (no hiding, also not with a tap). Kept for the next time. */
+    setPinned(on) {
+        this.pinned = on;
+        this.pinBtn.classList.toggle('active', on);
+        this.pinBtn.title = on ? 'Pinned: tap to let the controls hide again' : 'Pin: the controls stay';
+        try {
+            localStorage.setItem(TimeshiftPlayer.PIN_KEY, on ? '1' : '');
+        } catch (error) {
+            // Only a convenience
+        }
+        this.showControls();
+    }
+
+    static storedPin() {
+        try {
+            return localStorage.getItem(TimeshiftPlayer.PIN_KEY) === '1';
+        } catch (error) {
+            return false;
+        }
+    }
+
     toggleControls() {
+        if (this.pinned) return;
         if (this.container.classList.contains('timeshift-controls-hidden')) {
             this.showControls();
         } else {
@@ -133,7 +161,7 @@ class TimeshiftPlayer {
     showControls() {
         this.container.classList.remove('timeshift-controls-hidden');
         clearTimeout(this.hideTimer);
-        if (this.playing) {
+        if (this.playing && !this.pinned) {
             this.hideTimer = setTimeout(() => this.container.classList.add('timeshift-controls-hidden'),
                 TimeshiftPlayer.HIDE_AFTER);
         }
