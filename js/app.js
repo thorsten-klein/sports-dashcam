@@ -961,10 +961,10 @@ class SportsDashcamApp {
             wrapper.appendChild(video);
             video.controls = false;
             controls = new FullscreenControls(wrapper, video, () => document.exitFullscreen().catch(() => {}), async () => {
-                // Close the player, then the same video in the Editor, in fullscreen
+                // Close the player, then the same video in the Editor, in fullscreen.
+                // Closing the Editor goes back to the list.
                 await done();
-                await this.editorUI.open(tag);
-                this.editorUI.toggleFullscreen();
+                await this.editorUI.openFrom(tag, tag.isFullVideo ? 'fullVideos' : 'tags');
             });
         }
         const target = mjpeg || wrapper;

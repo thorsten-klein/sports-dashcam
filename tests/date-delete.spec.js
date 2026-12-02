@@ -82,7 +82,7 @@ test.describe('Date Delete Functionality', () => {
     await page.evaluate((t) => window.sportsDashcamApp.editorUI.open(t, { show: false }), tag);
 
     // Click on the name in the player: rename
-    await page.locator(`#tag-${tag.id}`).click({ position: { x: 300, y: 20 } });
+    await page.locator(`#tag-${tag.id} .tag-details`).click();
     await page.locator('#videoPlayerTitle .player-title-name').click();
     await expect(page.locator('#modalInput')).toHaveValue('today-1');
     await page.locator('#modalInput').fill('Corner kick');
@@ -118,7 +118,7 @@ test.describe('Date Delete Functionality', () => {
     await page.locator('#fullVideosTab').click();
     const older = new Date(2026, 10, 27, 23, 30).getTime();
     const id = `fullvideo_cam1_${older}`;
-    await page.locator(`#fullvideo-${id}`).click({ position: { x: 20, y: 20 } });
+    await page.locator(`#fullvideo-${id} .tag-details`).click();
     await page.locator('#videoPlayerTitle .player-title-name').click();
     await page.locator('#modalInput').fill('Second half');
     await page.locator('#modalInput').press('Enter');

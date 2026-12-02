@@ -116,7 +116,7 @@ test.describe('Import videos as tags', () => {
         await expect(page.locator('#fullVideosList .tag-item')).toHaveCount(2);
 
         // Plays
-        await page.locator('#fullVideosList .tag-item').first().click({ position: { x: 20, y: 20 } });
+        await page.locator('#fullVideosList .tag-item .tag-details').first().click();
         await expect(page.locator('#videoPlayer')).toBeVisible();
         await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
         // Full videos have no tag category badge

@@ -223,6 +223,18 @@ class EditorUI {
     }
 
     /**
+     * Open a video in the Editor, in fullscreen, from a list (`tab`, e.g.
+     * 'tags'). When the Editor's fullscreen ends, the app goes back there.
+     */
+    async openFrom(item, tab) {
+        await this.open(item);
+        this.returnTab = tab;
+        await this.toggleFullscreen();
+        // No fullscreen (not allowed): nothing to go back from
+        if (document.fullscreenElement !== this.main) this.returnTab = null;
+    }
+
+    /**
      * Fullscreen (it does not start playing). Again (or Escape): back.
      * `element`: the Editor (tools, picture, controls; the default) or only the
      * picture with the drawings (this.stage): then a tap plays or pauses.
@@ -250,6 +262,12 @@ class EditorUI {
 
     updateFullscreenButton() {
         const on = document.fullscreenElement === this.main;
+        // Opened from a list (openFrom) and the Editor's fullscreen ended: back to the list
+        if (this.returnTab && !this.main.contains(document.fullscreenElement)) {
+            const tab = this.returnTab;
+            this.returnTab = null;
+            this.app.switchTab(tab);
+        }
         // In fullscreen: an X closes it
         this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'close' : 'open_in_full';
         this.fullscreenBtn.title = on ? 'Close fullscreen' : 'Play in fullscreen';

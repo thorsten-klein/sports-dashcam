@@ -40,7 +40,7 @@ test.describe('Labels', () => {
 
     async function openTag(page, name) {
         await page.locator('#tagsTab').click();
-        await tagItem(page, name).click({ position: { x: 300, y: 20 } });
+        await tagItem(page, name).locator('.tag-details').click();
         await expect(page.locator('#playerLabelInput')).toBeVisible();
     }
 
@@ -104,7 +104,7 @@ test.describe('Labels', () => {
 
     test('full videos get labels and their own filter', async ({ page }) => {
         await page.locator('#fullVideosTab').click();
-        await page.locator('#fullVideosList .tag-item').first().click({ position: { x: 300, y: 20 } });
+        await page.locator('#fullVideosList .tag-item .tag-details').first().click();
         await addLabel(page, 'match');
         await expect(page.locator('.player-labels .label-chip')).toHaveText(['match×']);
         // Suggestions include labels of tags and full videos

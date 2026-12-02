@@ -96,7 +96,7 @@ test.describe('Editor', () => {
 
         await addWebmTag(page, { sound: false });
         await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item').first().click({ position: { x: 300, y: 20 } });
+        await page.locator('#tagsList .tag-item .tag-details').first().click();
         await page.locator('#openInEditor').click();
         await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
         await expect(page.locator('#editorTab')).toHaveClass(/active/);

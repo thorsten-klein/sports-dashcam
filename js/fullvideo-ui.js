@@ -119,28 +119,7 @@ class FullVideoUI {
                         ${Utils.notesRow(video.notes)}
                     </div>
                 </div>
-                <div class="tag-item-actions">
-                    <button class="tag-open-editor" title="Open in the Editor, in fullscreen">
-                        <span class="material-icons">video_settings</span>
-                    </button>
-                    <button class="tag-play-fullscreen" title="Play in fullscreen">
-                        <span class="material-icons">play_arrow</span>
-                    </button>
-                </div>
             `;
-
-            // Open in the Editor (switches to the Editor tab), in fullscreen
-            item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
-                e.stopPropagation();
-                await this.app.editorUI.open(this.playerItem(video));
-                this.app.editorUI.toggleFullscreen();
-            });
-
-            // Play in fullscreen, without the dialog
-            item.querySelector('.tag-play-fullscreen').addEventListener('click', (e) => {
-                e.stopPropagation();
-                this.app.playInFullscreen(this.playerItem(video));
-            });
 
             // Don't attach click event for in-progress videos
         return item;
@@ -160,6 +139,10 @@ class FullVideoUI {
                 <div class="tag-content">
                     <div class="tag-header">
                         <div class="tag-title" title="${Utils.escapeHtml(video.filename || video.cameraName)}">${Utils.escapeHtml(video.filename || video.cameraName)}</div>
+                        <button class="tag-details" title="Details: all about this video">
+                            <span class="material-icons">info</span>
+                            <span>Details</span>
+                        </button>
                         <button class="tag-settings" title="Settings: name, field, notes">
                             <span class="material-icons">settings</span>
                         </button>
@@ -185,9 +168,7 @@ class FullVideoUI {
                 <div class="tag-item-actions">
                     <button class="tag-open-editor" title="Open in the Editor, in fullscreen">
                         <span class="material-icons">video_settings</span>
-                    </button>
-                    <button class="tag-play-fullscreen" title="Play in fullscreen">
-                        <span class="material-icons">play_arrow</span>
+                        <span>Open in Editor</span>
                     </button>
                 </div>
             `;
@@ -195,14 +176,13 @@ class FullVideoUI {
             // Open in the Editor (switches to the Editor tab), in fullscreen
             item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
                 e.stopPropagation();
-                await this.app.editorUI.open(this.playerItem(video));
-                this.app.editorUI.toggleFullscreen();
+                await this.app.editorUI.openFrom(this.playerItem(video), 'fullVideos');
             });
 
-            // Play in fullscreen, without the dialog
-            item.querySelector('.tag-play-fullscreen').addEventListener('click', (e) => {
+            // Details: the player dialog with all the information
+            item.querySelector('.tag-details').addEventListener('click', (e) => {
                 e.stopPropagation();
-                this.app.playInFullscreen(this.playerItem(video));
+                this.openFullVideoPlayer(video);
             });
 
             // Attach delete event listener
@@ -218,10 +198,10 @@ class FullVideoUI {
                 this.app.itemSettings.open(video, true);
             });
 
-            // Attach click event to open video player
+            // A click on the item plays it in fullscreen (not on its buttons)
             item.addEventListener('click', (e) => {
-                if (e.target.closest('.tag-delete, .tag-settings, .tag-item-actions')) return;
-                this.openFullVideoPlayer(video);
+                if (e.target.closest('.tag-delete, .tag-settings, .tag-details, .tag-item-actions')) return;
+                this.app.playInFullscreen(this.playerItem(video));
             });
         }
 

@@ -553,52 +553,57 @@ body {
     gap: 6px;
 }
 
-.tag-open-editor,
-.tag-play-fullscreen {
-    position: relative;
-    width: 44px;
-    height: 44px;
-    padding: 0;
+.tag-open-editor {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 12px 0 8px;
     border: none;
     border-radius: 8px;
     background: rgba(14, 165, 233, 0.15);
     color: var(--primary-light);
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
 }
 
-.tag-open-editor:hover,
-.tag-play-fullscreen:hover {
+.tag-open-editor:hover {
     background: rgba(14, 165, 233, 0.35);
 }
 
-/* A fullscreen frame with a small icon inside: Editor or Play */
-/* "Fullscreen": four corner marks around the icon, drawn with CSS */
-.tag-open-editor::before,
-.tag-play-fullscreen::before {
-    --corner: 9px;
-    --stroke: 2.5px;
-    content: '';
-    position: absolute;
-    inset: 5px;
-    background:
-        linear-gradient(currentColor, currentColor) top left / var(--corner) var(--stroke),
-        linear-gradient(currentColor, currentColor) top left / var(--stroke) var(--corner),
-        linear-gradient(currentColor, currentColor) top right / var(--corner) var(--stroke),
-        linear-gradient(currentColor, currentColor) top right / var(--stroke) var(--corner),
-        linear-gradient(currentColor, currentColor) bottom left / var(--corner) var(--stroke),
-        linear-gradient(currentColor, currentColor) bottom left / var(--stroke) var(--corner),
-        linear-gradient(currentColor, currentColor) bottom right / var(--corner) var(--stroke),
-        linear-gradient(currentColor, currentColor) bottom right / var(--stroke) var(--corner);
-    background-repeat: no-repeat;
-    pointer-events: none;
+.tag-open-editor .material-icons {
+    font-size: 22px;
 }
 
-.tag-open-editor .material-icons,
-.tag-play-fullscreen .material-icons {
-    font-size: 22px;
+/* Details: in the title row, icon and text, no box */
+.tag-details {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 40px;
+    margin: -8px 0;
+    padding: 0 6px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--on-surface-variant);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.tag-details .material-icons {
+    font-size: 20px;
+}
+
+@media (hover: hover) {
+    .tag-details:hover {
+        background: var(--surface-variant);
+        color: var(--on-surface);
+    }
 }
 
 .tag-item:hover {

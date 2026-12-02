@@ -104,7 +104,7 @@ test.describe('Modal dialog', () => {
             app.tagUI.updateTagsEmptyState();
         });
         await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item').first().click({ position: { x: 300, y: 20 } });
+        await page.locator('#tagsList .tag-item .tag-details').first().click();
         await expect(page.locator('#videoPlayerDialog')).toHaveClass(/active/);
 
         // Cancel: the tag stays
