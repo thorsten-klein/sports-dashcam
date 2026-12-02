@@ -844,10 +844,16 @@ test.describe('Phone camera (PC side)', () => {
         await expect.poll(() => page.locator('#cameraSettingsPreview').evaluate(c => [c.width, c.height])).toEqual([480, 270]);
     });
 
-    test('settings dialog hides the URL for phone cameras and saves the name', async ({ page }) => {
+    test('settings dialog shows the full phone link below the name and saves the name', async ({ page }) => {
         const camera = await addPhoneCamera(page);
         await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
-        await expect(page.locator('#editCameraUrlGroup')).toBeHidden();
+        await expect(page.locator('#editCameraUrlLabel')).toHaveText('Phone link');
+        await expect(page.locator('#editCameraLink')).toHaveText(camera.url);
+        await expect(page.locator('#editCameraUrl')).toBeHidden();
+        await expect(page.locator('#editCameraUrlHint')).toBeHidden();
+        // The whole link fits: it wraps instead of being cut off
+        const box = await page.locator('#editCameraLink').evaluate(el => [el.scrollWidth, el.clientWidth]);
+        expect(box[0]).toBeLessThanOrEqual(box[1]);
         await page.locator('#editCameraName').fill('Corner');
         await page.locator('#saveCameraSettings').click();
         const saved = await page.evaluate((id) => window.sportsDashcamApp.cameraManager.getCamera(id), camera.id);
@@ -968,7 +974,7 @@ test.describe('Phone camera (PC side)', () => {
         expect(states).toEqual({ oldClosed: true, current: true, nextClosed: true });
     });
 
-    test('URL cameras have no Resolution or Frame rate option', async ({ page }) => {
+    test('URL cameras have no Resolution or Frame rate option; their URL can be edited', async ({ page }) => {
         await page.locator('#addFirstCamera').click();
         await page.locator('#cameraName').fill('Ip');
         await page.locator('#sourceUrlBtn').click();
@@ -977,6 +983,10 @@ test.describe('Phone camera (PC side)', () => {
         const camera = await page.evaluate(() => window.sportsDashcamApp.cameraManager.getAllCameras()[0]);
         await page.locator(`#camera-${camera.id} [data-action="settings"]`).click();
         await expect(page.locator('#editCameraResolutionGroup')).toBeHidden();
+        await expect(page.locator('#editCameraUrlLabel')).toHaveText('Stream URL');
+        await expect(page.locator('#editCameraUrl')).toHaveValue('http://localhost:8900/stream');
+        await expect(page.locator('#editCameraUrlHint')).toBeVisible();
+        await expect(page.locator('#editCameraLink')).toBeHidden();
     });
 
     test('shows a message when PeerJS cannot load', async ({ page }) => {

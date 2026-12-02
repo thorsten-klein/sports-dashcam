@@ -722,9 +722,10 @@
                     <input type="text" id="editCameraName" placeholder="e.g., Front Door Camera" required>
                 </div>
                 <div class="form-group" id="editCameraUrlGroup">
-                    <label for="editCameraUrl">Stream URL</label>
+                    <label for="editCameraUrl" id="editCameraUrlLabel">Stream URL</label>
                     <input type="url" id="editCameraUrl" placeholder="http://192.168.1.100:8080/video" required>
-                    <small class="form-hint">Supported formats: MJPEG, MP4, HLS (HTTP/HTTPS)</small>
+                    <small class="form-hint" id="editCameraUrlHint">Supported formats: MJPEG, MP4, HLS (HTTP/HTTPS)</small>
+                    <div class="camera-link hidden" id="editCameraLink"></div>
                 </div>
                 <div class="hidden" id="editCameraResolutionGroup">
                 <div class="form-row">

@@ -26,7 +26,14 @@ class CameraController {
         // Populate fields with current camera data
         document.getElementById('editCameraName').value = camera.name;
         document.getElementById('editCameraUrl').value = camera.url;
-        document.getElementById('editCameraUrlGroup').classList.toggle('hidden', this.isPhoneCamera(camera));
+        // Phone cameras: the fixed link in full, as text that wraps
+        const phone = this.isPhoneCamera(camera);
+        document.getElementById('editCameraUrlLabel').textContent = phone ? 'Phone link' : 'Stream URL';
+        document.getElementById('editCameraUrl').classList.toggle('hidden', phone);
+        document.getElementById('editCameraUrlHint').classList.toggle('hidden', phone);
+        const link = document.getElementById('editCameraLink');
+        link.textContent = phone ? camera.url : '';
+        link.classList.toggle('hidden', !phone);
         // Phone cameras: the size the phone sends
         document.getElementById('editCameraResolutionGroup').classList.toggle('hidden', !this.isPhoneCamera(camera));
         document.getElementById('editCameraResolution').value = String(camera.resolution || PhoneSender.DEFAULT_SETTINGS.height);
