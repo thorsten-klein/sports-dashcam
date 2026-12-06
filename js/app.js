@@ -792,6 +792,7 @@ class SportsDashcamApp {
         const buttons = [...document.querySelectorAll('#playerTagButtons .player-tag-btn')];
         const pressed = buttons.find(b => b.textContent === label);
         buttons.forEach(b => { b.disabled = true; });
+        if (pressed) pressed.textContent = `${label} 0%`; // at once, before the first progress
         this.showToast(`Recording scene ${label}...`);
         try {
             return await SceneRecorder.record(blob, from, to, (part) => {
