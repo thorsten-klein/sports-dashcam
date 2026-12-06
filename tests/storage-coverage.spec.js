@@ -23,8 +23,8 @@ test.describe('Storage and Manager Coverage', () => {
       // Query chunks in range [now - 4000, now - 2000] -> should return only chunk2
       const inRange = await cm.getRecordingChunks(camId, now - 4000, now - 2000);
 
-      // Clean old recordings older than 2.5s -> should delete chunk1 and chunk2, keep chunk3
-      await cm.cleanOldRecordings(2500);
+      // Delete the pieces up to 2.5 s ago -> deletes chunk1 and chunk2, keeps chunk3
+      await cm.deleteRecordings(camId, now - 2500);
       const afterClean = await cm.getRecordingChunks(camId, now - 6000, now);
 
       // Clear all recordings
@@ -38,7 +38,7 @@ test.describe('Storage and Manager Coverage', () => {
       const noDbStore = await cm.storeRecordingChunk(camId, new Blob(['x']), now);
       const noDbGetChunks = await cm.getRecordingChunks(camId, 0, now);
       const noDbGetClip = await cm.getClip('clip1');
-      const noDbClean = await cm.cleanOldRecordings(1000);
+      const noDbClean = await cm.deleteRecordings(camId, now);
 
       let noDbStoreClipError = null;
       try {
@@ -148,7 +148,7 @@ test.describe('Storage and Manager Coverage', () => {
     expect(res.countAfterClear).toBe(0);
   });
 
-  test('FullVideoManager: duplicate in-progress, update completed, remove incomplete, clearAll', async ({ page }) => {
+  test('FullVideoManager: duplicate in-progress, update completed, mark interrupted, clearAll', async ({ page }) => {
     const res = await page.evaluate(() => {
       const fvm = window.sportsDashcamApp.fullVideoManager;
       fvm.clearAll();
@@ -169,9 +169,14 @@ test.describe('Storage and Manager Coverage', () => {
         mimeType: 'video/webm'
       });
 
-      // Add an incomplete video and remove incomplete recordings
+      // An interrupted recording stays, as lost
       fvm.addInProgressRecording('cam2', 'Cam 2', startTime + 1000);
-      const removedCount = fvm.removeIncompleteRecordings();
+      const cut = fvm.getInterrupted();
+      const removedCount = cut.length;
+      const lost = fvm.markLost(cut[0].id);
+      const again = fvm.getInterrupted().length; // nothing left
+      const missing = fvm.markLost('no-such-video');
+      const count = fvm.getCount();
 
       const clearResult1 = fvm.clearAll();
       const clearResult2 = fvm.clearAll(); // already empty
@@ -181,6 +186,11 @@ test.describe('Storage and Manager Coverage', () => {
         updateMissing,
         updatedDuration: updated.duration,
         removedCount,
+        again,
+        missing,
+        lostType: lost.type,
+        lostRecording: lost.isRecording,
+        count,
         clearResult1,
         clearResult2
       };
@@ -190,6 +200,11 @@ test.describe('Storage and Manager Coverage', () => {
     expect(res.updateMissing).toBe(null);
     expect(res.updatedDuration).toBe(12);
     expect(res.removedCount).toBe(1);
+    expect(res.again).toBe(0);
+    expect(res.missing).toBe(null);
+    expect(res.lostType).toBe('lost');
+    expect(res.lostRecording).toBe(false);
+    expect(res.count).toBe(2);
     expect(res.clearResult1).toBe(true);
     expect(res.clearResult2).toBe(false);
   });

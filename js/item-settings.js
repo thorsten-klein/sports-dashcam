@@ -58,11 +58,10 @@ class ItemSettingsDialog {
     }
 
     renderCategories() {
-        const count = this.app.settings.tagLabelCount || 4;
         this.categories.innerHTML = '';
-        Object.entries(SportsDashcamApp.TAG_COLORS).forEach(([label, color], index) => {
-            // Categories beyond the set count only if this tag uses one
-            if (index >= count && label !== this.record.label) return;
+        Object.entries(SportsDashcamApp.TAG_COLORS).forEach(([label, color]) => {
+            // Letters switched off only if this tag uses one
+            if (!this.app.isTagEnabled(label) && label !== this.record.label) return;
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'player-tag-btn' + (label === this.label ? ' current' : '');

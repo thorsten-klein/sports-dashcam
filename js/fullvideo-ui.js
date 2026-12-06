@@ -9,11 +9,12 @@ class FullVideoUI {
         this.cacheManager = app.cacheManager;
         this.fullVideosList = document.getElementById('fullVideosList');
         this.fullVideosEmpty = document.getElementById('fullVideosEmpty');
+        this.recovering = new Set(); // ids of recordings being made from their pieces
     }
 
     loadFullVideos() {
-        // Clean up any incomplete recordings from previous interrupted sessions
-        this.fullVideoManager.removeIncompleteRecordings();
+        // Recordings cut off when the page closed: they are made again from their pieces
+        this.fullVideoManager.getInterrupted().forEach(v => this.recovering.add(v.id));
 
         // Clear existing content
         this.fullVideosList.innerHTML = '';
@@ -38,13 +39,46 @@ class FullVideoUI {
         });
 
         this.updateFullVideosEmptyState();
+        this.markLostVideos(fullVideos.filter(v => !this.recovering.has(v.id)));
 
         // Generate missing thumbnails for full videos
         fullVideos.forEach(video => {
-            if (!video.thumbnail) {
+            if (!video.thumbnail && video.type !== 'lost') {
                 this.app.tagUI.generateMissingThumbnail(video, 'fullvideo');
             }
         });
+    }
+
+    /** Show the videos whose file is missing as lost: they cannot play. */
+    async markLostVideos(videos) {
+        for (const video of videos) {
+            try {
+                if (await this.cacheManager.hasClip(video.sessionId || video.id)) continue;
+            } catch (error) {
+                console.warn('Could not check video:', error);
+                continue;
+            }
+            const item = document.getElementById(`fullvideo-${video.id}`);
+            if (item) FullVideoUI.showLost(item);
+        }
+    }
+
+    /** Mark an item as lost: only Delete works. */
+    static showLost(item) {
+        if (item.classList.contains('video-lost')) return;
+        item.classList.add('video-lost');
+        item.querySelectorAll('.tag-details, .tag-settings, .tag-item-actions').forEach(el => el.remove());
+        const note = document.createElement('div');
+        note.className = 'tag-info-row video-lost-note';
+        note.innerHTML = '<span class="material-icons">error_outline</span><span>Video lost: it was not saved</span>';
+        // In place of the length and size, which are not right
+        const sizeRow = [...item.querySelectorAll('.tag-info-row')].find(row => row.textContent.includes('timer'));
+        if (sizeRow) sizeRow.replaceWith(note);
+        else item.querySelector('.tag-info').prepend(note);
+        // No playing: a click does nothing (except on Delete)
+        item.addEventListener('click', (e) => {
+            if (!e.target.closest('.tag-delete')) e.stopImmediatePropagation();
+        }, true);
     }
 
     renderFullVideo(video, isInProgress = false) {
@@ -86,9 +120,10 @@ class FullVideoUI {
 
         if (isInProgress || video.isRecording) {
             // In-progress recording
-            durationText = 'Recording...';
+            const saving = this.recovering.has(video.id);
+            durationText = saving ? 'Saving...' : 'Recording...';
             typeText = 'Recording';
-            sizeText = 'In Progress';
+            sizeText = saving ? 'Recovered' : 'In Progress';
 
             item.innerHTML = `
                 <div class="tag-thumbnail">

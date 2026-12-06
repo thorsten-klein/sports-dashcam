@@ -126,19 +126,19 @@ class FullVideoManager extends LocalStorageRepository {
         return this.fullVideos.length;
     }
 
-    /**
-     * Remove incomplete recordings (e.g., from interrupted sessions)
-     */
-    removeIncompleteRecordings() {
-        const beforeCount = this.fullVideos.length;
-        this.fullVideos = this.fullVideos.filter(v => !v.isRecording && v.type !== 'in-progress');
-        const afterCount = this.fullVideos.length;
+    /** Recordings still "in progress": at page start, the page closed while they ran. */
+    getInterrupted() {
+        return this.fullVideos.filter(v => v.isRecording || v.type === 'in-progress');
+    }
 
-        if (beforeCount !== afterCount) {
-            this.saveToStorage();
-        }
-
-        return beforeCount - afterCount;
+    /** Its video could not be saved. Keep it, as lost, so it is clear what happened. */
+    markLost(videoId) {
+        const video = this.fullVideos.find(v => v.id === videoId);
+        if (!video) return null;
+        video.isRecording = false;
+        video.type = 'lost';
+        this.saveToStorage();
+        return video;
     }
 
     /**

@@ -199,10 +199,10 @@ test.describe('Tag scenes from full videos', () => {
         expect(r.filename).toMatch(/-at-3s$/);
     });
 
-    test('a video without an MP4 index is recorded again, and the buttons follow the label count', async ({ page }) => {
+    test('a video without an MP4 index is recorded again, and the buttons follow the tag letters', async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            app.settings.tagLabelCount = 6;
+            app.settings.enabledTags = ['A', 'B', 'C', 'D', 'E', 'F'];
             // A 5 s WebM. No sound: headless Firefox (no sound device) stalls
             // the second video with sound. (A fragmented MP4 is cut directly.)
             const mimeType = 'video/webm';

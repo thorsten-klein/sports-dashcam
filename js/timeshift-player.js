@@ -62,7 +62,10 @@ class TimeshiftPlayer {
                 <button class="timeshift-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
                 <button class="timeshift-play" title="Pause"><span class="material-icons">pause</span></button>
                 <span class="timeshift-time">LIVE</span>
-                <input class="timeshift-progress" type="range" min="0" max="1" step="100" value="1" aria-label="Position">
+                <div class="timeshift-track">
+                    <input class="timeshift-progress" type="range" min="0" max="1" step="100" value="1" aria-label="Position">
+                    <div class="timeshift-markers"></div>
+                </div>
                 <button class="timeshift-live" title="Go to live">LIVE</button>
             </div>`;
         this.container.appendChild(this.layer);
@@ -77,6 +80,7 @@ class TimeshiftPlayer {
         this.recordBtn = this.layer.querySelector('.timeshift-record');
         this.titleEl = this.layer.querySelector('.timeshift-title');
         this.tagsEl = this.layer.querySelector('.timeshift-tags');
+        this.markersEl = this.layer.querySelector('.timeshift-markers');
         // Like the Record button of the top bar (hidden in fullscreen): all cameras
         this.recordBtn.addEventListener('click', () => this.app.recordingController.toggleRecordingAll());
         this.pinned = TimeshiftPlayer.storedPin();
@@ -120,9 +124,18 @@ class TimeshiftPlayer {
         this.container.classList.remove('timeshift-controls-hidden');
     }
 
-    /** Start (ms) of the running recording, or null: nothing to rewind. */
+    /**
+     * How far back rewinding goes (ms), or null: nothing to rewind.
+     * The recording's start, also across its parts, but not further back
+     * than the rewind limit (Settings; 0: no limit).
+     */
     get oldest() {
-        return this.app.recordingStartTimes.get(this.cameraId) ?? null;
+        const start = this.app.recordingStartTimes.get(this.cameraId);
+        if (start === undefined) return null;
+        const recorder = this.app.videoRecorders.get(this.cameraId);
+        const first = Math.min(start, recorder?.startedAt ?? start);
+        const limitMs = (this.app.settings.timeshiftMinutes || 0) * 60000;
+        return limitMs > 0 ? Math.max(first, Date.now() - limitMs) : first;
     }
 
     /** Collect taps; act when no more tap comes. */
@@ -575,6 +588,7 @@ class TimeshiftPlayer {
         // so it is not drawn again over the video 4 times a second.
         const oldest = this.oldest;
         TimeshiftPlayer.setProp(this.progress, 'disabled', oldest === null);
+        this.renderMarkers(oldest, now);
         if (oldest === null) {
             TimeshiftPlayer.setProp(this.progress, 'min', '0');
             TimeshiftPlayer.setProp(this.progress, 'max', '1');
@@ -584,6 +598,44 @@ class TimeshiftPlayer {
         this.progress.min = oldest;
         this.progress.max = now;
         this.progress.value = this.live ? now : this.position;
+    }
+
+    /** Where a tag's scene starts (ms): the time before the tag, before its moment. */
+    static tagStart(tag, settings) {
+        const before = tag.preTagDuration ?? settings.preTagDuration;
+        return tag.tagTimestamp - before * 1000;
+    }
+
+    /**
+     * A marker on the bar at each tag of this camera that can be rewound to.
+     * A tap jumps to the start of the tag.
+     */
+    renderMarkers(oldest, now) {
+        const tags = oldest === null ? [] : this.app.tagManager.getAllTags()
+            .filter(t => t.cameraId === this.cameraId && t.tagTimestamp >= oldest && t.tagTimestamp <= now);
+        const key = tags.map(t => `${t.id}${t.label}`).join();
+        if (this.markersEl.dataset.key !== key) {
+            this.markersEl.dataset.key = key;
+            this.markersEl.innerHTML = '';
+            tags.forEach(tag => {
+                const marker = document.createElement('button');
+                marker.className = 'timeshift-marker';
+                marker.dataset.time = tag.tagTimestamp;
+                marker.title = `Tag ${tag.label || 'A'}: jump to its start`;
+                SportsDashcamApp.paintTag(marker, tag.label || 'A');
+                marker.addEventListener('click', () => {
+                    this.flash(`Tag ${tag.label || 'A'}`);
+                    this.seekTo(TimeshiftPlayer.tagStart(tag, this.app.settings));
+                });
+                this.markersEl.appendChild(marker);
+            });
+        }
+        // Their place moves as the bar grows
+        const span = Math.max(1, now - oldest);
+        this.markersEl.querySelectorAll('.timeshift-marker').forEach(marker => {
+            const share = (Number(marker.dataset.time) - oldest) / span;
+            TimeshiftPlayer.setProp(marker.style, 'left', `calc(8px + (100% - 16px) * ${share.toFixed(4)})`);
+        });
     }
 
     /** Change a text only when it is new: each change is drawn again. */
@@ -621,18 +673,26 @@ class TimeshiftPlayer {
      */
     renderTags(recording) {
         this.tagsEl.classList.toggle('hidden', !recording);
-        const count = this.app.settings.tagLabelCount || 4;
-        if (this.tagsEl.childElementCount === count) return;
+        const labels = this.app.settings.enabledTags;
+        if (this.tagsEl.dataset.labels === labels.join('')) return;
+        this.tagsEl.dataset.labels = labels.join('');
         this.tagsEl.innerHTML = '';
-        Object.entries(SportsDashcamApp.TAG_COLORS).slice(0, count).forEach(([label, color]) => {
+        labels.forEach(label => {
+            const color = SportsDashcamApp.TAG_COLORS[label];
             const button = document.createElement('button');
             button.className = 'timeshift-tag';
             button.textContent = label;
             button.style.backgroundColor = color;
             button.title = `Tag ${label}`;
             button.addEventListener('click', () => {
-                this.app.recordingController.tagAllRecordingCameras(label);
-                this.flash(`Tagged ${label}`);
+                // Rewound: tag the moment shown, not the live one
+                if (this.live) {
+                    this.app.recordingController.tagAllRecordingCameras(label);
+                    this.flash(`Tagged ${label}`);
+                } else {
+                    this.app.recordingController.tagAllRecordingCameras(label, this.position);
+                    this.flash(`Tagged ${label} at −${TimeshiftPlayer.format(Date.now() - this.position)}`);
+                }
             });
             this.tagsEl.appendChild(button);
         });

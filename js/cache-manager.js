@@ -4,7 +4,7 @@
 class CacheManager {
     constructor() {
         this.dbName = 'SportsDashcamDB';
-        this.version = 3; // 2: store "thumbnails"; 3: recordings by camera and time
+        this.version = 4; // 2: store "thumbnails"; 3: recordings by camera and time; 4: store "handles"
         this.db = null;
     }
 
@@ -52,6 +52,11 @@ class CacheManager {
                 // Thumbnails of tags and full videos (too big for localStorage)
                 if (!db.objectStoreNames.contains('thumbnails')) {
                     db.createObjectStore('thumbnails', { keyPath: 'key' });
+                }
+
+                // Folders the user picked (they cannot go into localStorage)
+                if (!db.objectStoreNames.contains('handles')) {
+                    db.createObjectStore('handles', { keyPath: 'key' });
                 }
 
             };
@@ -143,14 +148,58 @@ class CacheManager {
         return this._req(store.delete(`${list}:${id}`));
     }
 
+    /** A stored folder handle, or null. */
+    async getHandle(key) {
+        const record = await this._req(this.db.transaction(['handles'], 'readonly').objectStore('handles').get(key));
+        return record ? record.handle : null;
+    }
+
+    putHandle(key, handle) {
+        return this._req(this.db.transaction(['handles'], 'readwrite').objectStore('handles').put({ key, handle }));
+    }
+
+    deleteHandle(key) {
+        return this._req(this.db.transaction(['handles'], 'readwrite').objectStore('handles').delete(key));
+    }
+
     /**
      * Store a tagged clip
      */
     async storeClip(clipId, cameraId, data, metadata) {
         if (!this.db) return Promise.reject(new Error('Database not initialized'));
 
-        const store = this.db.transaction(['clips'], 'readwrite').objectStore('clips');
-        await this._req(store.put({ id: clipId, cameraId, data, metadata, timestamp: Date.now() }));
+        await this._putSafely({ id: clipId, cameraId, data, metadata, timestamp: Date.now() });
+    }
+
+    /**
+     * Store a clip record and wait until it is on disk. Chrome reports a
+     * write as done before that, unless asked for "strict". A tablet that
+     * kills the page right after could lose the video, but keep its list entry.
+     */
+    _putSafely(record) {
+        const transaction = this.db.transaction(['clips'], 'readwrite', { durability: 'strict' });
+        transaction.objectStore('clips').put(record);
+        return new Promise((resolve, reject) => {
+            transaction.oncomplete = () => resolve();
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error || new Error('Storing the video was aborted'));
+        });
+    }
+
+    /** Is the clip stored? */
+    async hasClip(clipId) {
+        if (!this.db) return false;
+        return (await this._req(this.db.transaction(['clips'], 'readonly').objectStore('clips').count(clipId))) > 0;
+    }
+
+    /**
+     * Ask the browser to keep our data when space gets low. Without this,
+     * it may delete it. True: the data is kept.
+     */
+    async persist() {
+        if (!navigator.storage || !navigator.storage.persist) return false;
+        if (await navigator.storage.persisted()) return true;
+        return navigator.storage.persist();
     }
 
     /**
@@ -162,28 +211,28 @@ class CacheManager {
     }
 
     /**
-     * Delete old recording chunks (keep only recent data)
+     * Delete the recording pieces of a camera up to `upTo` (ms).
+     * Called when a recording is saved: its pieces are not needed any more.
      */
-    async cleanOldRecordings(maxAge = 3600000) {
+    async deleteRecordings(cameraId, upTo) {
+        return this._deleteRecordings('cameraTime', IDBKeyRange.bound([cameraId, 0], [cameraId, upTo]));
+    }
+
+    /** Delete the recording pieces of all cameras older than `time` (ms). */
+    async deleteRecordingsBefore(time) {
+        return this._deleteRecordings('timestamp', IDBKeyRange.upperBound(time, true));
+    }
+
+    async _deleteRecordings(indexName, range) {
         if (!this.db) return;
-        const cutoffTime = Date.now() - maxAge;
-
+        const index = this.db.transaction(['recordings'], 'readwrite').objectStore('recordings').index(indexName);
+        const request = index.openCursor(range);
         return new Promise((resolve, reject) => {
-            const transaction = this.db.transaction(['recordings'], 'readwrite');
-            const store = transaction.objectStore('recordings');
-            const index = store.index('timestamp');
-
-            const range = IDBKeyRange.upperBound(cutoffTime);
-            const request = index.openCursor(range);
-
-            request.onsuccess = (event) => {
-                const cursor = event.target.result;
-                if (cursor) {
-                    cursor.delete();
-                    cursor.continue();
-                } else {
-                    resolve();
-                }
+            request.onsuccess = () => {
+                const cursor = request.result;
+                if (!cursor) return resolve();
+                cursor.delete();
+                cursor.continue();
             };
             request.onerror = () => reject(request.error);
         });
@@ -196,7 +245,7 @@ class CacheManager {
 
     /** Store a whole clip record (used when opening a project). */
     async putClip(record) {
-        await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').put(record));
+        await this._putSafely(record);
     }
 
     async clearClips() {

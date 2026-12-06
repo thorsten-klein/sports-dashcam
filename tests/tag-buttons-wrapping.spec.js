@@ -1,4 +1,4 @@
-const { test, expect } = require('./test-config');
+const { test, expect, setTagCount } = require('./test-config');
 
 test.describe('Tag Buttons Wrapping', () => {
   test.beforeEach(async ({ page }) => {
@@ -17,7 +17,7 @@ test.describe('Tag Buttons Wrapping', () => {
   test('should allow tag buttons to wrap to multiple lines', async ({ page }) => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('10');
+    await setTagCount(page, 10);
     await page.locator('#saveSettings').click();
 
     // Wait for settings dialog to close
@@ -53,7 +53,7 @@ test.describe('Tag Buttons Wrapping', () => {
   test('should center wrapped tag buttons', async ({ page }) => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('10');
+    await setTagCount(page, 10);
     await page.locator('#saveSettings').click();
 
     // Wait for settings dialog to close
@@ -89,7 +89,7 @@ test.describe('Tag Buttons Wrapping', () => {
   test('should constrain container width to match main-content', async ({ page }) => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('10');
+    await setTagCount(page, 10);
     await page.locator('#saveSettings').click();
 
     // Wait for settings dialog to close
@@ -128,7 +128,7 @@ test.describe('Tag Buttons Wrapping', () => {
 
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('10');
+    await setTagCount(page, 10);
     await page.locator('#saveSettings').click();
 
     // Wait for settings dialog to close
@@ -170,7 +170,7 @@ test.describe('Tag Buttons Wrapping', () => {
   test('should maintain gap between buttons when wrapped', async ({ page }) => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('10');
+    await setTagCount(page, 10);
     await page.locator('#saveSettings').click();
 
     // Wait for settings dialog to close
@@ -210,7 +210,7 @@ test.describe('Tag Buttons Wrapping', () => {
 
     // Set tag label count to 4 (should easily fit in one line)
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('4');
+    await setTagCount(page, 4);
     await page.locator('#saveSettings').click();
 
     // Add a camera
@@ -251,7 +251,7 @@ test.describe('Tag Buttons Wrapping', () => {
 
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('10');
+    await setTagCount(page, 10);
     await page.locator('#saveSettings').click();
 
     // Wait for settings dialog to close

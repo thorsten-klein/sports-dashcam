@@ -5,9 +5,13 @@
  * It always collects (the last MAX lines). Settings → Developer → "Error log
  * on screen" shows them in a box over the app. The Developer tab lists them
  * all, with Copy and Clear.
+ *
+ * The lines are kept in localStorage: after a crash or a reload they are
+ * still there (a tablet may close the page while it sleeps).
  */
 const DevLog = {
     MAX: 200,       // lines kept
+    KEY: 'sportsDashcam_devLog',
     SHOWN: 6,       // lines in the box on screen
     lines: [],
     box: null,
@@ -17,6 +21,7 @@ const DevLog = {
     install() {
         if (this.installed) return;
         this.installed = true;
+        this.load();
         ['warn', 'error'].forEach(level => {
             const original = console[level].bind(console);
             console[level] = (...args) => {
@@ -34,6 +39,7 @@ const DevLog = {
         const text = args.map(a => DevLog.describe(a)).filter(Boolean).join(' ');
         this.lines.push(`${time} ${level === 'error' ? 'ERROR' : 'WARN'} ${text}`);
         if (this.lines.length > this.MAX) this.lines.shift();
+        this.save();
         this.render();
         this.listeners.forEach(fn => fn());
     },
@@ -58,8 +64,31 @@ const DevLog = {
 
     clear() {
         this.lines = [];
+        this.save();
         this.render();
         this.listeners.forEach(fn => fn());
+    },
+
+    /** The lines of earlier pages, then a line for this page load. */
+    load() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(this.KEY) || '[]');
+            if (Array.isArray(saved)) this.lines = saved.slice(-this.MAX);
+        } catch (error) {
+            this.lines = [];
+        }
+        if (this.lines.length) {
+            const now = new Date();
+            this.lines.push(`--- Page loaded ${now.toDateString()} ${now.toTimeString().slice(0, 8)} ---`);
+        }
+    },
+
+    save() {
+        try {
+            localStorage.setItem(this.KEY, JSON.stringify(this.lines));
+        } catch (error) {
+            // Storage full: the lines stay in memory
+        }
     },
 
     /** Call `fn` when the lines change. */

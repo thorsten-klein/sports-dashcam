@@ -22,8 +22,8 @@ class HotkeyController {
         const container = document.getElementById('tagHotkeysList');
         container.innerHTML = '';
 
-        // Get the current tag count from the input (for real-time updates)
-        const currentTagCount = parseInt(this.app.tagLabelCountInput.value) || this.app.settings.tagLabelCount;
+        // The letters switched on, as chosen in the dialog right now
+        const enabledTags = this.app.settingsController.currentTags();
 
         // Remove duplicates by creating a unique key for each hotkey
         const uniqueHotkeys = [];
@@ -55,13 +55,13 @@ class HotkeyController {
             container.appendChild(empty);
         } else {
             uniqueHotkeys.forEach(hotkey => {
-                const item = this.createHotkeyItem(hotkey, currentTagCount);
+                const item = this.createHotkeyItem(hotkey, enabledTags);
                 container.appendChild(item);
             });
         }
     }
 
-    createHotkeyItem(hotkey, currentTagCount = null) {
+    createHotkeyItem(hotkey, enabledTags = this.app.settings.enabledTags) {
         const hotkeyIndex = this.app.settings.hotkeys.indexOf(hotkey);
 
         const item = document.createElement('div');
@@ -80,10 +80,8 @@ class HotkeyController {
 
         tagColumn.appendChild(tagBadge);
 
-        // Check if tag is disabled based on current tag count
-        const tagCount = currentTagCount !== null ? currentTagCount : this.app.settings.tagLabelCount;
-        const allEnabledTags = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].slice(0, tagCount);
-        const isEnabled = allEnabledTags.includes(hotkey.tagLabel);
+        // Its tag letter switched off: the hotkey does nothing
+        const isEnabled = enabledTags.includes(hotkey.tagLabel);
 
         if (!isEnabled) {
             const disabledBadge = document.createElement('span');
@@ -140,9 +138,8 @@ class HotkeyController {
         const badgesContainer = document.getElementById('tagChangeBadges');
         badgesContainer.innerHTML = '';
 
-        // Get the current tag count from the input (for real-time updates)
-        const currentTagCount = parseInt(this.app.tagLabelCountInput.value) || this.app.settings.tagLabelCount;
-        const allTags = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].slice(0, currentTagCount);
+        // The letters switched on, as chosen in the dialog right now
+        const allTags = this.app.settingsController.currentTags();
 
         allTags.forEach(tag => {
             const badge = document.createElement('div');
@@ -224,20 +221,14 @@ class HotkeyController {
         this.removeTagChangeMenuListeners();
     }
 
+    /** A hotkey or gesture fired: tag with its letter, if that letter is on. */
+    tagWith(hotkey) {
+        const label = hotkey.tagLabel || 'A';
+        if (this.app.isTagEnabled(label)) this.app.tagAllRecordingCameras(label);
+    }
+
     getTagColor(tagLabel) {
-        const colors = {
-            'A': '#F44336',
-            'B': '#2196F3',
-            'C': '#4CAF50',
-            'D': '#FF9800',
-            'E': '#9C27B0',
-            'F': '#00BCD4',
-            'G': '#FFEB3B',
-            'H': '#E91E63',
-            'I': '#795548',
-            'J': '#607D8B'
-        };
-        return colors[tagLabel] || '#9E9E9E';
+        return SportsDashcamApp.TAG_COLORS[tagLabel] || '#9E9E9E';
     }
 
     renderHotkeysList() {
@@ -249,9 +240,8 @@ class HotkeyController {
         const tagSelector = document.getElementById('tagSelector');
         tagSelector.innerHTML = '';
 
-        // Get the current value from the input field (not saved settings)
-        const currentTagCount = parseInt(this.app.tagLabelCountInput.value) || this.app.settings.tagLabelCount;
-        const allTags = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].slice(0, currentTagCount);
+        // The letters chosen in the dialog right now (not the saved settings)
+        const allTags = this.app.settingsController.currentTags();
 
         // Track selected tag (default to first tag)
         if (!this.selectedTagForHotkey || !allTags.includes(this.selectedTagForHotkey)) {
@@ -727,7 +717,7 @@ class HotkeyController {
                         if (this.app.isLocked) {
                             this.app.showLockScreenGestureInfo(`Hotkey detected: ${this.app.formatHotkeyDisplay(hotkey)}`);
                         }
-                        this.app.tagAllRecordingCameras();
+                        this.tagWith(hotkey);
                     }
                 }
             });
@@ -825,7 +815,7 @@ class HotkeyController {
                             if (this.app.isLocked) {
                                 this.app.showLockScreenGestureInfo(`Gesture detected: ${detectedGestureName} - Tagging`);
                             }
-                            this.app.tagAllRecordingCameras();
+                            this.tagWith(hotkey);
                         }
                     }
                 });

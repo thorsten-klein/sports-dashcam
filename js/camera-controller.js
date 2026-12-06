@@ -1182,7 +1182,8 @@ class CameraController {
         this.lockOrientation(cameraId);
     }
 
-    leaveVideoFullscreen() {
+    /** `keepPage`: the page stays in fullscreen (e.g. for the Editor). */
+    leaveVideoFullscreen({ keepPage = false } = {}) {
         const cameraId = this.videoFullscreenId;
         this.videoFullscreenId = null;
         this.timeshift.close();
@@ -1198,7 +1199,7 @@ class CameraController {
             this.orientationLocked = false;
             Utils.unlockOrientation();
         }
-        if (this.ownsPageFullscreen) {
+        if (this.ownsPageFullscreen && !keepPage) {
             this.ownsPageFullscreen = false;
             if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         }
@@ -1563,7 +1564,8 @@ class CameraController {
             },
             onCapabilities: (caps) => this.setPhoneCapabilities(camera.id, caps),
             onTurned: (turned, before) => this.onPhoneTurned(camera.id, turned, before),
-            onPhoneSettings: (values) => this.onPhoneSettings(camera.id, values)
+            onPhoneSettings: (values) => this.onPhoneSettings(camera.id, values),
+            onStopped: () => this.onPhoneStopped(camera.id)
         };
 
         const handover = this.handover.get(camera.peerId);
@@ -1651,6 +1653,19 @@ class CameraController {
     }
 
     /** The phone went away. Wait for it to come back. */
+    /**
+     * Stop was tapped on the phone. If it is the only camera recording,
+     * stop the recording (the full video is saved). Other cameras recording:
+     * they go on, and so does this one's recording when the phone comes back.
+     */
+    onPhoneStopped(cameraId) {
+        const recording = [...this.app.videoRecorders.entries()].filter(([, r]) => r.isRecording).map(([id]) => id);
+        if (recording.length === 1 && recording[0] === cameraId) {
+            this.app.recordingController.toggleRecording(cameraId);
+            this.app.showToast('Phone stopped: recording stopped');
+        }
+    }
+
     onPhoneStreamEnd(cameraId) {
         if (this.app.cameraConnections.get(cameraId) === false) return;
         const camera = this.app.cameraManager.getCamera(cameraId);

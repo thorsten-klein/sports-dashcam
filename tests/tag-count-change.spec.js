@@ -1,4 +1,4 @@
-const { test, expect } = require('./test-config');
+const { test, expect, setTagCount } = require('./test-config');
 
 test.describe('Tag Count Change', () => {
   test.beforeEach(async ({ page }) => {
@@ -30,7 +30,7 @@ test.describe('Tag Count Change', () => {
 
     // Change tag count to 8 in General Settings
     await page.locator('#generalSettingsTab').click();
-    await page.locator('#tagLabelCount').fill('8');
+    await setTagCount(page, 8);
 
     // Switch to Hotkeys tab
     await page.locator('#hotkeySettingsTab').click();
@@ -79,7 +79,7 @@ test.describe('Tag Count Change', () => {
 
     // Change tag count to 4 in General Settings
     await page.locator('#generalSettingsTab').click();
-    await page.locator('#tagLabelCount').fill('4');
+    await setTagCount(page, 4);
 
     // Switch to Hotkeys tab
     await page.locator('#hotkeySettingsTab').click();

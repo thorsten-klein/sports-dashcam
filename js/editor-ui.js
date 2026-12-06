@@ -247,12 +247,16 @@ class EditorUI {
      * Open a video in the Editor, in fullscreen, from a list (`tab`, e.g.
      * 'tags'). When the Editor's fullscreen ends, the app goes back there.
      */
-    async openFrom(item, tab) {
+    async openFrom(item, tab, then = null) {
         await this.open(item);
         this.returnTab = tab;
+        this.returnThen = then; // after going back, e.g. into the camera fullscreen
         await this.toggleFullscreen();
         // No fullscreen (not allowed): nothing to go back from
-        if (document.fullscreenElement !== this.main) this.returnTab = null;
+        if (document.fullscreenElement !== this.main) {
+            this.returnTab = null;
+            this.returnThen = null;
+        }
     }
 
     /**
@@ -286,8 +290,11 @@ class EditorUI {
         // Opened from a list (openFrom) and the Editor's fullscreen ended: back to the list
         if (this.returnTab && !this.main.contains(document.fullscreenElement)) {
             const tab = this.returnTab;
+            const then = this.returnThen;
             this.returnTab = null;
+            this.returnThen = null;
             this.app.switchTab(tab);
+            if (then) then();
         }
         // In fullscreen: an X closes it
         this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'close' : 'open_in_full';

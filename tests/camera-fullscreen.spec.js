@@ -592,6 +592,44 @@ test.describe('Camera video fullscreen', () => {
         await expect(page.locator(`#video-container-${id}`)).toHaveClass(/camera-fullscreen/);
         await expect(page.locator('.timeshift-tags')).toBeVisible();
 
+        // Rewound: a tag is for the moment shown, not the live one
+        await page.waitForTimeout(3000); // some recording to go back in
+        // Rewound 2.5 s (the player is paused there); tap C at once
+        const at = await page.evaluate(() => {
+            const player = window.sportsDashcamApp.cameraController.timeshift;
+            player.position = Date.now() - 2500;
+            player.playing = false;
+            const position = player.position;
+            player.tagsEl.querySelectorAll('.timeshift-tag')[2].click();
+            return position;
+        });
+        await expect(page.locator('.timeshift-flash')).toHaveText(/^Tagged C at −0:0[2-3]$/);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'C')?.tagTimestamp)).toBe(at);
+        // Its clip is made at once: the time after the tag is recorded already
+        await expect.poll(() => page.evaluate(async () => {
+            const tag = window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'C');
+            return Boolean(await window.sportsDashcamApp.cacheManager.getClip(tag.clipId));
+        }), { timeout: 3000 }).toBe(true);
+        await page.evaluate(() => { window.sportsDashcamApp.cameraController.timeshift.position = null; });
+
+        // A marker on the bar for each tag; a tap jumps to the start of the tag
+        const markers = page.locator('.timeshift-marker');
+        await expect(markers).toHaveCount(2);
+        const jump = await page.evaluate(() => {
+            const player = window.sportsDashcamApp.cameraController.timeshift;
+            const tag = window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'C');
+            const calls = [];
+            player.seekTo = (time) => calls.push(time);
+            player.markersEl.querySelector(`[data-time="${tag.tagTimestamp}"]`).click();
+            delete player.seekTo;
+            return { calls, start: tag.tagTimestamp - tag.preTagDuration * 1000 };
+        });
+        expect(jump.calls).toEqual([jump.start]);
+        await expect(page.locator('.timeshift-flash')).toHaveText('Tag C');
+
+        // The toast after a tag has a button: open the tag in the Editor
+        await expect(page.locator('#toastAction')).toHaveText('Open in Editor');
+
         await record.click();
         await expect(record).toContainText('Record');
         await expect(title.locator('.timeshift-rec-text')).toBeHidden();
@@ -907,5 +945,51 @@ test.describe('Camera video fullscreen', () => {
         await page.locator('#startRecordingBtn').click();
         await expect(bar).toBeHidden();
         expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--tag-bar-height').trim())).toBe('0px');
+    });
+});
+
+test.describe('Open a new tag in the Editor from the toast', () => {
+    test('the Editor opens the tag; closing it goes back to the camera fullscreen at the tag start', async ({ page }) => {
+        await page.goto('/');
+        await page.evaluate(() => localStorage.clear());
+        await page.reload();
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        const id = await page.evaluate(() => {
+            const app = window.sportsDashcamApp;
+            app.settings.postTagDuration = 0; // the clip is cut at once
+            const camera = app.cameraManager.addCamera('Cam', 'http://localhost:8900/stream');
+            app.cameraController.renderCamera(camera);
+            app.cameraController.updateEmptyState();
+            return camera.id;
+        });
+        await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.cameraReady.get(i), id)).toBe(true);
+        await page.evaluate((i) => window.sportsDashcamApp.cameraController.toggleVideoFullscreen(i), id);
+        await page.locator('.timeshift-record').click();
+        await page.waitForTimeout(2500);
+        await page.locator('.timeshift-tag').first().click();
+
+        const action = page.locator('#toastAction');
+        await expect(action).toHaveText('Open in Editor');
+        await action.click();
+        await expect(page.locator('#editorTabContent')).toBeVisible();
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.item?.clipId)).toMatch(/^clip_/);
+        expect(await page.evaluate(() => window.sportsDashcamApp.cameraController.videoFullscreenId)).toBe(null);
+
+        // Close the Editor's fullscreen: back in the camera fullscreen, at the tag's start
+        const back = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const tag = app.tagManager.getAllTags()[0];
+            const done = new Promise(resolve => document.addEventListener('fullscreenchange', resolve, { once: true }));
+            if (document.fullscreenElement) await document.exitFullscreen();
+            else app.editorUI.updateFullscreenButton(); // no real fullscreen here: same path
+            await done.catch(() => {});
+            await new Promise(r => setTimeout(r, 300));
+            const player = app.cameraController.timeshift;
+            return { camera: app.cameraController.videoFullscreenId, position: player && player.position, start: tag.tagTimestamp - tag.preTagDuration * 1000 };
+        });
+        expect(back.camera).toBe(id);
+        expect(Math.abs(back.position - back.start)).toBeLessThan(1500);
+        await page.locator('.timeshift-record').click();
     });
 });

@@ -22,6 +22,10 @@ const PhoneCamera = {
     PEERJS_URL: 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
     QRCODE_URL: 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js',
     RETRY_MS: 3000,
+    // Self-healing: the phone starts sending again after this long without
+    // a working link; the PC checks the link this often.
+    HEAL_MS: 15000,
+    RECONNECT_MS: 10000,
     MAX_BITRATE: 8000000, // 8 Mbps, fine on local Wi-Fi
     NO_TURN: { rotation: 0, mirrored: false },
     // The link never came up: mostly the phone is on mobile internet.
@@ -34,6 +38,20 @@ const PhoneCamera = {
      * A turn is "rotate by rotation, after mirroring" (like the CSS
      * rotate() scaleX(-1)). Mirroring flips the direction of a rotation.
      */
+    /**
+     * Video bytes sent or received so far in a call ('outbound-rtp' or
+     * 'inbound-rtp'). Null: not known (no connection or no numbers).
+     */
+    async videoBytes(pc, type) {
+        if (!pc || !pc.getStats) return null;
+        let bytes = null;
+        (await pc.getStats()).forEach(report => {
+            const video = (report.kind || report.mediaType) === 'video';
+            if (report.type === type && video) bytes = (bytes || 0) + (type === 'inbound-rtp' ? report.bytesReceived : report.bytesSent);
+        });
+        return bytes;
+    },
+
     restTurn(want, done) {
         const inverse = done.mirrored ? done : { rotation: (360 - done.rotation) % 360, mirrored: false };
         const rotation = want.rotation + (want.mirrored ? -inverse.rotation : inverse.rotation);
@@ -144,10 +162,11 @@ const PhoneCamera = {
  * destroyed peer are ignored. PeerJS even fires "disconnected" inside destroy().
  */
 class PhoneReceiver {
-    constructor(peerId, { onStream, onEnd, onStatus, onCapabilities = () => {}, onTurned = () => {}, onPhoneSettings = () => {} }) {
+    constructor(peerId, { onStream, onEnd, onStatus, onCapabilities = () => {}, onTurned = () => {}, onPhoneSettings = () => {}, onStopped = () => {} }) {
         this.peerId = peerId;
         this.onStream = onStream;
         this.onEnd = onEnd;
+        this.onStopped = onStopped; // the phone was stopped on purpose (not a lost link)
         this.onStatus = onStatus;
         this.onCapabilities = onCapabilities; // the phone's camera can do this
         this.capabilities = null; // { height, frameRate }: the largest; null: not known
@@ -174,11 +193,50 @@ class PhoneReceiver {
         }
         if (this.stopped) return;
         this._openPeer();
+        this.watchTimer = setInterval(() => this._checkLink(), PhoneCamera.RECONNECT_MS);
+    }
+
+    /**
+     * Self-healing, every 10 s:
+     * - Lost the handshake server, and reconnect did not help: open a new peer.
+     *   (Else the phone can never call again.)
+     * - A call, but no video came since the last check: drop it.
+     *   The phone then calls again.
+     */
+    async _checkLink() {
+        if (this.stopped) return;
+        const peer = this.peer;
+        if (peer && (peer.disconnected || peer.destroyed)) {
+            if (this.serverLost) {
+                console.warn('PhoneReceiver: no handshake server for 10 s, connecting again');
+                this.serverLost = false;
+                this.peer = null;
+                peer.destroy();
+                this._openPeer();
+                return;
+            }
+            this.serverLost = true;
+        } else {
+            this.serverLost = false;
+        }
+        const call = this.call;
+        if (!call) return;
+        const bytes = await PhoneCamera.videoBytes(call.peerConnection, 'inbound-rtp').catch(() => null);
+        if (bytes === null || this.call !== call) return;
+        const last = this.lastBytes;
+        this.lastBytes = { call, bytes };
+        if (last && last.call === call && bytes <= last.bytes) {
+            console.warn('PhoneReceiver: no video from the phone for 10 s, dropping the call');
+            this.call = null;
+            call.close();
+            this.onEnd();
+        }
     }
 
     stop() {
         this.stopped = true;
         clearTimeout(this.retryTimer);
+        clearInterval(this.watchTimer);
         const { call, peer, control } = this;
         this.call = null; // first, so the close event is ignored
         this.peer = null;
@@ -228,6 +286,8 @@ class PhoneReceiver {
                 this.onCapabilities(this.capabilities);
             } else if (message && message.type === 'phoneSettings') {
                 this.onPhoneSettings(message);
+            } else if (message && message.type === 'stopped') {
+                this.onStopped();
             } else if (message && message.type === 'turned') {
                 const before = this.turned;
                 this.turned = { rotation: message.rotation || 0, mirrored: Boolean(message.mirrored) };
@@ -323,6 +383,8 @@ class PhoneReceiver {
  * Calls again until the PC answers, and again when the link drops.
  */
 class PhoneSender {
+    static HANG_UP_MS = 300; // after "stopped", before hanging up
+
     constructor(targetId, { onStatus, onSettings = () => {} }) {
         this.targetId = targetId;
         this.onStatus = onStatus;
@@ -479,6 +541,48 @@ class PhoneSender {
             return;
         }
         this._openPeer();
+        this.badSince = null;
+        clearInterval(this.healTimer);
+        this.healTimer = setInterval(() => this._checkLink(), PhoneCamera.HEAL_MS / 3);
+    }
+
+    /**
+     * Self-healing: no working link for 15 s (not connected, or no video
+     * goes out): start sending again, with a new peer and a new call.
+     */
+    async _checkLink() {
+        if (!this.stream) return;
+        if (await this._linkOk()) {
+            this.badSince = null;
+        } else if (this.badSince === null) {
+            this.badSince = Date.now();
+        } else if (Date.now() - this.badSince >= PhoneCamera.HEAL_MS) {
+            this.badSince = null;
+            this._restart();
+        }
+    }
+
+    async _linkOk() {
+        const { peer, call } = this;
+        if (!peer || peer.disconnected || peer.destroyed || !call || this.linkedCall !== call) return false;
+        const bytes = await PhoneCamera.videoBytes(call.peerConnection, 'outbound-rtp').catch(() => null);
+        if (bytes === null || this.call !== call) return true; // not known: trust the connection
+        const last = this.lastBytes;
+        this.lastBytes = { call, bytes };
+        return !last || last.call !== call || bytes > last.bytes;
+    }
+
+    /** Start sending again from scratch: new peer, new call. The camera stays. */
+    _restart() {
+        console.warn('PhoneSender: no working link for 15 s, starting again');
+        this.onStatus('Connection lost. Starting again...');
+        clearTimeout(this.callTimer);
+        clearTimeout(this.peerTimer);
+        this._dropCall();
+        const peer = this.peer;
+        this.peer = null; // first, so its events are ignored
+        if (peer) peer.destroy();
+        this._openPeer();
     }
 
     /** Go to the next camera, then call again. Returns which camera is used. */
@@ -505,14 +609,30 @@ class PhoneSender {
         return `${width}×${height}` + (frameRate ? ` @ ${Math.round(frameRate)} fps` : '');
     }
 
-    /** Stop streaming and release the camera. */
+    /**
+     * Stop streaming and release the camera. First tell the PC that this
+     * is on purpose: it then stops recording. Hang up a moment later, so
+     * the message gets there.
+     */
     stop() {
         clearTimeout(this.callTimer);
         clearTimeout(this.peerTimer);
-        this._dropCall();
-        const peer = this.peer;
-        this.peer = null; // first, so its events are ignored
-        if (peer) peer.destroy();
+        clearInterval(this.healTimer);
+        const { call, control, peer } = this;
+        this.call = null; // first, so their events are ignored
+        this.control = null;
+        this.peer = null;
+        const hangUp = () => {
+            if (call) call.close();
+            if (control) control.close();
+            if (peer) peer.destroy();
+        };
+        if (control && control.open) {
+            control.send({ type: 'stopped' });
+            setTimeout(hangUp, PhoneSender.HANG_UP_MS);
+        } else {
+            hangUp();
+        }
         this._stopTracks();
         this.stream = null;
         this.camera = null;
@@ -573,6 +693,7 @@ class PhoneSender {
         call.on('iceStateChanged', (state) => {
             if (state === 'connected' || state === 'completed') {
                 linked = true;
+                this.linkedCall = call;
                 this.networkError = false;
                 this._onConnected(call);
             } else if (state === 'failed' || state === 'closed' || state === 'disconnected') {
