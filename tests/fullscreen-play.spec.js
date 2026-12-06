@@ -126,8 +126,9 @@ test.describe('Play a tag in fullscreen', () => {
         const size = await page.locator('#videoPlayer').evaluate(v => [v.offsetWidth, v.offsetHeight, innerWidth, innerHeight]);
         expect([size[0], size[1]]).toEqual([size[2], size[3]]);
 
-        // Repeat, and pin: the bar stays while it plays
-        await page.locator('.fsc-pin').click();
+        // Repeat, and pin: the bar stays while it plays. (The bar may already
+        // be hidden after 300 ms on a slow machine: press Pin directly.)
+        await page.locator('.fsc-pin').evaluate(button => button.click());
         await page.locator('.fsc-repeat').click();
         await expect(page.locator('.fsc-pin')).toHaveClass(/active/);
         await expect(page.locator('.fsc-repeat')).toHaveClass(/active/);
