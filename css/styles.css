@@ -4034,6 +4034,28 @@ input[type="range"]::-moz-range-thumb {
     inset: -18px -6px 0 -12px; /* the diamond too */
 }
 
+/* A tag of a full video: a pin in its colour above the bar. A tap jumps to its start. */
+.editor-tag-marker {
+    position: absolute;
+    bottom: 2px;
+    width: 12px;
+    height: 16px;
+    padding: 0;
+    border: 2px solid #ffffff;
+    border-radius: 3px 3px 50% 50%;
+    background: var(--tag-color);
+    transform: translateX(-50%);
+    cursor: pointer;
+    z-index: 1;
+}
+
+/* The touch area, invisible */
+.editor-tag-marker::after {
+    content: '';
+    position: absolute;
+    inset: -10px -8px -4px;
+}
+
 /* In the Jump to dialog */
 .editor-freeze-list {
     display: flex;
