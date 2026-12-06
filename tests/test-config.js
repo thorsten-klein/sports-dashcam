@@ -45,7 +45,11 @@ const test = base.extend({
 async function saveCoverage(coverageData) {
     if (!coverageData || coverageData.length === 0) return;
 
-    const istanbulCoverage = {};
+    // A page that was reloaded has each script more than once. Each copy
+    // goes into its own file: nyc adds them up. (In one object the last
+    // copy would replace the others, and code run before the reload would
+    // count as not run.)
+    let istanbulCoverage = {};
 
     for (const entry of coverageData) {
         // Only instrument this project's JS files served from the local dev server.
@@ -60,18 +64,26 @@ async function saveCoverage(coverageData) {
             const converter = v8toIstanbul(filePath);
             await converter.load();
             converter.applyCoverage(entry.functions);
-            Object.assign(istanbulCoverage, converter.toIstanbul());
+            const fileCoverage = converter.toIstanbul();
+            if (Object.keys(fileCoverage).some(key => key in istanbulCoverage)) {
+                writeCoverage(istanbulCoverage);
+                istanbulCoverage = {};
+            }
+            Object.assign(istanbulCoverage, fileCoverage);
         } catch (_) {
             // Skip files that can't be processed
         }
     }
 
-    if (Object.keys(istanbulCoverage).length > 0) {
-        const timestamp = Date.now();
-        const random = Math.random().toString(36).slice(2, 8);
-        const coverageFile = path.join(coverageDir, `coverage-${timestamp}-${random}.json`);
-        fs.writeFileSync(coverageFile, JSON.stringify(istanbulCoverage));
-    }
+    writeCoverage(istanbulCoverage);
+}
+
+function writeCoverage(istanbulCoverage) {
+    if (Object.keys(istanbulCoverage).length === 0) return;
+    const timestamp = Date.now();
+    const random = Math.random().toString(36).slice(2, 8);
+    const coverageFile = path.join(coverageDir, `coverage-${timestamp}-${random}.json`);
+    fs.writeFileSync(coverageFile, JSON.stringify(istanbulCoverage));
 }
 
 /**
