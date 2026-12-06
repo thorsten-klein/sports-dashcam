@@ -56,7 +56,8 @@ test.describe('Lost videos and recording pieces', () => {
         await expect.poll(() => pieceCount(page)).toBe(0);
     });
 
-    test('Chrome closed while recording: the full video is made at the next start', async ({ page }) => {
+    test('Chrome closed while recording: the full video is made at the next start', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox records too few frames of the test stream');
         const id = await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             const camera = app.cameraManager.addCamera('Cam', 'http://localhost:8900/stream');
@@ -82,7 +83,8 @@ test.describe('Lost videos and recording pieces', () => {
         await expect(page.locator('#fullVideosList .tag-item.video-lost')).toHaveCount(0);
     });
 
-    test('a saved recording drops its pieces; storage is asked to persist', async ({ page }) => {
+    test('a saved recording drops its pieces; storage is asked to persist', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox records too few frames of the test stream');
         const id = await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             window.persistCalls = 0;

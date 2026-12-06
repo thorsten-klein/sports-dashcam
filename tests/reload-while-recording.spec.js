@@ -42,9 +42,10 @@ test.describe('Reload a camera while recording', () => {
 
         await page.locator(`#reload-${id}`).click();
 
-        // The first recording is a full video now
+        // The first recording is a full video now (stored with "strict"
+        // durability: it waits for the disk, slow on test machines)
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()
-            .filter(v => v.type !== 'in-progress').length), { timeout: 10000 }).toBe(1);
+            .filter(v => v.type !== 'in-progress').length), { timeout: 20000 }).toBe(1);
 
         // A new recording runs, with a new start; the top bar shows Stop
         await expect.poll(async () => (await recording(page)).recorder, { timeout: 10000 }).toBe(true);

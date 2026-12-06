@@ -159,10 +159,27 @@ class RecordingController {
         }
     }
 
-    /** Ask once for storage the browser does not delete when space gets low. */
+    /**
+     * Ask once for storage the browser does not delete when space gets low.
+     * Firefox asks the user, and its prompt ends fullscreen: in fullscreen,
+     * ask when it ends.
+     */
     askForPersistentStorage() {
         if (this.askedToPersist) return;
         this.askedToPersist = true;
+        if (document.fullscreenElement) {
+            const ask = () => {
+                if (document.fullscreenElement) return;
+                document.removeEventListener('fullscreenchange', ask);
+                this.persistNow();
+            };
+            document.addEventListener('fullscreenchange', ask);
+            return;
+        }
+        this.persistNow();
+    }
+
+    persistNow() {
         this.app.cacheManager.persist()
             .then(kept => { if (!kept) console.warn('The browser may delete saved videos when space gets low'); })
             .catch(error => console.warn('Could not ask for persistent storage:', error));
