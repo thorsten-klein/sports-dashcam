@@ -4056,6 +4056,39 @@ input[type="range"]::-moz-range-thumb {
     inset: -10px -8px -4px;
 }
 
+/* Full video player: tag markers above its bar. A tap jumps to the tag's start. */
+.player-tag-markers {
+    position: relative;
+    height: 24px;
+    margin: 0 0 6px;
+}
+
+/* The native bar has room for buttons at both ends */
+.player-tag-markers-video {
+    margin: 6px 16px;
+}
+
+.player-tag-markers.hidden {
+    display: none;
+}
+
+.player-tag-marker {
+    position: absolute;
+    top: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    background: var(--tag-color);
+    color: var(--tag-text, #ffffff);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    transform: translateX(-50%);
+    cursor: pointer;
+}
+
 /* In the Jump to dialog */
 .editor-freeze-list {
     display: flex;

@@ -427,3 +427,40 @@ test.describe('Record button label', () => {
         await expect(label).toHaveText('Record');
     });
 });
+
+test.describe('Full video player: tag markers', () => {
+    test('a marker for each tag in the video; a tap jumps to the tag start', async ({ page }) => {
+        await page.goto('/');
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        const id = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const c = document.createElement('canvas');
+            c.width = 160;
+            c.height = 90;
+            const x = c.getContext('2d');
+            const frames = [];
+            for (let i = 0; i < 100; i++) {
+                x.fillStyle = `hsl(${i * 7}, 80%, 50%)`;
+                x.fillRect(0, 0, 160, 90);
+                frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            }
+            const start = Date.now() - 60000;
+            await app.cacheManager.storeClip('fullvideo_cam1_p', 'cam1', frames,
+                { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });
+            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2 });
+            tag.tagTimestamp = start + 5000;
+            app.tagManager.addTag('cam1', 'Cam', { filename: 'b', clipId: 'c2', label: 'A' }).tagTimestamp = start + 30000; // after the video
+            const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
+                { sessionId: 'fullvideo_cam1_p', type: 'mjpeg-full-video', duration: 10, frameCount: 100 }, start);
+            await app.fullVideoUI.openFullVideoPlayer(video);
+            return tag.id;
+        });
+        const markers = page.locator('#mjpegTagMarkers .player-tag-marker');
+        await expect(markers).toHaveCount(1);
+        await expect(markers).toHaveText('B');
+        await expect(markers).toHaveAttribute('style', /left: 50%/);
+        await page.locator(`#mjpegTagMarkers [data-tag-id="${id}"]`).click();
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.mjpegTime())).toBeCloseTo(3, 0);
+    });
+});

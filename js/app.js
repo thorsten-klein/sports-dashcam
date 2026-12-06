@@ -1146,6 +1146,7 @@ class SportsDashcamApp {
                         <video id="videoPlayer" controls autoplay style="width: 100%; max-height: 70vh; background: #000; border-radius: 8px 8px 0 0;">
                             Your browser does not support video playback.
                         </video>
+                        <div class="player-tag-markers player-tag-markers-video hidden" id="videoTagMarkers"></div>
                         <div style="background: rgba(0,0,0,0.8); padding: 12px; border-radius: 0 0 8px 8px; color: white; display: flex; align-items: center; gap: 12px;">
                             ${this.buildSpeedControlPanelHTML('video')}
                         </div>
@@ -1163,6 +1164,12 @@ class SportsDashcamApp {
                 // Setup speed control for regular video
                 this.setupVideoSpeedControl();
             }
+            if (tag.isFullVideo) {
+                const player = this.videoPlayer;
+                const seek = isMjpegClip ? this.mjpegSeek : (time) => { player.currentTime = time; };
+                const duration = isMjpegClip ? clip.metadata.duration : (clip.metadata.duration || tag.duration);
+                this.renderPlayerTagMarkers(clip, duration, seek, document.getElementById(isMjpegClip ? 'mjpegTagMarkers' : 'videoTagMarkers'));
+            }
             this.renderPlayerLabels(tag);
             if (tag.isFullVideo) this.placeDownloadButtons(true);
         } catch (error) {
@@ -1173,6 +1180,36 @@ class SportsDashcamApp {
                 </div>
             `;
         }
+    }
+
+    /**
+     * Full video player: a marker for each tag in the video, above its bar.
+     * A tap jumps to the start of the tag.
+     */
+    renderPlayerTagMarkers(clip, duration, seek, holder) {
+        const start = Number(clip.metadata.startTime);
+        if (!holder || !duration || !Number.isFinite(start)) return;
+        const tags = this.tagManager.getAllTags()
+            .filter(tag => tag.cameraId === clip.cameraId)
+            .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - start) / 1000 }))
+            .filter(({ time }) => time >= 0 && time <= duration);
+        holder.innerHTML = '';
+        holder.classList.toggle('hidden', tags.length === 0);
+        tags.forEach(({ tag, time }) => {
+            const label = tag.label || 'A';
+            const mark = document.createElement('button');
+            mark.className = 'player-tag-marker';
+            mark.dataset.tagId = tag.id;
+            mark.style.left = `${(time / duration) * 100}%`;
+            mark.title = `Tag ${label}: jump to its start`;
+            mark.textContent = label;
+            SportsDashcamApp.paintTag(mark, label);
+            mark.addEventListener('click', (e) => {
+                e.stopPropagation();
+                seek(Math.max(0, time - (tag.preTagDuration ?? this.settings.preTagDuration)));
+            });
+            holder.appendChild(mark);
+        });
     }
 
     renderMjpegPlayer(clip, tag, date, playerContent) {
@@ -1190,6 +1227,7 @@ class SportsDashcamApp {
                     <span class="material-icons">screen_rotation</span>
                 </button>
                 <div id="mjpegControls" style="background: rgba(0,0,0,0.8); padding: 12px; border-radius: 0 0 8px 8px; color: white;">
+                    <div class="player-tag-markers hidden" id="mjpegTagMarkers"></div>
                     <div id="mjpegProgressContainer" style="width: 100%; height: 24px; background: rgba(255,255,255,0.2); border-radius: 4px; cursor: pointer; margin-bottom: 12px; position: relative; display: flex; align-items: center; user-select: none;">
                         <div id="mjpegProgressBar" style="width: 0%; height: 100%; background: #4CAF50; border-radius: 4px; position: absolute; left: 0; top: 0; pointer-events: none;"></div>
                         <div id="mjpegProgressThumb" style="position: absolute; top: 50%; transform: translate(-50%, -50%); width: 20px; height: 20px; background: white; border-radius: 50%; left: 0%; box-shadow: 0 2px 4px rgba(0,0,0,0.3); pointer-events: none;"></div>
@@ -1309,6 +1347,9 @@ class SportsDashcamApp {
                 progressTime.textContent = `${formatTime(currentTime)} (Frame ${currentFrame + 1}/${frames.length})`;
             }
         };
+
+        // Jump to a time (s), e.g. from a tag marker
+        this.mjpegSeek = (seconds) => showFrame(Math.round((seconds / duration) * frames.length));
 
         // Adaptive controls positioning based on orientation
         const updateControlsPosition = () => {
