@@ -74,4 +74,16 @@ async function saveCoverage(coverageData) {
     }
 }
 
-module.exports = { test, expect };
+/**
+ * In the open Settings dialog: switch on the tag letters A to the n-th one
+ * (e.g. 3: A B C), all others off.
+ */
+async function setTagCount(page, n) {
+    await page.evaluate((count) => {
+        const controller = window.sportsDashcamApp.settingsController;
+        controller.selectedTags = SportsDashcamApp.TAG_LETTERS.slice(0, count);
+        controller.renderTagToggles();
+    }, n);
+}
+
+module.exports = { test, expect, setTagCount };

@@ -199,10 +199,10 @@ test.describe('Tag scenes from full videos', () => {
         expect(r.filename).toMatch(/-at-3s$/);
     });
 
-    test('a video without an MP4 index is recorded again, and the buttons follow the label count', async ({ page }) => {
+    test('a video without an MP4 index is recorded again, and the buttons follow the tag letters', async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            app.settings.tagLabelCount = 6;
+            app.settings.enabledTags = ['A', 'B', 'C', 'D', 'E', 'F'];
             // A 5 s WebM. No sound: headless Firefox (no sound device) stalls
             // the second video with sound. (A fragmented MP4 is cut directly.)
             const mimeType = 'video/webm';
@@ -425,5 +425,78 @@ test.describe('Record button label', () => {
         await expect(label).toHaveText('Stop');
         await page.locator('#startRecordingBtn').click();
         await expect(label).toHaveText('Record');
+    });
+});
+
+test.describe('Full video player: tag markers', () => {
+    test('a marker for each tag in the video; a tap jumps to the tag start', async ({ page }) => {
+        await page.goto('/');
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        const id = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const c = document.createElement('canvas');
+            c.width = 160;
+            c.height = 90;
+            const x = c.getContext('2d');
+            const frames = [];
+            for (let i = 0; i < 100; i++) {
+                x.fillStyle = `hsl(${i * 7}, 80%, 50%)`;
+                x.fillRect(0, 0, 160, 90);
+                frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            }
+            const start = Date.now() - 60000;
+            await app.cacheManager.storeClip('fullvideo_cam1_p', 'cam1', frames,
+                { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });
+            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2 });
+            tag.tagTimestamp = start + 5000;
+            app.tagManager.addTag('cam1', 'Cam', { filename: 'b', clipId: 'c2', label: 'A' }).tagTimestamp = start + 30000; // after the video
+            const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
+                { sessionId: 'fullvideo_cam1_p', type: 'mjpeg-full-video', duration: 10, frameCount: 100 }, start);
+            await app.fullVideoUI.openFullVideoPlayer(video);
+            return tag.id;
+        });
+        const markers = page.locator('#mjpegTagMarkers .player-tag-marker');
+        await expect(markers).toHaveCount(1);
+        await expect(markers).toHaveText('B');
+        await expect(markers).toHaveAttribute('style', /left: 50%/);
+        await page.locator(`#mjpegTagMarkers [data-tag-id="${id}"]`).click();
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.mjpegTime())).toBeCloseTo(3, 0);
+    });
+
+    test('MP4 full video: a marker under the video; a tap jumps to the tag start', async ({ page }) => {
+        await page.goto('/');
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        const id = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
+            // A 6 s full video; a tag at 4 s with 1 s before it
+            const start = Date.now() - 60000;
+            await app.cacheManager.storeClip('fullvideo_cam1_v', 'cam1', file,
+                { type: 'full-video', duration: 6, mimeType: 'video/mp4', startTime: start, endTime: start + 6000 });
+            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'C', preTagDuration: 1 });
+            tag.tagTimestamp = start + 4000;
+            app.tagManager.addTag('cam2', 'Cam2', { filename: 'b', clipId: 'c2', label: 'A' }).tagTimestamp = start + 2000; // other camera
+            const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
+                { sessionId: 'fullvideo_cam1_v', type: 'full-video', duration: 6, mimeType: 'video/mp4' }, start);
+            await app.fullVideoUI.openFullVideoPlayer(video);
+            return tag.id;
+        });
+        await expect(page.locator('#downloadVideoType')).toHaveText('mp4');
+        const markers = page.locator('#videoTagMarkers .player-tag-marker');
+        await expect(markers).toHaveCount(1);
+        await expect(markers).toHaveText('C');
+        const left = await markers.evaluate(m => parseFloat(m.style.left));
+        expect(left).toBeCloseTo(66.67, 1);
+
+        // Paused, so the time stays where the marker put it
+        const player = page.locator('#videoPlayer');
+        await player.evaluate(v => new Promise(resolve => {
+            if (v.readyState >= 1) resolve(); else v.addEventListener('loadedmetadata', resolve, { once: true });
+        }));
+        await player.evaluate(v => v.pause());
+        await page.locator(`#videoTagMarkers [data-tag-id="${id}"]`).click();
+        await expect.poll(() => player.evaluate(v => v.currentTime)).toBeCloseTo(3, 0);
     });
 });

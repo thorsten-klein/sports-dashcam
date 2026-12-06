@@ -52,6 +52,59 @@ test.describe('Settings Management', () => {
     await expect(page.locator('label[for="postTagDuration"]')).toContainText('Time After Tag');
   });
 
+  test('- and + of the tag times: 1 goes to 0, not 9; grey at 0 and at 120', async ({ page }) => {
+    await page.locator('#settingsBtn').click();
+    for (const name of ['preTag', 'postTag']) {
+      const input = page.locator(`#${name}Duration`);
+      const less = page.locator(`#${name}Decrease`);
+      const more = page.locator(`#${name}Increase`);
+      await input.fill('1');
+      await expect(less).toBeEnabled();
+      await less.click();
+      await expect(input).toHaveValue('0');
+      await expect(less).toBeDisabled();
+      await more.click();
+      await expect(input).toHaveValue('1');
+      await expect(less).toBeEnabled();
+      await input.fill('120');
+      await expect(more).toBeDisabled();
+    }
+  });
+
+  test('the mouse wheel on a number: up is +, down is -, within the limits', async ({ page }) => {
+    await page.locator('#settingsBtn').click();
+    const input = page.locator('#postTagDuration');
+    await input.fill('1');
+    await input.hover();
+    await page.mouse.wheel(0, -100);
+    await expect(input).toHaveValue('2');
+    await page.mouse.wheel(0, 100);
+    await page.mouse.wheel(0, 100);
+    await page.mouse.wheel(0, 100); // not below 0
+    await expect(input).toHaveValue('0');
+    await expect(page.locator('#postTagDecrease')).toBeDisabled();
+  });
+
+  test('each number shows its default value', async ({ page }) => {
+    await page.locator('#settingsBtn').click();
+    const text = (id) => page.locator(`[data-default-for="${id}"]`);
+    await expect(text('preTagDuration')).toHaveText('Default: 10 s');
+    await expect(text('postTagDuration')).toHaveText('Default: 2 s');
+    await expect(text('fullVideoMinutes')).toHaveText('Default: 15 min');
+    await expect(text('timeshiftMinutes')).toHaveText('Default: 15 min');
+    await expect(text('enabledTags')).toHaveText('Default: A B C D');
+    await expect(text('editorFreezeSeconds')).toHaveText('Default: 2 s');
+    await expect(text('editorLineWidth')).toHaveText('Default: 4');
+  });
+
+  test('a saved 0 shows - grey when the dialog opens', async ({ page }) => {
+    await page.evaluate(() => { window.sportsDashcamApp.settings.postTagDuration = 0; });
+    await page.locator('#settingsBtn').click();
+    await expect(page.locator('#postTagDuration')).toHaveValue('0');
+    await expect(page.locator('#postTagDecrease')).toBeDisabled();
+    await expect(page.locator('#preTagDecrease')).toBeEnabled();
+  });
+
   test('should increment pre-tag duration', async ({ page }) => {
     await page.locator('#settingsBtn').click();
 
@@ -126,15 +179,4 @@ test.describe('Settings Management', () => {
     await expect(detector).toHaveClass(/hidden/);
   });
 
-  test('shows the active tag buttons for the chosen number', async ({ page }) => {
-    await page.locator('#settingsBtn').click();
-    const chips = page.locator('#tagCountPreview .tag-count-chip');
-    await expect(chips).toHaveText(['A', 'B', 'C', 'D']);
-    await page.locator('#tagLabelIncrease').click();
-    await expect(chips).toHaveText(['A', 'B', 'C', 'D', 'E']);
-    await page.locator('#tagLabelCount').fill('2');
-    await expect(chips).toHaveText(['A', 'B']);
-    await page.locator('#tagLabelCount').fill('');
-    await expect(chips).toHaveText(['A']);
-  });
 });

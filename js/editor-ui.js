@@ -129,6 +129,9 @@ class EditorUI {
             return;
         }
 
+        // A full video: its tags get markers on the timeline
+        this.videoStart = /full-video$/.test(clip.metadata?.type || '') ? Number(clip.metadata.startTime ?? item.timestamp) : null;
+        this.videoCamera = clip.cameraId;
         this.item = {
             clipId: item.clipId,
             filename: item.filename,
@@ -247,12 +250,16 @@ class EditorUI {
      * Open a video in the Editor, in fullscreen, from a list (`tab`, e.g.
      * 'tags'). When the Editor's fullscreen ends, the app goes back there.
      */
-    async openFrom(item, tab) {
+    async openFrom(item, tab, then = null) {
         await this.open(item);
         this.returnTab = tab;
+        this.returnThen = then; // after going back, e.g. into the camera fullscreen
         await this.toggleFullscreen();
         // No fullscreen (not allowed): nothing to go back from
-        if (document.fullscreenElement !== this.main) this.returnTab = null;
+        if (document.fullscreenElement !== this.main) {
+            this.returnTab = null;
+            this.returnThen = null;
+        }
     }
 
     /**
@@ -286,8 +293,11 @@ class EditorUI {
         // Opened from a list (openFrom) and the Editor's fullscreen ended: back to the list
         if (this.returnTab && !this.main.contains(document.fullscreenElement)) {
             const tab = this.returnTab;
+            const then = this.returnThen;
             this.returnTab = null;
+            this.returnThen = null;
             this.app.switchTab(tab);
+            if (then) then();
         }
         // In fullscreen: an X closes it
         this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'close' : 'open_in_full';
@@ -493,7 +503,7 @@ class EditorUI {
         area.addEventListener('selectstart', (e) => e.preventDefault());
         area.addEventListener('contextmenu', (e) => e.preventDefault());
         area.addEventListener('pointerdown', (e) => {
-            if (!this.player || this.drag || e.button > 0 || e.target.closest('.editor-marker')) return;
+            if (!this.player || this.drag || e.button > 0 || e.target.closest('.editor-marker, .editor-tag-marker')) return;
             this.press = { area, x: e.clientX, y: e.clientY, sliding: false };
             if (e.pointerType === 'mouse') slide(e);
         });
@@ -597,13 +607,43 @@ class EditorUI {
 
     // ── Freeze moments ──────────────────────────────────────────────────────
 
-    /** Marks on the timeline for each freeze moment (also on the one of the video fullscreen). */
+    /** The moment (ms) a tag was set: live tags have it; scene tags: start + time before. */
+    static tagMoment(tag) {
+        return tag.tagTimestamp ?? (Date.parse(tag.timestamp) + (tag.preTagDuration || 0) * 1000);
+    }
+
+    /**
+     * The tags in this full video: { tag, time } with `time` (s) in the video.
+     * Empty for other videos.
+     */
+    videoTags() {
+        if (this.videoStart === null || !this.player) return [];
+        const end = this.videoStart + this.player.duration * 1000;
+        return this.app.tagManager.getAllTags()
+            .filter(tag => tag.cameraId === this.videoCamera)
+            .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - this.videoStart) / 1000 }))
+            .filter(({ time }) => time >= 0 && this.videoStart + time * 1000 <= end);
+    }
+
+    /** Where video time `time` (s) is on the shown timeline (with the freezes before it). */
+    shownAt(time) {
+        return time + this.timelineFreezes().filter(f => f.time < time - 0.001).reduce((sum, f) => sum + f.duration, 0);
+    }
+
+    /**
+     * Marks on the timeline for each freeze moment (also on the one of the
+     * video fullscreen). A full video also gets one for each of its tags:
+     * a tap jumps to the start of the tag.
+     */
     renderMarkers() {
         const duration = this.player ? this.totalTime() : 0;
+        const tags = duration ? this.videoTags() : [];
         // Only when something changed: a marker made new between touch and
         // click would lose the tap (this runs on each frame while playing)
-        const key = JSON.stringify([duration, this.drawing.freezes.map(f => [f.time, this.drawing.freezeDuration(f)])]);
-        if (key === this.markersKey && this.markers.childElementCount === (duration ? this.drawing.freezes.length : 0)) return;
+        const key = JSON.stringify([duration, this.drawing.freezes.map(f => [f.time, this.drawing.freezeDuration(f)]),
+            tags.map(({ tag, time }) => [tag.id, tag.label, time])]);
+        const count = duration ? this.drawing.freezes.length + tags.length : 0;
+        if (key === this.markersKey && this.markers.childElementCount === count) return;
         this.markersKey = key;
         for (const markers of [this.markers, this.stageMarkers]) {
             markers.innerHTML = '';
@@ -616,6 +656,18 @@ class EditorUI {
                 mark.style.width = `${(this.drawing.freezeDuration(freeze) / duration) * 100}%`;
                 mark.title = `Freeze at ${EditorUI.clock(this.shownStart(freeze))} for ${this.drawing.freezeDuration(freeze)}s`;
                 mark.addEventListener('click', () => this.seek(freeze.time, true, true));
+                markers.appendChild(mark);
+            });
+            tags.forEach(({ tag, time }) => {
+                const label = tag.label || 'A';
+                const start = Math.max(0, time - (tag.preTagDuration ?? this.app.settings.preTagDuration));
+                const mark = document.createElement('button');
+                mark.className = 'editor-tag-marker';
+                mark.dataset.tagId = tag.id;
+                mark.style.left = `${(this.shownAt(time) / duration) * 100}%`;
+                mark.title = `Tag ${label} at ${EditorUI.clock(this.shownAt(time))}: jump to its start`;
+                SportsDashcamApp.paintTag(mark, label);
+                mark.addEventListener('click', () => this.seek(start));
                 markers.appendChild(mark);
             });
         }

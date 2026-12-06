@@ -56,8 +56,36 @@ class SettingsController {
         this.app = app;
         this.dialog = document.getElementById('settingsDialog');
         this.preTagInput = document.getElementById('preTagDuration');
+        this.timeshiftInput = document.getElementById('timeshiftMinutes');
+        this.fullVideoInput = document.getElementById('fullVideoMinutes');
+        // − and + next to a number: one step, within its min and max
+        this.stepButtons = [...document.querySelectorAll('[data-step-for]')];
+        this.stepButtons.forEach(button => {
+            const input = document.getElementById(button.dataset.stepFor);
+            button.addEventListener('click', () => {
+                SettingsController.step(input, Number(button.dataset.step));
+                input.dispatchEvent(new Event('input')); // e.g. the tag button preview
+            });
+            input.addEventListener('input', () => this.updateStepButtons());
+        });
+        // "Default: 10 s" under each number (its id is the name of the setting)
+        document.querySelectorAll('[data-default-for]').forEach(el => {
+            const value = SettingsController.DEFAULTS[el.dataset.defaultFor];
+            el.textContent = `Default: ${Array.isArray(value) ? value.join(' ') : value}${el.dataset.unit}`;
+        });
+        // The mouse wheel on such a number: up is +, down is − (the dialog does not scroll)
+        new Set(this.stepButtons.map(button => button.dataset.stepFor)).forEach(id => {
+            const input = document.getElementById(id);
+            input.addEventListener('wheel', (e) => {
+                if (e.deltaY === 0) return;
+                e.preventDefault();
+                SettingsController.step(input, e.deltaY < 0 ? 1 : -1);
+                input.dispatchEvent(new Event('input'));
+            }, { passive: false });
+        });
         this.postTagInput = document.getElementById('postTagDuration');
-        this.tagLabelCountInput = document.getElementById('tagLabelCount');
+        this.tagToggles = document.getElementById('tagToggles');
+        this.selectedTags = null; // the letters switched on in the open dialog; null: closed
         this.viewAngleInput = document.getElementById('editorViewAngle');
         this.freezeInput = document.getElementById('editorFreezeSeconds');
         this.lineWidthInput = document.getElementById('editorLineWidth');
@@ -72,6 +100,10 @@ class SettingsController {
         document.getElementById('devLogCopy').addEventListener('click', () => this.copyLog());
         document.getElementById('devLogClear').addEventListener('click', () => DevLog.clear());
         DevLog.onChange(() => this.renderLog());
+        // Project → Save folder
+        this.saveFolderInput = document.getElementById('saveToFolder');
+        this.saveFolderInput.addEventListener('change', () => this.toggleSaveFolder());
+        document.getElementById('chooseSaveFolder').addEventListener('click', () => this.chooseSaveFolder());
         // Project → Clear Data
         document.getElementById('clearRecordingCache').addEventListener('click', () => this.clearRecordingCache());
         document.getElementById('clearAllData').addEventListener('click', () => this.clearAllData());
@@ -119,13 +151,15 @@ class SettingsController {
 
     // ── Persistence ──────────────────────────────────────────────────────────
 
-    load() {
-        const defaultSettings = {
+    /** The settings before the user changes them. */
+    static get DEFAULTS() {
+        return {
             preTagDuration: 10,
             postTagDuration: 2,
+            timeshiftMinutes: 15, // how far back rewinding goes; 0: to the start of the recording
+            fullVideoMinutes: 15, // full videos are saved in parts this long; 0: one for the whole recording
             hotkeys: DEFAULT_HOTKEYS,
-            tagLabelCount: 4,
-            enabledTags: ['A', 'B', 'C', 'D'],
+            enabledTags: ['A', 'B', 'C', 'D'], // the tag letters with a button (A to J)
             // Editor drawing
             editorViewAngleMode: 'basic', // 'basic': 17°, same shape everywhere; 'none': from above (90°); 'custom'
             editorViewAngle: 17, // default camera on the middle line, looking down 17°
@@ -140,9 +174,13 @@ class SettingsController {
             keyFrameEvery: 1000, // ms between key frames while recording
             errorLogOnScreen: false // DevLog box over the app
         };
+    }
 
-        const saved = localStorage.getItem('sportsDashcam_settings');
-        const settings = saved ? { ...defaultSettings, ...JSON.parse(saved) } : defaultSettings;
+    load() {
+        const defaultSettings = SettingsController.DEFAULTS;
+
+        const saved = JSON.parse(localStorage.getItem('sportsDashcam_settings') || 'null') || {};
+        const settings = { ...defaultSettings, ...saved };
 
         if (!settings.hotkeys || settings.hotkeys.length === 0) {
             settings.hotkeys = DEFAULT_HOTKEYS;
@@ -153,9 +191,14 @@ class SettingsController {
             );
         }
 
-        if (!settings.enabledTags) {
-            settings.enabledTags = ['A', 'B', 'C', 'D'].slice(0, settings.tagLabelCount);
+        // Older settings had a number of tag buttons: the first letters
+        if (!Array.isArray(saved.enabledTags) && saved.tagLabelCount) {
+            settings.enabledTags = SportsDashcamApp.TAG_LETTERS.slice(0, saved.tagLabelCount);
         }
+        if (!Array.isArray(settings.enabledTags)) settings.enabledTags = defaultSettings.enabledTags;
+        settings.enabledTags = SettingsController.sortTags(settings.enabledTags);
+        if (settings.enabledTags.length === 0) settings.enabledTags = SettingsController.DEFAULTS.enabledTags;
+        delete settings.tagLabelCount;
 
         return settings;
     }
@@ -168,9 +211,12 @@ class SettingsController {
 
     open() {
         this.preTagInput.value = this.app.settings.preTagDuration;
+        this.timeshiftInput.value = this.app.settings.timeshiftMinutes;
+        this.fullVideoInput.value = this.app.settings.fullVideoMinutes;
         this.postTagInput.value = this.app.settings.postTagDuration;
-        this.tagLabelCountInput.value = this.app.settings.tagLabelCount;
-        this.renderTagCountPreview();
+        this.selectedTags = [...this.app.settings.enabledTags];
+        this.renderTagToggles();
+        this.updateStepButtons();
         this.viewAngleInput.value = this.app.settings.editorViewAngle;
         this.setAngleMode(this.app.settings.editorViewAngleMode || 'basic');
         this.freezeInput.value = this.app.settings.editorFreezeSeconds;
@@ -193,6 +239,7 @@ class SettingsController {
 
     close() {
         this.dialog.classList.remove('active');
+        this.selectedTags = null;
     }
 
     /** Project labels: each with × to remove; + adds one. Saved with Save. */
@@ -233,49 +280,90 @@ class SettingsController {
         this.renderLabels();
     }
 
-    adjustDuration(type, change) {
-        const input = type === 'preTag' ? this.preTagInput : this.postTagInput;
-        const newValue = Math.min(120, Math.max(0, (parseInt(input.value) || 10) + change));
-        input.value = newValue;
+    /**
+     * Change a number input by `change`, within its min and max. 0 is a
+     * number too (not "empty"); an empty field counts as its min.
+     */
+    static step(input, change) {
+        const min = Number(input.min);
+        const max = Number(input.max);
+        const value = parseInt(input.value);
+        input.value = Math.min(max, Math.max(min, (Number.isNaN(value) ? min : value) + change));
     }
 
-    adjustTagLabelCount(change) {
-        const newValue = Math.min(10, Math.max(1, (parseInt(this.tagLabelCountInput.value) || 4) + change));
-        this.tagLabelCountInput.value = newValue;
-        this.renderTagCountPreview();
-    }
-
-    /** Show the active tag buttons for the chosen number, e.g. 5: A B C D E. */
-    renderTagCountPreview() {
-        const count = Math.min(10, Math.max(1, parseInt(this.tagLabelCountInput.value) || 1));
-        const preview = document.getElementById('tagCountPreview');
-        preview.innerHTML = '';
-        Object.entries(SportsDashcamApp.TAG_COLORS).slice(0, count).forEach(([label, color]) => {
-            const chip = document.createElement('span');
-            chip.className = 'tag-count-chip';
-            chip.textContent = label;
-            chip.style.backgroundColor = color;
-            preview.appendChild(chip);
+    /** − is grey at the lowest value, + at the highest. */
+    updateStepButtons() {
+        this.stepButtons.forEach(button => {
+            const input = document.getElementById(button.dataset.stepFor);
+            const value = parseInt(input.value);
+            const limit = Number(button.dataset.step) < 0 ? Number(input.min) : Number(input.max);
+            button.disabled = value === limit;
         });
+    }
+
+    /** Known letters only, each once, in the order A to J. */
+    static sortTags(tags) {
+        return SportsDashcamApp.TAG_LETTERS.filter(label => tags.includes(label));
+    }
+
+    /** The letters switched on: as chosen in the open dialog, else as saved. */
+    currentTags() {
+        return this.selectedTags || this.app.settings.enabledTags;
+    }
+
+    /**
+     * A to J: tap a letter to switch its tag button on or off. Off is grey,
+     * on has a white ring. At least one stays on.
+     */
+    renderTagToggles() {
+        this.tagToggles.innerHTML = '';
+        SportsDashcamApp.TAG_LETTERS.forEach(label => {
+            const on = this.selectedTags.includes(label);
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'tag-toggle' + (on ? ' on' : '');
+            button.textContent = label;
+            button.title = on ? `Tag ${label}: on (tap to switch off)` : `Tag ${label}: off (tap to switch on)`;
+            button.setAttribute('aria-pressed', String(on));
+            button.dataset.tag = label;
+            SportsDashcamApp.paintTag(button, label);
+            button.addEventListener('click', () => this.toggleTag(label));
+            this.tagToggles.appendChild(button);
+        });
+    }
+
+    toggleTag(label) {
+        if (this.selectedTags.includes(label)) {
+            if (this.selectedTags.length === 1) {
+                this.app.showToast('At least one tag button stays on');
+                return;
+            }
+            this.selectedTags = this.selectedTags.filter(l => l !== label);
+        } else {
+            this.selectedTags = SettingsController.sortTags([...this.selectedTags, label]);
+        }
+        this.renderTagToggles();
     }
 
     save() {
         const preTagDuration = parseInt(this.preTagInput.value);
         const postTagDuration = parseInt(this.postTagInput.value);
-        const tagLabelCount = parseInt(this.tagLabelCountInput.value);
 
         if (preTagDuration < 0 || preTagDuration > 120 || postTagDuration < 0 || postTagDuration > 120) return;
-        if (tagLabelCount < 1 || tagLabelCount > 10) return;
+        const timeshiftMinutes = Number(this.timeshiftInput.value);
+        const fullVideoMinutes = Number(this.fullVideoInput.value);
+        const minutesOk = (value) => Number.isInteger(value) && value >= 0 && value <= 600;
+        if (!minutesOk(timeshiftMinutes) || !minutesOk(fullVideoMinutes)) return;
         const viewAngle = Number(this.viewAngleInput.value);
         const freeze = Math.round(Number(this.freezeInput.value) * 2) / 2; // 0.5 s steps
         const lineWidth = Number(this.lineWidthInput.value);
         if (!(viewAngle >= 5 && viewAngle <= 90) || !(freeze >= 0.5 && freeze <= 60) || !(lineWidth >= 1 && lineWidth <= 20)) return;
 
-        const allTags = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
         this.app.settings.preTagDuration = preTagDuration;
         this.app.settings.postTagDuration = postTagDuration;
-        this.app.settings.tagLabelCount = tagLabelCount;
-        this.app.settings.enabledTags = allTags.slice(0, tagLabelCount);
+        this.app.settings.timeshiftMinutes = timeshiftMinutes;
+        this.app.settings.fullVideoMinutes = fullVideoMinutes;
+        this.app.settings.enabledTags = [...this.currentTags()];
         this.app.settings.editorViewAngleMode = this.angleMode;
         this.app.settings.editorViewAngle = viewAngle;
         this.app.settings.editorFreezeSeconds = freeze;
@@ -321,6 +409,36 @@ class SettingsController {
     }
 
     /** Project → Clear Data: how much is stored now. */
+    /** The folder switch: on when a folder is chosen; grey where the browser cannot. */
+    renderSaveFolder() {
+        const folder = this.app.saveFolder;
+        const supported = SaveFolder.supported;
+        document.getElementById('saveFolderGroup').classList.toggle('unsupported', !supported);
+        document.getElementById('saveFolderUnsupported').classList.toggle('hidden', supported);
+        this.saveFolderInput.disabled = !supported;
+        this.saveFolderInput.checked = Boolean(folder.handle);
+        document.getElementById('chooseSaveFolder').disabled = !supported || !folder.handle;
+        document.getElementById('saveFolderName').textContent = folder.name || '';
+    }
+
+    async toggleSaveFolder() {
+        if (this.saveFolderInput.checked) await this.chooseSaveFolder();
+        else await this.app.saveFolder.forget();
+        this.renderSaveFolder();
+    }
+
+    async chooseSaveFolder() {
+        try {
+            await this.app.saveFolder.choose();
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                console.error('Could not choose the folder:', error);
+                this.app.showToast('Could not use this folder');
+            }
+        }
+        this.renderSaveFolder();
+    }
+
     async renderStorage() {
         const set = (id, text) => { document.getElementById(id).textContent = text; };
         const size = SettingsController.formatBytes;
@@ -364,6 +482,7 @@ class SettingsController {
         await cache.clearClips();
         await cache.clearRecordings();
         await cache.clearThumbnails();
+        await this.app.saveFolder.forget();
         const keys = [];
         for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
@@ -429,7 +548,10 @@ class SettingsController {
         document.getElementById('projectSettingsContent').classList.toggle('hidden', tab !== 'project');
         document.getElementById('hotkeyControlsBar').classList.toggle('hidden', tab !== 'hotkey');
 
-        if (tab === 'project') this.renderStorage();
+        if (tab === 'project') {
+            this.renderStorage();
+            this.renderSaveFolder();
+        }
 
         if (tab === 'hotkey') {
             this.app.hotkeyController.renderHotkeysList();

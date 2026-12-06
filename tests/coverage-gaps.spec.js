@@ -648,7 +648,7 @@ test.describe('Last gaps: storage errors, small callbacks', () => {
             request.error = new Error('request failed');
             request.onerror();
             await pending;
-            // A cursor that fails while cleaning old recordings
+            // A cursor that fails while deleting recording pieces
             const db = cm.db;
             cm.db = {
                 transaction: () => ({
@@ -663,7 +663,7 @@ test.describe('Last gaps: storage errors, small callbacks', () => {
                     })
                 })
             };
-            await cm.cleanOldRecordings().catch(e => out.push(e.message));
+            await cm.deleteRecordings('cam', Date.now()).catch(e => out.push(e.message));
             cm.db = db;
             return out;
         });

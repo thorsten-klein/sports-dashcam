@@ -444,36 +444,9 @@ body {
     opacity: 0.4;
 }
 
-/* Tag filter colors */
-.tag-filter[data-category="A"] .filter-indicator { background: #F44336; }
-.tag-filter[data-category="A"].active { color: #F44336; }
-
-.tag-filter[data-category="B"] .filter-indicator { background: #2196F3; }
-.tag-filter[data-category="B"].active { color: #2196F3; }
-
-.tag-filter[data-category="C"] .filter-indicator { background: #4CAF50; }
-.tag-filter[data-category="C"].active { color: #4CAF50; }
-
-.tag-filter[data-category="D"] .filter-indicator { background: #FF9800; }
-.tag-filter[data-category="D"].active { color: #FF9800; }
-
-.tag-filter[data-category="E"] .filter-indicator { background: #9C27B0; }
-.tag-filter[data-category="E"].active { color: #9C27B0; }
-
-.tag-filter[data-category="F"] .filter-indicator { background: #00BCD4; }
-.tag-filter[data-category="F"].active { color: #00BCD4; }
-
-.tag-filter[data-category="G"] .filter-indicator { background: #FFEB3B; }
-.tag-filter[data-category="G"].active { color: #FFEB3B; }
-
-.tag-filter[data-category="H"] .filter-indicator { background: #E91E63; }
-.tag-filter[data-category="H"].active { color: #E91E63; }
-
-.tag-filter[data-category="I"] .filter-indicator { background: #795548; }
-.tag-filter[data-category="I"].active { color: #795548; }
-
-.tag-filter[data-category="J"] .filter-indicator { background: #607D8B; }
-.tag-filter[data-category="J"].active { color: #607D8B; }
+/* Tag filter colors: --tag-color is set on each filter (SportsDashcamApp.paintTag) */
+.tag-filter .filter-indicator { background: var(--tag-color); }
+.tag-filter.active { color: var(--tag-color); }
 
 .tags-list {
     display: flex;
@@ -554,6 +527,31 @@ body {
     transition: var(--transition);
     cursor: pointer;
     user-select: none;
+}
+
+/* Save folder: grey where the browser cannot write into a folder */
+#saveFolderGroup.unsupported .toggle-row,
+#saveFolderGroup.unsupported .rotation-controls {
+    opacity: 0.5;
+}
+
+.save-folder-name {
+    align-self: center;
+    color: var(--on-surface-variant);
+    overflow-wrap: anywhere;
+}
+
+/* A full video whose file was lost: only Delete works */
+.tag-item.video-lost {
+    cursor: default;
+}
+
+.tag-item.video-lost .tag-thumbnail {
+    opacity: 0.4;
+}
+
+.video-lost-note {
+    color: var(--error);
 }
 
 /* Open in Editor and Play in fullscreen: bottom right of a tag item */
@@ -1466,9 +1464,47 @@ body {
     font-size: 14px;
 }
 
+/* The bar with the tag markers over it */
+.timeshift-track {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+}
+
 .timeshift-progress {
     flex: 1;
     accent-color: #ef4444;
+}
+
+.timeshift-markers {
+    position: absolute;
+    inset: 0;
+    pointer-events: none; /* the bar under it still works */
+}
+
+/* A tag: a small mark in its colour above the bar. A tap jumps to its start. */
+.timeshift-marker {
+    position: absolute;
+    top: -14px;
+    width: 12px;
+    height: 16px;
+    padding: 0;
+    border: 2px solid #ffffff;
+    border-radius: 3px 3px 50% 50%;
+    background: var(--tag-color);
+    transform: translateX(-50%);
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+/* Bigger to hit on touch screens */
+@media (pointer: coarse) {
+    .timeshift-marker {
+        top: -20px;
+        width: 18px;
+        height: 22px;
+    }
 }
 
 .timeshift-live {
@@ -1495,6 +1531,30 @@ body {
 }
 
 /* The app's toast in the player: at the top, away from the progress bar */
+/* A toast with a button (e.g. "Open in Editor"): it can be tapped */
+.toast.has-action {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.toast-action {
+    border: none;
+    border-radius: 16px;
+    padding: 6px 14px;
+    background: var(--primary-color);
+    color: #ffffff;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.toast-action.hidden {
+    display: none;
+}
+
 .toast.timeshift-toast {
     position: absolute;
     top: 24px;
@@ -2751,36 +2811,17 @@ input[type="range"]::-moz-range-thumb {
     display: none;
 }
 
-/* Tag button colors */
-#tagButtonA { background-color: #F44336; box-shadow: 0 4px 20px rgba(244, 67, 54, 0.5); }
-#tagButtonA:hover:not(:disabled) { background-color: #E53935; box-shadow: 0 8px 30px rgba(244, 67, 54, 0.7); }
+/* Tag button colors: --tag-color and --tag-text are set on each button */
+.tag-button {
+    background-color: var(--tag-color);
+    color: var(--tag-text);
+    box-shadow: 0 4px 20px color-mix(in srgb, var(--tag-color) 50%, transparent);
+}
 
-#tagButtonB { background-color: #2196F3; box-shadow: 0 4px 20px rgba(33, 150, 243, 0.5); }
-#tagButtonB:hover:not(:disabled) { background-color: #1E88E5; box-shadow: 0 8px 30px rgba(33, 150, 243, 0.7); }
-
-#tagButtonC { background-color: #4CAF50; box-shadow: 0 4px 20px rgba(76, 175, 80, 0.5); }
-#tagButtonC:hover:not(:disabled) { background-color: #43A047; box-shadow: 0 8px 30px rgba(76, 175, 80, 0.7); }
-
-#tagButtonD { background-color: #FF9800; box-shadow: 0 4px 20px rgba(255, 152, 0, 0.5); }
-#tagButtonD:hover:not(:disabled) { background-color: #FB8C00; box-shadow: 0 8px 30px rgba(255, 152, 0, 0.7); }
-
-#tagButtonE { background-color: #9C27B0; box-shadow: 0 4px 20px rgba(156, 39, 176, 0.5); }
-#tagButtonE:hover:not(:disabled) { background-color: #8E24AA; box-shadow: 0 8px 30px rgba(156, 39, 176, 0.7); }
-
-#tagButtonF { background-color: #00BCD4; box-shadow: 0 4px 20px rgba(0, 188, 212, 0.5); }
-#tagButtonF:hover:not(:disabled) { background-color: #00ACC1; box-shadow: 0 8px 30px rgba(0, 188, 212, 0.7); }
-
-#tagButtonG { background-color: #FFEB3B; color: #1a1a1a; box-shadow: 0 4px 20px rgba(255, 235, 59, 0.5); }
-#tagButtonG:hover:not(:disabled) { background-color: #FDD835; color: #1a1a1a; box-shadow: 0 8px 30px rgba(255, 235, 59, 0.7); }
-
-#tagButtonH { background-color: #E91E63; box-shadow: 0 4px 20px rgba(233, 30, 99, 0.5); }
-#tagButtonH:hover:not(:disabled) { background-color: #D81B60; box-shadow: 0 8px 30px rgba(233, 30, 99, 0.7); }
-
-#tagButtonI { background-color: #795548; box-shadow: 0 4px 20px rgba(121, 85, 72, 0.5); }
-#tagButtonI:hover:not(:disabled) { background-color: #6D4C41; box-shadow: 0 8px 30px rgba(121, 85, 72, 0.7); }
-
-#tagButtonJ { background-color: #607D8B; box-shadow: 0 4px 20px rgba(96, 125, 139, 0.5); }
-#tagButtonJ:hover:not(:disabled) { background-color: #546E7A; box-shadow: 0 8px 30px rgba(96, 125, 139, 0.7); }
+.tag-button:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--tag-color) 90%, black);
+    box-shadow: 0 8px 30px color-mix(in srgb, var(--tag-color) 70%, transparent);
+}
 
 /* Download Progress Bar */
 .download-progress {
@@ -3518,25 +3559,34 @@ input[type="range"]::-moz-range-thumb {
     font-size: 13px;
 }
 
-/* Settings: active tag buttons for the chosen number */
-.tag-count-preview {
+/* Settings: tag letters A to J. Off: grey. On: in colour, with a white ring. */
+.tag-toggles {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 10px;
+    gap: 10px;
+    margin: 4px 0;
 }
 
-.tag-count-chip {
-    min-width: 28px;
-    height: 28px;
-    padding: 0 6px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 6px;
-    color: #ffffff;
-    font-size: 13px;
-    font-weight: 600;
+.tag-toggle {
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: 50%;
+    background: var(--tag-color);
+    color: var(--tag-text);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    opacity: 0.3;
+    filter: grayscale(1);
+    transition: opacity 0.15s, filter 0.15s, box-shadow 0.15s;
+}
+
+.tag-toggle.on {
+    opacity: 1;
+    filter: none;
+    box-shadow: 0 0 0 3px var(--surface, #0f172a), 0 0 0 5px #ffffff;
 }
 
 /* Editor tab: fits the screen, no scrolling. The video takes the room the
@@ -3984,6 +4034,61 @@ input[type="range"]::-moz-range-thumb {
     inset: -18px -6px 0 -12px; /* the diamond too */
 }
 
+/* A tag of a full video: a pin in its colour above the bar. A tap jumps to its start. */
+.editor-tag-marker {
+    position: absolute;
+    bottom: 2px;
+    width: 12px;
+    height: 16px;
+    padding: 0;
+    border: 2px solid #ffffff;
+    border-radius: 3px 3px 50% 50%;
+    background: var(--tag-color);
+    transform: translateX(-50%);
+    cursor: pointer;
+    z-index: 1;
+}
+
+/* The touch area, invisible */
+.editor-tag-marker::after {
+    content: '';
+    position: absolute;
+    inset: -10px -8px -4px;
+}
+
+/* Full video player: tag markers above its bar. A tap jumps to the tag's start. */
+.player-tag-markers {
+    position: relative;
+    height: 24px;
+    margin: 0 0 6px;
+}
+
+/* The native bar has room for buttons at both ends */
+.player-tag-markers-video {
+    margin: 6px 16px;
+}
+
+.player-tag-markers.hidden {
+    display: none;
+}
+
+.player-tag-marker {
+    position: absolute;
+    top: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    background: var(--tag-color);
+    color: var(--tag-text, #ffffff);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    transform: translateX(-50%);
+    cursor: pointer;
+}
+
 /* In the Jump to dialog */
 .editor-freeze-list {
     display: flex;
@@ -4334,6 +4439,23 @@ input[type="range"]::-moz-range-thumb {
     flex: 1;
     min-width: 0;
     margin-bottom: 4px;
+}
+
+/* Settings: the default value under a number */
+.setting-default {
+    margin-top: 4px;
+    font-weight: 600;
+    text-align: center; /* under the number (the − and + are the same width on each side) */
+}
+
+/* Settings: two options next to each other; under each other when narrow */
+.form-row-wrap {
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+}
+
+.form-row-wrap .form-group {
+    flex: 1 1 220px;
 }
 
 .form-row-hint {

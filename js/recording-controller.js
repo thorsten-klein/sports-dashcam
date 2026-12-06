@@ -1,6 +1,171 @@
 class RecordingController {
+    static CHECK_MS = 10000; // how often the length of a full video is checked
+
     constructor(app) {
         this.app = app;
+        this.pendingClips = new Set(); // tags whose clip is still being cut
+        this.splits = new Map(); // cameraId -> the split being saved
+    }
+
+    /** Check now and then if a recording is long enough to split. */
+    watchPartLength() {
+        if (this.partCheck) return;
+        this.partCheck = setInterval(() => {
+            // A full video is at most this long (Settings; 0: no limit). Then
+            // a new one starts, with no gap. A long recording is then never
+            // in one big file that can get lost.
+            const partMs = (this.app.settings.fullVideoMinutes || 0) * 60000;
+            if (partMs <= 0) return;
+            this.app.recordingStartTimes.forEach((start, cameraId) => {
+                if (Date.now() - start >= partMs) this.splitRecording(cameraId);
+            });
+        }, RecordingController.CHECK_MS);
+    }
+
+    /**
+     * End this part of the recording and start the next one. The recorder
+     * runs on. The new part starts at the newest key frame; the old part
+     * ends just before it. So no frame is lost and none is in both.
+     */
+    splitRecording(cameraId) {
+        if (this.splits.has(cameraId)) return this.splits.get(cameraId);
+        const work = this._split(cameraId)
+            .catch(error => console.error('Could not split the recording:', error))
+            .finally(() => this.splits.delete(cameraId));
+        this.splits.set(cameraId, work);
+        return work;
+    }
+
+    async _split(cameraId) {
+        const recorder = this.app.videoRecorders.get(cameraId);
+        const camera = this.app.cameraManager.getCamera(cameraId);
+        const startTime = this.app.recordingStartTimes.get(cameraId);
+        if (!recorder || !recorder.isRecording || !camera || !startTime) return;
+        const key = await this.app.cacheManager.getRecordingStart(cameraId, Date.now(), startTime + 1);
+        // Stopped meanwhile: Stop saves it
+        if (!key || !recorder.isRecording || this.app.recordingStartTimes.get(cameraId) !== startTime) return;
+        const splitAt = key.timestamp;
+        const old = this.app.fullVideoManager.getAllFullVideos().find(v => v.id === `fullvideo_${cameraId}_${startTime}`);
+
+        // The next part
+        this.app.recordingStartTimes.set(cameraId, splitAt);
+        const next = this.app.fullVideoManager.addInProgressRecording(cameraId, camera.name, splitAt);
+        this.app.inheritField(cameraId, next.sessionId);
+        this.app.fullVideoUI.renderFullVideo(next, true);
+        this.app.fullVideoUI.updateFullVideosEmptyState();
+
+        // Save the old part. Its pieces stay as far back as rewinding goes.
+        if (!old) return;
+        await recorder.written;
+        await this.finishFullVideo(old, splitAt - 1, recorder);
+        const rewindMs = this.app.settings.timeshiftMinutes * 60000;
+        if (rewindMs > 0) await this.dropPieces(cameraId, Math.min(splitAt - 1, Date.now() - rewindMs));
+    }
+
+    /**
+     * Make the full video of `video` from its pieces up to `upTo`, store it
+     * and show it. Without pieces it shows as lost.
+     */
+    async finishFullVideo(video, upTo, recorder = null) {
+        const manager = this.app.fullVideoManager;
+        const ui = this.app.fullVideoUI;
+        let result = null;
+        try {
+            result = await this.buildFullVideo(video, upTo);
+        } catch (error) {
+            console.error('Could not save the full video:', error);
+        }
+        ui.recovering.delete(video.id);
+        if (result) {
+            const info = recorder && recorder.videoInfo ? recorder.videoInfo() : {};
+            const saved = manager.updateInProgressToCompleted(video.id, { ...info, ...result });
+            ui.updateFullVideoItem(saved);
+            await this.saveToFolder(saved);
+        } else {
+            ui.updateFullVideoItem(manager.markLost(video.id));
+            await ui.markLostVideos([video]);
+        }
+    }
+
+    /** Keep track of a tag's clip until it is cut. */
+    trackClip(work) {
+        this.pendingClips.add(work);
+        work.finally(() => this.pendingClips.delete(work));
+    }
+
+    /**
+     * The recording is saved (or failed): delete its pieces. Tags still
+     * being cut need them, so wait for those first.
+     */
+    async dropPieces(cameraId, upTo) {
+        await Promise.allSettled([...this.pendingClips]);
+        await this.app.cacheManager.deleteRecordings(cameraId, upTo)
+            .catch(error => console.error('Could not delete recording pieces:', error));
+    }
+
+    /**
+     * Chrome closed (or the tablet killed the page) while recording. The
+     * pieces are still stored: make the full videos from them, like Stop does.
+     * Then delete all pieces older than `pageStart`, the start of this page.
+     */
+    async recoverInterrupted(pageStart) {
+        const manager = this.app.fullVideoManager;
+        const all = manager.getAllFullVideos();
+        for (const video of manager.getInterrupted()) {
+            // A part ends where the next part of this camera starts
+            const later = all.filter(v => v.cameraId === video.cameraId && v.timestamp > video.timestamp).map(v => v.timestamp);
+            await this.finishFullVideo(video, Math.min(pageStart, ...later) - 1);
+        }
+        await this.app.cacheManager.deleteRecordingsBefore(pageStart);
+    }
+
+    /** Make and store the full video of `video` from its pieces. Null: no pieces. */
+    async buildFullVideo(video, upTo) {
+        const cache = this.app.cacheManager;
+        const chunks = await cache.getRecordingChunks(video.cameraId, video.timestamp, upTo);
+        if (chunks.length === 0) return null;
+        const sessionId = video.sessionId || video.id;
+        const startTime = video.timestamp;
+        const endTime = chunks.reduce((end, c) => Math.max(end, c.end ?? c.timestamp), startTime);
+        const duration = (endTime - startTime) / 1000;
+        if (chunks[0].type === 'mjpeg-frame') {
+            const frames = chunks.map(c => c.data);
+            const thumbnail = await Utils.thumbnailFromImageBlob(frames[0]);
+            await cache.storeClip(sessionId, video.cameraId, frames, {
+                type: 'mjpeg-full-video', frameCount: frames.length, duration, startTime, endTime, thumbnail
+            });
+            const frameRate = duration > 0 ? Math.round(frames.length / duration) : null;
+            return { type: 'mjpeg-full-video', duration, frameCount: frames.length, thumbnail, frameRate };
+        }
+        const blob = await VideoRecorder.buildVideo(chunks);
+        const thumbnail = await Utils.thumbnailFromVideoBlob(blob);
+        await cache.storeClip(sessionId, video.cameraId, blob, {
+            type: 'full-video', duration, mimeType: blob.type, startTime, endTime, thumbnail
+        });
+        return { type: 'full-video', duration, size: blob.size, mimeType: blob.type, thumbnail };
+    }
+
+    /** Also save a full video as a file in the folder the user picked. */
+    async saveToFolder(video) {
+        const folder = this.app.saveFolder;
+        if (!folder.handle || video.type !== 'full-video') return;
+        try {
+            const clip = await this.app.cacheManager.getClip(video.sessionId || video.id);
+            if (!clip) return;
+            const name = `${video.filename}.${ProjectFile.extension(clip.data.type)}`;
+            if (await folder.save(name, clip.data)) this.app.showToast(`Saved in ${folder.name}: ${name}`);
+        } catch (error) {
+            console.error('Could not save the video in the folder:', error);
+        }
+    }
+
+    /** Ask once for storage the browser does not delete when space gets low. */
+    askForPersistentStorage() {
+        if (this.askedToPersist) return;
+        this.askedToPersist = true;
+        this.app.cacheManager.persist()
+            .then(kept => { if (!kept) console.warn('The browser may delete saved videos when space gets low'); })
+            .catch(error => console.warn('Could not ask for persistent storage:', error));
     }
 
     async toggleRecording(cameraId) {
@@ -31,6 +196,7 @@ class RecordingController {
                 const sessionId = `fullvideo_${cameraId}_${startTime}`;
 
                 // Stop recording
+                const stoppedAt = Date.now();
                 recorder.stop();
 
                 // Wait a bit for final chunks to be processed
@@ -44,6 +210,7 @@ class RecordingController {
                             if (updatedVideo) {
                                 // Update the rendered item
                                 this.app.fullVideoUI.updateFullVideoItem(updatedVideo);
+                                await this.saveToFolder(updatedVideo);
                             } else {
                                 // Fallback: add as new if update failed
                                 const fullVideo = this.app.fullVideoManager.addFullVideo(cameraId, camera.name, result, startTime);
@@ -64,6 +231,8 @@ class RecordingController {
                         document.getElementById(`fullvideo-${sessionId}`)?.remove();
                         this.app.fullVideoUI.updateFullVideosEmptyState();
                     }
+                    await this.splits.get(cameraId); // the part before still needs its pieces
+                    await this.dropPieces(cameraId, stoppedAt);
                 }, 500);
 
                 this.app.recordingStartTimes.delete(cameraId);
@@ -73,6 +242,10 @@ class RecordingController {
             }
         } else {
             // Start recording
+            this.askForPersistentStorage();
+            this.watchPartLength();
+            // Access to the save folder must be asked right after a click
+            this.app.saveFolder.allowed(true).catch(error => console.warn('No access to the save folder:', error));
             const startTime = Date.now();
             this.app.recordingStartTimes.set(cameraId, startTime);
             await recorder.start();
@@ -95,6 +268,23 @@ class RecordingController {
 
         // Update tag button visibility
         this.updateTagButtonVisibility();
+    }
+
+    /** The tag bar: a button for each letter A to J (Settings shows only the ones on). */
+    renderTagButtons() {
+        const bar = document.getElementById('tagButtonsContainer');
+        bar.innerHTML = '';
+        SportsDashcamApp.TAG_LETTERS.forEach(label => {
+            const button = document.createElement('button');
+            button.className = 'tag-button';
+            button.id = `tagButton${label}`;
+            button.dataset.tagLabel = label;
+            button.title = `Tag all recording cameras with ${label}`;
+            button.innerHTML = `<span class="material-icons">bookmark</span><span class="tag-label">Tag ${label}</span>`;
+            SportsDashcamApp.paintTag(button, label);
+            button.addEventListener('click', () => this.tagAllRecordingCameras(label));
+            bar.appendChild(button);
+        });
     }
 
     updateTagButtonVisibility() {
@@ -121,18 +311,10 @@ class RecordingController {
             }
         });
 
-        // Update visibility of individual tag buttons based on tagLabelCount setting
-        const tagLabelCount = this.app.settings.tagLabelCount || 4;
-        const tagButtons = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
-        tagButtons.forEach((label, index) => {
+        // Only the tag letters switched on in Settings
+        SportsDashcamApp.TAG_LETTERS.forEach(label => {
             const button = document.getElementById(`tagButton${label}`);
-            if (button) {
-                if (index < tagLabelCount) {
-                    button.classList.remove('hidden');
-                } else {
-                    button.classList.add('hidden');
-                }
-            }
+            if (button) button.classList.toggle('hidden', !this.app.isTagEnabled(label));
         });
 
         if (recordingCount > 0) {
@@ -201,15 +383,17 @@ class RecordingController {
         update();
     }
 
-    async saveVideoClip(cameraId, label = 'A') {
+    /** Tag the scene at `at` (ms): now, or an earlier moment (rewound in the timeshift). */
+    async saveVideoClip(cameraId, label = 'A', at = Date.now()) {
         const recorder = this.app.videoRecorders.get(cameraId);
         const camera = this.app.cameraManager.getCamera(cameraId);
 
         if (!recorder || !camera) return;
 
         // Compute tag timing up front so the catch path can reuse the same values.
-        const tagTimestamp = Date.now();
-        const recordingStartTime = this.app.recordingStartTimes.get(cameraId);
+        const tagTimestamp = at;
+        // The recorder's start: also before a split, the pieces are still there
+        const recordingStartTime = recorder.startedAt;
         const requestedPreTagDuration = this.app.settings.preTagDuration * 1000;
         const actualPreTagDuration = Math.min(requestedPreTagDuration, tagTimestamp - recordingStartTime);
         const videoStartTime = tagTimestamp - actualPreTagDuration;
@@ -251,7 +435,9 @@ class RecordingController {
             if (!this.app.cameraController.videoFullscreenId) this.app.switchTab('tags');
 
             // Wait for postTag duration before creating clip
-            setTimeout(async () => {
+            // Wait until the time after the tag is recorded (not at all for an earlier moment)
+            const wait = Math.max(0, tagTimestamp + this.app.settings.postTagDuration * 1000 - Date.now());
+            const made = new Promise(resolve => setTimeout(resolve, wait)).then(async () => {
                 try {
                     const result = await recorder.createClipFromCache(tagTimestamp, clipId);
 
@@ -292,9 +478,10 @@ class RecordingController {
                 } catch (err) {
                     console.error('Error creating delayed clip:', err);
                 }
-            }, this.app.settings.postTagDuration * 1000);
+            });
+            this.trackClip(made);
 
-            return { success: true, cameraName: camera.name, filename };
+            return { success: true, cameraName: camera.name, filename, tag, made };
         } catch (error) {
             console.error('Error saving clip:', error);
 
@@ -403,7 +590,8 @@ class RecordingController {
         startRecordingBtn.disabled = false;
     }
 
-    async tagAllRecordingCameras(label = 'A') {
+    /** Tag all recording cameras. `at`: the moment (ms); default now. */
+    async tagAllRecordingCameras(label = 'A', at = Date.now()) {
         // Find all cameras that are currently recording
         const recordingCameras = [];
         this.app.videoRecorders.forEach((recorder, cameraId) => {
@@ -417,8 +605,34 @@ class RecordingController {
         }
 
         // Save clips from all recording cameras with the specified label
-        await Promise.all(
-            recordingCameras.map(cameraId => this.saveVideoClip(cameraId, label))
+        const results = await Promise.all(
+            recordingCameras.map(cameraId => this.saveVideoClip(cameraId, label, at))
         );
+        // A toast with a button: open the new tag in the Editor. The camera in
+        // fullscreen first, if it was tagged.
+        const fullscreenId = this.app.cameraController.videoFullscreenId;
+        const done = results.filter(r => r && r.tag);
+        const shown = done.find(r => r.tag.cameraId === fullscreenId) || done[0];
+        if (shown) {
+            this.app.showToast(`Tagged ${label}`, 6000, { label: 'Open in Editor', run: () => this.openTagInEditor(shown.tag, shown.made) });
+        }
+    }
+
+    /**
+     * Open a new tag in the Editor (once its clip is cut). Closing the Editor
+     * goes back: to the camera in fullscreen at the tag's start, or to the tab.
+     */
+    async openTagInEditor(tag, made = null) {
+        const cameras = this.app.cameraController;
+        const back = { tab: this.app.activeTab || 'cameras', cameraId: cameras.videoFullscreenId, time: TimeshiftPlayer.tagStart(tag, this.app.settings) };
+        // The Editor cannot show over the camera fullscreen. The page stays in fullscreen.
+        if (back.cameraId) cameras.leaveVideoFullscreen({ keepPage: true });
+        if (made) await made;
+        await this.app.editorUI.openFrom(tag, back.tab, () => {
+            if (!back.cameraId || !this.app.videoRecorders.has(back.cameraId)) return;
+            cameras.enterVideoFullscreen(back.cameraId);
+            cameras.ownsPageFullscreen = Boolean(document.fullscreenElement);
+            cameras.timeshift.seekTo(back.time);
+        });
     }
 }

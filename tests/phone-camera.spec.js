@@ -701,6 +701,74 @@ test.describe('Phone camera (PC side)', () => {
         await page.evaluate((id) => window.sportsDashcamApp.toggleRecording(id), camera.id);
     });
 
+    test('Stop on the phone: the recording stops when it is the only camera recording', async ({ page }) => {
+        const camera = await addPhoneCamera(page);
+        await phoneCalls(page, camera.peerId);
+        const status = page.locator(`#stream-status-${camera.id}`);
+        await expect(status).toHaveText('Connected');
+        await page.evaluate((id) => window.sportsDashcamApp.toggleRecording(id), camera.id);
+        await expect(status).toHaveText('Recording');
+        await page.waitForTimeout(1500); // some video to save
+
+        // The phone says "stopped" on its data connection
+        await page.evaluate((peerId) => {
+            const peer = window.__peers.filter(p => p.id === peerId && !p.destroyed).pop();
+            const conn = new window.__FakeConn(peerId);
+            peer.emit('connection', conn);
+            conn.emit('data', { type: 'stopped' });
+        }, camera.peerId);
+
+        await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.videoRecorders.get(id).isRecording, camera.id)).toBe(false);
+        await expect(page.locator('#startRecordingBtn .record-btn-label')).toHaveText('Record');
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()
+            .filter(v => !v.isRecording).length), { timeout: 10000 }).toBe(1);
+    });
+
+    test('Stop on the phone: other cameras still recording, the recording goes on', async ({ page }) => {
+        const camera = await addPhoneCamera(page);
+        await phoneCalls(page, camera.peerId);
+        await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Connected');
+        await page.evaluate((id) => window.sportsDashcamApp.toggleRecording(id), camera.id);
+        const result = await page.evaluate((id) => {
+            const app = window.sportsDashcamApp;
+            app.videoRecorders.set('other', { isRecording: true });
+            app.cameraController.onPhoneStopped(id);
+            const recording = app.videoRecorders.get(id).isRecording;
+            app.videoRecorders.delete('other');
+            return recording;
+        }, camera.id);
+        expect(result).toBe(true);
+        await page.evaluate((id) => window.sportsDashcamApp.toggleRecording(id), camera.id);
+    });
+
+    test('self-healing on the PC: a lost handshake server gets a new peer', async ({ page }) => {
+        await page.evaluate(() => { PhoneCamera.RECONNECT_MS = 100; });
+        const camera = await addPhoneCamera(page);
+        await page.evaluate((peerId) => {
+            window.__peers.filter(p => p.id === peerId).pop().disconnected = true;
+        }, camera.peerId);
+        // Two checks later: a new peer with the same ID; the old one is gone
+        await expect.poll(() => page.evaluate((peerId) => window.__peers.filter(p => p.id === peerId && !p.destroyed && !p.disconnected).length, camera.peerId)).toBe(1);
+        await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Waiting for phone...');
+    });
+
+    test('self-healing on the PC: a call without new video is dropped, the camera waits again', async ({ page }) => {
+        await page.evaluate(() => { PhoneCamera.RECONNECT_MS = 100; });
+        const camera = await addPhoneCamera(page);
+        await page.waitForFunction((id) => window.__peers.some(p => p.id === id && !p.destroyed), camera.peerId);
+        await page.evaluate((peerId) => {
+            const peer = window.__peers.filter(p => p.id === peerId && !p.destroyed).pop();
+            const call = new window.__FakeCall(peerId, null, {});
+            // The numbers say: no new video bytes
+            call.peerConnection = { getStats: async () => new Map([['v', { type: 'inbound-rtp', kind: 'video', bytesReceived: 500 }]]), addEventListener() {}, getReceivers: () => [] };
+            peer.emit('call', call);
+            call.emit('stream', window.__makeStream(320, 180));
+            window.__stuckCall = call;
+        }, camera.peerId);
+        await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Phone disconnected. Waiting...', { timeout: 5000 });
+        expect(await page.evaluate(() => window.__stuckCall.closed)).toBe(true);
+    });
+
     test('no link to the phone at all: the card says it is not in the local network', async ({ page }) => {
         const camera = await addPhoneCamera(page);
         const status = page.locator(`#stream-status-${camera.id}`);
@@ -1408,6 +1476,45 @@ test.describe('Phone camera (phone side)', () => {
         await page.evaluate(() => { window.phoneSenderPage.wakeLock = null; });
         await page.locator('#phoneSenderStop').click();
         await expect(page.locator('#phoneSenderStart')).toBeVisible();
+    });
+
+    test('stop tells the PC first, then hangs up', async ({ page }) => {
+        await page.locator('#phoneSenderStart').click();
+        await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
+        const before = await page.evaluate(() => {
+            const sender = window.phoneSenderPage.sender;
+            sender.control = null;
+            sender._openControl();
+            const conn = window.__conns[window.__conns.length - 1];
+            conn.open = true;
+            window.phoneSenderPage.stop();
+            return { sent: conn.sent.at(-1), callClosed: window.__calls[0].closed, connClosed: conn.closed };
+        });
+        expect(before).toEqual({ sent: { type: 'stopped' }, callClosed: false, connClosed: false });
+        await expect.poll(() => page.evaluate(() => ({
+            call: window.__calls[0].closed, conn: window.__conns.at(-1).closed, peer: window.__peers[0].destroyed
+        }))).toEqual({ call: true, conn: true, peer: true });
+    });
+
+    test('self-healing on the phone: no link for a while, it starts sending again', async ({ page }) => {
+        await page.evaluate(() => { PhoneCamera.HEAL_MS = 300; });
+        await page.locator('#phoneSenderStart').click();
+        await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
+        // The call never connects: a new peer and a new call
+        await page.waitForFunction(() => window.__peers.length >= 2 && window.__peers[0].destroyed, null, { timeout: 5000 });
+        await page.waitForFunction(() => window.__calls.length >= 2);
+        // Connected: no more restarts
+        const peers = await page.evaluate(() => {
+            const sender = window.phoneSenderPage.sender;
+            sender.call.emit('iceStateChanged', 'connected');
+            return window.__peers.length;
+        });
+        await page.waitForTimeout(800);
+        expect(await page.evaluate(() => window.__peers.length)).toBe(peers);
+        // The handshake server is lost: it starts again
+        await page.evaluate(() => { window.phoneSenderPage.sender.peer.disconnected = true; });
+        await page.waitForFunction((n) => window.__peers.length > n, peers, { timeout: 5000 });
+        await page.locator('#phoneSenderStop').click();
     });
 
     test('shows the IP address of the PC when known', async ({ page }) => {

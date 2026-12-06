@@ -1482,3 +1482,57 @@ test.describe('Editor on a touch screen', () => {
         expect(box.y + r.y + all[0].points[1][1] * r.h).toBeCloseTo(p(0.5, 0.3)[1], -1);
     });
 });
+
+test.describe('Editor: tag markers on a full video', () => {
+    test('each tag of the full video has a marker; a tap jumps to the tag start', async ({ page }) => {
+        await page.goto('/');
+        await ready(page);
+        const info = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const c = document.createElement('canvas');
+            c.width = 160;
+            c.height = 90;
+            const x = c.getContext('2d');
+            const list = [];
+            for (let i = 0; i < 100; i++) {
+                x.fillStyle = `hsl(${i * 7}, 80%, 50%)`;
+                x.fillRect(0, 0, 160, 90);
+                list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            }
+            // A 10 s full video; tags at 4 s (live, 2 s before) and at 8 s (scene, 3 s before)
+            const start = Date.now() - 60000;
+            await app.cacheManager.storeClip('fullvideo_cam1_x', 'cam1', list,
+                { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });
+            const live = app.tagManager.addTag('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2 });
+            live.tagTimestamp = start + 4000;
+            const scene = app.tagManager.addTag('cam1', 'Cam', { filename: 'b', clipId: 'c2', label: 'C', preTagDuration: 3 });
+            delete scene.tagTimestamp;
+            scene.timestamp = new Date(start + 5000).toISOString();
+            // Other camera and outside the video: no marker
+            app.tagManager.addTag('cam2', 'Cam2', { filename: 'c', clipId: 'c3', label: 'A' }).tagTimestamp = start + 4000;
+            app.tagManager.addTag('cam1', 'Cam', { filename: 'd', clipId: 'c4', label: 'A' }).tagTimestamp = start + 20000;
+            await app.editorUI.open({ clipId: 'fullvideo_cam1_x', filename: 'Full', cameraName: 'Cam', timestamp: start });
+            return { live: live.id, scene: scene.id };
+        });
+        const markers = page.locator('#editorMarkers .editor-tag-marker');
+        await expect(markers).toHaveCount(2);
+        await expect(page.locator(`#editorMarkers [data-tag-id="${info.live}"]`)).toHaveAttribute('style', /left: 40%/);
+        await expect(page.locator(`#editorMarkers [data-tag-id="${info.scene}"]`)).toHaveAttribute('style', /left: 80%/);
+
+        await page.locator(`#editorMarkers [data-tag-id="${info.live}"]`).click();
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(2, 0);
+        await page.locator(`#editorMarkers [data-tag-id="${info.scene}"]`).click();
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(5, 0);
+    });
+
+    test('a tag clip has no tag markers', async ({ page }) => {
+        await page.goto('/');
+        await ready(page);
+        await addMjpegTag(page);
+        await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            await app.editorUI.open(app.tagManager.getAllTags()[0]);
+        });
+        await expect(page.locator('#editorMarkers .editor-tag-marker')).toHaveCount(0);
+    });
+});

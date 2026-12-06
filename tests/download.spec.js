@@ -39,6 +39,7 @@ test.describe('Download from the player', () => {
 
     test('a WebM or MP4 tag downloads its file with the right ending', async ({ page }) => {
         await openTag(page, { clipId: 'w', data: 'webm-bytes', type: 'video/webm', filename: 'Goal' });
+        await expect(page.locator('#downloadVideo')).toContainText('Download (webm)');
         let [download] = await Promise.all([page.waitForEvent('download'), page.locator('#downloadVideo').click()]);
         expect(download.suggestedFilename()).toBe('Goal.webm');
         await expect(page.locator('#downloadProgress')).toBeHidden();
@@ -46,6 +47,7 @@ test.describe('Download from the player', () => {
 
         await page.evaluate(() => window.sportsDashcamApp.closeVideoPlayer());
         await openTag(page, { clipId: 'm', data: 'mp4-bytes', type: 'video/mp4', filename: 'Save' });
+        await expect(page.locator('#downloadVideo')).toContainText('Download (mp4)'); // the label says the real format
         [download] = await Promise.all([page.waitForEvent('download'), page.locator('#downloadVideo').click()]);
         expect(download.suggestedFilename()).toBe('Save.mp4');
     });

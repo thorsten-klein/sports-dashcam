@@ -21,11 +21,38 @@ class SportsDashcamApp {
         };
     }
 
+    /** File ending of a recorded video: "mp4" or "webm". */
+    static videoExtension(blob) {
+        return String(blob && blob.type).includes('mp4') ? 'mp4' : 'webm';
+    }
+
+    /** All tag letters, A to J. */
+    static get TAG_LETTERS() {
+        return Object.keys(SportsDashcamApp.TAG_COLORS);
+    }
+
+    /** Yellow (G): dark text on it. */
+    static tagTextColor(label) {
+        return label === 'G' ? '#1a1a1a' : '#ffffff';
+    }
+
+    /** Give an element the colours of a tag letter (CSS: --tag-color, --tag-text). */
+    static paintTag(element, label) {
+        element.style.setProperty('--tag-color', SportsDashcamApp.TAG_COLORS[label]);
+        element.style.setProperty('--tag-text', SportsDashcamApp.tagTextColor(label));
+    }
+
+    /** Is this tag letter switched on in Settings? */
+    isTagEnabled(label) {
+        return this.settings.enabledTags.includes(label);
+    }
+
     constructor() {
         this.cameraManager = new CameraManager();
         this.tagManager = new TagManager();
         this.fullVideoManager = new FullVideoManager();
         this.cacheManager = new CacheManager();
+        this.saveFolder = new SaveFolder(this.cacheManager);
         this.videoRecorders = new Map();
         this.recordingStartTimes = new Map();
         this.cameraConnections = new Map();
@@ -52,7 +79,9 @@ class SportsDashcamApp {
     async init() {
         try {
             // Initialize cache
+            const pageStart = Date.now();
             await this.cacheManager.init();
+            await this.saveFolder.load().catch(error => console.warn('Could not load the save folder:', error));
             // Thumbnails live in IndexedDB: load them before the lists are shown
             await this.tagManager.useThumbnailStore(this.cacheManager);
             await this.fullVideoManager.useThumbnailStore(this.cacheManager);
@@ -63,13 +92,13 @@ class SportsDashcamApp {
             this.cameraController.loadCameras();
             this.tagUI.loadTags();
             this.fullVideoUI.loadFullVideos();
+            // Chrome closed while recording: make those full videos now
+            this.recordingController.recoverInterrupted(pageStart)
+                .catch(error => console.error('Could not recover recordings:', error));
             this.editorUI.init();
             this.itemSettings.init();
             this.restoreTab();
             this.requestWakeLock();
-
-            // Clean old recordings periodically
-            setInterval(() => this.cacheManager.cleanOldRecordings(), 300000); // Every 5 minutes
         } catch (error) {
             console.error('Error initializing app:', error);
         }
@@ -98,7 +127,6 @@ class SportsDashcamApp {
         this.settingsDialog = document.getElementById('settingsDialog');
         this.preTagDurationInput = this.settingsController.preTagInput;
         this.postTagDurationInput = this.settingsController.postTagInput;
-        this.tagLabelCountInput = this.settingsController.tagLabelCountInput;
 
         // Camera Settings Dialog
         this.cameraSettingsDialog = document.getElementById('cameraSettingsDialog');
@@ -133,12 +161,6 @@ class SportsDashcamApp {
         document.getElementById('settingsBtn').addEventListener('click', () => this.openSettingsDialog());
         document.getElementById('cancelSettings').addEventListener('click', () => this.closeSettingsDialog());
         document.getElementById('saveSettings').addEventListener('click', () => this.saveSettings());
-        document.getElementById('preTagIncrease').addEventListener('click', () => this.adjustDuration('preTag', 1));
-        document.getElementById('preTagDecrease').addEventListener('click', () => this.adjustDuration('preTag', -1));
-        document.getElementById('postTagIncrease').addEventListener('click', () => this.adjustDuration('postTag', 1));
-        document.getElementById('postTagDecrease').addEventListener('click', () => this.adjustDuration('postTag', -1));
-        document.getElementById('tagLabelIncrease').addEventListener('click', () => this.adjustTagLabelCount(1));
-        document.getElementById('tagLabelDecrease').addEventListener('click', () => this.adjustTagLabelCount(-1));
 
         // Settings Tabs
         document.getElementById('generalSettingsTab').addEventListener('click', () => this.switchSettingsTab('general'));
@@ -146,7 +168,6 @@ class SportsDashcamApp {
         document.getElementById('projectSettingsTab').addEventListener('click', () => this.switchSettingsTab('project'));
         document.getElementById('editorSettingsTab').addEventListener('click', () => this.switchSettingsTab('editor'));
         document.getElementById('developerSettingsTab').addEventListener('click', () => this.switchSettingsTab('developer'));
-        this.tagLabelCountInput.addEventListener('input', () => this.settingsController.renderTagCountPreview());
 
         // New, export and open the whole project
         document.getElementById('newProject').addEventListener('click', () => this.newProject());
@@ -249,16 +270,8 @@ class SportsDashcamApp {
         document.getElementById('startRecordingBtn').addEventListener('click', () => this.recordingController.toggleRecordingAll());
 
         // Tag buttons
-        document.getElementById('tagButtonA').addEventListener('click', () => this.recordingController.tagAllRecordingCameras('A'));
-        document.getElementById('tagButtonB').addEventListener('click', () => this.recordingController.tagAllRecordingCameras('B'));
-        document.getElementById('tagButtonC').addEventListener('click', () => this.recordingController.tagAllRecordingCameras('C'));
-        document.getElementById('tagButtonD').addEventListener('click', () => this.recordingController.tagAllRecordingCameras('D'));
-        document.getElementById('tagButtonE').addEventListener('click', () => this.recordingController.tagAllRecordingCameras('E'));
-        document.getElementById('tagButtonF').addEventListener('click', () => this.recordingController.tagAllRecordingCameras('F'));
-        document.getElementById('tagButtonG').addEventListener('click', () => this.recordingController.tagAllRecordingCameras('G'));
-        document.getElementById('tagButtonH').addEventListener('click', () => this.recordingController.tagAllRecordingCameras('H'));
-        document.getElementById('tagButtonI').addEventListener('click', () => this.recordingController.tagAllRecordingCameras('I'));
-        document.getElementById('tagButtonJ').addEventListener('click', () => this.recordingController.tagAllRecordingCameras('J'));
+        this.recordingController.renderTagButtons();
+        this.tagUI.renderCategoryFilters();
 
         // Tag category filters
         document.querySelectorAll('.tag-filter').forEach(filter => {
@@ -316,8 +329,6 @@ class SportsDashcamApp {
 
     openSettingsDialog() { this.settingsController.open(); }
     closeSettingsDialog() { this.settingsController.close(); }
-    adjustDuration(type, change) { this.settingsController.adjustDuration(type, change); }
-    adjustTagLabelCount(change) { this.settingsController.adjustTagLabelCount(change); }
 
     toggleRecording(cameraId) { return this.recordingController.toggleRecording(cameraId); }
     updateTagButtonVisibility() { return this.recordingController.updateTagButtonVisibility(); }
@@ -454,8 +465,9 @@ class SportsDashcamApp {
 
     switchSettingsTab(tab) { this.settingsController.switchTab(tab); }
 
-    showToast(message, duration = 3000) {
-        this.toastController.show(message, duration);
+    /** `action`: { label, run } for a button in the toast. */
+    showToast(message, duration = 3000, action = null) {
+        this.toastController.show(message, duration, action);
     }
 
     // ========== Tags Management ==========
@@ -663,8 +675,8 @@ class SportsDashcamApp {
         legend.textContent = 'Press a tag button to tag the scene at this position of the video.';
         container.appendChild(legend);
 
-        const count = this.settings.tagLabelCount || 4;
-        Object.entries(SportsDashcamApp.TAG_COLORS).slice(0, count).forEach(([label, color]) => {
+        this.settings.enabledTags.forEach(label => {
+            const color = SportsDashcamApp.TAG_COLORS[label];
             const button = document.createElement('button');
             button.className = 'player-tag-btn';
             button.textContent = label;
@@ -886,11 +898,10 @@ class SportsDashcamApp {
     openTagLabelDialog(tag) {
         const options = document.getElementById('tagLabelOptions');
         const current = tag.label || 'A';
-        const count = this.settings.tagLabelCount || 4;
         options.innerHTML = '';
-        Object.entries(SportsDashcamApp.TAG_COLORS).forEach(([label, color], index) => {
-            // Labels beyond the set count are shown only if the tag uses one
-            if (index >= count && label !== current) return;
+        Object.entries(SportsDashcamApp.TAG_COLORS).forEach(([label, color]) => {
+            // Letters switched off are shown only if the tag uses one
+            if (!this.isTagEnabled(label) && label !== current) return;
             const button = document.createElement('button');
             button.className = 'player-tag-btn' + (label === current ? ' current' : '');
             button.textContent = label;
@@ -1120,6 +1131,8 @@ class SportsDashcamApp {
 
             const isMjpegClip = tag.isMjpeg && (clip.metadata.type === 'mjpeg-sequence' || clip.metadata.type === 'mjpeg-full-video');
             document.getElementById('downloadMjpeg').classList.toggle('hidden', !isMjpegClip);
+            // The real format: MP4 (H.264, most tablets) or WebM; MJPEG is made into WebM
+            document.getElementById('downloadVideoType').textContent = isMjpegClip ? 'webm' : SportsDashcamApp.videoExtension(clip.data);
             this.showPlayerTagButtons(tag, clip);
 
             if (isMjpegClip) {
@@ -1133,6 +1146,7 @@ class SportsDashcamApp {
                         <video id="videoPlayer" controls autoplay style="width: 100%; max-height: 70vh; background: #000; border-radius: 8px 8px 0 0;">
                             Your browser does not support video playback.
                         </video>
+                        <div class="player-tag-markers player-tag-markers-video hidden" id="videoTagMarkers"></div>
                         <div style="background: rgba(0,0,0,0.8); padding: 12px; border-radius: 0 0 8px 8px; color: white; display: flex; align-items: center; gap: 12px;">
                             ${this.buildSpeedControlPanelHTML('video')}
                         </div>
@@ -1150,6 +1164,12 @@ class SportsDashcamApp {
                 // Setup speed control for regular video
                 this.setupVideoSpeedControl();
             }
+            if (tag.isFullVideo) {
+                const player = this.videoPlayer;
+                const seek = isMjpegClip ? this.mjpegSeek : (time) => { player.currentTime = time; };
+                const duration = isMjpegClip ? clip.metadata.duration : (clip.metadata.duration || tag.duration);
+                this.renderPlayerTagMarkers(clip, duration, seek, document.getElementById(isMjpegClip ? 'mjpegTagMarkers' : 'videoTagMarkers'));
+            }
             this.renderPlayerLabels(tag);
             if (tag.isFullVideo) this.placeDownloadButtons(true);
         } catch (error) {
@@ -1160,6 +1180,36 @@ class SportsDashcamApp {
                 </div>
             `;
         }
+    }
+
+    /**
+     * Full video player: a marker for each tag in the video, above its bar.
+     * A tap jumps to the start of the tag.
+     */
+    renderPlayerTagMarkers(clip, duration, seek, holder) {
+        const start = Number(clip.metadata.startTime);
+        if (!holder || !duration || !Number.isFinite(start)) return;
+        const tags = this.tagManager.getAllTags()
+            .filter(tag => tag.cameraId === clip.cameraId)
+            .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - start) / 1000 }))
+            .filter(({ time }) => time >= 0 && time <= duration);
+        holder.innerHTML = '';
+        holder.classList.toggle('hidden', tags.length === 0);
+        tags.forEach(({ tag, time }) => {
+            const label = tag.label || 'A';
+            const mark = document.createElement('button');
+            mark.className = 'player-tag-marker';
+            mark.dataset.tagId = tag.id;
+            mark.style.left = `${(time / duration) * 100}%`;
+            mark.title = `Tag ${label}: jump to its start`;
+            mark.textContent = label;
+            SportsDashcamApp.paintTag(mark, label);
+            mark.addEventListener('click', (e) => {
+                e.stopPropagation();
+                seek(Math.max(0, time - (tag.preTagDuration ?? this.settings.preTagDuration)));
+            });
+            holder.appendChild(mark);
+        });
     }
 
     renderMjpegPlayer(clip, tag, date, playerContent) {
@@ -1177,6 +1227,7 @@ class SportsDashcamApp {
                     <span class="material-icons">screen_rotation</span>
                 </button>
                 <div id="mjpegControls" style="background: rgba(0,0,0,0.8); padding: 12px; border-radius: 0 0 8px 8px; color: white;">
+                    <div class="player-tag-markers hidden" id="mjpegTagMarkers"></div>
                     <div id="mjpegProgressContainer" style="width: 100%; height: 24px; background: rgba(255,255,255,0.2); border-radius: 4px; cursor: pointer; margin-bottom: 12px; position: relative; display: flex; align-items: center; user-select: none;">
                         <div id="mjpegProgressBar" style="width: 0%; height: 100%; background: #4CAF50; border-radius: 4px; position: absolute; left: 0; top: 0; pointer-events: none;"></div>
                         <div id="mjpegProgressThumb" style="position: absolute; top: 50%; transform: translate(-50%, -50%); width: 20px; height: 20px; background: white; border-radius: 50%; left: 0%; box-shadow: 0 2px 4px rgba(0,0,0,0.3); pointer-events: none;"></div>
@@ -1296,6 +1347,9 @@ class SportsDashcamApp {
                 progressTime.textContent = `${formatTime(currentTime)} (Frame ${currentFrame + 1}/${frames.length})`;
             }
         };
+
+        // Jump to a time (s), e.g. from a tag marker
+        this.mjpegSeek = (seconds) => showFrame(Math.round((seconds / duration) * frames.length));
 
         // Adaptive controls positioning based on orientation
         const updateControlsPosition = () => {
@@ -1798,7 +1852,7 @@ class SportsDashcamApp {
                 progressText.textContent = 'Creating download link...';
 
                 const url = URL.createObjectURL(clip.data);
-                const ext = clip.data.type.includes('mp4') ? 'mp4' : 'webm';
+                const ext = SportsDashcamApp.videoExtension(clip.data);
 
                 progressBar.style.width = '100%';
                 progressText.textContent = 'Starting download...';

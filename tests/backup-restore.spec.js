@@ -159,11 +159,11 @@ test.describe('Backup and Restore Settings', () => {
     await page.locator('#settingsBtn').click();
     const preTagInput = page.locator('#preTagDuration');
     const postTagInput = page.locator('#postTagDuration');
-    const tagLabelInput = page.locator('#tagLabelCount');
 
     await expect(preTagInput).toHaveValue('20');
     await expect(postTagInput).toHaveValue('8');
-    await expect(tagLabelInput).toHaveValue('6');
+    // An older backup: 6 tag buttons are the letters A to F
+    await expect(page.locator('#tagToggles .tag-toggle.on')).toHaveText(['A', 'B', 'C', 'D', 'E', 'F']);
 
     // Clean up
     fs.unlinkSync(tempPath);

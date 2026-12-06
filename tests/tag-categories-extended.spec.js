@@ -1,4 +1,4 @@
-const { test, expect } = require('./test-config');
+const { test, expect, setTagCount } = require('./test-config');
 
 test.describe('Tag Category Colors', () => {
   test.beforeEach(async ({ page }) => {
@@ -13,7 +13,7 @@ test.describe('Tag Category Colors', () => {
   test('should have different colors for each tag button', async ({ page }) => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('10');
+    await setTagCount(page, 10);
     await page.locator('#saveSettings').click();
 
     // Wait for settings dialog to close
@@ -67,7 +67,7 @@ test.describe('Tag Category Colors', () => {
   test('should match button and filter colors', async ({ page }) => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('10');
+    await setTagCount(page, 10);
     await page.locator('#saveSettings').click();
 
     // Wait for settings dialog to close
@@ -250,7 +250,7 @@ test.describe('Filter and Settings Integration', () => {
 
     // Change setting to 7
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('7');
+    await setTagCount(page, 7);
     await page.locator('#saveSettings').click();
 
     // Go back to tags tab
@@ -304,7 +304,7 @@ test.describe('Filter and Settings Integration', () => {
   test('should filter multiple categories independently', async ({ page }) => {
     // Set tag label count to 5
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('5');
+    await setTagCount(page, 5);
     await page.locator('#saveSettings').click();
 
     // Go to tags tab
@@ -356,7 +356,7 @@ test.describe('Tag Label Count Limits', () => {
 
   test('should allow setting tag label count to 10', async ({ page }) => {
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('10');
+    await setTagCount(page, 10);
     await page.locator('#saveSettings').click();
 
     // Verify it was saved
@@ -365,12 +365,12 @@ test.describe('Tag Label Count Limits', () => {
       return data ? JSON.parse(data) : null;
     });
 
-    expect(settings.tagLabelCount).toBe(10);
+    expect(settings.enabledTags).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']);
   });
 
   test('should show all 10 buttons when set to 10', async ({ page }) => {
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('10');
+    await setTagCount(page, 10);
     await page.locator('#saveSettings').click();
 
     // Add camera and start recording
@@ -402,7 +402,7 @@ test.describe('Tag Label Count Limits', () => {
   test('should hide buttons E-J when set to 4', async ({ page }) => {
     // Default is 4, but let's set it explicitly
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('4');
+    await setTagCount(page, 4);
     await page.locator('#saveSettings').click();
 
     // Add camera and start recording

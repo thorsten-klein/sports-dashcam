@@ -1,4 +1,4 @@
-const { test, expect } = require('./test-config');
+const { test, expect, setTagCount } = require('./test-config');
 
 test.describe('Tag Buttons', () => {
   test.beforeEach(async ({ page }) => {
@@ -208,102 +208,62 @@ test.describe('Tag Button Settings', () => {
     await page.addStyleTag({ content: '*, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }' });
   });
 
-  test('should have tag label count setting in settings dialog', async ({ page }) => {
+  test('Settings show the letters A to J; A B C D are on by default', async ({ page }) => {
     await page.locator('#settingsBtn').click();
-
-    const tagLabelCountInput = page.locator('#tagLabelCount');
-    await expect(tagLabelCountInput).toBeVisible();
-    await expect(tagLabelCountInput).toHaveValue('4');
+    const toggles = page.locator('#tagToggles .tag-toggle');
+    await expect(toggles).toHaveText(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']);
+    await expect(page.locator('#tagToggles .tag-toggle.on')).toHaveText(['A', 'B', 'C', 'D']);
+    await expect(page.locator('[data-tag="A"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-tag="E"]')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('[data-default-for="enabledTags"]')).toHaveText('Default: A B C D');
   });
 
-  test('should have increase/decrease buttons for tag label count', async ({ page }) => {
+  test('on: with a white ring; off: grey', async ({ page }) => {
     await page.locator('#settingsBtn').click();
-
-    await expect(page.locator('#tagLabelIncrease')).toBeVisible();
-    await expect(page.locator('#tagLabelDecrease')).toBeVisible();
-  });
-
-  test('should increase tag label count', async ({ page }) => {
-    await page.locator('#settingsBtn').click();
-
-    const tagLabelCountInput = page.locator('#tagLabelCount');
-
-    // Set to 2
-    await tagLabelCountInput.fill('2');
-
-    // Click increase
-    await page.locator('#tagLabelIncrease').click();
-
-    // Should be 3
-    await expect(tagLabelCountInput).toHaveValue('3');
-  });
-
-  test('should decrease tag label count', async ({ page }) => {
-    await page.locator('#settingsBtn').click();
-
-    const tagLabelCountInput = page.locator('#tagLabelCount');
-
-    // Set to 3
-    await tagLabelCountInput.fill('3');
-
-    // Click decrease
-    await page.locator('#tagLabelDecrease').click();
-
-    // Should be 2
-    await expect(tagLabelCountInput).toHaveValue('2');
-  });
-
-  test('should not decrease below 1', async ({ page }) => {
-    await page.locator('#settingsBtn').click();
-
-    const tagLabelCountInput = page.locator('#tagLabelCount');
-
-    // Set to 1
-    await tagLabelCountInput.fill('1');
-
-    // Click decrease
-    await page.locator('#tagLabelDecrease').click();
-
-    // Should still be 1
-    await expect(tagLabelCountInput).toHaveValue('1');
-  });
-
-  test('should not increase above 10', async ({ page }) => {
-    await page.locator('#settingsBtn').click();
-
-    const tagLabelCountInput = page.locator('#tagLabelCount');
-
-    // Set to 10
-    await tagLabelCountInput.fill('10');
-
-    // Click increase
-    await page.locator('#tagLabelIncrease').click();
-
-    // Should still be 10
-    await expect(tagLabelCountInput).toHaveValue('10');
-  });
-
-  test('should save tag label count setting', async ({ page }) => {
-    await page.locator('#settingsBtn').click();
-
-    const tagLabelCountInput = page.locator('#tagLabelCount');
-    await tagLabelCountInput.fill('2');
-
-    await page.locator('#saveSettings').click();
-
-    // Check localStorage
-    const settings = await page.evaluate(() => {
-      const data = localStorage.getItem('sportsDashcam_settings');
-      return data ? JSON.parse(data) : null;
+    const look = (label) => page.locator(`[data-tag="${label}"]`).evaluate(el => {
+      const style = getComputedStyle(el);
+      return { ring: style.boxShadow.includes('255, 255, 255'), grey: style.filter.includes('grayscale') };
     });
+    expect(await look('A')).toEqual({ ring: true, grey: false });
+    expect(await look('E')).toEqual({ ring: false, grey: true });
+  });
 
-    expect(settings.tagLabelCount).toBe(2);
+  test('any letters can be switched on and off; at least one stays on', async ({ page }) => {
+    await page.locator('#settingsBtn').click();
+    const on = page.locator('#tagToggles .tag-toggle.on');
+    await page.locator('[data-tag="G"]').click();
+    await page.locator('[data-tag="B"]').click();
+    await expect(on).toHaveText(['A', 'C', 'D', 'G']);
+    for (const label of ['A', 'C', 'D']) await page.locator(`[data-tag="${label}"]`).click();
+    await expect(on).toHaveText(['G']);
+    // The last one stays on
+    await page.locator('[data-tag="G"]').click();
+    await expect(on).toHaveText(['G']);
+    await expect(page.locator('#toastMessage')).toContainText('At least one tag button stays on');
+  });
+
+  test('should save the chosen letters', async ({ page }) => {
+    await page.locator('#settingsBtn').click();
+    await page.locator('[data-tag="B"]').click();
+    await page.locator('[data-tag="J"]').click();
+    await page.locator('#saveSettings').click();
+    const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_settings')));
+    expect(settings.enabledTags).toEqual(['A', 'C', 'D', 'J']);
+    expect(settings.tagLabelCount).toBeUndefined();
+  });
+
+  test('Cancel forgets the changed letters', async ({ page }) => {
+    await page.locator('#settingsBtn').click();
+    await page.locator('[data-tag="E"]').click();
+    await page.locator('#cancelSettings').click();
+    await page.locator('#settingsBtn').click();
+    await expect(page.locator('#tagToggles .tag-toggle.on')).toHaveText(['A', 'B', 'C', 'D']);
   });
 
   test('should persist tag label count after page reload', async ({ page }) => {
     // Set tag label count to 2
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('2');
+    await setTagCount(page, 2);
     await page.locator('#saveSettings').click();
 
     // Reload page
@@ -312,14 +272,14 @@ test.describe('Tag Button Settings', () => {
     // Open settings again
     await page.locator('#settingsBtn').click();
 
-    // Should still be 2
-    await expect(page.locator('#tagLabelCount')).toHaveValue('2');
+    // Still A and B
+    await expect(page.locator('#tagToggles .tag-toggle.on')).toHaveText(['A', 'B']);
   });
 
   test('should show only configured number of tag buttons', async ({ page }) => {
     // Set tag label count to 2
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('2');
+    await setTagCount(page, 2);
     await page.locator('#saveSettings').click();
 
     // Add a camera
@@ -346,7 +306,7 @@ test.describe('Tag Button Settings', () => {
   test('should show only 1 tag button when configured', async ({ page }) => {
     // Set tag label count to 1
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('1');
+    await setTagCount(page, 1);
     await page.locator('#saveSettings').click();
 
     // Add a camera
@@ -373,7 +333,7 @@ test.describe('Tag Button Settings', () => {
   test('should show all 4 tag buttons when configured', async ({ page }) => {
     // Set tag label count to 4
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('4');
+    await setTagCount(page, 4);
     await page.locator('#saveSettings').click();
 
     // Add a camera
@@ -423,7 +383,7 @@ test.describe('Tag Button Settings', () => {
 
     // Change setting to 2
     await page.locator('#settingsBtn').click();
-    await page.locator('#tagLabelCount').fill('2');
+    await setTagCount(page, 2);
     await page.locator('#saveSettings').click();
 
     // Wait for settings to be applied

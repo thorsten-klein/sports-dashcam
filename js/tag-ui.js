@@ -162,16 +162,23 @@ class TagUI {
             Utils.allLabels(this.tagManager.getAllTags(), this.app.settings.labels), () => this.applyTagFilters());
     }
 
-    updateTagFilterVisibility() {
-        const tagLabelCount = this.app.settings.tagLabelCount || 4;
-        const filters = document.querySelectorAll('.tag-filter');
+    /** A filter button for each letter A to J, before the label filters. */
+    renderCategoryFilters() {
+        const labels = document.getElementById('tagLabelFilters');
+        SportsDashcamApp.TAG_LETTERS.forEach(label => {
+            const filter = document.createElement('button');
+            filter.className = 'tag-filter active';
+            filter.dataset.category = label;
+            filter.innerHTML = `<span class="filter-indicator"></span><span class="filter-label">${label}</span>`;
+            SportsDashcamApp.paintTag(filter, label);
+            labels.before(filter);
+        });
+    }
 
-        filters.forEach((filter, index) => {
-            if (index < tagLabelCount) {
-                filter.style.display = '';
-            } else {
-                filter.style.display = 'none';
-            }
+    /** Only the filters of the tag letters switched on in Settings. */
+    updateTagFilterVisibility() {
+        document.querySelectorAll('.tag-filter').forEach(filter => {
+            filter.style.display = this.app.isTagEnabled(filter.dataset.category) ? '' : 'none';
         });
     }
 
