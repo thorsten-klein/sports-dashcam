@@ -61,6 +61,7 @@ class FullVideoManager extends LocalStorageRepository {
             size: videoData.size || 0,
             mimeType: videoData.mimeType,
             isRecording: false,
+            joinedUpTo: undefined, // done: nothing more to add
             thumbnail: videoData.thumbnail,
             ...FullVideoManager.videoInfo(videoData)
         };
@@ -129,6 +130,14 @@ class FullVideoManager extends LocalStorageRepository {
     /** Recordings still "in progress": at page start, the page closed while they ran. */
     getInterrupted() {
         return this.fullVideos.filter(v => v.isRecording || v.type === 'in-progress');
+    }
+
+    /** Joined and stored up to `upTo` (ms) while recording: later only the rest is added. */
+    setJoined(videoId, upTo) {
+        const video = this.fullVideos.find(v => v.id === videoId);
+        if (!video) return;
+        video.joinedUpTo = upTo;
+        this.saveToStorage();
     }
 
     /** Its video could not be saved. Keep it, as lost, so it is clear what happened. */

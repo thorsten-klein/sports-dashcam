@@ -170,17 +170,17 @@ test.describe('Recording the phone frames as they come', () => {
     });
 
     test('the writer: WebM with sound in time order; VP9 without sound', async ({ page }) => {
-        const r = await page.evaluate(() => {
+        const r = await page.evaluate(async () => {
             const out = [];
             const mux = new StreamMux('VP8', { width: 64, height: 36 }, true, (o) => out.push(o));
             mux.addVideo({ data: new Uint8Array([1]), timestamp: 0, key: true, arrival: 0, wall: 5000 });
             mux.addAudio({ data: new Uint8Array([2]), timestamp: 0, arrival: 10, wall: 5010 });
             mux.addVideo({ data: new Uint8Array([3]), timestamp: 3000, key: false, arrival: 33, wall: 5033 });
             mux.finish();
-            const file = WebmJoin.parse(Mp4Frag.concat([out[0].header, out[0].piece.data]));
+            const file = await WebmJoin.read(new Blob([out[0].header, out[0].piece.data]));
             const vp9 = new StreamMux('VP9', { width: 1, height: 1 }, false, () => {});
             vp9.addAudio({ data: new Uint8Array([1]), timestamp: 0, arrival: 0, wall: 0 }); // no sound track: dropped
-            return { type: out[0].mimeType, blocks: file.clusters[0].blocks.length, vp9: vp9.mimeType() };
+            return { type: out[0].mimeType, blocks: file.clusters[0].frames, vp9: vp9.mimeType() };
         });
         expect(r).toEqual({ type: 'video/webm;codecs=vp8,opus', blocks: 3, vp9: 'video/webm;codecs=vp9' });
     });

@@ -93,7 +93,7 @@ test.describe('WebM join', () => {
     });
 
     test('joins hand-made WebM files and shifts cluster times', async ({ page }) => {
-        const result = await page.evaluate(() => {
+        const result = await page.evaluate(async () => {
             const W = WebmJoin;
             const concat = (parts) => {
                 const flat = parts.flat(Infinity);
@@ -145,15 +145,16 @@ test.describe('WebM join', () => {
                 };
             };
 
-            const joined = concat(W.joinBuffers([file1, file2]));
+            const join = async (files) => new Uint8Array(await (await W.join(files.map(f => new Blob([f])), 'video/webm')).arrayBuffer());
+            const joined = await join([file1, file2]);
             // First file without a time scale: 1 ms is used
-            const noScale = concat(W.joinBuffers([file2, file2]));
+            const noScale = await join([file2, file2]);
             // Last cluster of unknown size runs to the end of the file
             const tail = concat([
                 ebml, W.uint(0x18538067), UNKNOWN, el(0x1549A966), tracks,
                 W.uint(0x1F43B675), UNKNOWN, el(0xE7, W.uint(0)), simpleBlock(50)
             ]);
-            const tailJoined = concat(W.joinBuffers([tail]));
+            const tailJoined = await join([tail]);
             return { joined: read(joined), noScale: read(noScale), tail: read(tailJoined) };
         });
 

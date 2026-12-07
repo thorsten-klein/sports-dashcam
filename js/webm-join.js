@@ -47,20 +47,18 @@ const WebmJoin = {
 
     FRAME_GAP_NS: 33000000, // gap between two files, about one frame at 30 fps
 
-    /** Join WebM blobs into one WebM blob. */
+    /**
+     * Join WebM blobs into one WebM blob. The files are read a little at a
+     * time and the new file refers to their frames (Blob slices): a long
+     * recording is never in memory all at once.
+     */
     async join(blobs, type) {
-        const buffers = await Promise.all(blobs.map(async b => new Uint8Array(await b.arrayBuffer())));
-        return new Blob(this.joinBuffers(buffers), { type });
-    },
-
-    /** Join WebM files. Returns the parts of the new file. */
-    joinBuffers(buffers) {
         let header = null;
         let offset = 0; // time where the next file starts
         const clusters = [];
 
-        for (const bytes of buffers) {
-            const file = this.parse(bytes);
+        for (const blob of blobs) {
+            const file = await this.read(blob);
             header = header || file;
             // A piece of a longer recording does not start at 0: start it at `offset`
             const start = file.clusters.reduce((min, c) => Math.min(min, c.time), Infinity);
@@ -70,7 +68,7 @@ const WebmJoin = {
             }
             offset = file.end + shift + Math.round(this.FRAME_GAP_NS / header.scale);
         }
-        return this.build(header, clusters, offset);
+        return new Blob(this.build(header, clusters, offset), { type });
     },
 
     /**
@@ -79,7 +77,7 @@ const WebmJoin = {
      * can be decoded. Returns { blob, start, duration } in seconds.
      */
     async cut(blob, fromSeconds, toSeconds) {
-        const file = this.parse(new Uint8Array(await blob.arrayBuffer()));
+        const file = await this.read(blob);
         const unitsPerSecond = 1e9 / file.scale;
         const from = fromSeconds * unitsPerSecond;
         const to = toSeconds * unitsPerSecond;
@@ -100,47 +98,106 @@ const WebmJoin = {
     },
 
     /**
-     * Read the parts of a WebM file that we need.
-     * Clusters: { time, end, key, blocks }. "key" means it starts with a video key frame.
+     * Read the parts of a WebM blob that we need, a little at a time.
+     * Clusters: { time, end, key, frames, blocks }. "key" means it starts
+     * with a video key frame. `blocks`: the frames, as slices of the blob
+     * (not read into memory).
      */
-    parse(bytes) {
-        const top = this.elements(bytes, 0, bytes.length);
-        const segment = top.find(e => e.id === this.ID.SEGMENT);
-        const children = this.elements(bytes, segment.dataStart, segment.dataEnd);
-        const ebml = top.find(e => e.id === this.ID.EBML);
-        const info = children.find(e => e.id === this.ID.INFO);
-        const tracks = children.find(e => e.id === this.ID.TRACKS);
-        const infoChildren = this.elements(bytes, info.dataStart, info.dataEnd);
-        const scaleEl = infoChildren.find(e => e.id === this.ID.TIMECODE_SCALE);
-        const videoTrack = this.videoTrackNumber(bytes, tracks);
+    async read(blob) {
+        const reader = new BlobReader(blob);
+        const size = blob.size;
+        let ebml = null;
+        let segment = null;
+        for (let pos = 0; pos < size && !segment;) {
+            const el = await this.head(reader, pos, size);
+            if (el.id === this.ID.EBML) ebml = await reader.copy(el.start, el.dataEnd ?? size);
+            else if (el.id === this.ID.SEGMENT) segment = el;
+            pos = el.dataEnd ?? size;
+        }
+        if (!ebml || !segment) throw new Error('Not a WebM file');
 
-        let fileEnd = 0;
-        const clusters = children.filter(e => e.id === this.ID.CLUSTER).map(cluster => {
-            const parts = this.elements(bytes, cluster.dataStart, cluster.dataEnd);
-            const timeEl = parts.find(e => e.id === this.ID.TIMECODE);
-            const time = timeEl ? this.readUint(bytes, timeEl.dataStart, timeEl.dataEnd) : 0;
-            const blocks = parts.filter(e => e.id !== this.ID.TIMECODE);
-            let end = time;
-            for (const block of blocks) end = Math.max(end, time + this.blockTime(bytes, block));
-            fileEnd = Math.max(fileEnd, end);
-            const firstVideo = blocks.find(b => videoTrack === null || this.blockTrack(bytes, b) === videoTrack);
-            return {
-                time,
-                end,
-                key: Boolean(firstVideo && this.isKeyFrame(bytes, firstVideo)),
-                blocks: blocks.map(e => bytes.subarray(e.start, e.dataEnd))
-            };
-        });
+        const file = { ebml, info: null, scale: 1000000, tracks: null, clusters: [], end: 0 };
+        let videoTrack = null;
+        const end = segment.dataEnd ?? size;
+        for (let pos = segment.dataStart; pos < end;) {
+            const el = await this.head(reader, pos, end);
+            if (el.id === this.ID.CLUSTER) {
+                const { cluster, next } = await this.readCluster(reader, el, end, videoTrack);
+                file.clusters.push(cluster);
+                file.end = Math.max(file.end, cluster.end);
+                pos = next;
+                continue;
+            }
+            const elEnd = el.dataEnd ?? end;
+            if (el.id === this.ID.INFO) {
+                const bytes = await reader.copy(el.start, elEnd);
+                const children = this.elements(bytes, el.dataStart - el.start, bytes.length);
+                const scaleEl = children.find(e => e.id === this.ID.TIMECODE_SCALE);
+                if (scaleEl) file.scale = this.readUint(bytes, scaleEl.dataStart, scaleEl.dataEnd); // ns per unit
+                // Old duration is wrong for the new file. build() adds a new one.
+                file.info = children.filter(e => e.id !== this.ID.DURATION).map(e => bytes.subarray(e.start, e.dataEnd));
+            } else if (el.id === this.ID.TRACKS) {
+                file.tracks = await reader.copy(el.start, elEnd);
+                videoTrack = this.videoTrackNumber(file.tracks, { dataStart: el.dataStart - el.start, dataEnd: file.tracks.length });
+            }
+            pos = elEnd;
+        }
+        if (!file.info || !file.tracks) throw new Error('Not a WebM file');
+        return file;
+    },
 
-        return {
-            ebml: bytes.subarray(ebml.start, ebml.dataEnd),
-            // Old duration is wrong for the new file. build() adds a new one.
-            info: infoChildren.filter(e => e.id !== this.ID.DURATION).map(e => bytes.subarray(e.start, e.dataEnd)),
-            scale: scaleEl ? this.readUint(bytes, scaleEl.dataStart, scaleEl.dataEnd) : 1000000, // ns per unit
-            tracks: bytes.subarray(tracks.start, tracks.dataEnd),
-            clusters,
-            end: fileEnd
-        };
+    /**
+     * Read one cluster: its time, the end of its last frame, whether it
+     * starts with a key frame. Only the first bytes of each frame are read.
+     * Returns { cluster, next }: `next` is where the cluster ends.
+     */
+    async readCluster(reader, el, limit, videoTrack) {
+        const known = el.dataEnd !== null;
+        const end = known ? el.dataEnd : limit;
+        const cluster = { time: 0, end: 0, key: false, frames: 0, blocks: [] };
+        const ranges = []; // [start, end] of the frames, next to each other joined
+        let last = 0; // latest frame time in the cluster
+        let firstVideo = true;
+        let pos = el.dataStart;
+        while (pos < end) {
+            const child = await this.head(reader, pos, end);
+            // A cluster of unknown size (live recordings) ends where the next one starts
+            if (!known && this.SEGMENT_CHILDREN.has(child.id)) break;
+            const childEnd = child.dataEnd ?? end;
+            if (child.id === this.ID.TIMECODE) {
+                const bytes = await reader.view(child.dataStart, childEnd);
+                cluster.time = this.readUint(bytes, 0, bytes.length);
+            } else {
+                if (child.id === this.ID.SIMPLE_BLOCK || child.id === this.ID.BLOCK_GROUP) {
+                    // A SimpleBlock tells track, time and key in its first bytes. A BlockGroup is read whole.
+                    const stop = child.id === this.ID.SIMPLE_BLOCK ? Math.min(childEnd, child.dataStart + 12) : childEnd;
+                    const bytes = await reader.view(child.start, stop);
+                    const block = { id: child.id, start: 0, dataStart: child.dataStart - child.start, dataEnd: bytes.length };
+                    last = Math.max(last, this.blockTime(bytes, block));
+                    if (firstVideo && (videoTrack === null || this.blockTrack(bytes, block) === videoTrack)) {
+                        cluster.key = this.isKeyFrame(bytes, block);
+                        firstVideo = false;
+                    }
+                    cluster.frames++;
+                }
+                const range = ranges[ranges.length - 1];
+                if (range && range[1] === child.start) range[1] = childEnd;
+                else ranges.push([child.start, childEnd]);
+            }
+            pos = childEnd;
+        }
+        cluster.end = cluster.time + last;
+        cluster.blocks = ranges.map(([from, to]) => reader.blob.slice(from, to));
+        return { cluster, next: known ? end : pos };
+    },
+
+    /** ID and size of the element at `pos` (only these bytes are read). dataEnd null: unknown size. */
+    async head(reader, pos, end) {
+        const bytes = await reader.view(pos, Math.min(end, pos + 16));
+        const id = this.readId(bytes, 0);
+        const size = this.readSize(bytes, id.length);
+        const dataStart = pos + id.length + size.length;
+        return { id: id.value, start: pos, dataStart, dataEnd: size.unknown ? null : Math.min(dataStart + size.value, end) };
     },
 
     /** Write a WebM file from a parsed header and clusters. */
@@ -207,26 +264,12 @@ const WebmJoin = {
             const id = this.readId(bytes, pos);
             const size = this.readSize(bytes, pos + id.length);
             const dataStart = pos + id.length + size.length;
-            const dataEnd = size.unknown
-                ? this.unknownEnd(bytes, id.value, dataStart, end)
-                : Math.min(dataStart + size.value, end);
+            // Unknown size: to the end (clusters are read by read(), not here)
+            const dataEnd = size.unknown ? end : Math.min(dataStart + size.value, end);
             list.push({ id: id.value, start: pos, dataStart, dataEnd });
             pos = dataEnd;
         }
         return list;
-    },
-
-    /** End of an element of unknown size (live recordings write those). */
-    unknownEnd(bytes, id, dataStart, end) {
-        if (id !== this.ID.CLUSTER) return end;
-        let pos = dataStart;
-        while (pos < end) {
-            const child = this.readId(bytes, pos);
-            if (this.SEGMENT_CHILDREN.has(child.value)) return pos;
-            const size = this.readSize(bytes, pos + child.length);
-            pos += child.length + size.length + size.value;
-        }
-        return end;
     },
 
     /** Variable length number. Its first byte tells the length. */
@@ -262,10 +305,10 @@ const WebmJoin = {
         return value;
     },
 
-    /** Build an element. Returns a list of byte arrays (no copying). */
+    /** Build an element. Returns a list of byte arrays and Blobs (no copying). */
     element(id, parts) {
         const flat = parts.flat();
-        const size = flat.reduce((sum, p) => sum + p.length, 0);
+        const size = flat.reduce((sum, p) => sum + (p instanceof Blob ? p.size : p.length), 0);
         return [this.uint(id), this.size(size), ...flat];
     },
 
@@ -296,6 +339,36 @@ const WebmJoin = {
         return bytes;
     }
 };
+
+/**
+ * BlobReader - reads a Blob a window at a time. A long recording is never
+ * in memory all at once. Used by WebmJoin and Mp4Frag.
+ */
+class BlobReader {
+    static WINDOW = 1024 * 1024; // bytes read at once (more only for a bigger element)
+
+    constructor(blob) {
+        this.blob = blob;
+        this.start = 0; // where the window starts in the blob
+        this.bytes = new Uint8Array(0);
+    }
+
+    /** The bytes from `start` to `end` (fewer at the end of the blob), as a view of the window. */
+    async view(start, end) {
+        end = Math.min(end, this.blob.size);
+        if (start < this.start || end > this.start + this.bytes.length) {
+            const stop = Math.min(this.blob.size, Math.max(end, start + BlobReader.WINDOW));
+            this.bytes = new Uint8Array(await this.blob.slice(start, stop).arrayBuffer());
+            this.start = start;
+        }
+        return this.bytes.subarray(start - this.start, end - this.start);
+    }
+
+    /** A copy of the bytes: keeping it does not keep the window in memory. */
+    async copy(start, end) {
+        return (await this.view(start, end)).slice();
+    }
+}
 
 /**
  * WebmSplitter - cuts a running WebM recording into pieces that play alone.

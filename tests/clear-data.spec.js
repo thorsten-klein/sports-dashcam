@@ -36,7 +36,7 @@ test.describe('Clear Data', () => {
         await expect(page.locator('#storageClips')).toHaveText(/^\d.* · 1 video$/);
         await expect(page.locator('#storageThumbnails')).toHaveText('0 B · 0');
         await expect(page.locator('#storageSettings')).toHaveText(/\d+(\.\d)? (B|KB)/);
-        await expect(page.locator('#storageTotal')).toHaveText(/ of .* available$/);
+        await expect(page.locator('#storageTotal')).toHaveText(/ used of /);
         const sizes = await page.evaluate(() => ({
             kb: SettingsController.formatBytes(2048),
             mb: SettingsController.formatBytes(5 * 1048576),

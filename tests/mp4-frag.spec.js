@@ -137,7 +137,7 @@ test.describe('Fragmented MP4', () => {
             const error = (fn) => { try { fn(); return 'no error'; } catch (e) { return e.message; } };
             const errors = [
                 await Mp4Frag.cut(new Blob([header()]), 0, 1).catch(e => e.message),
-                error(() => Mp4Frag.joinBuffers([header()])),
+                await Mp4Frag.join([new Blob([header()])], 'video/mp4').catch(e => e.message),
                 error(() => new Mp4Splitter().push(cat(box('moof'), box('free')))),
                 error(() => new Mp4Splitter().push(cat(header(), box('moof'), box('free')))),
                 error(() => Mp4Frag.box(cat(u32(4), text('free')), 0, 8))
@@ -167,17 +167,18 @@ test.describe('Fragmented MP4', () => {
     });
 
     test('a file with sound only, without mvex or mvhd', async ({ page }) => {
-        const result = await page.evaluate(() => {
+        const result = await page.evaluate(async () => {
             const { u32, cat, box, full, zeros, header, tfdt } = window.__mp4;
             const moov = header({ noMvex: true, noMvhd: true });
             const frag = box('moof', box('traf', full('tfhd', 0, 0x8, u32(2), u32(480)), tfdt(4800, false), full('trun', 0, 0x4, u32(1), u32(0))));
             const soundOnly = cat(moov, frag, box('mdat', zeros(3)));
             // Only track 2: the sound track counts
             const out = new Mp4Splitter().push(soundOnly);
-            const joined = Mp4Frag.joinBuffers([soundOnly]);
+            const joined = Mp4Frag.joinFiles([await Mp4Frag.read(new Blob([soundOnly]))]);
             return { piece: [out.pieces[0].start, out.pieces[0].end, out.pieces[0].key], parts: joined.length };
         });
-        expect(result).toEqual({ piece: [100, 110, true], parts: 2 });
+        // The file start, the moof and its media data
+        expect(result).toEqual({ piece: [100, 110, true], parts: 3 });
     });
 
     test('a scene of a recorded full video is cut from the MP4; the jobs join MP4', async ({ page }) => {

@@ -19,11 +19,15 @@ module.exports = defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      // A fake sound output, like on CI (no sound device there). A real but
+      // sleeping device (PulseAudio sink "SUSPENDED") stops the audio clock:
+      // a recording with sound then gets no data.
+      use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--disable-audio-output'] } },
     },
     {
       name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
+      // No sound device, like on CI (see above)
+      use: { ...devices['Desktop Firefox'], launchOptions: { env: { ...process.env, PULSE_SERVER: 'unix:/nonexistent' } } },
     },
     // TODO: find out why webkit tests take so long
     // {

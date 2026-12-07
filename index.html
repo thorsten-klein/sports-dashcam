@@ -625,6 +625,14 @@
                         <span class="material-icons">link</span>
                         Stream URL
                     </button>
+                    <button class="source-option" id="sourceDeviceBtn" type="button">
+                        <span class="material-icons">videocam</span>
+                        Device
+                    </button>
+                    <button class="source-option" id="sourceDemoBtn" type="button">
+                        <span class="material-icons">timer</span>
+                        Demo
+                    </button>
                 </div>
                 <div class="form-group">
                     <label for="cameraName">Camera Name</label>
@@ -642,6 +650,16 @@
                     <a class="phone-link" id="phoneLink" target="_blank" rel="noopener"></a>
                     <small class="form-hint">Scan the code with your phone and tap Start. Video and audio go directly from the phone to this device. Keep the phone screen on.</small>
                     <small class="form-hint form-warning hidden" id="phoneHint"></small>
+                </div>
+                <div class="form-group hidden" id="deviceSourceGroup">
+                    <label for="deviceSelect">Camera of this device</label>
+                    <select id="deviceSelect"></select>
+                    <button class="btn btn-secondary hidden" id="deviceAllowBtn" type="button">Show camera names</button>
+                    <div class="phone-status" id="deviceStatus"></div>
+                    <small class="form-hint">A camera of this computer, tablet or phone. "Let the browser ask": the browser shows its own list when the camera starts.</small>
+                </div>
+                <div class="form-group hidden" id="demoSourceGroup">
+                    <small class="form-hint">A test picture: a clock that counts up in milliseconds, and players moving over a field. No camera needed.</small>
                 </div>
                 <small class="form-hint">
                     <span class="material-icons form-hint-icon">settings</span>
@@ -761,7 +779,7 @@
 
     <!-- Settings Dialog -->
     <div class="dialog-overlay" id="settingsDialog">
-        <div class="dialog dialog-medium">
+        <div class="dialog dialog-settings">
             <div class="dialog-header">
                 <h2>Settings</h2>
                 <div class="header-actions">
@@ -850,6 +868,20 @@
                             </div>
                             <small class="form-hint setting-default" data-default-for="fullVideoMinutes" data-unit=" min"></small>
                             <small class="form-hint">A longer recording is saved in parts of this length, without a gap. Each part is its own full video. If the page closes, only the running part must be made again. 0: one full video for the whole recording.</small>
+                        </div>
+                        <div class="form-group">
+                            <label for="joinEveryMinutes">Join full video while recording (every N minutes)</label>
+                            <div class="number-stepper">
+                                <button class="btn btn-secondary btn-icon" data-step-for="joinEveryMinutes" data-step="-1" type="button" aria-label="Less">
+                                    <span class="material-icons">remove</span>
+                                </button>
+                                <input type="number" id="joinEveryMinutes" min="0" max="600" step="1" value="0" required>
+                                <button class="btn btn-secondary btn-icon" data-step-for="joinEveryMinutes" data-step="1" type="button" aria-label="More">
+                                    <span class="material-icons">add</span>
+                                </button>
+                            </div>
+                            <small class="form-hint setting-default" data-default-for="joinEveryMinutes" data-unit=" min"></small>
+                            <small class="form-hint">0: the full video is made when you stop (or when a part ends). Otherwise the video so far is joined and saved this often while recording: Stop is faster, and the saved part stays even if the recording pieces are lost.</small>
                         </div>
                         <div class="form-group">
                             <label for="timeshiftMinutes">Rewind limit (minutes)</label>
@@ -1236,6 +1268,7 @@
     <script src="js/stream-mux.js"></script>
     <script src="js/phone-tap.js"></script>
     <script src="js/phone-camera.js"></script>
+    <script src="js/local-camera.js"></script>
     <script src="js/toast-controller.js"></script>
     <script src="js/settings-controller.js"></script>
     <script src="js/tag-ui.js"></script>

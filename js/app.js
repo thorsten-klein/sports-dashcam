@@ -156,6 +156,9 @@ class SportsDashcamApp {
         document.getElementById('confirmAddCamera').addEventListener('click', () => this.cameraController.addCamera());
         document.getElementById('sourceUrlBtn').addEventListener('click', () => this.cameraController.setAddSource('url'));
         document.getElementById('sourcePhoneBtn').addEventListener('click', () => this.cameraController.setAddSource('phone'));
+        document.getElementById('sourceDeviceBtn').addEventListener('click', () => this.cameraController.setAddSource('device'));
+        document.getElementById('sourceDemoBtn').addEventListener('click', () => this.cameraController.setAddSource('demo'));
+        document.getElementById('deviceAllowBtn').addEventListener('click', () => this.cameraController.allowDevices());
 
         // Settings Dialog
         document.getElementById('settingsBtn').addEventListener('click', () => this.openSettingsDialog());

@@ -137,31 +137,72 @@ const Mp4Frag = {
         return { start: ms(main.base), end: ms(main.base + main.length), key: main.key };
     },
 
-    /** Join fragmented MP4 files (each: file start + fragments) into one that starts at 0. */
+    /**
+     * Join fragmented MP4 files (each: file start + fragments) into one that
+     * starts at 0. The files are read a little at a time and the new file
+     * refers to their media data: a long recording is never all in memory.
+     */
     async join(blobs, type) {
-        const buffers = await Promise.all(blobs.map(async b => new Uint8Array(await b.arrayBuffer())));
-        return new Blob(this.joinBuffers(buffers), { type });
+        const files = [];
+        for (const blob of blobs) files.push(await this.read(blob));
+        return new Blob(this.joinFiles(files), { type });
     },
 
-    joinBuffers(buffers) {
+    /**
+     * The fragments of a fragmented MP4, read a little at a time:
+     * { header, tracks, pieces: [{ start, end, key, moof, fragment, mdat }] }.
+     * moof: its bytes (small). mdat: a slice of the blob (not read).
+     */
+    async read(blob) {
+        const reader = new BlobReader(blob);
+        const size = blob.size;
+        // The box at `pos`, from its first bytes; positions in the blob
+        const boxAt = async (pos) => {
+            const box = this.box(await reader.view(pos, pos + 16), 0, size - pos);
+            return box && { type: box.type, start: pos, end: pos + box.end };
+        };
+        const file = { header: null, tracks: null, pieces: [] };
+        for (let pos = 0; pos < size;) {
+            const box = await boxAt(pos);
+            if (!box || box.end > size) break;
+            if (box.type !== 'moof') {
+                pos = box.end; // ftyp, moov (read with the first moof), styp, sidx, free, mfra
+                continue;
+            }
+            if (!file.header) {
+                // All boxes before the first moof
+                file.header = await reader.copy(0, pos);
+                const moov = this.boxes(file.header, 0, file.header.length).find(b => b.type === 'moov');
+                if (!moov) throw new Error('Not a fragmented MP4 file');
+                file.tracks = this.tracks(file.header, moov);
+            }
+            const mdat = await boxAt(box.end);
+            if (!mdat || mdat.end > size) break;
+            if (mdat.type !== 'mdat') throw new Error('No media data after a fragment');
+            const moof = await reader.copy(box.start, box.end);
+            const fragment = this.fragment(moof, this.box(moof, 0, moof.length), file.tracks);
+            file.pieces.push({ ...this.timing(fragment), moof, fragment, mdat: blob.slice(mdat.start, mdat.end) });
+            pos = mdat.end;
+        }
+        if (!file.header) throw new Error('Not a fragmented MP4 file');
+        return file;
+    },
+
+    /** Join files from read(). Returns the parts of the new file (bytes and Blobs). */
+    joinFiles(files) {
         let header = null;
         let sequence = 1;
         let offset = 0; // seconds: where the next file starts
         const parts = [];
-        for (const bytes of buffers) {
-            const splitter = new Mp4Splitter();
-            const { pieces } = splitter.push(bytes);
-            if (!splitter.header) throw new Error('Not a fragmented MP4 file');
-            header = header || splitter.header;
+        for (const file of files) {
+            header = header || file.header;
             // Each track of this file starts at `offset`
             const first = new Map();
             let end = offset;
-            for (const piece of pieces) {
-                const data = piece.data.slice();
-                const view = this.view(data);
-                const moof = this.box(data, 0, data.length);
-                const fragment = this.fragment(data, moof, splitter.tracks);
-                for (const part of fragment.parts) {
+            for (const piece of file.pieces) {
+                const moof = piece.moof.slice();
+                const view = this.view(moof);
+                for (const part of piece.fragment.parts) {
                     if (!first.has(part.id)) first.set(part.id, part.base);
                     const base = part.base - first.get(part.id) + Math.round(offset * part.track.timescale);
                     if (part.time) {
@@ -170,8 +211,8 @@ const Mp4Frag = {
                     }
                     end = Math.max(end, (base + part.length) / part.track.timescale);
                 }
-                if (fragment.sequence !== null) view.setUint32(fragment.sequence, sequence++);
-                parts.push(data);
+                if (piece.fragment.sequence !== null) view.setUint32(piece.fragment.sequence, sequence++);
+                parts.push(moof, piece.mdat);
             }
             offset = end;
         }
@@ -200,16 +241,15 @@ const Mp4Frag = {
      * Returns { blob, start, duration } in seconds, like WebmJoin.cut.
      */
     async cut(blob, fromSeconds, toSeconds) {
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        const splitter = new Mp4Splitter();
-        const { pieces } = splitter.push(bytes);
-        if (!splitter.header || pieces.length === 0) throw new Error('Not a fragmented MP4 file');
+        const file = await this.read(blob);
+        const pieces = file.pieces;
+        if (pieces.length === 0) throw new Error('Not a fragmented MP4 file');
         const from = fromSeconds * 1000;
         const to = toSeconds * 1000;
         let first = 0;
         pieces.forEach((p, i) => { if (p.key && p.start <= from) first = i; });
         const picked = pieces.filter((p, i) => i >= first && (i === first || p.start < to));
-        const parts = this.joinBuffers([this.concat([splitter.header, ...picked.map(p => p.data)])]);
+        const parts = this.joinFiles([{ ...file, pieces: picked }]);
         const start = picked[0].start / 1000;
         return {
             blob: new Blob(parts, { type: blob.type }),

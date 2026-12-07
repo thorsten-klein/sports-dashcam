@@ -1960,6 +1960,11 @@ body {
     max-width: 600px;
 }
 
+/* Settings: many tabs and long hints, so wider */
+.dialog-settings {
+    max-width: 900px;
+}
+
 .dialog-small {
     max-width: 400px;
 }
@@ -2871,12 +2876,13 @@ input[type="range"]::-moz-range-thumb {
 /* Add Camera: source toggle */
 .source-toggle {
     display: flex;
+    flex-wrap: wrap; /* four sources: two rows on a phone */
     gap: 8px;
     margin-bottom: 24px;
 }
 
 .source-option {
-    flex: 1;
+    flex: 1 1 100px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2896,6 +2902,10 @@ input[type="range"]::-moz-range-thumb {
     border-color: var(--primary-color);
     background: rgba(14, 165, 233, 0.12);
     color: var(--on-surface);
+}
+
+#deviceAllowBtn {
+    margin-top: 8px;
 }
 
 /* Phone camera QR code */
