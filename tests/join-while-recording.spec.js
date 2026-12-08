@@ -55,6 +55,14 @@ test.describe('Join the full video while recording', () => {
     test('the setting is saved; a wrong value is not', async ({ page }) => {
         await page.evaluate(() => window.sportsDashcamApp.openSettingsDialog());
         await expect(page.locator('#joinEveryMinutes')).toHaveValue('0');
+        // − and + beside the number, like the other number fields (not above and below)
+        const row = await page.evaluate(() => {
+            const input = document.getElementById('joinEveryMinutes').getBoundingClientRect();
+            const [less, more] = [...document.querySelectorAll('[data-step-for="joinEveryMinutes"]')].map(b => b.getBoundingClientRect());
+            const middle = (r) => r.top + r.height / 2;
+            return { left: less.right <= input.left + 1, right: more.left >= input.right - 1, level: Math.abs(middle(less) - middle(input)) < 4 && Math.abs(middle(more) - middle(input)) < 4 };
+        });
+        expect(row).toEqual({ left: true, right: true, level: true });
         await page.locator('#joinEveryMinutes').fill('3');
         await page.evaluate(() => window.sportsDashcamApp.saveSettings());
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.joinEveryMinutes)).toBe(3);

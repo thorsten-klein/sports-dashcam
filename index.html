@@ -73,6 +73,17 @@
             </div>
         </div>
 
+        <!-- Phone remote page (opened by scanning the code in Settings → Remote control) -->
+        <div class="phone-remote hidden" id="phoneRemote">
+            <div class="form-group">
+                <label for="phoneRemoteName">Name of this phone</label>
+                <input type="text" id="phoneRemoteName" maxlength="40">
+            </div>
+            <div class="phone-remote-status" id="phoneRemoteStatus"></div>
+            <div class="remote-chips phone-remote-chips" id="phoneRemoteChips"></div>
+            <div class="phone-remote-buttons" id="phoneRemoteButtons"></div>
+        </div>
+
         <!-- Main Content -->
         <div class="content-wrapper">
             <main class="main-content">
@@ -129,6 +140,7 @@
                         <div class="tag-filters" id="tagFilters">
                             <span class="filter-label-text">Filter:</span>
                             <span class="label-filters" id="tagLabelFilters"></span>
+                            <span class="label-filters device-filters" id="tagDeviceFilters" title="Who tagged"></span>
                             <button class="btn btn-secondary btn-small tags-import-btn" id="importTagsBtn" title="Import videos">
                                 <span class="material-icons">upload</span>
                                 Import
@@ -606,6 +618,28 @@
         </div>
     </div>
 
+    <!-- Add phone remote: the code to scan (over the Settings dialog) -->
+    <div class="dialog-overlay" id="addRemoteDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Add phone remote</h2>
+                <button class="icon-button" id="closeAddRemote" type="button">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="phone-qr" id="remoteQr"></div>
+                <a class="phone-link" id="remoteLink" target="_blank" rel="noopener"></a>
+                <div class="phone-status" id="remoteStatus"></div>
+                <small class="form-hint">Scan the code with the phone. It stays a remote of this device: it comes back by itself after a reload.</small>
+                <small class="form-hint form-warning hidden" id="remoteHint"></small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-primary" id="doneAddRemote" type="button">Done</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Add Camera Dialog -->
     <div class="dialog-overlay" id="addCameraDialog">
         <div class="dialog">
@@ -796,6 +830,7 @@
             <div class="settings-tabs">
                 <button class="settings-tab active" id="generalSettingsTab">General</button>
                 <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
+                <button class="settings-tab" id="remoteSettingsTab">Remote control</button>
                 <button class="settings-tab" id="projectSettingsTab">Project</button>
                 <button class="settings-tab" id="editorSettingsTab">Editor</button>
                 <button class="settings-tab" id="developerSettingsTab">Developer</button>
@@ -871,7 +906,7 @@
                         </div>
                         <div class="form-group">
                             <label for="joinEveryMinutes">Join full video while recording (every N minutes)</label>
-                            <div class="number-stepper">
+                            <div class="number-input-controls">
                                 <button class="btn btn-secondary btn-icon" data-step-for="joinEveryMinutes" data-step="-1" type="button" aria-label="Less">
                                     <span class="material-icons">remove</span>
                                 </button>
@@ -922,6 +957,26 @@
                         <div class="tag-hotkeys-list" id="tagHotkeysList">
                             <!-- Tag hotkey items will be rendered here -->
                         </div>
+                    </div>
+                </div>
+
+                <!-- Remote Control Settings Tab -->
+                <div class="settings-tab-content hidden" id="remoteSettingsContent">
+                    <div class="form-group">
+                        <label>Phone remotes</label>
+                        <small class="form-hint">A phone shows a big button for each tag letter. Each phone has a name, set on the phone or here. Its tags show who tagged.</small>
+                        <button class="btn btn-secondary" id="addPhoneRemoteBtn" type="button">
+                            <span class="material-icons">qr_code_2</span>
+                            Add phone remote
+                        </button>
+                        <div class="remote-list" id="phoneRemoteList"></div>
+                        <small class="form-hint" id="phoneRemoteEmpty">No phone remote yet.</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Gamepads</label>
+                        <small class="form-hint">Buttons 1 to 10 tag A to J (A, B, X, Y, LB, RB, LT, RT, Back, Start). The browser tells pads apart by the order they connect. Press a button on a pad to see which row is which.</small>
+                        <div class="remote-list" id="gamepadList"></div>
+                        <small class="form-hint" id="gamepadEmpty">No gamepad connected. Connect one and press a button.</small>
                     </div>
                 </div>
 
@@ -1122,8 +1177,8 @@
         <div class="detector-overlay">
             <div class="detector-content">
                 <span class="material-icons">gesture</span>
-                <p>Perform a mouse gesture on the screen...</p>
-                <small>Swipe, click multiple times, or long press</small>
+                <p>Perform a gesture on the screen...</p>
+                <small>Swipe, tap or click several times, long press, or scroll (mouse wheel or remote). The hotkey then listens to that input only (touch, mouse or wheel); change it in the list.</small>
                 <button class="btn btn-secondary btn-small" id="cancelDetectGesture">Cancel</button>
             </div>
         </div>
@@ -1269,6 +1324,9 @@
     <script src="js/phone-tap.js"></script>
     <script src="js/phone-camera.js"></script>
     <script src="js/local-camera.js"></script>
+    <script src="js/phone-remote.js"></script>
+    <script src="js/gamepad-controller.js"></script>
+    <script src="js/remote-control.js"></script>
     <script src="js/toast-controller.js"></script>
     <script src="js/settings-controller.js"></script>
     <script src="js/tag-ui.js"></script>

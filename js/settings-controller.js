@@ -368,6 +368,7 @@ class SettingsController {
         this.app.settings.timeshiftMinutes = timeshiftMinutes;
         this.app.settings.fullVideoMinutes = fullVideoMinutes;
         this.app.settings.joinEveryMinutes = joinEveryMinutes;
+        this.app.remoteControl.save();
         this.app.settings.enabledTags = [...this.currentTags()];
         this.app.settings.editorViewAngleMode = this.angleMode;
         this.app.settings.editorViewAngle = viewAngle;
@@ -543,6 +544,8 @@ class SettingsController {
     switchTab(tab) {
         document.getElementById('generalSettingsTab').classList.toggle('active', tab === 'general');
         document.getElementById('hotkeySettingsTab').classList.toggle('active', tab === 'hotkey');
+        document.getElementById('remoteSettingsTab').classList.toggle('active', tab === 'remote');
+        document.getElementById('remoteSettingsContent').classList.toggle('hidden', tab !== 'remote');
         document.getElementById('projectSettingsTab').classList.toggle('active', tab === 'project');
         document.getElementById('editorSettingsTab').classList.toggle('active', tab === 'editor');
         document.getElementById('developerSettingsTab').classList.toggle('active', tab === 'developer');
@@ -557,6 +560,8 @@ class SettingsController {
             this.renderStorage();
             this.renderSaveFolder();
         }
+
+        if (tab === 'remote') this.app.remoteControl.open();
 
         if (tab === 'hotkey') {
             this.app.hotkeyController.renderHotkeysList();

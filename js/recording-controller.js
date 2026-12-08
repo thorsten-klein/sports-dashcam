@@ -463,7 +463,7 @@ class RecordingController {
     }
 
     /** Tag the scene at `at` (ms): now, or an earlier moment (rewound in the timeshift). */
-    async saveVideoClip(cameraId, label = 'A', at = Date.now()) {
+    async saveVideoClip(cameraId, label = 'A', at = Date.now(), by = null) {
         const recorder = this.app.videoRecorders.get(cameraId);
         const camera = this.app.cameraManager.getCamera(cameraId);
 
@@ -477,16 +477,22 @@ class RecordingController {
         const actualPreTagDuration = Math.min(requestedPreTagDuration, tagTimestamp - recordingStartTime);
         const videoStartTime = tagTimestamp - actualPreTagDuration;
         const tagOffsetSeconds = Math.round(actualPreTagDuration / 1000);
-        const filename = `${camera.name}-${Utils.formatTimestamp(new Date(videoStartTime))}-at-${tagOffsetSeconds}s`;
+        const baseName = `${camera.name}-${Utils.formatTimestamp(new Date(videoStartTime))}-at-${tagOffsetSeconds}s`;
         const totalDuration = this.app.settings.preTagDuration + this.app.settings.postTagDuration;
         const clipId = `clip_${cameraId}_${tagTimestamp}`;
 
+        // The same letter from the same source in the same second: a double
+        // trigger, ignored. Another letter or another remote: a name of its own.
+        const sameSecond = this.app.tagManager.getAllTags()
+            .filter(t => t.cameraId === cameraId && (t.filename === baseName || t.filename.startsWith(`${baseName}-`)));
+        if (sameSecond.some(t => t.label === label && (t.taggedBy || null) === (by || null))) {
+            return { success: false, cameraName: camera.name, duplicate: true };
+        }
+        const names = new Set(sameSecond.map(t => t.filename));
+        let filename = baseName;
+        for (let n = 2; names.has(filename); n++) filename = `${baseName}-${n}`;
+
         try {
-            // Check for duplicate filenames and ignore if exists
-            const existingTags = this.app.tagManager.getAllTags();
-            if (existingTags.some(t => t.filename === filename)) {
-                return { success: false, cameraName: camera.name, duplicate: true };
-            }
 
             // Create tag with metadata first
             const tagData = {
@@ -502,7 +508,8 @@ class RecordingController {
                 tagTimestamp,
                 isMjpeg: recorder.isMjpeg,
                 frameCount: 0,
-                label
+                label,
+                taggedBy: by || undefined // a remote control: its name
             };
 
             const tag = this.app.tagManager.addTag(cameraId, camera.name, tagData);
@@ -669,23 +676,28 @@ class RecordingController {
         startRecordingBtn.disabled = false;
     }
 
-    /** Tag all recording cameras. `at`: the moment (ms); default now. */
-    async tagAllRecordingCameras(label = 'A', at = Date.now()) {
+    /**
+     * Tag all recording cameras. `at`: the moment (ms); default now.
+     * `from`: a remote control: `by` (its name, kept on the tag) and
+     * `cameraId` (it tags only this camera; null: all).
+     * Returns how many cameras were tagged.
+     */
+    async tagAllRecordingCameras(label = 'A', at = Date.now(), { by = null, cameraId: only = null } = {}) {
         // Find all cameras that are currently recording
         const recordingCameras = [];
         this.app.videoRecorders.forEach((recorder, cameraId) => {
-            if (recorder.isRecording) {
+            if (recorder.isRecording && (!only || cameraId === only)) {
                 recordingCameras.push(cameraId);
             }
         });
 
         if (recordingCameras.length === 0) {
-            return;
+            return 0;
         }
 
         // Save clips from all recording cameras with the specified label
         const results = await Promise.all(
-            recordingCameras.map(cameraId => this.saveVideoClip(cameraId, label, at))
+            recordingCameras.map(cameraId => this.saveVideoClip(cameraId, label, at, by))
         );
         // A toast with a button: open the new tag in the Editor. The camera in
         // fullscreen first, if it was tagged.
@@ -693,8 +705,9 @@ class RecordingController {
         const done = results.filter(r => r && r.tag);
         const shown = done.find(r => r.tag.cameraId === fullscreenId) || done[0];
         if (shown) {
-            this.app.showToast(`Tagged ${label}`, 6000, { label: 'Open in Editor', run: () => this.openTagInEditor(shown.tag, shown.made) });
+            this.app.showToast(`Tagged ${label}${by ? ` by ${by}` : ''}`, 6000, { label: 'Open in Editor', run: () => this.openTagInEditor(shown.tag, shown.made) });
         }
+        return done.length;
     }
 
     /**

@@ -145,10 +145,13 @@ class TagUI {
             if (filter.classList.contains('active')) enabledCategories.add(filter.dataset.category);
         });
         const selectedLabels = Utils.selectedLabels(document.getElementById('tagLabelFilters'));
+        const devices = Utils.selectedLabels(document.getElementById('tagDeviceFilters'));
 
-        // Show a tag if its category is on and it has a selected label (if any)
+        // Show a tag if its category is on, it has a selected label (if any)
+        // and it was tagged by a selected device (if any)
         this.tagsList.querySelectorAll('.tag-item').forEach(tagItem => {
-            const show = enabledCategories.has(tagItem.dataset.category) && Utils.matchesLabels(tagItem, selectedLabels);
+            const show = enabledCategories.has(tagItem.dataset.category) && Utils.matchesLabels(tagItem, selectedLabels)
+                && (devices.size === 0 || devices.has(tagItem.dataset.device));
             tagItem.style.display = show ? '' : 'none';
         });
 
@@ -156,10 +159,23 @@ class TagUI {
         this.updateTagsEmptyState();
     }
 
-    /** Filter chips for all labels used by tags. */
+    /** Filter chips for all labels used by tags, and for the devices that tagged. */
     refreshLabelFilters() {
         Utils.renderLabelFilters(document.getElementById('tagLabelFilters'),
             Utils.allLabels(this.tagManager.getAllTags(), this.app.settings.labels), () => this.applyTagFilters());
+        // Only when a remote control tagged: then "Here" are the tags made on this device
+        const tags = this.tagManager.getAllTags();
+        const devices = [...new Set(tags.map(TagUI.device))].sort();
+        Utils.renderLabelFilters(document.getElementById('tagDeviceFilters'),
+            tags.some(t => t.taggedBy) ? devices : [], () => this.applyTagFilters());
+        document.querySelectorAll('#tagDeviceFilters .label-filter').forEach(chip => {
+            chip.title = `Show only tags made by "${chip.dataset.label}"`;
+        });
+    }
+
+    /** Who made a tag: its remote control, or "Here" (buttons, keys, gestures on this device). */
+    static device(tag) {
+        return tag.taggedBy || 'Here';
     }
 
     /** A filter button for each letter A to J, before the label filters. */
@@ -195,6 +211,7 @@ class TagUI {
         // Add category data attribute for filtering
         const category = tag.label || 'A';
         item.dataset.category = category;
+        item.dataset.device = TagUI.device(tag);
 
         const date = new Date(tag.timestamp);
         const timeStr = Utils.formatTime(date);
@@ -249,6 +266,10 @@ class TagUI {
                         <span class="material-icons">timer</span>
                         <span>${sizeStr}</span>
                     </div>
+                    ${tag.taggedBy ? `<div class="tag-info-row tag-by" title="Tagged by this remote control">
+                        <span class="material-icons">sports_esports</span>
+                        <span>${Utils.escapeHtml(tag.taggedBy)}</span>
+                    </div>` : ''}
                     ${Utils.notesRow(tag.notes)}
                 </div>
             </div>

@@ -70,6 +70,9 @@ class SportsDashcamApp {
         this.cameraController = new CameraController(this);
         this.hotkeyController = new HotkeyController(this);
         this.recordingController = new RecordingController(this);
+        this.remoteHub = new RemoteHub(this);
+        this.remoteControl = new RemoteControlSettings(this);
+        this.gamepads = new GamepadController(this);
         this.downloadAbortController = null;
 
         // Store the initialization promise so tests can wait for it
@@ -95,6 +98,9 @@ class SportsDashcamApp {
             // Chrome closed while recording: make those full videos now
             this.recordingController.recoverInterrupted(pageStart)
                 .catch(error => console.error('Could not recover recordings:', error));
+            // Known phone remotes: listen for them at once
+            if (Object.keys(this.settings.remotes || {}).length > 0) this.remoteHub.start();
+            this.gamepads.update(); // pads connected before the page loaded
             this.editorUI.init();
             this.itemSettings.init();
             this.restoreTab();
@@ -168,6 +174,7 @@ class SportsDashcamApp {
         // Settings Tabs
         document.getElementById('generalSettingsTab').addEventListener('click', () => this.switchSettingsTab('general'));
         document.getElementById('hotkeySettingsTab').addEventListener('click', () => this.switchSettingsTab('hotkey'));
+        document.getElementById('remoteSettingsTab').addEventListener('click', () => this.switchSettingsTab('remote'));
         document.getElementById('projectSettingsTab').addEventListener('click', () => this.switchSettingsTab('project'));
         document.getElementById('editorSettingsTab').addEventListener('click', () => this.switchSettingsTab('editor'));
         document.getElementById('developerSettingsTab').addEventListener('click', () => this.switchSettingsTab('developer'));
@@ -335,7 +342,7 @@ class SportsDashcamApp {
 
     toggleRecording(cameraId) { return this.recordingController.toggleRecording(cameraId); }
     updateTagButtonVisibility() { return this.recordingController.updateTagButtonVisibility(); }
-    tagAllRecordingCameras(label) { return this.recordingController.tagAllRecordingCameras(label); }
+    tagAllRecordingCameras(label, at, from) { return this.recordingController.tagAllRecordingCameras(label, at, from); }
 
     saveSettings() { this.settingsController.save(); }
 
@@ -567,6 +574,7 @@ class SportsDashcamApp {
         document.addEventListener('mouseup', this.hotkeyController.gestureHandlers.mouseup);
         document.addEventListener('touchstart', this.hotkeyController.gestureHandlers.touchstart, { passive: false }); // Not passive so we can preventDefault
         document.addEventListener('touchend', this.hotkeyController.gestureHandlers.touchend, { passive: true });
+        document.addEventListener('wheel', this.hotkeyController.gestureHandlers.wheel, { passive: false });
 
     }
 
@@ -583,6 +591,7 @@ class SportsDashcamApp {
         document.removeEventListener('mouseup', this.hotkeyController.gestureHandlers.mouseup);
         document.removeEventListener('touchstart', this.hotkeyController.gestureHandlers.touchstart);
         document.removeEventListener('touchend', this.hotkeyController.gestureHandlers.touchend);
+        document.removeEventListener('wheel', this.hotkeyController.gestureHandlers.wheel);
 
         console.log('🔓 Screen unlocked - gesture detection disabled');
     }
@@ -2088,10 +2097,17 @@ class SportsDashcamApp {
 
 // Initialize app when DOM is ready.
 // "?send=<peerId>" means a phone scanned the QR code: show the sender page instead.
+// "?remote=<peerId>": a phone remote (Settings → Remote control).
 const startApp = async () => {
-    const sendTo = new URLSearchParams(location.search).get('send');
+    const params = new URLSearchParams(location.search);
+    const sendTo = params.get('send');
     if (sendTo) {
         window.phoneSenderPage = new PhoneSenderPage(sendTo);
+        return;
+    }
+    const remoteOf = params.get('remote');
+    if (remoteOf) {
+        window.phoneRemotePage = new PhoneRemotePage(remoteOf);
         return;
     }
     const app = new SportsDashcamApp();
