@@ -160,7 +160,8 @@ test.describe('Join the full video while recording', () => {
         expect((await video(page)).duration).toBeCloseTo(kept.duration, 1);
     });
 
-    test('MJPEG: frames joined while recording, the rest at Stop; after a crash without new frames', async ({ page }) => {
+    test('MJPEG: frames joined while recording, the rest at Stop; after a crash without new frames', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox records too few frames of the test MJPEG stream');
         const id = await addMjpeg(page);
         await toggle(page, id);
         await page.waitForTimeout(1500);

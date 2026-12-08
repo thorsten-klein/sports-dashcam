@@ -146,9 +146,12 @@ test.describe('Device and demo cameras', () => {
         await page.locator('#sourceDeviceBtn').click();
         await expect.poll(() => options(page)).toEqual(['Let the browser ask']);
         await page.locator('#cameraName').fill('Picked');
+        // The browser waits with its answer: the camera is checked before it starts
+        await page.evaluate(() => { window.__hold = new Promise(resolve => { window.__answer = resolve; }); });
         await page.locator('#confirmAddCamera').click();
         const camera = await onlyCamera(page);
         expect(camera).toMatchObject({ type: 'device', deviceId: null, url: 'device: picked by the browser' });
+        await page.evaluate(() => window.__answer());
         await ready(page, camera.id);
         expect(await page.evaluate(() => window.__gum.at(-1))).toEqual({ video: true });
         expect((await onlyCamera(page)).deviceId).toBe('cam-b');

@@ -33,7 +33,8 @@ test.describe('Reload a camera while recording', () => {
         };
     }, id);
 
-    test('the old recording is saved, a new one starts, Stop still works', async ({ page }) => {
+    test('the old recording is saved, a new one starts, Stop still works', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox records too few frames of the test MJPEG stream');
         await page.locator('#startRecordingBtn').click();
         await expect(label(page)).toHaveText('Stop');
         const first = await recording(page);

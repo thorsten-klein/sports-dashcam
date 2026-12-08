@@ -448,9 +448,11 @@ test.describe('Remote control: phone remotes', () => {
         await page.evaluate(() => { PhoneRemotePage.RETRY_MS = 50; window.__conns[0].close(); });
         await expect(page.locator('#phoneRemoteStatus')).toHaveText(/Reconnecting|Connecting/);
         // Not connected: a chip tap asks nobody
-        const before = (await conn()).length;
+        // (the old connection: a new one may already be there, retry is 50 ms)
+        const sentOnOld = () => page.evaluate(() => window.__conns[0].sent.length);
+        const before = await sentOnOld();
         await page.locator('#phoneRemoteChips .remote-chip', { hasText: 'B' }).click();
-        expect((await conn()).length).toBe(before);
+        expect(await sentOnOld()).toBe(before);
         await page.waitForFunction(() => window.__conns.length === 2);
         // An old connection closing changes nothing
         await page.evaluate(() => window.__conns[0].emit('close'));
