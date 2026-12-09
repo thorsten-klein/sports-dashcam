@@ -5,7 +5,8 @@ class CameraController {
     constructor(app) {
         this.app = app;
         this.currentCameraId = null;
-        this.addSource = 'url'; // 'url' or 'phone'
+        this.addSource = 'url'; // 'url', 'phone', 'device' or 'demo'
+        this.localSources = new Map(); // cameraId -> DeviceCamera or DemoCamera
         this.pendingPeerId = null;
         this.pendingReceiver = null; // listens while the Add Camera dialog is open
         this.pendingStream = null;
@@ -18,6 +19,11 @@ class CameraController {
         return camera.type === 'phone';
     }
 
+    /** A camera of this device, or the demo camera: its stream is made here. */
+    isLocalCamera(camera) {
+        return camera.type === 'device' || camera.type === 'demo';
+    }
+
     openCameraSettingsDialog(cameraId) {
         this.currentCameraId = cameraId;
         const camera = this.app.cameraManager.getCamera(cameraId);
@@ -26,14 +32,15 @@ class CameraController {
         // Populate fields with current camera data
         document.getElementById('editCameraName').value = camera.name;
         document.getElementById('editCameraUrl').value = camera.url;
-        // Phone cameras: the fixed link in full, as text that wraps
+        // Phone, device and demo cameras: the fixed link or source in full, as text that wraps
         const phone = this.isPhoneCamera(camera);
-        document.getElementById('editCameraUrlLabel').textContent = phone ? 'Phone link' : 'Stream URL';
-        document.getElementById('editCameraUrl').classList.toggle('hidden', phone);
-        document.getElementById('editCameraUrlHint').classList.toggle('hidden', phone);
+        const fixed = phone || this.isLocalCamera(camera);
+        document.getElementById('editCameraUrlLabel').textContent = phone ? 'Phone link' : fixed ? 'Source' : 'Stream URL';
+        document.getElementById('editCameraUrl').classList.toggle('hidden', fixed);
+        document.getElementById('editCameraUrlHint').classList.toggle('hidden', fixed);
         const link = document.getElementById('editCameraLink');
-        link.textContent = phone ? camera.url : '';
-        link.classList.toggle('hidden', !phone);
+        link.textContent = fixed ? camera.url : '';
+        link.classList.toggle('hidden', !fixed);
         // Phone cameras: the size the phone sends
         document.getElementById('editCameraResolutionGroup').classList.toggle('hidden', !this.isPhoneCamera(camera));
         document.getElementById('editCameraResolution').value = String(camera.resolution || PhoneSender.DEFAULT_SETTINGS.height);
@@ -202,8 +209,9 @@ class CameraController {
         if (!camera) return;
 
         const newName = document.getElementById('editCameraName').value.trim();
-        // Phone cameras have a fixed link. Only the name can change.
-        const newUrl = this.isPhoneCamera(camera)
+        // Phone, device and demo cameras have a fixed source. Only the name can change.
+        const fixed = this.isPhoneCamera(camera) || this.isLocalCamera(camera);
+        const newUrl = fixed
             ? camera.url
             : document.getElementById('editCameraUrl').value.trim();
 
@@ -211,7 +219,7 @@ class CameraController {
             return;
         }
 
-        if (!this.isValidUrl(newUrl)) {
+        if (!fixed && !this.isValidUrl(newUrl)) {
             return;
         }
 
@@ -465,22 +473,29 @@ class CameraController {
         return `Cam${n}`;
     }
 
-    /** Switch the Add Camera dialog between "Stream URL" and "Phone". */
+    /** Switch the Add Camera dialog between "Phone", "Stream URL", "Device" and "Demo". */
     setAddSource(source) {
         const isPhone = source === 'phone';
         // Already listening for a phone: keep the QR code and any preview.
         if (isPhone && this.pendingReceiver) return;
         this.addSource = source;
-        document.getElementById('sourceUrlBtn').classList.toggle('active', !isPhone);
-        document.getElementById('sourcePhoneBtn').classList.toggle('active', isPhone);
-        document.getElementById('urlSourceGroup').classList.toggle('hidden', isPhone);
-        document.getElementById('phoneSourceGroup').classList.toggle('hidden', !isPhone);
+        const parts = { url: 'Url', phone: 'Phone', device: 'Device', demo: 'Demo' };
+        for (const [name, part] of Object.entries(parts)) {
+            document.getElementById(`source${part}Btn`).classList.toggle('active', name === source);
+            document.getElementById(`${name}SourceGroup`).classList.toggle('hidden', name !== source);
+        }
         this.stopPendingPhone();
 
-        if (!isPhone) {
-            if (this.app.cameraNameInput.value === this.defaultPhoneName()) this.app.cameraNameInput.value = '';
+        // A name we suggested goes with its source
+        const input = this.app.cameraNameInput;
+        if ([this.defaultPhoneName(), 'Demo'].includes(input.value)) input.value = '';
+        if (source === 'url') return;
+        if (!input.value.trim()) input.value = source === 'demo' ? 'Demo' : this.defaultPhoneName();
+        if (source === 'device') {
+            this.showDevices();
             return;
         }
+        if (source === 'demo') return;
 
         this.pendingPeerId = PhoneCamera.newPeerId();
         const link = PhoneCamera.senderUrl(this.pendingPeerId);
@@ -494,9 +509,6 @@ class CameraController {
         hintEl.classList.toggle('hidden', !hint);
 
         this.renderQr(document.getElementById('phoneQr'), link);
-        if (!this.app.cameraNameInput.value.trim()) {
-            this.app.cameraNameInput.value = this.defaultPhoneName();
-        }
 
         // Listen already now, so the dialog can show a live preview.
         this.setPhoneStatus('');
@@ -552,9 +564,49 @@ class CameraController {
         }
     }
 
+    /** "Device": list the cameras of this device. Without their names: a button to allow access. */
+    async showDevices() {
+        const select = document.getElementById('deviceSelect');
+        const allow = document.getElementById('deviceAllowBtn');
+        const status = document.getElementById('deviceStatus');
+        let devices = [];
+        try {
+            devices = await DeviceCamera.list();
+        } catch (error) {
+            console.warn('Could not list the cameras:', error);
+        }
+        if (this.addSource !== 'device') return;
+        // Before access was allowed, browsers hide the names (and often the ids)
+        const named = devices.filter(d => d.named);
+        select.innerHTML = '';
+        for (const { deviceId, label } of [...named, { deviceId: '', label: 'Let the browser ask' }]) {
+            const option = document.createElement('option');
+            option.value = deviceId;
+            option.textContent = label;
+            select.appendChild(option);
+        }
+        allow.classList.toggle('hidden', named.length === devices.length);
+        status.textContent = devices.length ? '' : 'No camera found on this device.';
+    }
+
+    /** "Show camera names": ask for access once, then list them again. */
+    async allowDevices() {
+        try {
+            await DeviceCamera.allow();
+        } catch (error) {
+            document.getElementById('deviceStatus').textContent = `Camera access was not allowed (${error.name}).`;
+            return;
+        }
+        await this.showDevices();
+    }
+
     addCamera() {
         if (this.addSource === 'phone') {
             this.addPhoneCamera();
+            return;
+        }
+        if (this.addSource === 'device' || this.addSource === 'demo') {
+            this.addLocalCamera();
             return;
         }
 
@@ -591,6 +643,61 @@ class CameraController {
         this.app.closeAddCameraDialog();
     }
 
+    /** Add the camera of this device picked in the dialog, or the demo camera. */
+    addLocalCamera() {
+        const demo = this.addSource === 'demo';
+        const name = this.app.cameraNameInput.value.trim() || (demo ? 'Demo' : this.defaultPhoneName());
+        let camera;
+        if (demo) {
+            camera = this.app.cameraManager.addCamera(name, DemoCamera.URL, { type: 'demo' });
+        } else {
+            const select = document.getElementById('deviceSelect');
+            const deviceId = select.value || null;
+            const label = deviceId ? select.selectedOptions[0].textContent : 'picked by the browser';
+            camera = this.app.cameraManager.addCamera(name, `device: ${label}`, { type: 'device', deviceId });
+        }
+        this.renderCamera(camera);
+        this.updateEmptyState();
+        this.app.updateTagButtonVisibility();
+        this.app.closeAddCameraDialog();
+    }
+
+    /** Start the stream of a device or demo camera and show it like a phone's. */
+    async initializeLocalCamera(camera) {
+        this.stopLocalCamera(camera.id);
+        const status = document.getElementById(`stream-status-${camera.id}`);
+        const overlay = document.getElementById(`overlay-${camera.id}`);
+        status.textContent = 'Connecting...';
+        let source;
+        try {
+            source = camera.type === 'demo' ? new DemoCamera() : await DeviceCamera.open(camera.deviceId);
+        } catch (error) {
+            console.warn('Could not open the camera:', error);
+            this.app.cameraErrors.set(camera.id, true);
+            status.textContent = 'Camera not available';
+            overlay.classList.remove('hidden');
+            overlay.innerHTML = `<div class="phone-waiting">Camera not available: ${Utils.escapeHtml(error.message || error.name)}</div>`;
+            return;
+        }
+        // Removed or disconnected while the browser asked
+        if (!this.app.cameraManager.getCamera(camera.id) || this.app.cameraConnections.get(camera.id) === false) {
+            source.stop();
+            return;
+        }
+        this.localSources.set(camera.id, source);
+        // The browser picked the camera: use the same one next time
+        if (camera.type === 'device' && !camera.deviceId && source.deviceId) {
+            this.app.cameraManager.updateCamera(camera.id, { deviceId: source.deviceId });
+        }
+        this.attachPhoneStream(camera.id, source.stream);
+    }
+
+    stopLocalCamera(cameraId) {
+        const source = this.localSources.get(cameraId);
+        if (source) source.stop();
+        this.localSources.delete(cameraId);
+    }
+
     isValidUrl(url) {
         try {
             const parsed = new URL(url);
@@ -613,6 +720,7 @@ class CameraController {
             }
 
             this.stopPhoneReceiver(cameraId);
+            this.stopLocalCamera(cameraId);
             // Removed before the card took over the dialog's connection
             const handover = this.handover.get(camera.peerId);
             if (handover) handover.receiver.stop();
@@ -807,6 +915,10 @@ class CameraController {
 
         if (this.isPhoneCamera(camera)) {
             this.initializePhoneCamera(camera);
+            return;
+        }
+        if (this.isLocalCamera(camera)) {
+            this.initializeLocalCamera(camera);
             return;
         }
 
@@ -1275,6 +1387,10 @@ class CameraController {
             this.initializePhoneCamera(camera);
             return;
         }
+        if (this.isLocalCamera(camera)) {
+            this.initializeLocalCamera(camera);
+            return;
+        }
 
         streamStatus.textContent = 'Reloading...';
         overlay.classList.remove('hidden');
@@ -1343,10 +1459,11 @@ class CameraController {
         }
 
         this.stopPhoneReceiver(cameraId);
+        this.stopLocalCamera(cameraId);
 
         // Clear video source
         if (videoElement) {
-            if (this.isPhoneCamera(camera)) {
+            if (this.isPhoneCamera(camera) || this.isLocalCamera(camera)) {
                 videoElement.srcObject = null;
             } else if (videoElement.tagName === 'IMG') {
                 // MJPEG - clear src
@@ -1412,6 +1529,11 @@ class CameraController {
 
         if (this.isPhoneCamera(camera)) {
             this.initializePhoneCamera(camera);
+            this.app.updateTagButtonVisibility();
+            return;
+        }
+        if (this.isLocalCamera(camera)) {
+            this.initializeLocalCamera(camera);
             this.app.updateTagButtonVisibility();
             return;
         }
@@ -1613,7 +1735,7 @@ class CameraController {
         this.renderQr(overlay.querySelector('.phone-qr'), camera.url);
     }
 
-    /** The phone is connected. Show its stream and record from it. */
+    /** The phone is connected (or a device or demo camera started). Show its stream and record from it. */
     attachPhoneStream(cameraId, stream) {
         const camera = this.app.cameraManager.getCamera(cameraId);
         const video = document.getElementById(`video-${cameraId}`);

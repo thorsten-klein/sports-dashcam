@@ -81,7 +81,8 @@ jobs:
           merge-multiple: true    # flatten all artifacts into one .nyc_output directory
 
       - name: Show merged coverage summary
-        run: npx nyc report --reporter=text-summary
+        # Files below 100%, with their uncovered lines, then the totals
+        run: npx nyc report --reporter=text --skip-full --reporter=text-summary
 
       # Both browsers together must cover every line, branch and function
       - name: Require 100% coverage

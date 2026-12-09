@@ -299,7 +299,7 @@ test.describe('Tag scenes from full videos', () => {
             const blob = new Blob([file], { type: 'video/webm' });
             const times = async (from, to) => {
                 const cut = await W.cut(blob, from, to);
-                const parsed = W.parse(new Uint8Array(await cut.blob.arrayBuffer()));
+                const parsed = await W.read(cut.blob);
                 return { start: cut.start, times: parsed.clusters.map(c => c.time), duration: Math.round(cut.duration * 1000) };
             };
             const noVideo = concat([ebml, el(0x18538067, el(0x1549A966), el(0x1654AE6B),

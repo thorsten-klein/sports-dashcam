@@ -1960,6 +1960,11 @@ body {
     max-width: 600px;
 }
 
+/* Settings: many tabs and long hints, so wider */
+.dialog-settings {
+    max-width: 900px;
+}
+
 .dialog-small {
     max-width: 400px;
 }
@@ -2871,12 +2876,13 @@ input[type="range"]::-moz-range-thumb {
 /* Add Camera: source toggle */
 .source-toggle {
     display: flex;
+    flex-wrap: wrap; /* four sources: two rows on a phone */
     gap: 8px;
     margin-bottom: 24px;
 }
 
 .source-option {
-    flex: 1;
+    flex: 1 1 100px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2896,6 +2902,10 @@ input[type="range"]::-moz-range-thumb {
     border-color: var(--primary-color);
     background: rgba(14, 165, 233, 0.12);
     color: var(--on-surface);
+}
+
+#deviceAllowBtn {
+    margin-top: 8px;
 }
 
 /* Phone camera QR code */
@@ -4501,4 +4511,169 @@ input[type="range"]::-moz-range-thumb {
         -webkit-user-select: none;
         -webkit-touch-callout: none;
     }
+}
+
+/* ── Remote control ───────────────────────────────────────────────────── */
+
+/* Settings → Remote control: the code to add a phone, and the devices */
+.remote-add {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    margin: 12px 0;
+}
+
+.remote-add .phone-qr {
+    width: 160px;
+    flex-shrink: 0;
+}
+
+.remote-add > div:last-child {
+    flex: 1 1 200px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.remote-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.remote-row {
+    padding: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.15);
+    border-radius: var(--border-radius-sm);
+    background: rgba(15, 23, 42, 0.5);
+}
+
+.remote-row .form-row {
+    margin-top: 8px;
+}
+
+.remote-row .form-group {
+    margin-bottom: 0;
+}
+
+.remote-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--on-surface-variant);
+}
+
+.remote-model {
+    flex: 1 1 120px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--on-surface);
+}
+
+.remote-pressed {
+    color: var(--primary-color);
+}
+
+/* Phone remote page: only the name, the status and big tag buttons */
+.remote-mode .app > :not(.app-header):not(.phone-remote),
+.remote-mode .header-actions > :not(#fullscreenBtn) {
+    display: none !important;
+}
+
+.phone-remote {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1;
+    min-height: 0;
+    padding: 16px;
+}
+
+.phone-remote.hidden {
+    display: none;
+}
+
+.phone-remote-status {
+    min-height: 1.4em;
+    text-align: center;
+    color: var(--on-surface-variant);
+}
+
+/* Columns by the number of letters (set in PhoneRemotePage.layout): 4 → 2 × 2.
+   The grid fills the rest of the screen; the rows share its height. */
+.phone-remote-buttons {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--columns, 2), 1fr);
+    grid-auto-rows: 1fr;
+    gap: 12px;
+}
+
+.phone-remote-tag {
+    border: none;
+    border-radius: var(--border-radius);
+    background: var(--primary-color);
+    color: #ffffff;
+    font-size: 28px;
+    font-weight: 700;
+    touch-action: manipulation;
+}
+
+.phone-remote-tag:active {
+    filter: brightness(1.3);
+    transform: scale(0.97);
+}
+
+/* Per phone: which tag buttons it shows */
+.remote-letters {
+    margin-top: 8px;
+}
+
+.remote-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.phone-remote-chips {
+    justify-content: center;
+}
+
+.remote-chip {
+    min-width: 36px;
+    height: 32px;
+    border: 2px solid var(--chip-color);
+    border-radius: 16px;
+    background: transparent;
+    color: var(--on-surface);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.remote-chip.on {
+    background: var(--chip-color);
+    color: #ffffff;
+}
+
+/* Switched off on the base */
+.phone-remote-buttons.disabled .phone-remote-tag,
+.remote-disabled .form-row,
+.remote-disabled .remote-letters {
+    opacity: 0.4;
+}
+
+/* Add phone remote: over the Settings dialog */
+#addRemoteDialog {
+    z-index: 1100;
+}
+
+#addRemoteDialog .phone-qr {
+    max-width: 240px;
+    margin: 0 auto 12px;
 }

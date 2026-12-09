@@ -58,6 +58,7 @@ class SettingsController {
         this.preTagInput = document.getElementById('preTagDuration');
         this.timeshiftInput = document.getElementById('timeshiftMinutes');
         this.fullVideoInput = document.getElementById('fullVideoMinutes');
+        this.joinEveryInput = document.getElementById('joinEveryMinutes');
         // − and + next to a number: one step, within its min and max
         this.stepButtons = [...document.querySelectorAll('[data-step-for]')];
         this.stepButtons.forEach(button => {
@@ -158,6 +159,7 @@ class SettingsController {
             postTagDuration: 2,
             timeshiftMinutes: 15, // how far back rewinding goes; 0: to the start of the recording
             fullVideoMinutes: 15, // full videos are saved in parts this long; 0: one for the whole recording
+            joinEveryMinutes: 0, // join the full video so far this often while recording; 0: only at Stop
             hotkeys: DEFAULT_HOTKEYS,
             enabledTags: ['A', 'B', 'C', 'D'], // the tag letters with a button (A to J)
             // Editor drawing
@@ -213,6 +215,7 @@ class SettingsController {
         this.preTagInput.value = this.app.settings.preTagDuration;
         this.timeshiftInput.value = this.app.settings.timeshiftMinutes;
         this.fullVideoInput.value = this.app.settings.fullVideoMinutes;
+        this.joinEveryInput.value = this.app.settings.joinEveryMinutes;
         this.postTagInput.value = this.app.settings.postTagDuration;
         this.selectedTags = [...this.app.settings.enabledTags];
         this.renderTagToggles();
@@ -352,8 +355,9 @@ class SettingsController {
         if (preTagDuration < 0 || preTagDuration > 120 || postTagDuration < 0 || postTagDuration > 120) return;
         const timeshiftMinutes = Number(this.timeshiftInput.value);
         const fullVideoMinutes = Number(this.fullVideoInput.value);
+        const joinEveryMinutes = Number(this.joinEveryInput.value);
         const minutesOk = (value) => Number.isInteger(value) && value >= 0 && value <= 600;
-        if (!minutesOk(timeshiftMinutes) || !minutesOk(fullVideoMinutes)) return;
+        if (!minutesOk(timeshiftMinutes) || !minutesOk(fullVideoMinutes) || !minutesOk(joinEveryMinutes)) return;
         const viewAngle = Number(this.viewAngleInput.value);
         const freeze = Math.round(Number(this.freezeInput.value) * 2) / 2; // 0.5 s steps
         const lineWidth = Number(this.lineWidthInput.value);
@@ -363,6 +367,8 @@ class SettingsController {
         this.app.settings.postTagDuration = postTagDuration;
         this.app.settings.timeshiftMinutes = timeshiftMinutes;
         this.app.settings.fullVideoMinutes = fullVideoMinutes;
+        this.app.settings.joinEveryMinutes = joinEveryMinutes;
+        this.app.remoteControl.save();
         this.app.settings.enabledTags = [...this.currentTags()];
         this.app.settings.editorViewAngleMode = this.angleMode;
         this.app.settings.editorViewAngle = viewAngle;
@@ -456,7 +462,7 @@ class SettingsController {
         // The browser's own number: all of this site, with what it needs itself
         const estimate = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate().catch(() => null) : null;
         set('storageTotal', estimate && estimate.usage !== undefined
-            ? `${size(estimate.usage)} of ${size(estimate.quota)} available`
+            ? `${size(estimate.usage)} used of ${size(estimate.quota)}`
             : '?');
     }
 
@@ -538,6 +544,8 @@ class SettingsController {
     switchTab(tab) {
         document.getElementById('generalSettingsTab').classList.toggle('active', tab === 'general');
         document.getElementById('hotkeySettingsTab').classList.toggle('active', tab === 'hotkey');
+        document.getElementById('remoteSettingsTab').classList.toggle('active', tab === 'remote');
+        document.getElementById('remoteSettingsContent').classList.toggle('hidden', tab !== 'remote');
         document.getElementById('projectSettingsTab').classList.toggle('active', tab === 'project');
         document.getElementById('editorSettingsTab').classList.toggle('active', tab === 'editor');
         document.getElementById('developerSettingsTab').classList.toggle('active', tab === 'developer');
@@ -552,6 +560,8 @@ class SettingsController {
             this.renderStorage();
             this.renderSaveFolder();
         }
+
+        if (tab === 'remote') this.app.remoteControl.open();
 
         if (tab === 'hotkey') {
             this.app.hotkeyController.renderHotkeysList();

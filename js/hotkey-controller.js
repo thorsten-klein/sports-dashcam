@@ -104,6 +104,7 @@ class HotkeyController {
 
         hotkeyInfo.appendChild(typeIcon);
         hotkeyInfo.appendChild(labelText);
+        if (hotkey.type === 'gesture') hotkeyInfo.appendChild(this.inputPicker(hotkey));
 
         // Delete button
         const deleteBtn = document.createElement('button');
@@ -122,6 +123,32 @@ class HotkeyController {
         this.addTagChangeHandlers(tagBadge, hotkey, item);
 
         return item;
+    }
+
+    /**
+     * Which input a gesture listens to. A scroll comes from a wheel only.
+     * Swipes, taps and long presses: any input, only a finger, or only a mouse
+     * (e.g. a remote that moves a pointer, while a finger on the phone should not tag).
+     */
+    inputPicker(hotkey) {
+        if (hotkey.gestureType === 'scroll') {
+            const chip = document.createElement('span');
+            chip.className = 'hotkey-input';
+            chip.textContent = HotkeyController.INPUTS.wheel;
+            return chip;
+        }
+        const select = document.createElement('select');
+        select.className = 'hotkey-input';
+        select.title = 'Which input this gesture listens to';
+        select.innerHTML = '<option value="">Any input</option><option value="touch">Touch only</option><option value="mouse">Mouse only</option>';
+        select.value = hotkey.pointerType || '';
+        select.addEventListener('click', e => e.stopPropagation());
+        select.addEventListener('change', () => {
+            if (select.value) hotkey.pointerType = select.value;
+            else delete hotkey.pointerType;
+            this.app.saveSettingsToStorage();
+        });
+        return select;
     }
 
     addTagChangeHandlers(element, hotkey, hotkeyItem) {
@@ -219,6 +246,57 @@ class HotkeyController {
         const menu = document.getElementById('tagChangeMenu');
         menu.classList.add('hidden');
         this.removeTagChangeMenuListeners();
+    }
+
+    /**
+     * A gesture was made (on the lock screen): show it with its input, and
+     * tag with each gesture hotkey it matches. A hotkey with an input
+     * ("touch", "mouse", "wheel") only fires for that input: e.g. a remote
+     * that scrolls, but not a finger that swipes.
+     */
+    fireGesture(detected, name, source) {
+        this.app.showToast(`${name} · ${HotkeyController.INPUTS[source]}`, 1500);
+        this.app.settings.hotkeys.forEach(hotkey => {
+            if (hotkey.type !== 'gesture') return;
+            if (hotkey.pointerType && hotkey.pointerType !== source) return;
+            let match = false;
+            if (hotkey.gestureType === 'longpress' && detected.type === 'longpress') {
+                match = true;
+            } else if ((hotkey.gestureType === 'swipe' || hotkey.gestureType === 'scroll') && hotkey.gestureType === detected.type) {
+                match = hotkey.direction === detected.direction;
+            } else if ((hotkey.gestureType === 'multiclick' || hotkey.gestureType === 'multitap') && detected.type === 'multiclick') {
+                match = (hotkey.clicks || hotkey.taps) === detected.count;
+            }
+            if (!match) return;
+            if (this.app.isLocked) {
+                this.app.showLockScreenGestureInfo(`Gesture detected: ${name} - Tagging`);
+            }
+            this.tagWith(hotkey);
+        });
+    }
+
+    /** The inputs a gesture can come from. */
+    static INPUTS = { touch: 'Touch', mouse: 'Mouse', wheel: 'Wheel' };
+    static WHEEL_STEP = 40;    // scrolled this far: one scroll gesture
+    static WHEEL_PAUSE = 400;  // ms: then a pause, so one scroll tags once
+
+    /**
+     * One scroll gives many wheel events. Returns 'up' or 'down' once it
+     * went far enough, then nothing until the scrolling paused.
+     */
+    wheelStep(event) {
+        const now = Date.now();
+        if (now < (this.wheelQuietUntil || 0)) {
+            this.wheelQuietUntil = now + HotkeyController.WHEEL_PAUSE; // still scrolling
+            return null;
+        }
+        this.wheelSum = (now - (this.wheelLast || 0) > HotkeyController.WHEEL_PAUSE ? 0 : this.wheelSum) + event.deltaY;
+        this.wheelLast = now;
+        if (Math.abs(this.wheelSum) < HotkeyController.WHEEL_STEP) return null;
+        const direction = this.wheelSum > 0 ? 'down' : 'up';
+        this.wheelSum = 0;
+        this.wheelQuietUntil = now + HotkeyController.WHEEL_PAUSE;
+        return direction;
     }
 
     /** A hotkey or gesture fired: tag with its letter, if that letter is on. */
@@ -393,6 +471,7 @@ class HotkeyController {
         let mouseStartY = 0;
         let clickCount = 0;
         let clickTimer = null;
+        let source = 'mouse'; // where the gesture comes from: kept with the hotkey
 
         const handleMouseDown = (e) => {
             mouseStartTime = Date.now();
@@ -456,18 +535,47 @@ class HotkeyController {
                 };
             }
 
-            if (gesture) {
-                this.addHotkeyWithConflictCheck(gesture).then(() => {
-                    this.cancelGestureDetection();
-                });
-            }
+            if (gesture) save(gesture);
+        };
+
+        const save = (gesture) => {
+            gesture.pointerType = source;
+            this.addHotkeyWithConflictCheck(gesture).then(() => {
+                this.cancelGestureDetection();
+            });
+        };
+
+        // A finger: the same steps, from the touch (no mouse events after it)
+        const point = (e) => ({ clientX: e.changedTouches[0].clientX, clientY: e.changedTouches[0].clientY });
+        const handleTouchStart = (e) => {
+            if (e.target.closest('button')) return; // Cancel
+            e.preventDefault();
+            source = 'touch';
+            handleMouseDown(point(e));
+        };
+        const handleTouchEnd = (e) => {
+            if (source !== 'touch') return;
+            handleMouseUp(point(e));
+            source = 'mouse';
+        };
+        // A wheel, or a remote that scrolls
+        const handleWheel = (e) => {
+            e.preventDefault();
+            const direction = this.wheelStep(e);
+            if (!direction) return;
+            source = 'wheel';
+            const name = direction === 'up' ? 'Up' : 'Down';
+            save({ type: 'gesture', label: `Scroll ${name}`, gestureType: 'scroll', direction, tagLabel: this.currentDetectionTagLabel });
         };
 
         const detectorOverlay = detector.querySelector('.detector-overlay');
         detectorOverlay.addEventListener('mousedown', handleMouseDown);
         detectorOverlay.addEventListener('mouseup', handleMouseUp);
+        detectorOverlay.addEventListener('touchstart', handleTouchStart, { passive: false });
+        detectorOverlay.addEventListener('touchend', handleTouchEnd);
+        detectorOverlay.addEventListener('wheel', handleWheel, { passive: false });
 
-        this.gestureDetectionHandlers = { mouseDown: handleMouseDown, mouseUp: handleMouseUp };
+        this.gestureDetectionHandlers = { mouseDown: handleMouseDown, mouseUp: handleMouseUp, touchStart: handleTouchStart, touchEnd: handleTouchEnd, wheel: handleWheel };
         this.gestureDetectorOverlay = detectorOverlay;
     }
 
@@ -478,6 +586,9 @@ class HotkeyController {
         if (this.gestureDetectionHandlers && this.gestureDetectorOverlay) {
             this.gestureDetectorOverlay.removeEventListener('mousedown', this.gestureDetectionHandlers.mouseDown);
             this.gestureDetectorOverlay.removeEventListener('mouseup', this.gestureDetectionHandlers.mouseUp);
+            this.gestureDetectorOverlay.removeEventListener('touchstart', this.gestureDetectionHandlers.touchStart);
+            this.gestureDetectorOverlay.removeEventListener('touchend', this.gestureDetectionHandlers.touchEnd);
+            this.gestureDetectorOverlay.removeEventListener('wheel', this.gestureDetectionHandlers.wheel);
             this.gestureDetectionHandlers = null;
             this.gestureDetectorOverlay = null;
         }
@@ -516,8 +627,12 @@ class HotkeyController {
                 if (existing.gestureType !== newHotkey.gestureType) {
                     return false;
                 }
+                // Other inputs (touch, mouse) do not clash; "any input" clashes with all
+                if (existing.pointerType && newHotkey.pointerType && existing.pointerType !== newHotkey.pointerType) {
+                    return false;
+                }
 
-                if (newHotkey.gestureType === 'swipe') {
+                if (newHotkey.gestureType === 'swipe' || newHotkey.gestureType === 'scroll') {
                     return existing.direction === newHotkey.direction;
                 } else if (newHotkey.gestureType === 'multiclick') {
                     return existing.clicks === newHotkey.clicks;
@@ -787,39 +902,7 @@ class HotkeyController {
                 detectedGestureName = `${tapCount} Tap${tapCount > 1 ? 's' : ''}`;
             }
 
-            // Show toast and log for any detected gesture
-            if (detectedGesture) {
-                this.app.showToast(detectedGestureName, 1500);
-            } else {
-            }
-
-            // Now check if the detected gesture matches a configured hotkey
-            if (detectedGesture) {
-                this.app.settings.hotkeys.forEach(hotkey => {
-                    if (hotkey.type === 'gesture') {
-                        let match = false;
-
-                        if (hotkey.gestureType === 'longpress' && detectedGesture.type === 'longpress') {
-                            match = true;
-                        } else if (hotkey.gestureType === 'swipe' && detectedGesture.type === 'swipe') {
-                            if (hotkey.direction === detectedGesture.direction) {
-                                match = true;
-                            }
-                        } else if ((hotkey.gestureType === 'multiclick' || hotkey.gestureType === 'multitap') && detectedGesture.type === 'multiclick') {
-                            if ((hotkey.clicks || hotkey.taps) === detectedGesture.count) {
-                                match = true;
-                            }
-                        }
-
-                        if (match) {
-                            if (this.app.isLocked) {
-                                this.app.showLockScreenGestureInfo(`Gesture detected: ${detectedGestureName} - Tagging`);
-                            }
-                            this.tagWith(hotkey);
-                        }
-                    }
-                });
-            }
+            if (detectedGesture) this.fireGesture(detectedGesture, detectedGestureName, eventSource);
         };
 
         // Mouse/Touch gesture listener (unified)
@@ -882,6 +965,13 @@ class HotkeyController {
                 if (e.changedTouches.length > 0) {
                     handleGestureEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY, e.target, 'touch');
                 }
+            },
+            // A mouse wheel, or a remote that scrolls
+            wheel: (e) => {
+                if (!this.app.isLocked) return; // Only work when locked
+                e.preventDefault();
+                const direction = this.wheelStep(e);
+                if (direction) this.fireGesture({ type: 'scroll', direction }, `Scroll ${direction === 'up' ? 'Up' : 'Down'}`, 'wheel');
             }
         };
 

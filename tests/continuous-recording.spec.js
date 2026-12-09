@@ -32,7 +32,7 @@ test.describe('Continuous recording', () => {
     });
 
     test('the splitter cuts a running WebM file into pieces, also when its parts end anywhere', async ({ page }) => {
-        const result = await page.evaluate(() => {
+        const result = await page.evaluate(async () => {
             const W = WebmJoin;
             const { concat, el, UNKNOWN, simple, group, ebml } = window.__webm;
             const info = el(0x1549A966, el(0x2AD7B1, W.uint(1000000)));
@@ -52,7 +52,7 @@ test.describe('Continuous recording', () => {
                 el(0x1254C367, new Uint8Array([1, 2])) // Tags: skipped
             ]);
 
-            const run = (step) => {
+            const run = async (step) => {
                 const splitter = new WebmSplitter();
                 let header = null;
                 const pieces = [];
@@ -62,13 +62,13 @@ test.describe('Continuous recording', () => {
                     pieces.push(...out.pieces);
                 }
                 // The header and all pieces make a file that parses
-                const parsed = W.parse(concat([header, ...pieces.map(p => p.data)]));
+                const parsed = await W.read(new Blob([header, ...pieces.map(p => p.data)]));
                 return {
-                    clusters: parsed.clusters.reduce((n, c) => n + c.blocks.length, 0),
+                    clusters: parsed.clusters.reduce((n, c) => n + c.frames, 0),
                     pieces: pieces.map(p => [p.start, p.end, p.key])
                 };
             };
-            return { whole: run(file.length), bytes: run(1), sevens: run(7) };
+            return { whole: await run(file.length), bytes: await run(1), sevens: await run(7) };
         });
         // All at once: one piece per cluster with frames
         expect(result.whole.pieces).toEqual([[0, 33, true], [1000, 1033, false], [1500, 1500, false], [2000, 2040, true]]);
@@ -102,13 +102,13 @@ test.describe('Continuous recording', () => {
     });
 
     test('a piece of a longer recording starts at 0 when joined', async ({ page }) => {
-        const times = await page.evaluate(() => {
+        const times = await page.evaluate(async () => {
             const W = WebmJoin;
             const { concat, el, UNKNOWN, simple, ebml } = window.__webm;
             const tracks = el(0x1654AE6B, el(0xAE, el(0xD7, W.uint(1)), el(0x83, W.uint(1))));
             const file = concat([ebml, W.uint(0x18538067), UNKNOWN, el(0x1549A966, el(0x2AD7B1, W.uint(1000000))), tracks,
                 el(0x1F43B675, el(0xE7, W.uint(60000)), simple(1, 0, true), simple(1, 500, false))]);
-            const parsed = W.parse(concat(W.joinBuffers([file, file])));
+            const parsed = await W.read(await W.join([new Blob([file]), new Blob([file])], 'video/webm'));
             return parsed.clusters.map(c => c.time);
         });
         expect(times).toEqual([0, 533]);

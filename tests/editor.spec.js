@@ -471,7 +471,7 @@ test.describe('Editor', () => {
         const bytes = require('fs').readFileSync(await download.path());
         const info = await page.evaluate(async (data) => {
             const blob = new Blob([new Uint8Array(data)], { type: 'video/webm' });
-            const file = WebmJoin.parse(new Uint8Array(data));
+            const file = await WebmJoin.read(blob);
             return { seconds: await Utils.videoDuration(blob), clusters: file.clusters.length };
         }, Array.from(bytes));
         expect(info.seconds).toBeGreaterThan(1);
@@ -1065,7 +1065,8 @@ test.describe('Editor tools and keys', () => {
         // The exit button of the controls leaves; drawing works again
         await page.locator('#editorStageExit').click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
-        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.viewOnly)).toBe(false);
+        // Firefox ends fullscreen before it sends "fullscreenchange": wait for it
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.viewOnly)).toBe(false);
     });
 
     test('Export frame saves the frame with its drawings as PNG', async ({ page }) => {
