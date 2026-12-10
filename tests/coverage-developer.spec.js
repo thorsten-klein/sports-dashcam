@@ -22,6 +22,24 @@ test.describe('Rare paths: developer tools, storage, editor', () => {
         expect(out).toEqual(['42', '[object Object]', '{"a":1}', 1]);
     });
 
+    test('measure mode: a frame shown late is a gap (frames fed by hand)', async ({ page }) => {
+        const events = await page.evaluate(() => {
+            let next;
+            const video = { requestVideoFrameCallback: (fn) => { next = fn; } };
+            const stats = new LiveStats(video, () => null, document.body);
+            stats.start();
+            const meta = { width: 160, height: 90 };
+            next(1000, meta);
+            next(1050, meta); // in time
+            next(1500, meta); // 450 ms later: a gap
+            stats.stop();
+            next(2000, meta); // stopped: not counted
+            return stats.events.filter(e => e.includes('GAP'));
+        });
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatch(/GAP 450 ms$/);
+    });
+
     test('measure mode: long tasks, no PerformanceObserver, no WebGL, failing pressure, dropped frames', async ({ page }) => {
         const out = await page.evaluate(() => {
             const result = {};
