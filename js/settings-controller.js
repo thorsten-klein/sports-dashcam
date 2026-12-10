@@ -90,6 +90,8 @@ class SettingsController {
         this.viewAngleInput = document.getElementById('editorViewAngle');
         this.freezeInput = document.getElementById('editorFreezeSeconds');
         this.lineWidthInput = document.getElementById('editorLineWidth');
+        this.analysisInputs = ['analysisMomentPre', 'analysisMomentPost', 'analysisPhasePre', 'analysisPhasePost']
+            .map(id => document.getElementById(id));
         // Developer tab
         this.debugInput = document.getElementById('debugMode');
         this.renderEventToggles();
@@ -167,6 +169,11 @@ class SettingsController {
             editorViewAngle: 17, // default camera on the middle line, looking down 17°
             editorFreezeSeconds: 2,
             editorLineWidth: 4,
+            // Studio export: seconds before / after an event
+            analysisMomentPre: 10,
+            analysisMomentPost: 2,
+            analysisPhasePre: 0,
+            analysisPhasePost: 0,
             labels: [], // project labels: to pick, also before a video has them
             // Developer
             debug: false, // live fullscreen shows measurements (LiveStats)
@@ -224,6 +231,7 @@ class SettingsController {
         this.setAngleMode(this.app.settings.editorViewAngleMode || 'basic');
         this.freezeInput.value = this.app.settings.editorFreezeSeconds;
         this.lineWidthInput.value = this.app.settings.editorLineWidth;
+        this.analysisInputs.forEach(input => { input.value = this.app.settings[input.id]; });
         const s = this.app.settings;
         this.debugInput.checked = Boolean(s.debug);
         this.eventInputs().forEach(input => { input.checked = !(s.debugHiddenEvents || []).includes(input.dataset.event); });
@@ -362,6 +370,8 @@ class SettingsController {
         const freeze = Math.round(Number(this.freezeInput.value) * 2) / 2; // 0.5 s steps
         const lineWidth = Number(this.lineWidthInput.value);
         if (!(viewAngle >= 5 && viewAngle <= 90) || !(freeze >= 0.5 && freeze <= 60) || !(lineWidth >= 1 && lineWidth <= 20)) return;
+        const analysisSeconds = this.analysisInputs.map(input => Number(input.value));
+        if (!analysisSeconds.every(v => Number.isFinite(v) && v >= 0 && v <= 300)) return;
 
         this.app.settings.preTagDuration = preTagDuration;
         this.app.settings.postTagDuration = postTagDuration;
@@ -374,6 +384,7 @@ class SettingsController {
         this.app.settings.editorViewAngle = viewAngle;
         this.app.settings.editorFreezeSeconds = freeze;
         this.app.settings.editorLineWidth = lineWidth;
+        this.analysisInputs.forEach((input, i) => { this.app.settings[input.id] = analysisSeconds[i]; });
         this.app.settings.labels = this.labels;
         this.app.settings.debug = this.debugInput.checked;
         this.app.settings.debugHiddenEvents = this.eventInputs().filter(input => !input.checked).map(input => input.dataset.event);

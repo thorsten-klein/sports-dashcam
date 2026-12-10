@@ -96,6 +96,10 @@ class EditorUI {
         // Ctrl+Z / Ctrl+Y (also Cmd on Mac, and Ctrl+Shift+Z) while the Editor is open
         document.addEventListener('keydown', (e) => this.onKey(e));
 
+        // Studio: events on a timeline (shown only in the Studio tab)
+        this.analysis = new AnalysisUI(this);
+        this.analysis.init();
+
         // Reopen the video that was open before the reload
         const saved = this.loadItem();
         if (saved) this.open(saved, { show: false });
@@ -118,11 +122,27 @@ class EditorUI {
         }
     }
 
-    /** Open a tag or full video (the same object the video player gets). */
-    async open(item, { show = true } = {}) {
+    /**
+     * Editor and Studio share the video, tools and controls: move them into
+     * the tab that opens. The Studio adds its timeline bars and panel.
+     */
+    showIn(tab) {
+        const host = tab === 'studio' ? document.getElementById('studioHost') : this.empty.parentElement;
+        if (this.main.parentElement !== host) host.appendChild(this.main);
+        this.main.classList.toggle('studio', tab === 'studio');
+        this.analysis.update(true);
+    }
+
+    /** Is the Editor (or Studio) on the screen? */
+    isShown() {
+        return !this.main.classList.contains('hidden') && !this.main.closest('.tab-content.hidden');
+    }
+
+    /** Open a tag or full video (the same object the video player gets) in the Editor or the Studio (`tab`). */
+    async open(item, { show = true, tab = 'editor' } = {}) {
         this.close();
         const clip = await this.app.cacheManager.getClip(item.clipId);
-        if (show) this.app.switchTab('editor');
+        if (show) this.app.switchTab(tab);
         if (!clip) {
             this.saveItem(null);
             this.showEmpty('The video was not found. It may have been deleted.');
@@ -153,6 +173,7 @@ class EditorUI {
         this.video.classList.toggle('hidden', this.player instanceof MjpegEditorPlayer);
         this.image.classList.toggle('hidden', !(this.player instanceof MjpegEditorPlayer));
         this.drawing.load(item.clipId);
+        this.analysis.load(item.clipId);
         this.updateControls();
     }
 
@@ -197,6 +218,7 @@ class EditorUI {
 
     showEmpty(text) {
         this.drawing.load(null);
+        this.analysis.load(null);
         this.emptyText.textContent = text;
         this.empty.classList.remove('hidden');
         this.main.classList.add('hidden');
@@ -208,7 +230,7 @@ class EditorUI {
      * F: freeze here.
      */
     onKey(e) {
-        if (!this.player || document.getElementById('editorTabContent').classList.contains('hidden')) return;
+        if (!this.player || !this.isShown()) return;
         if (document.querySelector('.dialog-overlay.active')) return;
         // Typing in a field: the keys belong to the field (not for sliders like the timeline)
         const typing = 'textarea, select, input:not([type="range"]):not([type="checkbox"]):not([type="button"])';
@@ -237,6 +259,11 @@ class EditorUI {
         if (key === 'f') {
             e.preventDefault();
             this.drawing.addFreeze(this.player.time);
+            return;
+        }
+        // Studio: 1-9 set events
+        if (this.main.classList.contains('studio') && this.analysis.handleKey(e)) {
+            e.preventDefault();
             return;
         }
         if (this.drawing.handleKey(e)) {
@@ -603,6 +630,7 @@ class EditorUI {
         }
         this.renderMarkers();
         this.drawing.render();
+        this.analysis.update();
     }
 
     // ── Freeze moments ──────────────────────────────────────────────────────

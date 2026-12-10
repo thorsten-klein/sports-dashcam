@@ -406,8 +406,8 @@ class RecordingController {
             if (icon) icon.textContent = 'stop';
             startRecordingBtn.querySelector('.record-btn-label').textContent = 'Stop';
 
-            // Show tag buttons container (not in the Editor: they would cover it)
-            tagButtonsContainer.classList.toggle('hidden', this.app.activeTab === 'editor');
+            // Show tag buttons container (not in the Editor or Studio: they would cover it)
+            tagButtonsContainer.classList.toggle('hidden', ['editor', 'studio'].includes(this.app.activeTab));
         } else if (totalCameras > 0) {
             // Hide tag buttons container
             tagButtonsContainer.classList.add('hidden');

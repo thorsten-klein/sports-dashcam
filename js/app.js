@@ -276,6 +276,7 @@ class SportsDashcamApp {
         document.getElementById('tagsTab').addEventListener('click', () => this.switchTab('tags'));
         document.getElementById('fullVideosTab').addEventListener('click', () => this.switchTab('fullVideos'));
         document.getElementById('editorTab').addEventListener('click', () => this.switchTab('editor'));
+        document.getElementById('studioTab').addEventListener('click', () => this.switchTab('studio'));
         this.stackMainTabsWhenNarrow();
 
         // Start/Stop Recording button
@@ -297,6 +298,11 @@ class SportsDashcamApp {
             const item = this.currentVideoBlob; // cleared by closeVideoPlayer()
             this.closeVideoPlayer();
             this.editorUI.open(item);
+        });
+        document.getElementById('openInStudio').addEventListener('click', () => {
+            const item = this.currentVideoBlob;
+            this.closeVideoPlayer();
+            this.editorUI.open(item, { tab: 'studio' });
         });
         document.getElementById('tagLabelDialog').addEventListener('click', (e) => {
             if (e.target.id === 'tagLabelDialog') this.closeTagLabelDialog();
@@ -2072,7 +2078,7 @@ class SportsDashcamApp {
         } catch (error) {
             // No storage (e.g. private mode): start on Cameras
         }
-        if (['cameras', 'tags', 'fullVideos', 'editor'].includes(tab)) this.switchTab(tab);
+        if (['cameras', 'tags', 'fullVideos', 'editor', 'studio'].includes(tab)) this.switchTab(tab);
     }
 
     static TAB_KEY = 'sportsDashcam_activeTab';
@@ -2089,13 +2095,17 @@ class SportsDashcamApp {
         document.getElementById('tagsTab').classList.remove('active');
         document.getElementById('fullVideosTab').classList.remove('active');
         document.getElementById('editorTab').classList.remove('active');
+        document.getElementById('studioTab').classList.remove('active');
 
         // Hide all tab contents
         document.getElementById('camerasTabContent').classList.add('hidden');
         document.getElementById('tagsTabContent').classList.add('hidden');
         document.getElementById('fullVideosTabContent').classList.add('hidden');
         document.getElementById('editorTabContent').classList.add('hidden');
-        if (tab !== 'editor') this.editorUI.pause();
+        document.getElementById('studioTabContent').classList.add('hidden');
+        if (tab !== 'editor' && tab !== 'studio') this.editorUI.pause();
+        // Editor and Studio share the video, tools and controls: they move to the open one
+        if (tab === 'editor' || tab === 'studio') this.editorUI.showIn(tab);
         this.activeTab = tab;
         // Tag buttons while recording: not in the Editor
         if (this.recordingController) this.updateTagButtonVisibility();
@@ -2116,6 +2126,9 @@ class SportsDashcamApp {
         } else if (tab === 'editor') {
             document.getElementById('editorTab').classList.add('active');
             document.getElementById('editorTabContent').classList.remove('hidden');
+        } else if (tab === 'studio') {
+            document.getElementById('studioTab').classList.add('active');
+            document.getElementById('studioTabContent').classList.remove('hidden');
         }
     }
 }

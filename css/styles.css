@@ -659,7 +659,8 @@ body {
     }
 }
 
-.tag-open-editor {
+.tag-open-editor,
+.tag-open-studio {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -675,11 +676,13 @@ body {
     cursor: pointer;
 }
 
-.tag-open-editor:hover {
+.tag-open-editor:hover,
+.tag-open-studio:hover {
     background: rgba(14, 165, 233, 0.35);
 }
 
-.tag-open-editor .material-icons {
+.tag-open-editor .material-icons,
+.tag-open-studio .material-icons {
     font-size: 22px;
 }
 
@@ -4795,4 +4798,413 @@ input[type="range"]::-moz-range-thumb {
 #addRemoteDialog .phone-qr {
     max-width: 240px;
     margin: 0 auto 12px;
+}
+
+/* ── Studio: events on a timeline (js/analysis-ui.js) ───────────────────── */
+
+#studioTabContent .editor {
+    padding-top: 8px;
+}
+
+/* The studio's own "No video" text: only while no video is open there */
+#studioHost:has(.editor-main:not(.hidden)) #studioEmpty {
+    display: none;
+}
+
+.studio-only {
+    display: none;
+}
+
+.editor-main.studio .analysis-lanes {
+    display: block;
+}
+
+.editor-main.studio .analysis-panel {
+    display: flex;
+}
+
+/* Bars under the seek bar: same width, so times line up */
+.analysis-lanes {
+    position: relative;
+    margin: -8px 0 6px;
+}
+
+.analysis-lane {
+    position: relative;
+    height: 22px;
+    margin-bottom: 3px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.analysis-lane-label {
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--on-surface-variant);
+    opacity: 0.7;
+    pointer-events: none;
+    z-index: 0; /* behind the events: seen where the bar is empty */
+}
+
+.analysis-lane-track {
+    position: absolute;
+    inset: 0;
+}
+
+.analysis-phase,
+.analysis-moment,
+.analysis-end,
+.analysis-change {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    padding: 0;
+    border: none;
+    cursor: pointer;
+}
+
+/* A phase: a block in its color, the team as a line below */
+.analysis-phase {
+    min-width: 2px;
+    overflow: hidden;
+    padding: 0 4px;
+    background: var(--type-color);
+    box-shadow: inset 0 -3px 0 var(--team-color), inset 1px 0 0 rgba(0, 0, 0, 0.5);
+    z-index: 1;
+    color: #0b1120;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 22px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: left;
+    opacity: 0.85;
+}
+
+/* A moment: a diamond in its color, with a team border */
+.analysis-moment {
+    top: 3px;
+    bottom: auto;
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+    border: 2px solid var(--team-color);
+    border-radius: 2px;
+    background: var(--type-color);
+    transform: rotate(45deg);
+    z-index: 1;
+}
+
+.analysis-end {
+    width: 3px;
+    margin-left: -1px;
+    background: #ffffff;
+}
+
+.analysis-change {
+    width: 4px;
+    margin-left: -2px;
+    background: var(--team-color);
+}
+
+.analysis-phase.selected,
+.analysis-moment.selected,
+.analysis-end.selected,
+.analysis-change.selected {
+    outline: 2px solid #ffffff;
+    outline-offset: 1px;
+    opacity: 1;
+    z-index: 3;
+}
+
+.analysis-playhead {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: #ffffff;
+    pointer-events: none;
+    z-index: 4;
+}
+
+/* The panel below the controls */
+.analysis-panel {
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--outline);
+}
+
+.analysis-row,
+.analysis-group,
+.analysis-team-court,
+.analysis-selected,
+.analysis-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.analysis-selected.hidden {
+    display: none;
+}
+
+.analysis-buttons,
+.analysis-court {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.analysis-label {
+    min-width: 70px;
+    font-size: 12px;
+    color: var(--on-surface-variant);
+}
+
+.analysis-team-btn {
+    border-bottom: 3px solid var(--team-color);
+}
+
+.analysis-type-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid var(--outline-solid);
+    border-left: 4px solid var(--type-color);
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    color: var(--on-surface);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.analysis-type-btn:hover:not(:disabled) {
+    background: rgba(14, 165, 233, 0.15);
+}
+
+.analysis-type-btn.active {
+    background: var(--type-color);
+    color: #0b1120;
+    font-weight: 600;
+}
+
+.analysis-type-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.analysis-type-btn kbd {
+    font: inherit;
+    font-size: 10px;
+    opacity: 0.6;
+}
+
+.analysis-end-btn {
+    border-left-color: var(--outline-solid);
+}
+
+.analysis-end-btn .material-icons {
+    font-size: 16px;
+}
+
+.analysis-player {
+    min-width: 34px;
+    height: 30px;
+    padding: 0 6px;
+    border: 1px solid var(--outline-solid);
+    border-radius: 15px;
+    background: transparent;
+    color: var(--on-surface-variant);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+
+.analysis-player.on {
+    border-color: var(--team-color);
+    background: var(--team-color);
+    color: #0b1120;
+    font-weight: 700;
+}
+
+.analysis-selected {
+    padding: 6px 8px;
+    border-radius: var(--border-radius-sm);
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 13px;
+}
+
+.analysis-selected-time {
+    font-variant-numeric: tabular-nums;
+    color: var(--on-surface-variant);
+}
+
+.analysis-selected select,
+.analysis-filter select,
+.analysis-setup-row select,
+.analysis-setup-row input[type="text"],
+.analysis-setup-row input[type="number"] {
+    padding: 5px 8px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    color: var(--on-surface);
+    font-size: 13px;
+}
+
+.analysis-actions {
+    justify-content: flex-end;
+}
+
+/* Buttons keep their size (no stretching in these rows) */
+.analysis-panel .btn,
+.analysis-filter .btn {
+    flex: 0 0 auto;
+    width: auto;
+}
+
+/* Setup dialog */
+.analysis-setup-title {
+    margin: 12px 0 6px;
+    font-size: 14px;
+}
+
+.analysis-setup-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.analysis-setup-row input[type="color"] {
+    width: 36px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    background: none;
+}
+
+.analysis-setup-row .analysis-name {
+    flex: 1 1 140px;
+    min-width: 0;
+}
+
+.analysis-setup-row .analysis-players {
+    flex: 2 1 180px;
+    min-width: 0;
+}
+
+.analysis-setup-row input[type="number"] {
+    width: 80px;
+}
+
+.analysis-setup-row label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    font-size: 12px;
+    color: var(--on-surface-variant);
+}
+
+.analysis-setup-group {
+    margin: 8px 0;
+    padding: 8px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+}
+
+.analysis-setup-types {
+    padding-left: 12px;
+}
+
+/* Filter dialog */
+.analysis-fgroup {
+    padding: 8px;
+    border: 1px solid var(--outline-solid);
+    border-left: 3px solid var(--primary-color);
+    border-radius: var(--border-radius-sm);
+}
+
+.analysis-fgroup.not {
+    border-left-color: #ef4444;
+}
+
+.analysis-fhead,
+.analysis-fcond,
+.analysis-fadd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.analysis-fitems {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 8px 0 8px 12px;
+}
+
+.analysis-not {
+    padding: 4px 8px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: transparent;
+    color: var(--on-surface-variant);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.analysis-not.active {
+    border-color: #ef4444;
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+}
+
+.analysis-results {
+    margin: 12px 0;
+}
+
+.analysis-results-summary {
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+
+.analysis-results-list {
+    max-height: 220px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.analysis-result {
+    padding: 5px 8px;
+    border: none;
+    border-left: 4px solid var(--type-color);
+    background: transparent;
+    color: var(--on-surface);
+    font: inherit;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+    white-space: pre;
+    cursor: pointer;
+}
+
+.analysis-result:hover {
+    background: rgba(14, 165, 233, 0.1);
 }
