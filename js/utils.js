@@ -466,8 +466,7 @@ const Utils = {
 
     /** Scroll a tab into view inside its scroll row; the page does not move. */
     showInScrollRow(tab) {
-        const row = tab?.closest('.scroll-row');
-        if (!row) return;
+        const row = tab.closest('.scroll-row');
         const pad = 36; // room for the arrow button
         const left = tab.offsetLeft - row.offsetLeft;
         if (left - pad < row.scrollLeft) {
