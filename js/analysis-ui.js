@@ -1,89 +1,155 @@
 /**
  * AnalysisUI - the Studio: events on a timeline, under the Editor's video.
  *
+ * Made for a coach: mark while the video plays, by keyboard or touch.
  * - One bar per group (e.g. Phases, Events) under the seek bar.
- * - Buttons to set an event now (keys 1-9), for the picked team.
- * - Who is on the court, per team: a tap on a number changes it from now on.
- * - Setup: teams, players, groups and event types (Futsal by default).
- * - Filter & Export: pick scenes by events and players, combined with
- *   AND / OR / XOR / NOT, and export them.
- * - Save to a file and load from one (e.g. to send it to a colleague).
+ * - A button and a key for each event type, for the picked team.
+ *   Types with "ask who" open the player picker at once (scorer, fouler).
+ * - Who is on the court, per team: substitution (S) and lineup (C) in a
+ *   small picker. The time is taken when the key is pressed.
+ * - Undo / redo, notes, involved players, move, delete.
+ * - Filter & Export: scenes by events and players (AND / OR / XOR / NOT),
+ *   saved filters, one file or one per player, play them in a row.
+ * - Stats, save to / load from a file, join the parts of a match.
  *
  * The data: Analysis (js/analysis.js), one per video (clip ID).
  */
 class AnalysisUI {
     static TEAM_KEY = 'sportsDashcam_analysisTeam';
-    static MODE_KEY = 'sportsDashcam_analysisExportMode';
+    static EXPORT_KEY = 'sportsDashcam_analysisExport';
     static MAX_RESULTS = 200; // rows in the result list
+    static MAX_UNDO = 200;
+    static PART_GAP_MS = 5000; // parts of a match: at most this far apart
+    /** Keys with a fixed meaning in the Studio: not for event types. */
+    static RESERVED = [' ', 't', 'p', 's', 'c', 'n', 'm', 'e', 'l', 'i', 'g', ',', '.', '+', '-', '=', '?'];
 
     constructor(editor) {
         this.editor = editor;
         this.app = editor.app;
         this.analysis = null;
         this.clipId = null;
-        this.selected = null; // { event } or { lineup }
+        this.selected = null; // { eventId } or { teamId, time } (a lineup change)
+        this.undoStack = [];
+        this.redoStack = [];
+        this.playlist = null;
+        this.parts = [];
         this.lanesKey = '';
         this.stateKey = '';
         this.setup = null; // the copy the setup dialog edits
     }
 
     init() {
-        this.lanes = document.getElementById('analysisLanes');
-        this.teamPick = document.getElementById('analysisTeamPick');
-        this.buttons = document.getElementById('analysisButtons');
-        this.court = document.getElementById('analysisCourt');
-        this.selectedRow = document.getElementById('analysisSelected');
+        const $ = (id) => document.getElementById(id);
+        this.lanes = $('analysisLanes');
+        this.teamPick = $('analysisTeamPick');
+        this.buttons = $('analysisButtons');
+        this.court = $('analysisCourt');
+        this.selectedRow = $('analysisSelected');
+        this.badge = $('analysisPlaylistBadge');
+        this.speedValue = $('analysisSpeedValue');
+        this.joinBtn = $('analysisJoinBtn');
         this.teamId = localStorage.getItem(AnalysisUI.TEAM_KEY);
+        this.picker = new AnalysisPicker();
 
-        document.getElementById('analysisSetupBtn').addEventListener('click', () => this.openSetup());
-        document.getElementById('analysisFilterBtn').addEventListener('click', () => this.openFilter());
-        document.getElementById('analysisSaveBtn').addEventListener('click', () => this.saveFile());
-        const loadInput = document.getElementById('analysisLoadInput');
-        document.getElementById('analysisLoadBtn').addEventListener('click', () => loadInput.click());
-        loadInput.addEventListener('change', async () => {
-            const [file] = loadInput.files;
-            loadInput.value = '';
+        document.querySelectorAll('#analysisPanel [data-jump]').forEach(button => {
+            button.addEventListener('click', () => this.jump(Number(button.dataset.jump)));
+        });
+        $('analysisSlower').addEventListener('click', () => this.changeSpeed(-0.1));
+        $('analysisFaster').addEventListener('click', () => this.changeSpeed(0.1));
+        $('analysisUndo').addEventListener('click', () => this.undo());
+        $('analysisRedo').addEventListener('click', () => this.redo());
+        $('analysisHelpBtn').addEventListener('click', () => this.openHelp());
+        $('analysisFilterBtn').addEventListener('click', () => this.openFilter());
+        $('analysisPlayBtn').addEventListener('click', () => this.togglePlaylist());
+        $('analysisStatsBtn').addEventListener('click', () => this.openStats());
+        $('analysisSetupBtn').addEventListener('click', () => this.openSetup());
+        $('analysisSaveBtn').addEventListener('click', () => this.saveFile());
+        this.joinBtn.addEventListener('click', () => this.joinParts());
+        this.loadInput = $('analysisLoadInput');
+        $('analysisLoadBtn').addEventListener('click', () => this.loadInput.click());
+        this.loadInput.addEventListener('change', async () => {
+            const [file] = this.loadInput.files;
+            this.loadInput.value = '';
             if (file) await this.loadFile(file);
         });
 
         // Setup dialog
-        this.setupDialog = document.getElementById('analysisSetupDialog');
-        this.setupContent = document.getElementById('analysisSetupContent');
-        document.getElementById('analysisSetupClose').addEventListener('click', () => this.closeSetup());
-        document.getElementById('analysisSetupCancel').addEventListener('click', () => this.closeSetup());
-        document.getElementById('analysisSetupSave').addEventListener('click', () => this.saveSetup());
-        document.getElementById('analysisSetupFutsal').addEventListener('click', () => {
+        this.setupDialog = $('analysisSetupDialog');
+        this.setupContent = $('analysisSetupContent');
+        $('analysisSetupClose').addEventListener('click', () => this.closeDialog(this.setupDialog));
+        $('analysisSetupCancel').addEventListener('click', () => this.closeDialog(this.setupDialog));
+        $('analysisSetupSave').addEventListener('click', () => this.saveSetup());
+        $('analysisSetupFutsal').addEventListener('click', () => {
             this.setup = Analysis.futsal();
             this.renderSetup();
         });
 
         // Filter dialog
-        this.filterDialog = document.getElementById('analysisFilterDialog');
-        this.filterTree = document.getElementById('analysisFilterTree');
-        document.getElementById('analysisFilterClose').addEventListener('click', () => this.closeFilter());
-        document.getElementById('analysisFilterCancel').addEventListener('click', () => this.closeFilter());
-        document.getElementById('analysisExportBtn').addEventListener('click', () => this.exportScenes());
-        this.mode = localStorage.getItem(AnalysisUI.MODE_KEY) || 'fast';
-        document.querySelectorAll('#analysisExportMode .choice-btn').forEach(button => {
-            button.addEventListener('click', () => this.setMode(button.dataset.mode));
+        this.filterDialog = $('analysisFilterDialog');
+        this.filterTree = $('analysisFilterTree');
+        this.savedFilters = $('analysisSavedFilters');
+        $('analysisFilterClose').addEventListener('click', () => this.closeDialog(this.filterDialog));
+        $('analysisFilterCancel').addEventListener('click', () => this.closeDialog(this.filterDialog));
+        $('analysisFilterPlay').addEventListener('click', () => {
+            this.closeDialog(this.filterDialog);
+            this.startPlaylist();
         });
+        $('analysisExportBtn').addEventListener('click', () => this.exportScenes());
+        $('analysisSaveFilter').addEventListener('click', () => this.saveFilter());
+        $('analysisDeleteFilter').addEventListener('click', () => this.deleteFilter());
+        $('analysisClearFilter').addEventListener('click', () => {
+            this.analysis.filter = Analysis.emptyFilter();
+            this.filterChanged(true);
+        });
+        this.savedFilters.addEventListener('change', () => this.useFilter(this.savedFilters.value));
+        let saved = {};
+        try {
+            saved = JSON.parse(localStorage.getItem(AnalysisUI.EXPORT_KEY)) || {};
+        } catch (error) {
+            // Defaults
+        }
+        this.exportOptions = { mode: 'fast', for: 'all', basis: 'involved', ...saved };
+        document.querySelectorAll('#analysisExportMode .choice-btn').forEach(button => {
+            button.addEventListener('click', () => this.setExport({ mode: button.dataset.mode }));
+        });
+        document.querySelectorAll('#analysisExportFor .choice-btn').forEach(button => {
+            button.addEventListener('click', () => this.setExport({ for: button.dataset.for }));
+        });
+        $('analysisExportTeam').addEventListener('change', (e) => this.setExport({ team: e.target.value }));
+        $('analysisExportBasis').addEventListener('change', (e) => this.setExport({ basis: e.target.value }));
+
+        // Stats and help
+        this.statsDialog = $('analysisStatsDialog');
+        $('analysisStatsClose').addEventListener('click', () => this.closeDialog(this.statsDialog));
+        $('analysisStatsCsv').addEventListener('click', () => this.saveCsv());
+        this.helpDialog = $('analysisHelpDialog');
+        $('analysisHelpClose').addEventListener('click', () => this.closeDialog(this.helpDialog));
 
         // A click beside a dialog or Escape closes it
-        [this.setupDialog, this.filterDialog].forEach(dialog => {
-            dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.classList.remove('active'); });
+        const dialogs = [this.setupDialog, this.filterDialog, this.statsDialog, this.helpDialog];
+        dialogs.forEach(dialog => {
+            dialog.addEventListener('click', (e) => { if (e.target === dialog) this.closeDialog(dialog); });
         });
         document.addEventListener('keydown', (e) => {
-            if (e.key !== 'Escape') return;
-            this.setupDialog.classList.remove('active');
-            this.filterDialog.classList.remove('active');
+            if (e.key === 'Escape') dialogs.forEach(dialog => this.closeDialog(dialog));
         });
+    }
+
+    closeDialog(dialog) {
+        dialog.classList.remove('active');
     }
 
     /** Show the analysis of a video (null: none). */
     load(clipId) {
+        this.stopPlaylist();
         this.clipId = clipId;
         this.analysis = clipId ? Analysis.load(clipId) : null;
         this.selected = null;
+        this.undoStack = [];
+        this.redoStack = [];
+        this.parts = [];
+        this.joinBtn.classList.add('hidden');
+        if (clipId) this.findParts(clipId);
         this.refresh();
     }
 
@@ -93,12 +159,45 @@ class AnalysisUI {
         this.refresh();
     }
 
+    /** Change the analysis: `fn` changes it; undo can go back. Returns what fn returns. */
+    change(fn) {
+        this.undoStack.push(JSON.stringify(this.analysis.toJSON()));
+        if (this.undoStack.length > AnalysisUI.MAX_UNDO) this.undoStack.shift();
+        this.redoStack = [];
+        const result = fn(this.analysis);
+        this.changed();
+        return result;
+    }
+
+    undo() {
+        this.restore(this.undoStack, this.redoStack, 'Undone', 'Nothing to undo');
+    }
+
+    redo() {
+        this.restore(this.redoStack, this.undoStack, 'Redone', 'Nothing to redo');
+    }
+
+    restore(from, to, done, nothing) {
+        if (from.length === 0) {
+            this.app.showToast(nothing);
+            return;
+        }
+        to.push(JSON.stringify(this.analysis.toJSON()));
+        this.analysis = new Analysis(JSON.parse(from.pop()));
+        this.changed();
+        this.app.showToast(done);
+    }
+
     /** Draw everything again. */
     refresh() {
-        this.update(true);
+        this.lanesKey = '';
+        this.stateKey = '';
+        this.update();
     }
 
     get time() { return this.editor.player.time; }
+
+    get studio() { return this.editor.main.classList.contains('studio'); }
 
     /** Seconds before / after from the settings, for types without their own. */
     defaults() {
@@ -109,40 +208,65 @@ class AnalysisUI {
         };
     }
 
-    /** The team for new events: the picked one, if it still exists. */
+    /**
+     * The team for new events: the picked one, if it still exists. Never
+     * picked: the first team (usually the coach's own). '' : no team.
+     */
     currentTeam() {
+        if (this.teamId === null && this.analysis.teams.length) return this.analysis.teams[0].id;
         return this.analysis.team(this.teamId) ? this.teamId : null;
     }
 
+    setTeam(teamId) {
+        this.teamId = teamId || '';
+        localStorage.setItem(AnalysisUI.TEAM_KEY, this.teamId);
+        this.refresh();
+    }
+
+    /** T: the next team (Shift+T: the one before). The last step is "no team". */
+    cycleTeam(step) {
+        const ids = [...this.analysis.teams.map(t => t.id), null];
+        const index = ids.indexOf(this.currentTeam());
+        this.setTeam(ids[(index + step + ids.length) % ids.length]);
+    }
+
     /** Called on each change of the player (often while playing): only what changed. */
-    update(force = false) {
-        if (!this.analysis || !this.editor.player || !this.editor.main.classList.contains('studio')) return;
-        if (force) this.refreshKeys();
+    update() {
+        if (!this.analysis || !this.editor.player || !this.studio) return;
+        this.watchPlaylist();
         this.renderLanes();
         this.renderState();
     }
 
-    refreshKeys() {
-        this.lanesKey = '';
-        this.stateKey = '';
+    // ── Playing ────────────────────────────────────────────────────────────
+
+    /** Jump `seconds` (playing goes on). */
+    jump(seconds) {
+        const player = this.editor.player;
+        this.editor.seek(Math.min(player.duration, Math.max(0, player.time + seconds)), true);
+    }
+
+    /** Speed in 0.1 steps, 0.5x to 3x. */
+    changeSpeed(step) {
+        const speed = Math.round((Number(this.editor.speed.value) + step) * 10) / 10;
+        this.editor.setSpeed(Math.min(3, Math.max(0.5, speed)));
     }
 
     // ── Timeline bars ──────────────────────────────────────────────────────
 
     /** Where video time `time` is on the bars: 0..100 (%), like the seek bar. */
     percent(time) {
-        const total = this.editor.totalTime();
-        return total ? (this.editor.shownAt(time) / total) * 100 : 0;
+        return (this.editor.shownAt(time) / this.editor.totalTime()) * 100;
     }
 
     renderLanes() {
         const a = this.analysis;
-        const duration = this.editor.player.duration;
-        const key = JSON.stringify([this.editor.totalTime(), a.toJSON(), this.selectedId()]);
+        const key = JSON.stringify([this.editor.totalTime(), a.toJSON(), this.selected]);
         if (key !== this.lanesKey) {
             this.lanesKey = key;
             this.lanes.innerHTML = '';
-            a.groups.forEach(group => this.lanes.appendChild(this.renderLane(group, duration)));
+            const scenes = a.scenes(this.editor.player.duration);
+            a.groups.forEach(group => this.lanes.appendChild(this.renderLane(group, scenes)));
             if (a.lineups.length) this.lanes.appendChild(this.renderChangesLane());
             this.playhead = document.createElement('div');
             this.playhead.className = 'analysis-playhead';
@@ -151,45 +275,48 @@ class AnalysisUI {
         this.playhead.style.left = `${this.percent(this.time)}%`;
     }
 
-    renderLane(group, duration) {
+    /** A mark on a bar: a button that selects its event (and goes there). */
+    mark(className, time, title, selected, onClick) {
+        const mark = document.createElement('button');
+        mark.type = 'button';
+        mark.className = className;
+        mark.style.left = `${this.percent(time)}%`;
+        mark.title = title;
+        mark.classList.toggle('selected', selected);
+        mark.addEventListener('click', onClick);
+        return mark;
+    }
+
+    renderLane(group, scenes) {
+        const a = this.analysis;
         const lane = document.createElement('div');
         lane.className = 'analysis-lane';
         lane.dataset.group = group.id;
-        lane.innerHTML = `<span class="analysis-lane-label"></span><div class="analysis-lane-track"></div>`;
+        lane.innerHTML = '<span class="analysis-lane-label"></span><div class="analysis-lane-track"></div>';
         lane.querySelector('.analysis-lane-label').textContent = group.name;
         const track = lane.querySelector('.analysis-lane-track');
-        const scenes = this.analysis.scenes(duration).filter(s => s.group.id === group.id);
-        scenes.forEach(scene => {
-            const mark = document.createElement('button');
-            mark.type = 'button';
-            mark.dataset.event = scene.event.id;
+        scenes.filter(s => s.group.id === group.id).forEach(scene => {
+            const event = scene.event;
+            const phase = group.kind === 'phase';
+            const when = phase ? `${EditorUI.clock(scene.start)} to ${EditorUI.clock(scene.end)}` : EditorUI.clock(scene.start);
+            const mark = this.mark(phase ? 'analysis-phase' : 'analysis-moment', scene.start,
+                `${this.label(scene).title}: ${when}${event.note ? `\n${event.note}` : ''}`,
+                this.selectedId() === event.id, () => this.select({ eventId: event.id }, true));
+            mark.dataset.event = event.id;
             mark.style.setProperty('--type-color', scene.type.color);
             mark.style.setProperty('--team-color', scene.team ? scene.team.color : 'transparent');
-            mark.style.left = `${this.percent(scene.start)}%`;
-            const who = scene.team ? ` · ${scene.team.name}` : '';
-            if (group.kind === 'phase') {
-                mark.className = 'analysis-phase';
+            mark.classList.toggle('has-note', event.note !== '');
+            if (phase) {
                 mark.style.width = `${this.percent(scene.end) - this.percent(scene.start)}%`;
                 mark.textContent = scene.type.name;
-                mark.title = `${scene.type.name}${who}: ${EditorUI.clock(scene.start)} to ${EditorUI.clock(scene.end)}`;
-            } else {
-                mark.className = 'analysis-moment';
-                mark.title = `${scene.type.name}${who} at ${EditorUI.clock(scene.start)}`;
             }
-            mark.classList.toggle('selected', this.selectedId() === scene.event.id);
-            mark.addEventListener('click', () => this.select({ event: scene.event }));
             track.appendChild(mark);
         });
         // The end of a phase: a small stop line
-        this.analysis.events.filter(e => e.typeId === Analysis.END && e.groupId === group.id).forEach(event => {
-            const mark = document.createElement('button');
-            mark.type = 'button';
-            mark.className = 'analysis-end';
+        a.events.filter(e => e.typeId === Analysis.END && e.groupId === group.id).forEach(event => {
+            const mark = this.mark('analysis-end', event.time, `End of ${group.name} at ${EditorUI.clock(event.time)}`,
+                this.selectedId() === event.id, () => this.select({ eventId: event.id }, true));
             mark.dataset.event = event.id;
-            mark.style.left = `${this.percent(event.time)}%`;
-            mark.title = `End of ${group.name} at ${EditorUI.clock(event.time)}`;
-            mark.classList.toggle('selected', this.selectedId() === event.id);
-            mark.addEventListener('click', () => this.select({ event }));
             track.appendChild(mark);
         });
         return lane;
@@ -197,23 +324,36 @@ class AnalysisUI {
 
     /** A bar with a tick for each change of who is on the court. */
     renderChangesLane() {
+        const a = this.analysis;
         const lane = document.createElement('div');
         lane.className = 'analysis-lane analysis-changes';
-        lane.innerHTML = `<span class="analysis-lane-label">On court</span><div class="analysis-lane-track"></div>`;
+        lane.innerHTML = '<span class="analysis-lane-label">On court</span><div class="analysis-lane-track"></div>';
         const track = lane.querySelector('.analysis-lane-track');
-        this.analysis.lineups.forEach(lineup => {
-            const team = this.analysis.team(lineup.teamId);
-            const mark = document.createElement('button');
-            mark.type = 'button';
-            mark.className = 'analysis-change';
-            mark.style.left = `${this.percent(lineup.time)}%`;
+        a.lineups.forEach(lineup => {
+            const team = a.team(lineup.teamId);
+            const isSelected = this.selected !== null && this.selected.teamId === lineup.teamId && this.selected.time === lineup.time;
+            const mark = this.mark('analysis-change', lineup.time,
+                `${team.name} at ${EditorUI.clock(lineup.time)}: ${this.players(team.id, lineup.players)}`,
+                isSelected, () => this.select({ teamId: lineup.teamId, time: lineup.time }, true));
             mark.style.setProperty('--team-color', team.color);
-            mark.title = `${team.name} at ${EditorUI.clock(lineup.time)}: ${AnalysisUI.formatPlayers(lineup.players) || 'nobody'}`;
-            mark.classList.toggle('selected', this.selected !== null && this.selected.lineup === lineup);
-            mark.addEventListener('click', () => this.select({ lineup }));
             track.appendChild(mark);
         });
         return lane;
+    }
+
+    /** "#1 Paul, #7 Tom, #10" or "nobody". */
+    players(teamId, numbers) {
+        return numbers.length ? numbers.map(n => this.analysis.playerLabel(`${teamId}:${n}`)).join(', ') : 'nobody';
+    }
+
+    /** The text of a scene: "Goal · Team A · #10 Max", and its note. */
+    label(scene) {
+        const a = this.analysis;
+        const parts = [scene.type.name];
+        if (scene.team) parts.push(scene.team.name);
+        const own = scene.team ? `${scene.team.id}:` : null;
+        if (scene.involved.length) parts.push(scene.involved.map(k => a.playerLabel(k, a.teams.length > 1 && !k.startsWith(own))).join(', '));
+        return { title: parts.join(' · '), note: scene.event.note };
     }
 
     // ── Buttons, team, who is on the court ─────────────────────────────────
@@ -223,9 +363,12 @@ class AnalysisUI {
         const time = this.time;
         const phases = a.groups.map(g => a.phaseAt(g.id, time)?.id);
         const court = a.teams.map(t => a.onCourt(t.id, time));
-        const key = JSON.stringify([a.setup(), this.currentTeam(), phases, court, this.selectedId(), this.selected && this.selected.lineup ? this.selected.lineup.time : null]);
+        const key = JSON.stringify([a.toJSON(), this.currentTeam(), phases, court, this.selected, this.editor.speed.value, this.undoStack.length, this.redoStack.length]);
         if (key === this.stateKey) return;
         this.stateKey = key;
+        this.speedValue.textContent = `${Number(this.editor.speed.value).toFixed(1)}×`;
+        document.getElementById('analysisUndo').disabled = this.undoStack.length === 0;
+        document.getElementById('analysisRedo').disabled = this.redoStack.length === 0;
         this.renderTeamPick();
         this.renderButtons(time);
         this.renderCourt(time);
@@ -234,12 +377,7 @@ class AnalysisUI {
 
     renderTeamPick() {
         const a = this.analysis;
-        this.teamPick.innerHTML = '';
-        this.teamPick.classList.toggle('hidden', a.teams.length === 0);
-        const label = document.createElement('span');
-        label.className = 'analysis-label';
-        label.textContent = 'Team:';
-        this.teamPick.appendChild(label);
+        this.teamPick.innerHTML = '<span class="analysis-label">Team <kbd>T</kbd></span>';
         [...a.teams, { id: null, name: 'None', color: 'transparent' }].forEach(team => {
             const button = document.createElement('button');
             button.type = 'button';
@@ -248,38 +386,37 @@ class AnalysisUI {
             button.style.setProperty('--team-color', team.color);
             button.textContent = team.name;
             button.classList.toggle('active', this.currentTeam() === team.id);
-            button.addEventListener('click', () => {
-                this.teamId = team.id;
-                localStorage.setItem(AnalysisUI.TEAM_KEY, team.id || '');
-                this.refresh();
-            });
+            button.addEventListener('click', () => this.setTeam(team.id));
             this.teamPick.appendChild(button);
         });
+    }
+
+    /** "<kbd>1</kbd>" for a key, or nothing. */
+    static kbd(key) {
+        return key ? `<kbd>${key.toUpperCase()}</kbd>` : '';
     }
 
     renderButtons(time) {
         const a = this.analysis;
         this.buttons.innerHTML = '';
-        let number = 0;
         a.groups.forEach(group => {
             const row = document.createElement('div');
             row.className = 'analysis-group';
             const name = document.createElement('span');
             name.className = 'analysis-label';
-            name.textContent = `${group.name}:`;
+            name.textContent = group.name;
             row.appendChild(name);
             // Only a phase bar has a phase going on now
             const current = group.kind === 'phase' ? a.phaseAt(group.id, time) : null;
             a.typesOf(group.id).forEach(type => {
-                number++;
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = 'analysis-type-btn';
                 button.dataset.type = type.id;
                 button.style.setProperty('--type-color', type.color);
-                button.innerHTML = number <= 9 ? `<kbd>${number}</kbd>` : '';
+                button.innerHTML = AnalysisUI.kbd(type.key);
                 button.append(type.name);
-                button.title = `${type.name}: set now${number <= 9 ? ` (key ${number})` : ''}`;
+                button.title = `${type.name}: now${type.key ? ` (key ${type.key.toUpperCase()})` : ''}`;
                 button.classList.toggle('active', current !== null && current.typeId === type.id);
                 button.addEventListener('click', () => this.addEvent(type.id));
                 row.appendChild(button);
@@ -289,8 +426,8 @@ class AnalysisUI {
                 end.type = 'button';
                 end.className = 'analysis-type-btn analysis-end-btn';
                 end.dataset.endGroup = group.id;
-                end.title = `End the ${group.name.toLowerCase()} phase now`;
-                end.innerHTML = '<span class="material-icons">stop</span>End';
+                end.title = `End the phase now${group.endKey ? ` (key ${group.endKey.toUpperCase()})` : ''}`;
+                end.innerHTML = `${AnalysisUI.kbd(group.endKey)}<span class="material-icons">stop</span>End`;
                 end.disabled = current === null;
                 end.addEventListener('click', () => this.endPhase(group.id));
                 row.appendChild(end);
@@ -310,108 +447,216 @@ class AnalysisUI {
             row.style.setProperty('--team-color', team.color);
             const name = document.createElement('span');
             name.className = 'analysis-label';
-            name.textContent = `${team.name} on court (${on.length}):`;
+            name.textContent = `${team.name} (${on.length})`;
             row.appendChild(name);
-            team.players.forEach(player => {
-                const chip = document.createElement('button');
-                chip.type = 'button';
-                chip.className = 'analysis-player';
-                chip.dataset.player = player;
-                chip.textContent = player;
-                chip.classList.toggle('on', on.includes(player));
-                chip.title = on.includes(player) ? `#${player}: off the court from now` : `#${player}: on the court from now`;
-                chip.addEventListener('click', () => this.togglePlayer(team.id, player));
+            team.players.filter(p => on.includes(p.number)).forEach(p => {
+                const chip = document.createElement('span');
+                chip.className = 'analysis-player on';
+                chip.classList.toggle('keeper', p.keeper);
+                chip.textContent = p.number;
+                chip.title = p.name || `#${p.number}`;
                 row.appendChild(chip);
             });
+            row.appendChild(this.smallButton('swap_horiz', 'Change', 'analysis-sub-btn', () => this.substitution(team.id), 'S'));
+            row.appendChild(this.smallButton('groups', 'Lineup', 'analysis-lineup-btn', () => this.lineup(team.id), 'C'));
             this.court.appendChild(row);
         });
     }
 
     // ── Changes ────────────────────────────────────────────────────────────
 
-    addEvent(typeId) {
+    /** Set an event of this type now. Asks who, if the type says so. */
+    async addEvent(typeId, time = this.time) {
         const a = this.analysis;
         const type = a.type(typeId);
         const group = a.group(type.groupId);
-        const current = a.phaseAt(group.id, this.time);
+        const current = a.phaseAt(group.id, time);
         // The same phase for the same team goes on: nothing to add
         if (group.kind === 'phase' && current && current.typeId === typeId && current.teamId === this.currentTeam()) {
             this.app.showToast(`Already ${type.name}`);
             return;
         }
-        const event = a.addEvent(typeId, this.currentTeam(), this.time);
-        this.selected = { event };
-        this.changed();
+        const event = this.change(an => an.addEvent(typeId, this.currentTeam(), time));
+        this.selected = { eventId: event.id };
+        this.refresh();
+        if (type.ask) await this.pickInvolved();
     }
 
-    endPhase(groupId) {
-        const event = this.analysis.endPhase(groupId, this.time);
-        this.selected = { event };
-        this.changed();
+    endPhase(groupId, time = this.time) {
+        if (!this.analysis.phaseAt(groupId, time)) return;
+        const event = this.change(a => a.endPhase(groupId, time));
+        this.selected = { eventId: event.id };
+        this.refresh();
     }
 
-    togglePlayer(teamId, player) {
-        const on = this.analysis.onCourt(teamId, this.time);
-        const next = on.includes(player) ? on.filter(p => p !== player) : [...on, player];
-        this.analysis.setOnCourt(teamId, this.time, next);
+    /** A substitution for a team (default: the picked one), at the time the key was pressed. */
+    async substitution(teamId = this.currentTeam(), time = this.time) {
+        const result = await this.picker.open({ mode: 'sub', title: `Change at ${EditorUI.clock(time)}`, analysis: this.analysis, teamId, time });
+        if (!result || (result.out.length === 0 && result.into.length === 0)) return;
+        this.change(a => a.substitute(result.teamId, time, result.out, result.into));
+        this.selected = { teamId: result.teamId, time };
+        this.refresh();
+    }
+
+    /** Who is on the court from now (or from the start: `fromStart`). */
+    async lineup(teamId = this.currentTeam(), fromStart = false) {
+        const time = fromStart ? 0 : this.time;
+        const title = fromStart ? 'Lineup at the start' : `Lineup from ${EditorUI.clock(time)}`;
+        const result = await this.picker.open({ mode: 'lineup', title, analysis: this.analysis, teamId, time });
+        if (!result) return;
+        this.change(a => a.setOnCourt(result.teamId, time, result.players));
+    }
+
+    /** The players involved in the selected event (scorer, fouler, ...). */
+    async pickInvolved() {
+        const event = this.selectedEvent();
+        if (!event || event.typeId === Analysis.END) return;
+        const type = this.analysis.type(event.typeId);
+        const result = await this.picker.open({
+            mode: 'involved',
+            title: `Who? ${type.name} at ${EditorUI.clock(event.time)}`,
+            analysis: this.analysis,
+            teamId: event.teamId || this.currentTeam(),
+            time: event.time,
+            players: event.players
+        });
+        if (!result) return;
+        this.change(a => a.updateEvent(event.id, { players: result.players }));
+    }
+
+    async editNote() {
+        const event = this.selectedEvent();
+        if (!event || event.typeId === Analysis.END) return;
+        const note = await Modal.prompt('A note for the players, e.g. what to do better.', { title: 'Note', value: event.note });
+        if (note === null) return;
+        this.change(a => a.updateEvent(event.id, { note }));
+    }
+
+    moveSelected() {
+        const event = this.selectedEvent();
+        if (event) this.change(a => a.updateEvent(event.id, { time: this.time }));
+    }
+
+    deleteSelected() {
+        const event = this.selectedEvent();
+        const lineup = this.selectedLineup();
+        if (event) this.change(a => a.removeEvent(event.id));
+        else if (lineup) this.change(a => a.removeLineup(lineup));
+        else return;
         this.selected = null;
-        this.changed();
+        this.refresh();
     }
 
-    /** 1-9: the event types in order. True if the key was used. */
+    // ── Keys ───────────────────────────────────────────────────────────────
+
+    /**
+     * All keys of the Studio. True if the key was used.
+     * The time is taken now: a picker that opens later does not move it.
+     */
     handleKey(e) {
-        if (!/^[1-9]$/.test(e.key) || !this.analysis) return false;
-        const type = this.analysis.groups.flatMap(g => this.analysis.typesOf(g.id))[Number(e.key) - 1];
-        if (!type) return false;
-        this.addEvent(type.id);
+        const key = e.key;
+        const lower = key.toLowerCase();
+        if (e.ctrlKey || e.metaKey) {
+            const actions = { z: e.shiftKey ? () => this.redo() : () => this.undo(), y: () => this.redo(), s: () => this.saveFile(), o: () => this.loadInput.click() };
+            if (!actions[lower]) return false;
+            actions[lower]();
+            return true;
+        }
+        if (e.altKey) return false;
+        const step = e.shiftKey ? 5 : 1;
+        const commands = {
+            ' ': () => this.editor.togglePlay(),
+            ArrowLeft: () => this.jump(-step),
+            ArrowRight: () => this.jump(step),
+            ArrowUp: () => this.selectNear(-1),
+            ArrowDown: () => this.selectNear(1),
+            ',': () => this.editor.step(-1),
+            '.': () => this.editor.step(1),
+            '+': () => this.changeSpeed(0.1),
+            '=': () => this.changeSpeed(0.1),
+            '-': () => this.changeSpeed(-0.1),
+            Delete: () => this.deleteSelected(),
+            Backspace: () => this.deleteSelected(),
+            Escape: () => this.escape(),
+            '?': () => this.openHelp(),
+            t: () => this.cycleTeam(e.shiftKey ? -1 : 1),
+            p: () => this.pickInvolved(),
+            s: () => this.substitution(),
+            c: () => this.lineup(this.currentTeam(), e.shiftKey),
+            n: () => this.editNote(),
+            m: () => this.moveSelected(),
+            e: () => this.openFilter(),
+            l: () => this.togglePlaylist(),
+            i: () => this.openStats(),
+            g: () => this.openSetup()
+        };
+        const command = commands[key] || commands[lower];
+        if (command) {
+            command();
+            return true;
+        }
+        const action = this.analysis.keyAction(key);
+        if (!action) return false;
+        if (action.type) this.addEvent(action.type.id);
+        else this.endPhase(action.endGroup.id);
         return true;
+    }
+
+    escape() {
+        if (this.playlist) this.stopPlaylist();
+        else this.select(null);
     }
 
     // ── The selected event or change ───────────────────────────────────────
 
     selectedId() {
-        return this.selected && this.selected.event ? this.selected.event.id : null;
+        return this.selected && this.selected.eventId ? this.selected.eventId : null;
     }
 
-    /** Select an event or a change, and go there. */
-    select(selected) {
+    selectedEvent() {
+        const id = this.selectedId();
+        return id ? this.analysis.event(id) : null;
+    }
+
+    selectedLineup() {
+        const sel = this.selected;
+        if (!sel || sel.eventId) return null;
+        return this.analysis.lineups.find(l => l.teamId === sel.teamId && l.time === sel.time) || null;
+    }
+
+    /** Select an event or a change; `go`: jump there. */
+    select(selected, go = false) {
         this.selected = selected;
-        const time = selected.event ? selected.event.time : selected.lineup.time;
-        this.editor.seek(time);
+        if (go) this.editor.seek(selected.eventId ? this.analysis.event(selected.eventId).time : selected.time, true);
         this.refresh();
+    }
+
+    /** ↑ / ↓: the event before or after the current time. */
+    selectNear(direction) {
+        const event = direction < 0 ? this.analysis.previousEvent(this.time) : this.analysis.nextEvent(this.time);
+        if (event) this.select({ eventId: event.id }, true);
     }
 
     renderSelected() {
         const row = this.selectedRow;
         row.innerHTML = '';
-        const sel = this.selected;
-        // Gone, e.g. after an undo or a new setup
-        if (sel && sel.event && !this.analysis.events.includes(sel.event)) this.selected = null;
-        if (sel && sel.lineup && !this.analysis.lineups.includes(sel.lineup)) this.selected = null;
-        row.classList.toggle('hidden', !this.selected);
-        if (!this.selected) return;
+        const event = this.selectedEvent();
+        const lineup = this.selectedLineup();
+        row.classList.toggle('hidden', !event && !lineup);
         const a = this.analysis;
-
-        if (this.selected.lineup) {
-            const lineup = this.selected.lineup;
-            const team = a.team(lineup.teamId);
+        if (lineup) {
             const text = document.createElement('span');
-            text.textContent = `${team.name} on court from ${EditorUI.clock(lineup.time)}: ${AnalysisUI.formatPlayers(lineup.players) || 'nobody'}`;
+            text.textContent = `${a.team(lineup.teamId).name} on court from ${EditorUI.clock(lineup.time)}: ${this.players(lineup.teamId, lineup.players)}`;
             row.appendChild(text);
-            row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => {
-                a.removeLineup(lineup.teamId, lineup.time);
-                this.selected = null;
-                this.changed();
-            }));
+            row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
             return;
         }
-
-        const event = this.selected.event;
+        if (!event) return;
         const group = a.groupOf(event);
-        const label = document.createElement('span');
-        label.className = 'analysis-selected-time';
-        label.textContent = EditorUI.clock(event.time);
-        row.appendChild(label);
+        const time = document.createElement('span');
+        time.className = 'analysis-selected-time';
+        time.textContent = EditorUI.clock(event.time);
+        row.appendChild(time);
         if (event.typeId === Analysis.END) {
             const text = document.createElement('span');
             text.textContent = `End of ${group.name}`;
@@ -421,78 +666,95 @@ class AnalysisUI {
             type.className = 'analysis-select-type';
             type.title = 'Event type';
             a.typesOf(group.id).forEach(t => type.add(new Option(t.name, t.id, false, t.id === event.typeId)));
-            type.addEventListener('change', () => {
-                a.updateEvent(event.id, { typeId: type.value });
-                this.changed();
-            });
+            type.addEventListener('change', () => this.change(an => an.updateEvent(event.id, { typeId: type.value })));
             row.appendChild(type);
             const team = document.createElement('select');
             team.className = 'analysis-select-team';
             team.title = 'Team';
             [...a.teams, { id: '', name: 'No team' }].forEach(t => team.add(new Option(t.name, t.id, false, (event.teamId || '') === t.id)));
-            team.addEventListener('change', () => {
-                a.updateEvent(event.id, { teamId: team.value });
-                this.changed();
-            });
+            team.addEventListener('change', () => this.change(an => an.updateEvent(event.id, { teamId: team.value })));
             row.appendChild(team);
+            const who = event.players.length ? event.players.map(k => a.playerLabel(k)).join(', ') : 'Players';
+            row.appendChild(this.smallButton('person', who, 'analysis-involved-btn', () => this.pickInvolved(), 'P'));
+            row.appendChild(this.smallButton('sticky_note_2', event.note || 'Note', 'analysis-note-btn', () => this.editNote(), 'N'));
         }
-        row.appendChild(this.smallButton('my_location', 'Move here', 'analysis-move', () => {
-            a.updateEvent(event.id, { time: this.time });
-            this.changed();
-        }));
-        row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => {
-            a.removeEvent(event.id);
-            this.selected = null;
-            this.changed();
-        }));
+        row.appendChild(this.smallButton('my_location', 'Move here', 'analysis-move', () => this.moveSelected(), 'M'));
+        row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
     }
 
-    smallButton(icon, text, className, onClick) {
+    smallButton(icon, text, className, onClick, key) {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `btn btn-secondary btn-small ${className}`;
         button.innerHTML = `<span class="material-icons">${icon}</span>`;
-        button.append(text);
+        const label = document.createElement('span');
+        label.className = 'analysis-btn-text';
+        label.textContent = text;
+        button.appendChild(label);
+        if (key) button.insertAdjacentHTML('beforeend', `<kbd>${key}</kbd>`);
         button.addEventListener('click', onClick);
         return button;
     }
 
-    /** ['1','2','3','5'] -> "1-3, 5" */
-    static formatPlayers(players) {
-        const parts = [];
-        let i = 0;
-        while (i < players.length) {
-            let j = i;
-            while (j + 1 < players.length && /^\d+$/.test(players[j]) && Number(players[j + 1]) === Number(players[j]) + 1) j++;
-            parts.push(j - i >= 2 ? `${players[i]}-${players[j]}` : players.slice(i, j + 1).join(', '));
-            i = j + 1;
-        }
-        return parts.join(', ');
+    // ── Help ───────────────────────────────────────────────────────────────
+
+    openHelp() {
+        const a = this.analysis;
+        const rows = [
+            ['Space', 'Play / pause'],
+            ['← →', 'Jump 1 s (with Shift: 5 s)'],
+            [', .', 'One frame back / forward'],
+            ['+ −', 'Speed 0.1× faster / slower (0.5× to 3×)'],
+            ['↑ ↓', 'The event before / after: select it and go there'],
+            ...a.types.filter(t => t.key).map(t => [t.key.toUpperCase(), `${t.name} (${a.group(t.groupId).name})${t.ask ? ', then who' : ''}`]),
+            ...a.groups.filter(g => g.endKey).map(g => [g.endKey.toUpperCase(), `End the ${g.name} phase`]),
+            ['T', 'Next team (Shift+T: the one before)'],
+            ['S', 'Change: players out and in'],
+            ['C', 'Lineup from now (Shift+C: from the start)'],
+            ['P', 'Players involved in the selected event'],
+            ['N', 'Note on the selected event'],
+            ['M', 'Move the selected event here'],
+            ['Delete', 'Delete the selected event or change'],
+            ['Esc', 'Stop playing scenes / unselect'],
+            ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+            ['E', 'Filter & Export'],
+            ['L', 'Play the scenes of the filter'],
+            ['I', 'Stats'],
+            ['G', 'Setup: teams, players, types, keys'],
+            ['Ctrl+S / Ctrl+O', 'Save to a file / load a file'],
+            ['In a player picker', 'Type a number + Enter. Enter alone: done. T: other team.']
+        ];
+        const table = document.createElement('table');
+        table.className = 'analysis-table';
+        rows.forEach(([k, text]) => {
+            const tr = table.insertRow();
+            tr.insertCell().innerHTML = `<kbd>${k}</kbd>`;
+            tr.insertCell().textContent = text;
+        });
+        const box = document.getElementById('analysisHelpContent');
+        box.innerHTML = '';
+        box.appendChild(table);
+        this.helpDialog.classList.add('active');
     }
 
     // ── Setup dialog ───────────────────────────────────────────────────────
 
     openSetup() {
-        this.editor.pause();
         this.setup = JSON.parse(JSON.stringify(this.analysis.setup()));
         this.renderSetup();
         this.setupDialog.classList.add('active');
-    }
-
-    closeSetup() {
-        this.setupDialog.classList.remove('active');
-        this.setup = null;
     }
 
     renderSetup() {
         const s = this.setup;
         const box = this.setupContent;
         box.innerHTML = `
-            <h3 class="analysis-setup-title">Teams</h3>
+            <h3 class="analysis-setup-title">Teams and players</h3>
+            <small class="form-hint">Players: "1-14" for numbers, or "7 Tom, 10 Max". "GK" after the number: goalkeeper ("1 GK Paul").</small>
             <div class="analysis-setup-teams"></div>
             <button type="button" class="btn btn-secondary btn-small analysis-add-team"><span class="material-icons">add</span>Team</button>
-            <h3 class="analysis-setup-title">Bars and event types</h3>
-            <small class="form-hint">A phase bar has one phase at a time: it lasts until the next one. An event bar has single moments. Before / after: seconds for the export; empty: the default from Settings → Editor.</small>
+            <h3 class="analysis-setup-title">Bars, event types and keys</h3>
+            <small class="form-hint">A phase bar has one phase at a time: it lasts until the next one. An event bar has single moments. Key: press a key in the field. Before / after: seconds for the export; empty: the default from Settings → Editor. Ask who: after the key, pick the players (scorer, fouler). Opposite: the same phase seen by the other team (Offense ↔ Defense), for the filter.</small>
             <div class="analysis-setup-groups"></div>
             <button type="button" class="btn btn-secondary btn-small analysis-add-group"><span class="material-icons">add</span>Bar</button>`;
 
@@ -503,11 +765,11 @@ class AnalysisUI {
             row.innerHTML = `
                 <input type="color" title="Color">
                 <input type="text" class="analysis-name" placeholder="Name" title="Name">
-                <input type="text" class="analysis-players" placeholder="Numbers, e.g. 1-14, 20" title="Player numbers">
+                <textarea class="analysis-players" rows="1" placeholder="1-14, or 7 Tom, 10 Max" title="Players"></textarea>
                 <button type="button" class="icon-button analysis-remove" title="Remove this team"><span class="material-icons">delete</span></button>`;
             this.bindInput(row.querySelector('[type=color]'), team.color, v => { team.color = v; });
             this.bindInput(row.querySelector('.analysis-name'), team.name, v => { team.name = v; });
-            this.bindInput(row.querySelector('.analysis-players'), AnalysisUI.formatPlayers(team.players), v => { team.players = Analysis.parsePlayers(v); });
+            this.bindInput(row.querySelector('.analysis-players'), Analysis.formatPlayers(team.players), v => { team.players = Analysis.parsePlayers(v); });
             row.querySelector('.analysis-remove').addEventListener('click', () => {
                 s.teams.splice(i, 1);
                 this.renderSetup();
@@ -515,7 +777,7 @@ class AnalysisUI {
             teams.appendChild(row);
         });
         box.querySelector('.analysis-add-team').addEventListener('click', () => {
-            s.teams.push({ id: Analysis.newId('team'), name: `Team ${s.teams.length + 1}`, color: '#94a3b8', players: Analysis.range(1, 14) });
+            s.teams.push({ id: Analysis.newId('team'), name: `Team ${s.teams.length + 1}`, color: '#94a3b8', players: Analysis.numbered(1, 14) });
             this.renderSetup();
         });
 
@@ -530,31 +792,52 @@ class AnalysisUI {
                         <option value="phase">Phases: one at a time</option>
                         <option value="moment">Events: single moments</option>
                     </select>
+                    <label class="analysis-endkey-label">End key <input type="text" class="analysis-key analysis-endkey" title="Key to end the phase"></label>
                     <button type="button" class="icon-button analysis-remove" title="Remove this bar and its types"><span class="material-icons">delete</span></button>
                 </div>
                 <div class="analysis-setup-types"></div>
                 <button type="button" class="btn btn-secondary btn-small analysis-add-type"><span class="material-icons">add</span>Event type</button>`;
             this.bindInput(card.querySelector('.analysis-name'), group.name, v => { group.name = v; });
-            this.bindInput(card.querySelector('.analysis-kind'), group.kind, v => { group.kind = v; });
+            card.querySelector('.analysis-kind').value = group.kind;
+            card.querySelector('.analysis-kind').addEventListener('change', (e) => {
+                group.kind = e.target.value;
+                this.renderSetup();
+            });
+            card.querySelector('.analysis-endkey-label').classList.toggle('hidden', group.kind !== 'phase');
+            this.bindKey(card.querySelector('.analysis-endkey'), group.endKey, v => { group.endKey = v; });
             card.querySelector('.analysis-setup-row .analysis-remove').addEventListener('click', () => {
                 s.groups.splice(gi, 1);
                 s.types = s.types.filter(t => t.groupId !== group.id);
                 this.renderSetup();
             });
             const types = card.querySelector('.analysis-setup-types');
-            s.types.filter(t => t.groupId === group.id).forEach(type => {
+            const own = s.types.filter(t => t.groupId === group.id);
+            own.forEach(type => {
                 const row = document.createElement('div');
                 row.className = 'analysis-setup-row analysis-setup-type';
                 row.innerHTML = `
                     <input type="color" title="Color">
                     <input type="text" class="analysis-name" placeholder="Name" title="Name">
+                    <label>Key <input type="text" class="analysis-key analysis-typekey" title="Press a key"></label>
                     <label>Before <input type="number" class="analysis-pre" min="0" max="300" step="1" placeholder="Default"></label>
                     <label>After <input type="number" class="analysis-post" min="0" max="300" step="1" placeholder="Default"></label>
+                    <label><input type="checkbox" class="analysis-ask"> Ask who</label>
+                    <label class="analysis-goal-label"><input type="checkbox" class="analysis-goal"> Goal</label>
+                    <label class="analysis-opposite-label">Opposite <select class="analysis-opposite"></select></label>
                     <button type="button" class="icon-button analysis-remove" title="Remove this event type"><span class="material-icons">delete</span></button>`;
                 this.bindInput(row.querySelector('[type=color]'), type.color, v => { type.color = v; });
                 this.bindInput(row.querySelector('.analysis-name'), type.name, v => { type.name = v; });
+                this.bindKey(row.querySelector('.analysis-typekey'), type.key, v => { type.key = v; });
                 this.bindInput(row.querySelector('.analysis-pre'), type.pre ?? '', v => { type.pre = Analysis.seconds(v); });
                 this.bindInput(row.querySelector('.analysis-post'), type.post ?? '', v => { type.post = Analysis.seconds(v); });
+                this.bindCheck(row.querySelector('.analysis-ask'), type.ask, v => { type.ask = v; });
+                this.bindCheck(row.querySelector('.analysis-goal'), type.goal, v => { type.goal = v; });
+                row.querySelector('.analysis-goal-label').classList.toggle('hidden', group.kind === 'phase');
+                const opposite = row.querySelector('.analysis-opposite');
+                opposite.add(new Option('—', ''));
+                own.filter(t => t !== type).forEach(t => opposite.add(new Option(t.name, t.id)));
+                this.bindInput(opposite, type.opposite || '', v => { type.opposite = v || null; });
+                row.querySelector('.analysis-opposite-label').classList.toggle('hidden', group.kind !== 'phase');
                 row.querySelector('.analysis-remove').addEventListener('click', () => {
                     s.types.splice(s.types.indexOf(type), 1);
                     this.renderSetup();
@@ -562,13 +845,13 @@ class AnalysisUI {
                 types.appendChild(row);
             });
             card.querySelector('.analysis-add-type').addEventListener('click', () => {
-                s.types.push({ id: Analysis.newId('type'), groupId: group.id, name: 'New event', color: '#94a3b8', pre: null, post: null });
+                s.types.push({ id: Analysis.newId('type'), groupId: group.id, name: 'New event', color: '#94a3b8', key: null, pre: null, post: null, goal: false, ask: false, opposite: null });
                 this.renderSetup();
             });
             groups.appendChild(card);
         });
         box.querySelector('.analysis-add-group').addEventListener('click', () => {
-            s.groups.push({ id: Analysis.newId('group'), name: 'New bar', kind: 'moment' });
+            s.groups.push({ id: Analysis.newId('group'), name: 'New bar', kind: 'moment', endKey: null });
             this.renderSetup();
         });
     }
@@ -577,43 +860,87 @@ class AnalysisUI {
     bindInput(input, value, set) {
         input.value = value;
         input.addEventListener('input', () => set(input.value));
-        input.addEventListener('change', () => set(input.value));
+    }
+
+    bindCheck(input, value, set) {
+        input.checked = value;
+        input.addEventListener('change', () => set(input.checked));
+    }
+
+    /** A key field: the next key pressed in it is the key; Delete / Backspace: none. */
+    bindKey(input, value, set) {
+        input.value = value ? value.toUpperCase() : '';
+        input.readOnly = true;
+        input.placeholder = '—';
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Tab' || e.key === 'Escape') return;
+            e.preventDefault();
+            const clear = e.key === 'Delete' || e.key === 'Backspace';
+            const key = Analysis.key(e.key);
+            if (!clear && !key) return;
+            input.value = clear ? '' : key.toUpperCase();
+            set(clear ? null : key);
+        });
+    }
+
+    /** Keys of the setup: none reserved, none twice. The problem as text, or null. */
+    static keyProblem(setup) {
+        const keys = [
+            ...setup.types.filter(t => t.key).map(t => [t.key, t.name]),
+            ...setup.groups.filter(g => g.kind === 'phase' && g.endKey).map(g => [g.endKey, `End of ${g.name}`])
+        ];
+        const seen = new Map();
+        for (const [key, name] of keys) {
+            if (AnalysisUI.RESERVED.includes(key)) return `The key ${key.toUpperCase()} (${name}) is used by the Studio. Please pick another one.`;
+            if (seen.has(key)) return `The key ${key.toUpperCase()} is used twice: ${seen.get(key)} and ${name}.`;
+            seen.set(key, name);
+        }
+        return null;
     }
 
     async saveSetup() {
+        const problem = AnalysisUI.keyProblem(this.setup);
+        if (problem) {
+            await Modal.alert(problem, { title: 'Keys' });
+            return;
+        }
         const a = this.analysis;
         const next = new Analysis({ ...this.setup, events: a.events, lineups: a.lineups, filter: a.filter });
         const lost = (a.events.length - next.events.length) + (a.lineups.length - next.lineups.length);
         if (lost > 0 && !(await Modal.confirm(`${lost} event${lost === 1 ? '' : 's'} or court change${lost === 1 ? '' : 's'} use a removed team, bar or type. Remove them?`, { ok: 'Remove', danger: true }))) return;
-        this.analysis = next;
-        this.selected = null;
-        this.closeSetup();
-        this.changed();
+        this.change(() => { this.analysis = next; });
+        this.closeDialog(this.setupDialog);
         this.app.showToast('Setup saved');
     }
 
     // ── Filter & Export ────────────────────────────────────────────────────
 
     openFilter() {
-        this.editor.pause();
         this.renderFilter();
-        this.setMode(this.mode);
+        this.renderSavedFilters();
+        this.setExport({});
         this.filterDialog.classList.add('active');
     }
 
-    closeFilter() {
-        this.filterDialog.classList.remove('active');
-    }
-
-    setMode(mode) {
-        this.mode = mode;
-        localStorage.setItem(AnalysisUI.MODE_KEY, mode);
-        document.querySelectorAll('#analysisExportMode .choice-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    /** Change the export options (kept for the next time) and show them. */
+    setExport(change) {
+        const a = this.analysis;
+        const o = Object.assign(this.exportOptions, change);
+        if (!a.team(o.team)) o.team = a.teams.length ? a.teams[0].id : '';
+        localStorage.setItem(AnalysisUI.EXPORT_KEY, JSON.stringify(o));
+        document.querySelectorAll('#analysisExportMode .choice-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === o.mode));
+        document.querySelectorAll('#analysisExportFor .choice-btn').forEach(b => b.classList.toggle('active', b.dataset.for === o.for));
+        document.getElementById('analysisPerPlayer').classList.toggle('hidden', o.for !== 'players');
+        const team = document.getElementById('analysisExportTeam');
+        team.innerHTML = '';
+        a.teams.forEach(t => team.add(new Option(t.name, t.id, false, t.id === o.team)));
+        document.getElementById('analysisExportBasis').value = o.basis;
         document.getElementById('analysisExportHint').textContent = {
-            fast: 'Cut without encoding again: quick, full quality. For WebM and the app\'s own MP4 recordings. Other videos are recorded instead (takes as long as the scenes).',
-            recorded: 'Each scene is played and recorded: takes as long as all scenes together. Works for every video.',
-            zip: 'A ZIP file with one video per scene. Quick where the video can be cut.'
-        }[mode];
+            fast: 'Cut without encoding again: quick, full quality. For WebM and the app\'s own MP4 recordings. Other videos are recorded (takes as long as the scenes).',
+            recorded: 'Played and recorded with your drawings and a text box (event, team, players, note). Takes as long as the scenes.',
+            package: 'A ZIP: a folder with one clip per scene and a web page that plays them with your notes. Easy to watch on a phone.'
+        }[o.mode];
+        this.renderResults();
     }
 
     /** The filter changed: save it, show the matching scenes. */
@@ -661,20 +988,33 @@ class AnalysisUI {
         const add = document.createElement('div');
         add.className = 'analysis-fadd';
         add.appendChild(this.smallButton('add', 'Condition', 'analysis-add-condition', () => {
-            node.items.push(this.newCondition());
+            node.items.push(this.conditionFor('type'));
             this.filterChanged(true);
         }));
         add.appendChild(this.smallButton('playlist_add', 'Group', 'analysis-add-fgroup', () => {
-            node.items.push({ op: 'any', not: false, items: [this.newCondition()] });
+            node.items.push({ op: 'any', not: false, items: [this.conditionFor('type')] });
             this.filterChanged(true);
         }));
         box.appendChild(add);
         return box;
     }
 
-    newCondition() {
-        const type = this.analysis.types[0];
-        return type ? { field: 'type', value: type.id, not: false } : { field: 'team', value: '', not: false };
+    /** A new condition of a field, with the first value that fits. */
+    conditionFor(field) {
+        const a = this.analysis;
+        const team = a.teams[0];
+        const player = team && team.players[0] ? team.players[0].number : '';
+        const values = {
+            type: a.types[0]?.id,
+            group: a.groups[0]?.id,
+            team: team?.id,
+            player,
+            involved: player,
+            note: ''
+        };
+        const node = { field, value: values[field] || '', not: false };
+        if (field === 'player' || field === 'involved') node.team = team?.id || '';
+        return node;
     }
 
     renderCondition(node, parent) {
@@ -685,46 +1025,51 @@ class AnalysisUI {
         row.appendChild(this.notButton(node));
         const field = document.createElement('select');
         field.className = 'analysis-field';
-        [['type', 'Event type is'], ['group', 'Event is in bar'], ['team', 'Team of the event is'], ['player', 'Player on court']]
+        [['type', 'Event type is'], ['group', 'Event is in bar'], ['team', 'Team of the event is'],
+            ['involved', 'Player involved'], ['player', 'Player on the court'], ['note', 'Has a note']]
             .forEach(([value, text]) => field.add(new Option(text, value, false, node.field === value)));
         field.addEventListener('change', () => {
-            node.field = field.value;
-            node.value = { type: a.types[0]?.id, group: a.groups[0]?.id, team: a.teams[0]?.id, player: a.teams[0]?.players[0] }[field.value] || '';
-            node.team = field.value === 'player' ? a.teams[0]?.id : undefined;
+            const not = node.not;
+            Object.keys(node).forEach(k => delete node[k]);
+            Object.assign(node, this.conditionFor(field.value), { not });
             this.filterChanged(true);
         });
         row.appendChild(field);
 
-        const value = document.createElement('select');
-        value.className = 'analysis-value';
-        if (node.field === 'type') {
-            a.groups.forEach(group => {
-                const optgroup = document.createElement('optgroup');
-                optgroup.label = group.name;
-                a.typesOf(group.id).forEach(t => optgroup.appendChild(new Option(t.name, t.id, false, t.id === node.value)));
-                value.appendChild(optgroup);
+        if (node.field !== 'note') {
+            const value = document.createElement('select');
+            value.className = 'analysis-value';
+            if (node.field === 'type') {
+                a.groups.forEach(group => {
+                    const optgroup = document.createElement('optgroup');
+                    optgroup.label = group.name;
+                    a.typesOf(group.id).forEach(t => optgroup.appendChild(new Option(t.name, t.id, false, t.id === node.value)));
+                    value.appendChild(optgroup);
+                });
+            } else if (node.field === 'group') {
+                a.groups.forEach(g => value.add(new Option(g.name, g.id, false, g.id === node.value)));
+            } else if (node.field === 'team') {
+                [...a.teams, { id: '', name: 'No team' }].forEach(t => value.add(new Option(t.name, t.id, false, t.id === node.value)));
+            } else {
+                const team = document.createElement('select');
+                team.className = 'analysis-value-team';
+                a.teams.forEach(t => team.add(new Option(t.name, t.id, false, t.id === node.team)));
+                team.addEventListener('change', () => {
+                    node.team = team.value;
+                    const first = a.team(team.value).players[0];
+                    node.value = first ? first.number : '';
+                    this.filterChanged(true);
+                });
+                row.appendChild(team);
+                const players = a.team(node.team) ? a.team(node.team).players : [];
+                players.forEach(p => value.add(new Option(a.playerLabel(`${node.team}:${p.number}`), p.number, false, p.number === node.value)));
+            }
+            value.addEventListener('change', () => {
+                node.value = value.value;
+                this.filterChanged();
             });
-        } else if (node.field === 'group') {
-            a.groups.forEach(g => value.add(new Option(g.name, g.id, false, g.id === node.value)));
-        } else if (node.field === 'team') {
-            [...a.teams, { id: '', name: 'No team' }].forEach(t => value.add(new Option(t.name, t.id, false, t.id === (node.value || ''))));
-        } else {
-            const team = document.createElement('select');
-            team.className = 'analysis-value-team';
-            a.teams.forEach(t => team.add(new Option(t.name, t.id, false, t.id === node.team)));
-            team.addEventListener('change', () => {
-                node.team = team.value;
-                node.value = a.team(team.value).players[0] || '';
-                this.filterChanged(true);
-            });
-            row.appendChild(team);
-            (a.team(node.team)?.players || []).forEach(p => value.add(new Option(`#${p}`, p, false, p === node.value)));
+            row.appendChild(value);
         }
-        value.addEventListener('change', () => {
-            node.value = value.value;
-            this.filterChanged();
-        });
-        row.appendChild(value);
         row.appendChild(this.removeButton(node, parent, 'Remove this condition'));
         return row;
     }
@@ -756,18 +1101,70 @@ class AnalysisUI {
         return button;
     }
 
-    /** The scenes that match the filter, and their time ranges. */
+    // Saved filters: for all videos (same setup)
+
+    renderSavedFilters() {
+        this.savedFilters.innerHTML = '<option value="">Saved filters…</option>';
+        Analysis.savedFilters().forEach(f => this.savedFilters.add(new Option(f.name, f.name)));
+    }
+
+    async saveFilter() {
+        const text = await Modal.prompt('A name for this filter, e.g. "Goals against".', { title: 'Save filter' });
+        const name = (text || '').trim();
+        if (!name) return;
+        const list = Analysis.savedFilters().filter(f => f.name !== name);
+        list.push({ name, filter: JSON.parse(JSON.stringify(this.analysis.filter)) });
+        Analysis.storeFilters(list);
+        this.renderSavedFilters();
+        this.savedFilters.value = name;
+        this.app.showToast(`Filter "${name}" saved`);
+    }
+
+    useFilter(name) {
+        const saved = Analysis.savedFilters().find(f => f.name === name);
+        if (!saved) return;
+        this.analysis.filter = JSON.parse(JSON.stringify(saved.filter));
+        this.filterChanged(true);
+    }
+
+    deleteFilter() {
+        const name = this.savedFilters.value;
+        if (!name) return;
+        Analysis.storeFilters(Analysis.savedFilters().filter(f => f.name !== name));
+        this.renderSavedFilters();
+        this.app.showToast(`Filter "${name}" deleted`);
+    }
+
+    /** The scenes that match the filter. */
     matching() {
-        const scenes = this.analysis.scenes(this.editor.player.duration, this.defaults())
+        return this.analysis.scenes(this.editor.player.duration, this.defaults())
             .filter(scene => Analysis.matches(this.analysis.filter, scene));
-        return { scenes, ranges: Analysis.ranges(scenes) };
+    }
+
+    /** What to export: one job for all scenes, or one per player. */
+    jobs() {
+        const scenes = this.matching();
+        const name = AnalysisExport.safe(this.editor.item.filename);
+        const o = this.exportOptions;
+        if (o.for !== 'players') return [{ name: `${name}-scenes`, title: this.editor.item.filename, ranges: Analysis.ranges(scenes) }];
+        const team = this.analysis.team(o.team);
+        if (!team) return [];
+        return team.players.map(p => {
+            const key = `${team.id}:${p.number}`;
+            const own = scenes.filter(s => (o.basis === 'court' ? s.players : s.involved).includes(key));
+            const label = `${p.number.padStart(2, '0')}${p.name ? `-${p.name}` : ''}`;
+            return own.length ? { name: AnalysisExport.safe(label), title: `${this.editor.item.filename}: #${p.number} ${p.name}`.trim(), ranges: Analysis.ranges(own) } : null;
+        }).filter(Boolean);
     }
 
     renderResults() {
-        const { scenes, ranges } = this.matching();
-        const total = ranges.reduce((sum, r) => sum + r.to - r.from, 0);
+        const scenes = this.matching();
+        const jobs = this.jobs();
+        const ranges = jobs.reduce((n, j) => n + j.ranges.length, 0);
+        const total = jobs.reduce((sum, j) => sum + j.ranges.reduce((s, r) => s + r.to - r.from, 0), 0);
+        const files = this.exportOptions.for === 'players' ? ` · ${jobs.length} player${jobs.length === 1 ? '' : 's'}` : '';
         document.getElementById('analysisResultsSummary').textContent =
-            `${scenes.length} event${scenes.length === 1 ? '' : 's'} match · ${ranges.length} scene${ranges.length === 1 ? '' : 's'} to export · ${EditorUI.clock(total)} in all`;
+            `${scenes.length} event${scenes.length === 1 ? '' : 's'} match · ${ranges} scene${ranges === 1 ? '' : 's'}${files} · ${EditorUI.clock(total)} in all`;
         const list = document.getElementById('analysisResultsList');
         list.innerHTML = '';
         scenes.slice(0, AnalysisUI.MAX_RESULTS).forEach(scene => {
@@ -775,21 +1172,48 @@ class AnalysisUI {
             row.type = 'button';
             row.className = 'analysis-result';
             row.style.setProperty('--type-color', scene.type.color);
+            const text = this.label(scene);
             const span = scene.group.kind === 'phase' ? ` (${Math.round(scene.end - scene.start)} s)` : '';
-            row.textContent = `${EditorUI.clock(scene.start)}  ${scene.type.name}${scene.team ? ` · ${scene.team.name}` : ''}${span}`;
+            row.textContent = `${EditorUI.clock(scene.start)}  ${text.title}${span}${text.note ? ` — ${text.note}` : ''}`;
             row.title = 'Go there';
             row.addEventListener('click', () => {
-                this.closeFilter();
-                this.select({ event: scene.event });
+                this.closeDialog(this.filterDialog);
+                this.select({ eventId: scene.event.id }, true);
             });
             list.appendChild(row);
         });
-        document.getElementById('analysisExportBtn').disabled = ranges.length === 0;
+        document.getElementById('analysisExportBtn').disabled = ranges === 0;
+        document.getElementById('analysisFilterPlay').disabled = scenes.length === 0;
+    }
+
+    /** On a recorded frame: the drawings and a text box with the scenes of this moment. */
+    overlay(ctx, rect, time, range) {
+        this.editor.drawing.drawAll(ctx, rect, time);
+        const lines = [];
+        range.scenes.filter(s => time >= s.from - 0.01 && time <= s.to + 0.01).forEach(s => {
+            const text = this.label(s);
+            lines.push(text.title);
+            if (text.note) lines.push(`“${text.note}”`);
+        });
+        if (lines.length === 0) return;
+        const size = Math.max(14, Math.round(rect.h / 26));
+        ctx.save();
+        ctx.font = `600 ${size}px system-ui, sans-serif`;
+        const width = Math.max(...lines.map(l => ctx.measureText(l).width)) + size;
+        const height = lines.length * size * 1.3 + size * 0.6;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+        ctx.fillRect(size * 0.6, rect.h - height - size * 0.6, width, height);
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'top';
+        lines.forEach((line, i) => ctx.fillText(line, size * 1.1, rect.h - height - size * 0.3 + i * size * 1.3));
+        ctx.restore();
     }
 
     async exportScenes() {
-        const { ranges } = this.matching();
-        this.closeFilter();
+        const jobs = this.jobs();
+        this.closeDialog(this.filterDialog);
+        this.stopPlaylist();
+        this.editor.pause();
         const overlay = document.getElementById('editorExportOverlay');
         const progress = document.getElementById('editorExportProgress');
         progress.textContent = '0%';
@@ -798,12 +1222,15 @@ class AnalysisUI {
         this.editor.exporter = { cancel: () => { cancelled = true; } };
         try {
             const clip = await this.app.cacheManager.getClip(this.clipId);
-            const result = await AnalysisExport.run(clip, ranges, this.mode, {
+            const result = await AnalysisExport.run(clip, jobs, this.exportOptions.mode, {
                 onProgress: (part) => { progress.textContent = `${Math.round(part * 100)}%`; },
-                cancelled: () => cancelled
+                cancelled: () => cancelled,
+                overlay: (ctx, rect, time, range) => this.overlay(ctx, rect, time, range),
+                labels: (scene) => this.label(scene)
             });
             if (result) {
-                const name = `${this.editor.item.filename}-scenes.${result.extension}`;
+                const base = this.exportOptions.for === 'players' ? `${AnalysisExport.safe(this.editor.item.filename)}-players` : jobs[0].name;
+                const name = `${base}.${result.extension}`;
                 AnalysisUI.download(result.blob, name);
                 this.app.showToast(`Exported ${name}`);
             }
@@ -814,6 +1241,95 @@ class AnalysisUI {
             overlay.classList.add('hidden');
             this.editor.exporter = null;
         }
+    }
+
+    // ── Play the scenes one after another ──────────────────────────────────
+
+    togglePlaylist() {
+        if (this.playlist) this.stopPlaylist();
+        else this.startPlaylist();
+    }
+
+    startPlaylist() {
+        const ranges = Analysis.ranges(this.matching());
+        if (ranges.length === 0) {
+            this.app.showToast('No scene matches the filter');
+            return;
+        }
+        this.playlist = { ranges, index: 0 };
+        this.playRange();
+    }
+
+    playRange() {
+        const { ranges, index } = this.playlist;
+        const range = ranges[index];
+        this.editor.seek(range.from);
+        if (!this.editor.runner.active) this.editor.togglePlay();
+        const text = range.scenes.map(s => this.label(s)).map(t => `${t.title}${t.note ? ` — ${t.note}` : ''}`).join(' | ');
+        this.badge.textContent = `${index + 1}/${ranges.length} · ${text}`;
+        this.badge.classList.remove('hidden');
+    }
+
+    /** At the end of a scene: the next one. */
+    watchPlaylist() {
+        const list = this.playlist;
+        if (!list || this.time < list.ranges[list.index].to - 0.03) return;
+        list.index++;
+        if (list.index >= list.ranges.length) {
+            this.stopPlaylist();
+            this.app.showToast('All scenes played');
+        } else {
+            this.playRange();
+        }
+    }
+
+    stopPlaylist() {
+        if (!this.playlist) return;
+        this.playlist = null;
+        this.badge.classList.add('hidden');
+        this.editor.pause();
+    }
+
+    // ── Stats ──────────────────────────────────────────────────────────────
+
+    openStats() {
+        const s = this.analysis.stats(this.editor.player.duration);
+        const box = document.getElementById('analysisStatsContent');
+        box.innerHTML = '';
+        const table = (title, head, rows) => {
+            const h = document.createElement('h3');
+            h.className = 'analysis-setup-title';
+            h.textContent = title;
+            box.appendChild(h);
+            if (rows.length === 0) {
+                const p = document.createElement('p');
+                p.className = 'form-hint';
+                p.textContent = 'Nothing marked yet.';
+                box.appendChild(p);
+                return;
+            }
+            const t = document.createElement('table');
+            t.className = 'analysis-table';
+            const tr = t.createTHead().insertRow();
+            head.forEach(text => { tr.insertCell().textContent = text; });
+            rows.forEach(row => {
+                const r = t.insertRow();
+                row.forEach(text => { r.insertCell().textContent = text; });
+            });
+            box.appendChild(t);
+        };
+        const totalPhase = s.phases.reduce((sum, r) => sum + r.seconds, 0);
+        table('Phases', ['Phase', 'Team', 'Times', 'Time', 'Share'], s.phases.map(r => [r.type.name, r.team ? r.team.name : '—', r.count, EditorUI.clock(r.seconds), `${Math.round((r.seconds / totalPhase) * 100)}%`]));
+        table('Events', ['Event', 'Team', 'Count'], s.moments.map(r => [r.type.name, r.team ? r.team.name : '—', r.count]));
+        table('Players', ['Player', 'Team', 'On court', 'Involved', 'Goals for', 'Goals against', '+/−'],
+            s.players.map(r => [this.analysis.playerLabel(`${r.team.id}:${r.player.number}`), r.team.name, EditorUI.clock(r.seconds), r.involved, r.goalsFor, r.goalsAgainst, r.goalsFor - r.goalsAgainst]));
+        this.statsDialog.classList.add('active');
+    }
+
+    saveCsv() {
+        const name = `${AnalysisExport.safe(this.editor.item.filename)}-stats.csv`;
+        AnalysisUI.download(new Blob([this.analysis.statsCsv(this.editor.player.duration)], { type: 'text/csv' }), name);
+        this.app.showToast(`Saved ${name}`);
     }
 
     // ── File ───────────────────────────────────────────────────────────────
@@ -845,14 +1361,78 @@ class AnalysisUI {
             return;
         }
         const filename = this.editor.item.filename;
-        const other = loaded.video && loaded.video.filename && loaded.video.filename !== filename;
         const questions = [];
-        if (other) questions.push(`This analysis is for "${loaded.video.filename}".`);
+        if (loaded.video && loaded.video.filename && loaded.video.filename !== filename) questions.push(`This analysis is for "${loaded.video.filename}".`);
         if (!this.analysis.isEmpty()) questions.push('It replaces the events of this video.');
         if (questions.length && !(await Modal.confirm(`${questions.join(' ')} Load it into "${filename}"?`, { ok: 'Load', title: 'Load file' }))) return;
-        this.analysis = loaded.analysis;
+        this.change(() => { this.analysis = loaded.analysis; });
         this.selected = null;
-        this.changed();
+        this.refresh();
         this.app.showToast(`Loaded ${file.name}`);
+    }
+
+    // ── The parts of a match ───────────────────────────────────────────────
+
+    /**
+     * Full videos of the same camera that follow each other without a gap
+     * (a long recording is saved in parts). If this video is one of them,
+     * the Join button shows.
+     */
+    findParts(clipId) {
+        const all = this.app.fullVideoManager.getAllFullVideos()
+            .filter(v => (v.type === 'full-video' || v.type === 'mjpeg-full-video') && v.sessionId);
+        const current = all.find(v => v.sessionId === clipId);
+        if (!current) return;
+        const same = all.filter(v => v.cameraId === current.cameraId && v.type === current.type).sort((x, y) => x.timestamp - y.timestamp);
+        const chains = [];
+        same.forEach(v => {
+            const chain = chains[chains.length - 1];
+            const last = chain && chain[chain.length - 1];
+            if (last && Math.abs(v.timestamp - (last.timestamp + last.duration * 1000)) <= AnalysisUI.PART_GAP_MS) chain.push(v);
+            else chains.push([v]);
+        });
+        this.parts = chains.find(chain => chain.includes(current));
+        this.joinBtn.classList.toggle('hidden', this.parts.length < 2);
+    }
+
+    /** Join the parts into one new full video, with their analyses, and open it. */
+    async joinParts() {
+        const parts = this.parts;
+        const length = parts.reduce((sum, p) => sum + p.duration, 0);
+        if (!(await Modal.confirm(`Join ${parts.length} parts (${EditorUI.clock(length)}) into one video? The parts stay.`, { ok: 'Join', title: 'Join match parts' }))) return;
+        this.app.showToast('Joining the parts...');
+        const first = parts[0];
+        const clips = [];
+        for (const p of parts) clips.push(await this.app.cacheManager.getClip(p.sessionId));
+        const id = `${first.sessionId}_match`;
+        const mjpeg = first.type === 'mjpeg-full-video';
+        const data = mjpeg
+            ? clips.flatMap(c => c.data)
+            : await MediaWorkers.run('join', { blobs: clips.map(c => c.data), type: clips[0].data.type });
+        const metadata = { ...clips[0].metadata, duration: length, endTime: first.timestamp + length * 1000 };
+        if (mjpeg) metadata.frameCount = data.length;
+        else metadata.mimeType = data.type;
+        await this.app.cacheManager.storeClip(id, first.cameraId, data, metadata);
+        const field = EditorDrawing.calibrationOf(first.sessionId);
+        if (field) EditorDrawing.storeCalibration(id, field);
+        if (parts.some(p => Analysis.has(p.sessionId))) {
+            Analysis.merge(parts.map(p => ({ analysis: Analysis.load(p.sessionId), offset: (p.timestamp - first.timestamp) / 1000 }))).save(id);
+        }
+        const manager = this.app.fullVideoManager;
+        const video = manager.addFullVideo(first.cameraId, first.cameraName, {
+            sessionId: id,
+            duration: length,
+            type: first.type,
+            frameCount: mjpeg ? data.length : 0,
+            size: mjpeg ? data.reduce((n, f) => n + f.size, 0) : data.size,
+            mimeType: mjpeg ? undefined : data.type,
+            thumbnail: first.thumbnail
+        }, first.timestamp);
+        video.filename = `${video.filename}-match`;
+        manager.saveToStorage();
+        this.app.fullVideoUI.renderFullVideo(video);
+        this.app.fullVideoUI.updateFullVideosEmptyState();
+        await this.editor.open(this.app.fullVideoUI.playerItem(video), { tab: 'studio' });
+        this.app.showToast(`Joined: ${video.filename}`);
     }
 }

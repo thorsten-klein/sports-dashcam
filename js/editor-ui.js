@@ -59,10 +59,7 @@ class EditorUI {
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && this.jumpDialog.classList.contains('active')) this.closeJump();
         });
-        this.speed.addEventListener('change', () => {
-            this.player.setSpeed(Number(this.speed.value));
-            this.runner.speedChanged(); // a freeze held now goes faster or slower too
-        });
+        this.speed.addEventListener('change', () => this.setSpeed(Number(this.speed.value)));
         this.watchSeekBar(this.seekBar);
         this.fullscreenBtn = document.getElementById('editorFullscreen');
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
@@ -127,10 +124,34 @@ class EditorUI {
      * the tab that opens. The Studio adds its timeline bars and panel.
      */
     showIn(tab) {
-        const host = tab === 'studio' ? document.getElementById('studioHost') : this.empty.parentElement;
+        const studio = tab === 'studio';
+        const host = studio ? document.getElementById('studioHost') : this.empty.parentElement;
         if (this.main.parentElement !== host) host.appendChild(this.main);
-        this.main.classList.toggle('studio', tab === 'studio');
-        this.analysis.update(true);
+        this.main.classList.toggle('studio', studio);
+        this.fillSpeeds(studio);
+        this.analysis.refresh();
+    }
+
+    /**
+     * The speeds to pick. Editor: slow motion to 2x. Studio: 0.5x to 3x in
+     * 0.1 steps (watch a match faster). Keeps the speed if it is in the list.
+     */
+    fillSpeeds(studio) {
+        const speeds = studio
+            ? Array.from({ length: 26 }, (_, i) => Math.round((0.5 + i * 0.1) * 10) / 10)
+            : [0.1, 0.25, 0.5, 1, 1.5, 2];
+        const current = Number(this.speed.value);
+        this.speed.innerHTML = '';
+        speeds.forEach(v => this.speed.add(new Option(`${v}×`, String(v))));
+        this.setSpeed(speeds.includes(current) ? current : 1);
+    }
+
+    /** Play at this speed (one of the speeds in the list). */
+    setSpeed(speed) {
+        this.speed.value = String(speed);
+        if (!this.player) return;
+        this.player.setSpeed(speed);
+        this.runner.speedChanged(); // a freeze held now goes faster or slower too
     }
 
     /** Is the Editor (or Studio) on the screen? */
@@ -162,7 +183,7 @@ class EditorUI {
         this.title.textContent = item.filename;
         this.empty.classList.add('hidden');
         this.main.classList.remove('hidden');
-        this.speed.value = '1';
+        this.setSpeed(1);
 
         this.player = EditorUI.createPlayer(clip, this.video, this.image, () => this.updateControls());
         this.runner = new FreezeRunner(this.player, () => this.drawing.effectiveFreezes(), (freeze, holding) => {
@@ -234,7 +255,18 @@ class EditorUI {
         if (document.querySelector('.dialog-overlay.active')) return;
         // Typing in a field: the keys belong to the field (not for sliders like the timeline)
         const typing = 'textarea, select, input:not([type="range"]):not([type="checkbox"]):not([type="button"])';
-        if (e.target.matches && e.target.matches(typing)) return;
+        // (a field in a closed dialog may keep the focus: that is not typing)
+        if (e.target.matches && e.target.matches(typing) && !e.target.closest('.dialog-overlay:not(.active)')) return;
+        // Studio: its own keys (play, jump, speed, events, players, undo, ...)
+        if (this.main.classList.contains('studio')) {
+            if (this.analysis.handleKey(e)) {
+                e.preventDefault();
+                // Space must not also "click" the button that has the focus
+                // (not for other keys: they may have opened a dialog with a field)
+                if (e.key === ' ') document.activeElement.blur();
+            }
+            return;
+        }
         const key = e.key.toLowerCase();
 
         if (e.ctrlKey || e.metaKey) {
@@ -259,11 +291,6 @@ class EditorUI {
         if (key === 'f') {
             e.preventDefault();
             this.drawing.addFreeze(this.player.time);
-            return;
-        }
-        // Studio: 1-9 set events
-        if (this.main.classList.contains('studio') && this.analysis.handleKey(e)) {
-            e.preventDefault();
             return;
         }
         if (this.drawing.handleKey(e)) {

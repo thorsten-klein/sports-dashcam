@@ -5208,3 +5208,280 @@ input[type="range"]::-moz-range-thumb {
 .analysis-result:hover {
     background: rgba(14, 165, 233, 0.1);
 }
+
+/* Studio: play controls, speed, undo */
+.analysis-transport {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.analysis-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    height: 36px;
+    padding: 0 8px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    color: var(--on-surface);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+
+.analysis-tool:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.analysis-tool .material-icons {
+    font-size: 20px;
+}
+
+.analysis-speed {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-variant-numeric: tabular-nums;
+}
+
+#analysisSpeedValue {
+    min-width: 40px;
+    text-align: center;
+}
+
+/* Key hints on buttons */
+.analysis-panel kbd,
+.analysis-table kbd {
+    padding: 0 4px;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    font: inherit;
+    font-size: 10px;
+    line-height: 14px;
+    opacity: 0.6;
+}
+
+.analysis-panel .btn kbd {
+    margin-left: 4px;
+}
+
+.analysis-btn-text {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Who is on the court: read-only chips */
+span.analysis-player {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: default;
+}
+
+.analysis-player.keeper {
+    border-style: dashed;
+    border-width: 2px;
+}
+
+/* A moment with a note: a small dot above */
+.analysis-moment.has-note::after {
+    content: '';
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ffffff;
+}
+
+/* Playing the scenes of a filter: what plays now */
+.analysis-playlist-badge {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 90%;
+    padding: 6px 12px;
+    border-radius: 14px;
+    background: rgba(0, 0, 0, 0.7);
+    color: #ffffff;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    z-index: 5;
+}
+
+/* Player picker */
+.analysis-picker-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0;
+}
+
+.analysis-picker-row .analysis-player {
+    min-width: 46px;
+    height: 46px;
+    border-radius: 23px;
+    font-size: 16px;
+}
+
+.analysis-picker-row[data-kind="out"] .analysis-player.on {
+    border-color: #ef4444;
+    background: #ef4444;
+}
+
+.analysis-picker-row[data-kind="in"] .analysis-player.on {
+    border-color: #22c55e;
+    background: #22c55e;
+}
+
+.analysis-picker-input {
+    width: 100%;
+    margin-top: 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    color: var(--on-surface);
+    font-size: 16px;
+}
+
+/* Filter dialog: saved filters, per player */
+.analysis-saved-filters,
+.analysis-per-player {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 10px 0;
+}
+
+.analysis-saved-filters .btn {
+    flex: 0 0 auto;
+    width: auto;
+}
+
+.analysis-per-player.hidden {
+    display: none;
+}
+
+.analysis-per-player label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 13px;
+}
+
+.analysis-saved-filters select,
+.analysis-per-player select {
+    padding: 5px 8px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    color: var(--on-surface);
+    font-size: 13px;
+}
+
+/* Setup: key fields and players */
+.analysis-setup-row .analysis-key {
+    width: 42px;
+    text-align: center;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+
+.analysis-setup-row .analysis-key:focus {
+    border-color: var(--primary-color);
+    outline: none;
+}
+
+.analysis-setup-row textarea.analysis-players {
+    flex: 2 1 220px;
+    min-width: 0;
+    min-height: 30px;
+    padding: 5px 8px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    color: var(--on-surface);
+    font: inherit;
+    font-size: 13px;
+    resize: vertical;
+}
+
+.analysis-setup-row label.hidden {
+    display: none;
+}
+
+/* Stats and key tables */
+.analysis-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+.analysis-table td {
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--outline);
+}
+
+.analysis-table thead td {
+    color: var(--on-surface-variant);
+    font-weight: 600;
+}
+
+/* Tablets: bigger buttons to tap */
+@media (pointer: coarse) {
+    .analysis-type-btn {
+        min-height: 48px;
+        padding: 8px 14px;
+        font-size: 15px;
+    }
+
+    .analysis-tool {
+        min-width: 48px;
+        height: 46px;
+    }
+
+    .analysis-team-btn {
+        min-height: 44px;
+    }
+
+    .analysis-panel .btn-small {
+        min-height: 44px;
+    }
+
+    .analysis-lane {
+        height: 28px;
+    }
+
+    .analysis-phase {
+        line-height: 28px;
+    }
+
+    .analysis-moment {
+        top: 5px;
+        width: 18px;
+        height: 18px;
+        margin-left: -9px;
+    }
+
+    .analysis-kbd-hint,
+    .analysis-panel kbd {
+        display: none; /* no keyboard: no key hints */
+    }
+}

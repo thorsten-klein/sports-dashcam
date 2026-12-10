@@ -324,6 +324,7 @@
                                                 <button data-move="1" title="Right side to the right">→</button>
                                             </div>
                                         </div>
+                                        <div class="analysis-playlist-badge hidden" id="analysisPlaylistBadge"></div>
                                         <div class="editor-freeze-badge hidden" id="editorFreezeBadge">
                                             <span class="material-icons">pause_presentation</span> Freeze
                                         </div>
@@ -381,29 +382,55 @@
                                         </select>
                                     </label>
                                 </div>
-                                <!-- Studio: set events and who is on the court -->
+                                <!-- Studio: set events and who is on the court. Every button has a key (? shows them). -->
                                 <div class="analysis-panel studio-only" id="analysisPanel">
+                                    <div class="analysis-transport">
+                                        <button type="button" class="analysis-tool" data-jump="-5" title="5 s back (Shift+←)"><span class="material-icons">replay_5</span></button>
+                                        <button type="button" class="analysis-tool" data-jump="-1" title="1 s back (←)">−1s</button>
+                                        <button type="button" class="analysis-tool" data-jump="1" title="1 s forward (→)">+1s</button>
+                                        <button type="button" class="analysis-tool" data-jump="5" title="5 s forward (Shift+→)"><span class="material-icons">forward_5</span></button>
+                                        <span class="analysis-speed">
+                                            <button type="button" class="analysis-tool" id="analysisSlower" title="Slower (−)">−</button>
+                                            <span id="analysisSpeedValue">1.0×</span>
+                                            <button type="button" class="analysis-tool" id="analysisFaster" title="Faster (+)">+</button>
+                                        </span>
+                                        <button type="button" class="analysis-tool" id="analysisUndo" title="Undo (Ctrl+Z)"><span class="material-icons">undo</span></button>
+                                        <button type="button" class="analysis-tool" id="analysisRedo" title="Redo (Ctrl+Y)"><span class="material-icons">redo</span></button>
+                                        <button type="button" class="analysis-tool" id="analysisHelpBtn" title="All keys (?)"><span class="material-icons">keyboard</span></button>
+                                    </div>
                                     <div class="analysis-row" id="analysisTeamPick"></div>
                                     <div class="analysis-buttons" id="analysisButtons"></div>
                                     <div class="analysis-court" id="analysisCourt"></div>
                                     <div class="analysis-selected hidden" id="analysisSelected"></div>
                                     <div class="analysis-actions">
-                                        <button class="btn btn-secondary btn-small" id="analysisSetupBtn" title="Teams, players, bars and event types">
-                                            <span class="material-icons">tune</span>
-                                            Setup
+                                        <button class="btn btn-primary btn-small" id="analysisFilterBtn" title="Pick scenes by events and players, then export them (E)">
+                                            <span class="material-icons">filter_alt</span>
+                                            Filter &amp; Export <kbd>E</kbd>
                                         </button>
-                                        <button class="btn btn-secondary btn-small" id="analysisSaveBtn" title="Save the analysis to a file, e.g. to send it">
+                                        <button class="btn btn-secondary btn-small" id="analysisPlayBtn" title="Play the scenes of the filter one after another (L)">
+                                            <span class="material-icons">playlist_play</span>
+                                            Play scenes <kbd>L</kbd>
+                                        </button>
+                                        <button class="btn btn-secondary btn-small" id="analysisStatsBtn" title="Numbers: phases, events, players (I)">
+                                            <span class="material-icons">bar_chart</span>
+                                            Stats <kbd>I</kbd>
+                                        </button>
+                                        <button class="btn btn-secondary btn-small" id="analysisSetupBtn" title="Teams, players, bars, event types and keys (G)">
+                                            <span class="material-icons">tune</span>
+                                            Setup <kbd>G</kbd>
+                                        </button>
+                                        <button class="btn btn-secondary btn-small" id="analysisSaveBtn" title="Save the analysis to a file, e.g. to send it (Ctrl+S)">
                                             <span class="material-icons">download</span>
                                             Save file
                                         </button>
-                                        <button class="btn btn-secondary btn-small" id="analysisLoadBtn" title="Load an analysis file">
+                                        <button class="btn btn-secondary btn-small" id="analysisLoadBtn" title="Load an analysis file (Ctrl+O)">
                                             <span class="material-icons">upload_file</span>
                                             Load file
                                         </button>
                                         <input type="file" id="analysisLoadInput" accept=".json,application/json" hidden>
-                                        <button class="btn btn-primary btn-small" id="analysisFilterBtn" title="Pick scenes by events and players, then export them">
-                                            <span class="material-icons">filter_alt</span>
-                                            Filter &amp; Export
+                                        <button class="btn btn-secondary btn-small hidden" id="analysisJoinBtn" title="This match is in several parts: join them into one video">
+                                            <span class="material-icons">merge</span>
+                                            Join match parts
                                         </button>
                                     </div>
                                 </div>
@@ -464,23 +491,106 @@
                     <div class="analysis-results-summary" id="analysisResultsSummary"></div>
                     <div class="analysis-results-list" id="analysisResultsList"></div>
                 </div>
+                <div class="analysis-saved-filters">
+                    <select id="analysisSavedFilters" title="Saved filters">
+                        <option value="">Saved filters…</option>
+                    </select>
+                    <button type="button" class="btn btn-secondary btn-small" id="analysisSaveFilter"><span class="material-icons">bookmark_add</span>Save filter</button>
+                    <button type="button" class="btn btn-secondary btn-small" id="analysisDeleteFilter"><span class="material-icons">bookmark_remove</span>Delete</button>
+                    <button type="button" class="btn btn-secondary btn-small" id="analysisClearFilter"><span class="material-icons">filter_alt_off</span>All events</button>
+                </div>
+                <div class="form-group">
+                    <label>Files</label>
+                    <div class="choice-buttons" role="group" aria-label="Files" id="analysisExportFor">
+                        <button type="button" class="choice-btn" data-for="all">One for all scenes</button>
+                        <button type="button" class="choice-btn" data-for="players">One per player</button>
+                    </div>
+                    <div class="analysis-per-player" id="analysisPerPlayer">
+                        <label>Players of <select id="analysisExportTeam"></select></label>
+                        <label>Scenes where the player is
+                            <select id="analysisExportBasis">
+                                <option value="involved">involved</option>
+                                <option value="court">on the court</option>
+                            </select>
+                        </label>
+                    </div>
+                </div>
                 <div class="form-group">
                     <label>Export as</label>
                     <div class="choice-buttons" role="group" aria-label="Export as" id="analysisExportMode">
-                        <button type="button" class="choice-btn" data-mode="fast">One video (fast)</button>
-                        <button type="button" class="choice-btn" data-mode="recorded">One video (recorded)</button>
-                        <button type="button" class="choice-btn" data-mode="zip">ZIP of scenes</button>
+                        <button type="button" class="choice-btn" data-mode="fast">Video (fast)</button>
+                        <button type="button" class="choice-btn" data-mode="recorded">Video with drawings and text</button>
+                        <button type="button" class="choice-btn" data-mode="package">Clips + web page (ZIP)</button>
                     </div>
                     <small class="form-hint" id="analysisExportHint"></small>
                 </div>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="analysisFilterCancel">Close</button>
+                <button class="btn btn-secondary" id="analysisFilterPlay">
+                    <span class="material-icons">playlist_play</span>
+                    Play scenes
+                </button>
                 <button class="btn btn-primary" id="analysisExportBtn">
                     <span class="material-icons">movie</span>
                     Export
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- Studio: pick players (substitution, lineup, involved) -->
+    <div class="dialog-overlay" id="analysisPickerDialog">
+        <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="analysisPickerTitle">
+            <div class="dialog-header">
+                <h2 id="analysisPickerTitle"></h2>
+                <button class="icon-button" id="analysisPickerClose" title="Cancel (Esc)">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="analysis-row" id="analysisPickerTeams"></div>
+                <div id="analysisPickerBody"></div>
+                <input type="text" class="analysis-picker-input" id="analysisPickerInput" inputmode="numeric" autocomplete="off"
+                    placeholder="Number, then Enter. Enter alone: done. T: other team." aria-label="Player number">
+                <small class="form-hint" id="analysisPickerInfo"></small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="analysisPickerCancel">Cancel</button>
+                <button class="btn btn-primary" id="analysisPickerOk">Done</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Studio: numbers -->
+    <div class="dialog-overlay" id="analysisStatsDialog">
+        <div class="dialog dialog-large" role="dialog" aria-modal="true" aria-labelledby="analysisStatsTitle">
+            <div class="dialog-header">
+                <h2 id="analysisStatsTitle">Stats</h2>
+                <button class="icon-button" id="analysisStatsClose" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content" id="analysisStatsContent"></div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="analysisStatsCsv">
+                    <span class="material-icons">table_view</span>
+                    Save as CSV
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Studio: all keys -->
+    <div class="dialog-overlay" id="analysisHelpDialog">
+        <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="analysisHelpTitle">
+            <div class="dialog-header">
+                <h2 id="analysisHelpTitle">Studio keys</h2>
+                <button class="icon-button" id="analysisHelpClose" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content" id="analysisHelpContent"></div>
         </div>
     </div>
 
@@ -1487,6 +1597,7 @@
     <script src="js/editor-export.js"></script>
     <script src="js/analysis.js"></script>
     <script src="js/analysis-export.js"></script>
+    <script src="js/analysis-picker.js"></script>
     <script src="js/analysis-ui.js"></script>
     <script src="js/app.js"></script>
 </body>
