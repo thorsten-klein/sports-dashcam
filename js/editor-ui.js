@@ -152,6 +152,7 @@ class EditorUI {
         if (!this.player) return;
         this.player.setSpeed(speed);
         this.runner.speedChanged(); // a freeze held now goes faster or slower too
+        this.analysis.update(); // the Studio shows the speed
     }
 
     /** Is the Editor (or Studio) on the screen? */

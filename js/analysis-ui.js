@@ -68,9 +68,9 @@ class AnalysisUI {
         this.loadInput = $('analysisLoadInput');
         $('analysisLoadBtn').addEventListener('click', () => this.loadInput.click());
         this.loadInput.addEventListener('change', async () => {
-            const [file] = this.loadInput.files;
+            const [file] = this.loadInput.files; // "change": a file was picked
             this.loadInput.value = '';
-            if (file) await this.loadFile(file);
+            await this.loadFile(file);
         });
 
         // Setup dialog
@@ -465,18 +465,24 @@ class AnalysisUI {
 
     // ── Changes ────────────────────────────────────────────────────────────
 
-    /** Set an event of this type now. Asks who, if the type says so. */
-    async addEvent(typeId, time = this.time) {
+    /** The team that is not the picked one (the first other team), or null. */
+    otherTeam() {
+        const other = this.analysis.teams.find(t => t.id !== this.currentTeam());
+        return other ? other.id : null;
+    }
+
+    /** Set an event of this type now (for the picked team). Asks who, if the type says so. */
+    async addEvent(typeId, time = this.time, teamId = this.currentTeam()) {
         const a = this.analysis;
         const type = a.type(typeId);
         const group = a.group(type.groupId);
         const current = a.phaseAt(group.id, time);
         // The same phase for the same team goes on: nothing to add
-        if (group.kind === 'phase' && current && current.typeId === typeId && current.teamId === this.currentTeam()) {
+        if (group.kind === 'phase' && current && current.typeId === typeId && current.teamId === teamId) {
             this.app.showToast(`Already ${type.name}`);
             return;
         }
-        const event = this.change(an => an.addEvent(typeId, this.currentTeam(), time));
+        const event = this.change(an => an.addEvent(typeId, teamId, time));
         this.selected = { eventId: event.id };
         this.refresh();
         if (type.ask) await this.pickInvolved();
@@ -595,6 +601,13 @@ class AnalysisUI {
             command();
             return true;
         }
+        // Shift + the key of an event: the same event for the other team
+        // (e.g. a goal against). The key from e.code: Shift changes e.key.
+        const base = e.shiftKey ? this.analysis.keyAction(e.code.replace(/^(Digit|Key|Numpad)/, '')) : null;
+        if (base && base.type) {
+            this.addEvent(base.type.id, this.time, this.otherTeam());
+            return true;
+        }
         const action = this.analysis.keyAction(key);
         if (!action) return false;
         if (action.type) this.addEvent(action.type.id);
@@ -708,6 +721,7 @@ class AnalysisUI {
             ['↑ ↓', 'The event before / after: select it and go there'],
             ...a.types.filter(t => t.key).map(t => [t.key.toUpperCase(), `${t.name} (${a.group(t.groupId).name})${t.ask ? ', then who' : ''}`]),
             ...a.groups.filter(g => g.endKey).map(g => [g.endKey.toUpperCase(), `End the ${g.name} phase`]),
+            ['Shift + event key', 'The same event for the other team (e.g. a goal against)'],
             ['T', 'Next team (Shift+T: the one before)'],
             ['S', 'Change: players out and in'],
             ['C', 'Lineup from now (Shift+C: from the start)'],
@@ -1229,7 +1243,7 @@ class AnalysisUI {
                 labels: (scene) => this.label(scene)
             });
             if (result) {
-                const base = this.exportOptions.for === 'players' ? `${AnalysisExport.safe(this.editor.item.filename)}-players` : jobs[0].name;
+                const base = jobs.length === 1 ? jobs[0].name : `${AnalysisExport.safe(this.editor.item.filename)}-players`;
                 const name = `${base}.${result.extension}`;
                 AnalysisUI.download(result.blob, name);
                 this.app.showToast(`Exported ${name}`);
@@ -1261,19 +1275,23 @@ class AnalysisUI {
     }
 
     playRange() {
-        const { ranges, index } = this.playlist;
-        const range = ranges[index];
+        const list = this.playlist;
+        const range = list.ranges[list.index];
+        const text = range.scenes.map(s => this.label(s)).map(t => `${t.title}${t.note ? ` — ${t.note}` : ''}`).join(' | ');
+        this.badge.textContent = `${list.index + 1}/${list.ranges.length} · ${text}`;
+        this.badge.classList.remove('hidden');
+        list.inside = false; // until the player is in the scene, its time may still be the old one
         this.editor.seek(range.from);
         if (!this.editor.runner.active) this.editor.togglePlay();
-        const text = range.scenes.map(s => this.label(s)).map(t => `${t.title}${t.note ? ` — ${t.note}` : ''}`).join(' | ');
-        this.badge.textContent = `${index + 1}/${ranges.length} · ${text}`;
-        this.badge.classList.remove('hidden');
     }
 
     /** At the end of a scene: the next one. */
     watchPlaylist() {
         const list = this.playlist;
-        if (!list || this.time < list.ranges[list.index].to - 0.03) return;
+        if (!list) return;
+        const range = list.ranges[list.index];
+        if (this.time >= range.from - 0.05 && this.time < range.to - 0.03) list.inside = true;
+        if (!list.inside || this.time < range.to - 0.03) return;
         list.index++;
         if (list.index >= list.ranges.length) {
             this.stopPlaylist();

@@ -139,8 +139,8 @@ const AnalysisExport = {
                 recorder.pause();
                 done += range.to - range.from;
             }
+            if (cancelled()) return null; // (a recorder not started yet never stops)
             await new Promise(resolve => { recorder.onstop = resolve; recorder.stop(); });
-            if (cancelled()) return null;
             const recorded = new Blob(chunks, { type: recorder.mimeType });
             const blob = await WebmJoin.join([recorded], recorded.type).catch(() => recorded);
             return { blob, extension: 'webm' };
@@ -169,12 +169,12 @@ const AnalysisExport = {
             const range = job.ranges[i];
             const text = range.scenes.map(labels);
             const base = `${String(i + 1).padStart(2, '0')}-${this.safe(text.map(t => t.title).join(' + '))}`;
-            let blob;
-            if (isMjpeg) {
-                blob = (await this.record(clip, [range], (part) => onProgress((i + part) / job.ranges.length), cancelled, () => {})).blob;
-            } else {
-                blob = (await this.cutOne(clip.data, type, range.from, range.to, (part) => onProgress((i + part) / job.ranges.length))).blob;
-            }
+            const part = (p) => onProgress((i + p) / job.ranges.length);
+            const cut = isMjpeg
+                ? await this.record(clip, [range], part, cancelled, () => {})
+                : await this.cutOne(clip.data, type, range.from, range.to, part);
+            if (!cut) return null; // cancelled while recording
+            const blob = cut.blob;
             const name = `${base}.${ProjectFile.extension(blob.type)}`;
             files.push({ name: `${job.name}/${name}`, blob });
             items.push({ name, text });
