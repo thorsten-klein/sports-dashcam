@@ -238,9 +238,13 @@ test.describe('Studio', () => {
         const download = page.waitForEvent('download');
         await page.keyboard.press('Control+s');
         expect((await download).suggestedFilename()).toMatch(/\.analysis\.json$/);
-        const chooser = page.waitForEvent('filechooser');
+        // (headless Chrome may not open a file chooser: count the click)
+        await page.evaluate(() => {
+            const input = document.getElementById('analysisLoadInput');
+            input.click = () => { window.__picked = true; };
+        });
         await page.keyboard.press('Control+o');
-        await chooser;
+        expect(await page.evaluate(() => window.__picked)).toBe(true);
 
         // A field of a closed dialog keeps the focus: keys still go to the Studio
         await page.evaluate(() => document.getElementById('analysisPickerInput').focus());
