@@ -10,8 +10,8 @@ test.describe('Settings tabs on a phone', () => {
 
     test('the row scrolls; arrows show where more tabs are', async ({ page }) => {
         const row = page.locator('.settings-tabs');
-        const left = page.locator('.settings-tabs-arrow.left');
-        const right = page.locator('.settings-tabs-arrow.right');
+        const left = page.locator('.settings-tabs-wrap .scroll-row-arrow.left');
+        const right = page.locator('.settings-tabs-wrap .scroll-row-arrow.right');
 
         expect(await row.evaluate(r => r.scrollWidth > r.clientWidth)).toBe(true);
         await expect(left).toBeHidden();
@@ -59,5 +59,26 @@ test.describe('Main tabs', () => {
         const icon = await tab.locator('.material-icons').boundingBox();
         const text = await tab.locator('span:not(.material-icons)').boundingBox();
         expect(icon.y + icon.height).toBeLessThanOrEqual(text.y + 1);
+    });
+
+    test('still too wide when stacked: the row scrolls, with arrows', async ({ page }) => {
+        await page.setViewportSize({ width: 280, height: 700 });
+        await page.goto('/');
+        const tabs = page.locator('.main-tabs');
+        const right = page.locator('.main-tabs-wrap .scroll-row-arrow.right');
+        await expect(tabs).toHaveClass(/stacked/);
+        await expect(right).toBeVisible();
+
+        // The picked tab scrolls into view
+        await page.evaluate(() => window.sportsDashcamApp.switchTab('editor'));
+        await expect.poll(() => tabs.evaluate(t => t.scrollLeft)).toBeGreaterThan(0);
+        await expect(right).toBeHidden();
+    });
+
+    test('wide screen: no arrows', async ({ page }) => {
+        await page.setViewportSize({ width: 1200, height: 700 });
+        await page.goto('/');
+        await expect(page.locator('.main-tabs-wrap .scroll-row-arrow.left')).toBeHidden();
+        await expect(page.locator('.main-tabs-wrap .scroll-row-arrow.right')).toBeHidden();
     });
 });

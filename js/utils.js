@@ -397,5 +397,83 @@ const Utils = {
         } else {
             listEl.insertBefore(itemEl, existingSeparator.nextSibling);
         }
-    }
+    },
+    /**
+     * A row of tabs that scrolls sideways, without a scrollbar. Works with
+     * touch, the mouse wheel and a mouse drag. Its wrapper holds two arrow
+     * buttons (.scroll-row-arrow.left / .right). The row gets the classes
+     * fade-left / fade-right where more tabs are hidden: CSS uses them for
+     * the fade and to show the arrows. Returns a function that updates them.
+     */
+    makeScrollRow(row) {
+        const update = () => {
+            const max = row.scrollWidth - row.clientWidth;
+            row.classList.toggle('fade-left', row.scrollLeft > 1);
+            row.classList.toggle('fade-right', row.scrollLeft < max - 1);
+        };
+        row.addEventListener('scroll', update, { passive: true });
+        new ResizeObserver(update).observe(row);
+
+        for (const arrow of row.parentElement.querySelectorAll('.scroll-row-arrow')) {
+            const dir = arrow.classList.contains('left') ? -1 : 1;
+            arrow.addEventListener('click', () => {
+                row.scrollBy({ left: dir * row.clientWidth * 0.6, behavior: 'smooth' });
+            });
+        }
+
+        row.addEventListener('wheel', (e) => {
+            if (row.scrollWidth <= row.clientWidth) return;
+            const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+            if (!delta) return;
+            e.preventDefault();
+            row.scrollLeft += delta;
+        }, { passive: false });
+
+        // Touch already scrolls by itself, so drag only for the mouse
+        let startX = 0;
+        let startScroll = 0;
+        let dragging = false;
+        let moved = false;
+        row.addEventListener('pointerdown', (e) => {
+            if (e.pointerType !== 'mouse' || e.button !== 0) return;
+            dragging = true;
+            moved = false;
+            startX = e.clientX;
+            startScroll = row.scrollLeft;
+        });
+        row.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            const dx = e.clientX - startX;
+            if (!moved && Math.abs(dx) < 5) return;
+            if (!moved) row.setPointerCapture(e.pointerId);
+            moved = true;
+            row.scrollLeft = startScroll - dx;
+        });
+        const stop = () => { dragging = false; };
+        row.addEventListener('pointerup', stop);
+        row.addEventListener('pointercancel', stop);
+        // A drag is not a click: do not switch tabs after one
+        row.addEventListener('click', (e) => {
+            if (!moved) return;
+            moved = false;
+            e.stopPropagation();
+            e.preventDefault();
+        }, true);
+
+        update();
+        return update;
+    },
+
+    /** Scroll a tab into view inside its scroll row; the page does not move. */
+    showInScrollRow(tab) {
+        const row = tab?.closest('.scroll-row');
+        if (!row) return;
+        const pad = 36; // room for the arrow button
+        const left = tab.offsetLeft - row.offsetLeft;
+        if (left - pad < row.scrollLeft) {
+            row.scrollLeft = left - pad;
+        } else if (left + tab.offsetWidth + pad > row.scrollLeft + row.clientWidth) {
+            row.scrollLeft = left + tab.offsetWidth + pad - row.clientWidth;
+        }
+    },
 };

@@ -248,6 +248,68 @@ body {
     overflow: hidden;
 }
 
+/* A tab row that scrolls sideways when the tabs do not fit (Utils.makeScrollRow).
+   No scrollbar: a fade and arrow buttons show where more tabs are. */
+.scroll-row-wrap {
+    position: relative;
+    min-width: 0;
+}
+
+.scroll-row {
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.scroll-row::-webkit-scrollbar {
+    display: none;
+}
+
+.scroll-row.fade-left,
+.scroll-row.fade-right {
+    --fade-l: 0px;
+    --fade-r: 0px;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+}
+
+.scroll-row.fade-left { --fade-l: 40px; }
+.scroll-row.fade-right { --fade-r: 40px; }
+
+.scroll-row-arrow {
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    padding: 0 4px;
+    background: rgba(15, 23, 42, 0.95);
+    border: none;
+    color: var(--primary-light);
+    cursor: pointer;
+}
+
+.scroll-row-arrow.left {
+    left: 0;
+    border-right: 1px solid var(--outline);
+}
+
+.scroll-row-arrow.right {
+    right: 0;
+    border-left: 1px solid var(--outline);
+}
+
+.scroll-row-arrow:hover {
+    background: rgba(14, 165, 233, 0.15);
+}
+
+.scroll-row.fade-left ~ .scroll-row-arrow.left,
+.scroll-row.fade-right ~ .scroll-row-arrow.right {
+    display: flex;
+}
+
 /* No backdrop-filter (blur) anywhere: it is slow on tablets, above all over live video */
 .main-header {
     padding: 0;
@@ -259,12 +321,17 @@ body {
     flex-shrink: 0;
 }
 
-.main-tabs {
+.main-tabs-wrap {
+    flex: 1;
     display: flex;
+}
+
+.main-tabs {
     flex: 1;
     /* Do not grow past the screen: app.js must see the overflow */
     min-width: 0;
-    justify-content: center;
+    /* safe: when the row scrolls, the first tab is not cut off */
+    justify-content: safe center;
 }
 
 .main-tab {
@@ -299,14 +366,8 @@ body {
 .main-tabs.stacked .main-tab {
     flex-direction: column;
     gap: 2px;
-    padding: 6px 4px;
-    min-width: 0;
+    padding: 6px 8px;
     letter-spacing: 0;
-}
-
-.main-tabs.stacked .main-tab span:not(.material-icons) {
-    white-space: normal;
-    text-align: center;
 }
 
 .main-tab:hover {
@@ -2143,73 +2204,19 @@ input[type="range"]::-moz-range-thumb {
     flex-shrink: 0;
 }
 
-/* Settings Tabs */
+/* Settings Tabs (they scroll: see .scroll-row) */
 .settings-tabs-wrap {
-    position: relative;
     flex-shrink: 0;
     z-index: 9;
 }
 
 .settings-tabs {
-    display: flex;
     border-bottom: 1px solid var(--outline);
     background: rgba(15, 23, 42, 0.6);
-    /* Narrow screens: tabs keep their width, the row scrolls sideways */
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    /* A tab scrolled into view stays clear of the arrow button */
-    scroll-padding-inline: 36px;
 }
 
-.settings-tabs::-webkit-scrollbar {
-    display: none;
-}
-
-/* Fade where more tabs are hidden, so you see the row scrolls */
-.settings-tabs.fade-left,
-.settings-tabs.fade-right {
-    --fade-l: 0px;
-    --fade-r: 0px;
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
-    mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
-}
-
-.settings-tabs.fade-left { --fade-l: 40px; }
-.settings-tabs.fade-right { --fade-r: 40px; }
-
-/* Arrows at the ends: more tabs that way */
-.settings-tabs-arrow {
-    display: none;
-    position: absolute;
-    top: 0;
+.settings-tabs-wrap .scroll-row-arrow {
     bottom: 1px;
-    align-items: center;
-    padding: 0 4px;
-    background: rgba(15, 23, 42, 0.95);
-    border: none;
-    color: var(--primary-light);
-    cursor: pointer;
-}
-
-.settings-tabs-arrow.left {
-    left: 0;
-    border-right: 1px solid var(--outline);
-}
-
-.settings-tabs-arrow.right {
-    right: 0;
-    border-left: 1px solid var(--outline);
-}
-
-.settings-tabs-arrow:hover {
-    background: rgba(14, 165, 233, 0.15);
-}
-
-.settings-tabs.fade-left ~ .settings-tabs-arrow.left,
-.settings-tabs.fade-right ~ .settings-tabs-arrow.right {
-    display: flex;
 }
 
 .settings-tab {
