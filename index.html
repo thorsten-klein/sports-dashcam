@@ -827,6 +827,7 @@
                     </button>
                 </div>
             </div>
+            <div class="settings-tabs-wrap">
             <div class="settings-tabs">
                 <button class="settings-tab active" id="generalSettingsTab">General</button>
                 <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
@@ -834,6 +835,14 @@
                 <button class="settings-tab" id="projectSettingsTab">Project</button>
                 <button class="settings-tab" id="editorSettingsTab">Editor</button>
                 <button class="settings-tab" id="developerSettingsTab">Developer</button>
+            </div>
+            <!-- Arrows show when more tabs are hidden on that side -->
+            <button class="settings-tabs-arrow left" type="button" aria-label="Earlier tabs" tabindex="-1">
+                <span class="material-icons">chevron_left</span>
+            </button>
+            <button class="settings-tabs-arrow right" type="button" aria-label="More tabs" tabindex="-1">
+                <span class="material-icons">chevron_right</span>
+            </button>
             </div>
 
             <!-- Tag Selection and Detect Buttons (anchored below tabs) -->

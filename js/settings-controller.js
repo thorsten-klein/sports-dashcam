@@ -541,6 +541,68 @@ class SettingsController {
         }
     }
 
+    // Let the mouse scroll the tab row sideways: wheel and drag.
+    // The row has no scrollbar, so this is the only way with a mouse.
+    enableTabScroll(row) {
+        // Fade the edges where more tabs are hidden
+        this.tabRow = row;
+        row.addEventListener('scroll', () => this.updateTabFade(), { passive: true });
+        new ResizeObserver(() => this.updateTabFade()).observe(row);
+        for (const arrow of row.parentElement.querySelectorAll('.settings-tabs-arrow')) {
+            const dir = arrow.classList.contains('left') ? -1 : 1;
+            arrow.addEventListener('click', () => {
+                row.scrollBy({ left: dir * row.clientWidth * 0.6, behavior: 'smooth' });
+            });
+        }
+
+        row.addEventListener('wheel', (e) => {
+            if (row.scrollWidth <= row.clientWidth) return;
+            const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+            if (!delta) return;
+            e.preventDefault();
+            row.scrollLeft += delta;
+        }, { passive: false });
+
+        // Touch already scrolls by itself, so drag only for the mouse
+        let startX = 0;
+        let startScroll = 0;
+        let dragging = false;
+        let moved = false;
+        row.addEventListener('pointerdown', (e) => {
+            if (e.pointerType !== 'mouse' || e.button !== 0) return;
+            dragging = true;
+            moved = false;
+            startX = e.clientX;
+            startScroll = row.scrollLeft;
+        });
+        row.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            const dx = e.clientX - startX;
+            if (!moved && Math.abs(dx) < 5) return;
+            if (!moved) row.setPointerCapture(e.pointerId);
+            moved = true;
+            row.scrollLeft = startScroll - dx;
+        });
+        const stop = () => { dragging = false; };
+        row.addEventListener('pointerup', stop);
+        row.addEventListener('pointercancel', stop);
+        // A drag is not a click: do not switch tabs after one
+        row.addEventListener('click', (e) => {
+            if (!moved) return;
+            moved = false;
+            e.stopPropagation();
+            e.preventDefault();
+        }, true);
+    }
+
+    updateTabFade() {
+        const row = this.tabRow;
+        if (!row) return;
+        const max = row.scrollWidth - row.clientWidth;
+        row.classList.toggle('fade-left', row.scrollLeft > 1);
+        row.classList.toggle('fade-right', row.scrollLeft < max - 1);
+    }
+
     switchTab(tab) {
         document.getElementById('generalSettingsTab').classList.toggle('active', tab === 'general');
         document.getElementById('hotkeySettingsTab').classList.toggle('active', tab === 'hotkey');
@@ -555,6 +617,10 @@ class SettingsController {
         document.getElementById('hotkeySettingsContent').classList.toggle('hidden', tab !== 'hotkey');
         document.getElementById('projectSettingsContent').classList.toggle('hidden', tab !== 'project');
         document.getElementById('hotkeyControlsBar').classList.toggle('hidden', tab !== 'hotkey');
+
+        // On narrow screens the tab row scrolls: show the picked tab in full
+        document.querySelector('.settings-tab.active')
+            ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
         if (tab === 'project') {
             this.renderStorage();

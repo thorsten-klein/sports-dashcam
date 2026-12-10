@@ -178,6 +178,7 @@ class SportsDashcamApp {
         document.getElementById('projectSettingsTab').addEventListener('click', () => this.switchSettingsTab('project'));
         document.getElementById('editorSettingsTab').addEventListener('click', () => this.switchSettingsTab('editor'));
         document.getElementById('developerSettingsTab').addEventListener('click', () => this.switchSettingsTab('developer'));
+        this.settingsController.enableTabScroll(document.querySelector('.settings-tabs'));
 
         // New, export and open the whole project
         document.getElementById('newProject').addEventListener('click', () => this.newProject());
@@ -275,6 +276,7 @@ class SportsDashcamApp {
         document.getElementById('tagsTab').addEventListener('click', () => this.switchTab('tags'));
         document.getElementById('fullVideosTab').addEventListener('click', () => this.switchTab('fullVideos'));
         document.getElementById('editorTab').addEventListener('click', () => this.switchTab('editor'));
+        this.stackMainTabsWhenNarrow();
 
         // Start/Stop Recording button
         document.getElementById('startRecordingBtn').addEventListener('click', () => this.recordingController.toggleRecordingAll());
@@ -472,6 +474,20 @@ class SportsDashcamApp {
     }
 
     // ========== Settings Tabs ==========
+
+    // Main tabs: icon left of the text. When that does not fit, all tabs
+    // show the icon above the text.
+    stackMainTabsWhenNarrow() {
+        const tabs = document.querySelector('.main-tabs');
+        const check = () => {
+            tabs.classList.remove('stacked');
+            const tooWide = tabs.scrollWidth > tabs.clientWidth;
+            tabs.classList.toggle('stacked', tooWide);
+        };
+        new ResizeObserver(check).observe(tabs);
+        // The icon font may load late and change the width
+        document.fonts?.ready.then(check);
+    }
 
     switchSettingsTab(tab) { this.settingsController.switchTab(tab); }
 
