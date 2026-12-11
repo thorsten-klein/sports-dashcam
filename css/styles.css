@@ -5776,3 +5776,28 @@ span.analysis-player {
         height: 40px;
     }
 }
+
+/* Studio bars: zoomed in, they scroll sideways */
+.analysis-lanes-scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+}
+
+.analysis-lanes-content {
+    position: relative;
+    width: 100%;
+    min-width: 100%;
+}
+
+/* The names stay at the left of the view */
+.analysis-lanes-content .analysis-lane-label {
+    left: calc(4px + var(--scroll, 0px));
+}
+
+#analysisZoomValue {
+    min-width: 30px;
+    font-size: 13px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}

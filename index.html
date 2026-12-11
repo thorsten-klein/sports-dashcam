@@ -341,7 +341,11 @@
                                     <div class="editor-markers" id="editorMarkers"></div>
                                 </div>
                                 <!-- Studio: one bar per group of events, under the seek bar -->
-                                <div class="analysis-lanes studio-only" id="analysisLanes"></div>
+                                <div class="analysis-lanes studio-only" id="analysisLanes">
+                                    <div class="analysis-lanes-scroll" id="analysisLanesScroll">
+                                        <div class="analysis-lanes-content" id="analysisLanesContent"></div>
+                                    </div>
+                                </div>
                                 <div class="editor-controls">
                                     <button class="icon-button" id="editorBack" title="One frame back">
                                         <span class="material-icons">skip_previous</span>
@@ -366,6 +370,11 @@
                                         <button type="button" class="analysis-tool" id="analysisSlower" title="Slower (−)">−</button>
                                         <span id="analysisSpeedValue" title="Play speed">1.0×</span>
                                         <button type="button" class="analysis-tool" id="analysisFaster" title="Faster (+)">+</button>
+                                    </div>
+                                    <div class="analysis-tool-group analysis-time-tools studio-only">
+                                        <button type="button" class="analysis-tool" id="analysisZoomOut" title="Bars: zoom out (Shift+Z)"><span class="material-icons">zoom_out</span></button>
+                                        <span id="analysisZoomValue" title="Zoom of the bars">1×</span>
+                                        <button type="button" class="analysis-tool" id="analysisZoomIn" title="Bars: zoom in (Z)"><span class="material-icons">zoom_in</span></button>
                                     </div>
                                     <span class="editor-time" id="editorTime">0:00.00 / 0:00.00</span>
                                     <div class="editor-control-actions">

@@ -388,6 +388,58 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisRedo')).toBeDisabled();
     });
 
+    test('zoom the bars: buttons, Z keys, Ctrl + wheel; zoomed, the view follows the playhead', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            for (let t = 0; t < 40; t += 5) ui.analysis.addEvent(t % 10 ? 'defense' : 'offense', 'team-a', t);
+            ui.changed();
+        });
+        const view = () => page.evaluate(() => {
+            const s = document.getElementById('analysisLanesScroll');
+            return { left: Math.round(s.scrollLeft), ratio: Math.round(s.scrollWidth / s.clientWidth), zoom: document.getElementById('analysisZoomValue').textContent };
+        });
+        await page.locator('#analysisZoomOut').click(); // not below 1×
+        expect((await view()).zoom).toBe('1×');
+        await page.locator('#analysisZoomIn').click();
+        await page.keyboard.press('z');
+        expect(await view()).toMatchObject({ zoom: '4×', ratio: 4, left: 0 });
+        await page.keyboard.press('Shift+Z');
+        expect((await view()).zoom).toBe('2×');
+        for (let i = 0; i < 6; i++) await page.keyboard.press('z');
+        expect((await view()).zoom).toBe('32×'); // not above
+        // Ctrl + wheel over the bars: out, in; a plain wheel does not zoom
+        const box = await page.locator('#analysisLanesScroll').boundingBox();
+        await page.mouse.move(box.x + 20, box.y + 10);
+        await page.keyboard.down('Control');
+        await page.mouse.wheel(0, 100);
+        await expect.poll(async () => (await view()).zoom).toBe('16×');
+        await page.mouse.wheel(0, -100);
+        await expect.poll(async () => (await view()).zoom).toBe('32×');
+        await page.keyboard.up('Control');
+        await page.mouse.wheel(0, 100);
+        expect((await view()).zoom).toBe('32×');
+        await page.keyboard.press('Shift+Z');
+        await page.keyboard.press('Shift+Z'); // 8×
+        // The playhead moves out of view: the view goes there
+        await seek(page, 30);
+        const followed = (await view()).left;
+        expect(followed).toBeGreaterThan(0);
+        // Scrolled by hand while paused: it stays
+        await page.evaluate(() => { document.getElementById('analysisLanesScroll').scrollLeft = 0; });
+        await expect.poll(() => page.evaluate(() => document.getElementById('analysisLanesContent').style.getPropertyValue('--scroll'))).toBe('0px');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.refresh());
+        expect((await view()).left).toBe(0);
+        // Zoom with the playhead out of view: around the middle
+        await page.locator('#analysisZoomIn').click();
+        expect((await view()).zoom).toBe('16×');
+        // Back to 1×: no scrolling
+        for (let i = 0; i < 4; i++) await page.locator('#analysisZoomOut').click();
+        await seek(page, 5);
+        expect(await view()).toMatchObject({ zoom: '1×', left: 0 });
+    });
+
     test('touch: buttons for everything', async ({ page }) => {
         test.setTimeout(60000);
         await addMjpegVideo(page);

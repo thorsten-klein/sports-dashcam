@@ -21,8 +21,9 @@ class AnalysisUI {
     static MAX_UNDO = 200;
     static PART_GAP_MS = 5000; // parts of a match: at most this far apart
     static HOLD_MS = 500; // a button held this long: the other team
+    static MAX_ZOOM = 32; // the bars: at most 32 times as wide
     /** Keys with a fixed meaning in the Studio: not for event types. */
-    static RESERVED = [' ', 't', 'p', 's', 'c', 'n', 'm', 'e', 'l', 'i', 'g', 'j', ',', '.', '+', '-', '=', '?'];
+    static RESERVED = [' ', 't', 'p', 's', 'c', 'n', 'm', 'e', 'l', 'i', 'g', 'j', 'z', ',', '.', '+', '-', '=', '?'];
 
     constructor(editor) {
         this.editor = editor;
@@ -41,11 +42,27 @@ class AnalysisUI {
         this.stateKey = '';
         this.setup = null; // the copy the setup dialog edits
         this.jumpTypes = new Set(); // Jump to: the types picked (none: all events)
+        this.zoom = 1; // the bars: 1 = the whole video
+        this.followAt = null; // where the playhead was last: follow it when it moves
     }
 
     init() {
         const $ = (id) => document.getElementById(id);
-        this.lanes = $('analysisLanes');
+        this.lanes = $('analysisLanesContent');
+        this.lanesScroll = $('analysisLanesScroll');
+        // Zoom: buttons, Z / Shift+Z, Ctrl + wheel (also a pinch on a trackpad)
+        $('analysisZoomIn').addEventListener('click', () => this.setZoom(this.zoom * 2));
+        $('analysisZoomOut').addEventListener('click', () => this.setZoom(this.zoom / 2));
+        this.lanesScroll.addEventListener('wheel', (e) => {
+            if (!e.ctrlKey) return; // a plain wheel scrolls
+            e.preventDefault();
+            const box = this.lanesScroll.getBoundingClientRect();
+            this.setZoom(e.deltaY < 0 ? this.zoom * 2 : this.zoom / 2, e.clientX - box.left);
+        }, { passive: false });
+        // The bar names stay at the left while the bars scroll
+        this.lanesScroll.addEventListener('scroll', () => {
+            this.lanes.style.setProperty('--scroll', `${this.lanesScroll.scrollLeft}px`);
+        });
         this.teamPick = $('analysisTeamPick');
         this.buttons = $('analysisButtons');
         this.court = $('analysisCourt');
@@ -315,7 +332,39 @@ class AnalysisUI {
             this.playhead.className = 'analysis-playhead';
             this.lanes.appendChild(this.playhead);
         }
-        this.playhead.style.left = `${this.percent(this.time)}%`;
+        const at = this.percent(this.time);
+        this.playhead.style.left = `${at}%`;
+        this.follow(at);
+    }
+
+    /**
+     * Zoom the bars: 1 (the whole video) to MAX_ZOOM, in steps of 2. The
+     * point at `viewX` (px from the left of the view; default: the
+     * playhead, or the middle) stays where it is.
+     */
+    setZoom(zoom, viewX = null) {
+        const next = Math.min(AnalysisUI.MAX_ZOOM, Math.max(1, zoom));
+        const view = this.lanesScroll;
+        const width = this.lanes.offsetWidth;
+        if (viewX === null) {
+            const head = (this.percent(this.time) / 100) * width - view.scrollLeft;
+            viewX = head >= 0 && head <= view.clientWidth ? head : view.clientWidth / 2;
+        }
+        const part = (view.scrollLeft + viewX) / width; // the place under viewX, 0..1
+        this.zoom = next;
+        this.lanes.style.width = `${next * 100}%`;
+        document.getElementById('analysisZoomValue').textContent = `${next}×`;
+        view.scrollLeft = part * this.lanes.offsetWidth - viewX;
+    }
+
+    /** Zoomed in: when the playhead moves out of view, scroll to it. */
+    follow(at) {
+        const moved = at !== this.followAt;
+        this.followAt = at;
+        const view = this.lanesScroll;
+        const x = (at / 100) * this.lanes.offsetWidth;
+        if (!moved || this.zoom === 1 || (x >= view.scrollLeft && x <= view.scrollLeft + view.clientWidth - 20)) return;
+        view.scrollLeft = x - view.clientWidth / 4;
     }
 
     /** A mark on a bar: a button that selects its event (and goes there). */
@@ -663,7 +712,8 @@ class AnalysisUI {
             l: () => this.togglePlaylist(),
             i: () => this.openStats(),
             g: () => this.openSetup(),
-            j: () => this.editor.openJump()
+            j: () => this.editor.openJump(),
+            z: () => this.setZoom(e.shiftKey ? this.zoom / 2 : this.zoom * 2)
         };
         const command = commands[key] || commands[lower];
         if (command) {
@@ -874,6 +924,7 @@ class AnalysisUI {
             ['Esc', 'Stop playing scenes / unselect'],
             ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
             ['J', 'Jump to: the events (pick types), freeze moments'],
+            ['Z', 'Zoom the bars in (Shift+Z: out). Also Ctrl + mouse wheel.'],
             ['E', 'Filter & Export'],
             ['L', 'Play the scenes of the filter'],
             ['I', 'Stats'],
