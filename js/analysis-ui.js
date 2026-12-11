@@ -27,10 +27,16 @@ class AnalysisUI {
     static PANEL_MIN = 240; // px: the panel at least this wide
     static VIDEO_MIN = 400; // px: the video side keeps at least this // dragging the playhead this near the edge: the bars scroll
     /** Keys with a fixed meaning in the Studio: not for event types. */
-    // Keys that stay as they are (not for events)
-    static FIXED = [' ', ',', '.', '+', '-', '=', '?'];
-    // The Studio's own letter keys: [id, default key, what it does]. Changed in Setup.
+    // A key that stays as it is: "=" is "+" too (no Shift needed)
+    static FIXED = ['='];
+    // The Studio's own keys: [id, default key, what it does]. Changed in the keys dialog.
     static COMMANDS = [
+        ['play', ' ', 'Play / pause'],
+        ['frameBack', ',', 'One frame back'],
+        ['frameForward', '.', 'One frame forward'],
+        ['faster', '+', 'Speed 0.1× faster (up to 3×)'],
+        ['slower', '-', 'Speed 0.1× slower (down to 0.5×)'],
+        ['help', '?', 'All keys (this list)'],
         ['change', 's', 'Change: players out and in'],
         ['lineup', 'c', 'Lineup from now (with Shift: from the start)'],
         ['involved', 'p', 'Players involved in the selected event'],
@@ -794,23 +800,23 @@ class AnalysisUI {
         if (e.altKey) return false;
         const step = e.shiftKey ? 5 : 1;
         const commands = {
-            ' ': () => this.editor.togglePlay(),
             ArrowLeft: () => this.jump(-step),
             ArrowRight: () => this.jump(step),
             ArrowUp: () => this.selectNear(-1),
             ArrowDown: () => this.selectNear(1),
-            ',': () => this.editor.step(-1),
-            '.': () => this.editor.step(1),
-            '+': () => this.changeSpeed(0.1),
             '=': () => this.changeSpeed(0.1),
-            '-': () => this.changeSpeed(-0.1),
             Delete: () => this.deleteSelected(),
             Backspace: () => this.deleteSelected(),
-            Escape: () => this.escape(),
-            '?': () => this.openHelp()
+            Escape: () => this.escape()
         };
-        // The Studio keys (can be changed in Setup)
+        // The Studio keys (can be changed in the keys dialog)
         const run = {
+            play: () => this.editor.togglePlay(),
+            frameBack: () => this.editor.step(-1),
+            frameForward: () => this.editor.step(1),
+            faster: () => this.changeSpeed(0.1),
+            slower: () => this.changeSpeed(-0.1),
+            help: () => this.openHelp(),
             change: () => this.substitution(),
             lineup: () => this.lineup(this.currentTeam(), e.shiftKey),
             involved: () => this.pickInvolved(),
@@ -1015,18 +1021,34 @@ class AnalysisUI {
     // ── Help ───────────────────────────────────────────────────────────────
 
     openHelp() {
+        this.editingKeys = false;
+        this.renderHelp();
+        this.helpDialog.classList.add('active');
+    }
+
+    /**
+     * All keys. "Edit keys": the keys of the events and the Studio keys
+     * become fields: click one and press a key (Delete: no key). It
+     * counts at once.
+     */
+    renderHelp() {
         const a = this.analysis;
+        const keys = AnalysisUI.commandKeys();
+        const editing = this.editingKeys;
+        // A key that can be changed: a field while editing
+        const field = (value, set) => (editing ? { value, set } : AnalysisUI.keyName(value) || '—');
         const rows = [
-            ['Space', 'Play / pause'],
+            ...AnalysisUI.COMMANDS.slice(0, 6).map(([id, , text]) => [field(keys[id], v => this.setKeys(null, k => { k[id] = v; })), text]),
             ['← →', 'Jump 1 s (with Shift: 5 s)'],
-            [', .', 'One frame back / forward'],
-            ['+ −', 'Speed 0.1× faster / slower (0.5× to 3×)'],
             ['↑ ↓', 'The event before / after: select it and go there'],
-            ...a.types.filter(t => t.key).map(t => [t.key.toUpperCase(), `${t.name} (${a.group(t.groupId).name})${t.ask ? ', then who' : ''}`]),
-            ...a.groups.filter(g => g.endKey).map(g => [g.endKey.toUpperCase(), `End the ${g.name} phase`]),
+            // Events: all while editing (to give one a key), else those with a key
+            ...a.types.filter(t => editing || t.key).map(t => [field(t.key, v => this.setKeys(s => { s.types.find(x => x.id === t.id).key = v; })),
+                `${t.name} (${a.group(t.groupId).name})${t.ask ? ', then who' : ''}`]),
+            ...a.groups.filter(g => g.kind === 'phase' && (editing || g.endKey)).map(g => [field(g.endKey, v => this.setKeys(s => { s.groups.find(x => x.id === g.id).endKey = v; })),
+                `End the ${g.name} phase`]),
             ['Event key', 'The event now, for the first team (your own, first in Setup)'],
             ['Shift + event key', 'The same event for the other team (e.g. a goal against). Touch: hold the button.'],
-            ...AnalysisUI.COMMANDS.map(([id, , text]) => [AnalysisUI.keyOf(id) || '—', text]),
+            ...AnalysisUI.COMMANDS.slice(6).map(([id, , text]) => [field(keys[id], v => this.setKeys(null, k => { k[id] = v; })), text]),
             ['Delete', 'Delete the selected event or change'],
             ['Esc', 'Stop playing scenes / unselect'],
             ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
@@ -1034,23 +1056,69 @@ class AnalysisUI {
             ['In a player picker', 'Type a number + Enter. Enter alone: done. T: other team.']
         ];
         const table = document.createElement('table');
-        table.className = 'analysis-table';
+        table.className = 'analysis-table analysis-keys';
         rows.forEach(([k, text]) => {
             const tr = table.insertRow();
-            tr.insertCell().innerHTML = `<kbd>${k}</kbd>`;
+            const cell = tr.insertCell();
+            if (typeof k === 'string') {
+                cell.innerHTML = '<kbd></kbd>';
+                cell.firstChild.textContent = k;
+            } else {
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'analysis-key';
+                input.title = 'Click and press a key. Delete: no key.';
+                this.bindKey(input, k.value, k.set);
+                cell.appendChild(input);
+            }
             tr.insertCell().textContent = text;
         });
         const box = document.getElementById('analysisHelpContent');
         box.innerHTML = '';
+        const bar = document.createElement('div');
+        bar.className = 'analysis-keys-bar';
+        const hint = document.createElement('small');
+        hint.className = 'form-hint';
+        hint.textContent = editing ? 'Click a field and press the new key. Delete: no key. The keys of the events are for this video, the others for all.' : '';
+        bar.appendChild(hint);
+        bar.appendChild(this.smallButton(editing ? 'check' : 'edit', editing ? 'Done' : 'Edit keys', 'analysis-edit-keys', () => {
+            this.editingKeys = !editing;
+            this.renderHelp();
+        }));
+        box.appendChild(bar);
         box.appendChild(table);
-        this.helpDialog.classList.add('active');
+    }
+
+    /**
+     * Change keys from the keys dialog: `changeSetup(setup)` for the keys of
+     * the events (this video, can be undone), `changeKeys(keys)` for the
+     * Studio keys (all videos). A key used twice: a message, nothing changes.
+     */
+    setKeys(changeSetup, changeKeys = null) {
+        const setup = JSON.parse(JSON.stringify(this.analysis.setup()));
+        const keys = AnalysisUI.commandKeys();
+        if (changeSetup) changeSetup(setup);
+        else changeKeys(keys);
+        const problem = AnalysisUI.keyProblem(setup, keys);
+        if (problem) {
+            this.app.showToast(problem);
+        } else if (changeSetup) {
+            this.change(a => {
+                setup.types.forEach(t => { a.type(t.id).key = t.key; });
+                setup.groups.forEach(g => { a.group(g.id).endKey = g.endKey; });
+            });
+        } else {
+            localStorage.setItem(AnalysisUI.KEYS_KEY, JSON.stringify(keys));
+            AnalysisUI.showKeys();
+            this.refresh();
+        }
+        this.renderHelp();
     }
 
     // ── Setup dialog ───────────────────────────────────────────────────────
 
     openSetup() {
         this.setup = JSON.parse(JSON.stringify(this.analysis.setup()));
-        this.keys = AnalysisUI.commandKeys(); // the Studio keys, for all videos
         this.renderSetup();
         this.setupDialog.classList.add('active');
     }
@@ -1066,20 +1134,7 @@ class AnalysisUI {
             <h3 class="analysis-setup-title">Bars, event types and keys</h3>
             <small class="form-hint">A phase bar has one phase at a time: it lasts until the next one. An event bar has single moments. Key: press a key in the field. Before / after: seconds for the export; empty: the default from Settings → Editor. Ask who: after the key, pick the players (scorer, fouler). Opposite: the same phase seen by the other team (Offense ↔ Defense), for the filter.</small>
             <div class="analysis-setup-groups"></div>
-            <button type="button" class="btn btn-secondary btn-small analysis-add-group"><span class="material-icons">add</span>Bar</button>
-            <h3 class="analysis-setup-title">Studio keys</h3>
-            <small class="form-hint">For all videos. Click a field and press a key; Delete: no key (use the button).</small>
-            <div class="analysis-setup-keys"></div>`;
-        const keyRows = box.querySelector('.analysis-setup-keys');
-        AnalysisUI.COMMANDS.forEach(([id, , text]) => {
-            const label = document.createElement('label');
-            label.className = 'analysis-setup-key';
-            label.innerHTML = '<input type="text" class="analysis-key analysis-commandkey"><span></span>';
-            label.dataset.command = id;
-            label.querySelector('span').textContent = text;
-            this.bindKey(label.querySelector('input'), this.keys[id], v => { this.keys[id] = v; });
-            keyRows.appendChild(label);
-        });
+            <button type="button" class="btn btn-secondary btn-small analysis-add-group"><span class="material-icons">add</span>Bar</button>`;
 
         const teams = box.querySelector('.analysis-setup-teams');
         s.teams.forEach((team, i) => {
@@ -1192,16 +1247,16 @@ class AnalysisUI {
 
     /** A key field: the next key pressed in it is the key; Delete / Backspace: none. */
     bindKey(input, value, set) {
-        input.value = value ? value.toUpperCase() : '';
+        input.value = AnalysisUI.keyName(value);
         input.readOnly = true;
         input.placeholder = '—';
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Tab' || e.key === 'Escape') return;
             e.preventDefault();
             const clear = e.key === 'Delete' || e.key === 'Backspace';
-            const key = Analysis.key(e.key);
+            const key = e.key === ' ' ? ' ' : Analysis.key(e.key);
             if (!clear && !key) return;
-            input.value = clear ? '' : key.toUpperCase();
+            input.value = clear ? '' : AnalysisUI.keyName(key);
             set(clear ? null : key);
         });
     }
@@ -1212,10 +1267,15 @@ class AnalysisUI {
         return Object.fromEntries(AnalysisUI.COMMANDS.map(([id, key]) => [id, id in saved ? saved[id] : key]));
     }
 
+    /** A key as shown: "E", "Space"; '' for none. */
+    static keyName(key) {
+        if (!key) return '';
+        return key === ' ' ? 'Space' : key.toUpperCase();
+    }
+
     /** Key of a Studio command, as shown ("E"), or '' when it has none. */
     static keyOf(id) {
-        const key = AnalysisUI.commandKeys()[id];
-        return key ? key.toUpperCase() : '';
+        return AnalysisUI.keyName(AnalysisUI.commandKeys()[id]);
     }
 
     /** Button titles with the Studio keys now, e.g. "Stats (I)". */
@@ -1240,15 +1300,15 @@ class AnalysisUI {
         ];
         const seen = new Map();
         for (const [key, name] of keys) {
-            if (AnalysisUI.FIXED.includes(key)) return `The key ${key.toUpperCase()} (${name}) is used by the Studio. Please pick another one.`;
-            if (seen.has(key)) return `The key ${key.toUpperCase()} is used twice: ${seen.get(key)} and ${name}.`;
+            if (AnalysisUI.FIXED.includes(key)) return `The key ${AnalysisUI.keyName(key)} (${name}) is used by the Studio. Please pick another one.`;
+            if (seen.has(key)) return `The key ${AnalysisUI.keyName(key)} is used twice: ${seen.get(key)} and ${name}.`;
             seen.set(key, name);
         }
         return null;
     }
 
     async saveSetup() {
-        const problem = AnalysisUI.keyProblem(this.setup, this.keys);
+        const problem = AnalysisUI.keyProblem(this.setup);
         if (problem) {
             await Modal.alert(problem, { title: 'Keys' });
             return;
@@ -1257,8 +1317,6 @@ class AnalysisUI {
         const next = new Analysis({ ...this.setup, events: a.events, lineups: a.lineups, filter: a.filter });
         const lost = (a.events.length - next.events.length) + (a.lineups.length - next.lineups.length);
         if (lost > 0 && !(await Modal.confirm(`${lost} event${lost === 1 ? '' : 's'} or court change${lost === 1 ? '' : 's'} use a removed team, bar or type. Remove them?`, { ok: 'Remove', danger: true }))) return;
-        localStorage.setItem(AnalysisUI.KEYS_KEY, JSON.stringify(this.keys));
-        AnalysisUI.showKeys();
         this.change(() => { this.analysis = next; });
         this.closeDialog(this.setupDialog);
         this.app.showToast('Setup saved');

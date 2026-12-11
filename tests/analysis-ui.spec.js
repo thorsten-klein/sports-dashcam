@@ -526,6 +526,53 @@ test.describe('Studio', () => {
         expect(await width()).toBe(normal);
     });
 
+    test('keys dialog: Edit keys, change any key; twice: a message; titles follow', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.keyboard.press('?');
+        const box = page.locator('#analysisHelpContent');
+        const row = (text) => box.locator('tr', { hasText: text }).first();
+        await expect(row('Play / pause').locator('kbd')).toHaveText('Space');
+        await expect(box.locator('input')).toHaveCount(0);
+        await box.locator('.analysis-edit-keys').click();
+        // Stats on K; Note: no key; Play on Space again after a change
+        await row('Stats').locator('input').press('k');
+        await expect(page.locator('#analysisStatsBtn')).toHaveAttribute('title', 'Stats: phases, events, players (K)');
+        await row('Note on the selected event').locator('input').press('Delete');
+        await row('Play / pause').locator('input').press('x');
+        await row('Play / pause').locator('input').press(' ');
+        await expect(row('Play / pause').locator('input')).toHaveValue('Space');
+        // An event key: this video, can be undone; a phase end
+        await row('Goal (').locator('input').press('y');
+        await row('End the Phases phase').locator('input').press('w');
+        // Used twice: a message, the old key stays
+        await row('Foul (').locator('input').press('k');
+        await toast(page, 'The key K is used twice: Studio: Stats and Foul.');
+        await expect(row('Foul (').locator('input')).toHaveValue('6');
+        await row('Filter & Export').locator('input').press('y');
+        await toast(page, 'The key Y is used twice: Studio: Filter & Export and Goal.');
+        await box.locator('.analysis-edit-keys').click(); // Done
+        await expect(row('Note on the selected event').locator('kbd')).toHaveText('—');
+        await page.keyboard.press('Escape');
+        // The new keys work, the old ones not
+        await page.keyboard.press('i');
+        await expect(page.locator('#analysisStatsDialog')).not.toHaveClass(/active/);
+        await page.keyboard.press('k');
+        await expect(page.locator('#analysisStatsDialog')).toHaveClass(/active/);
+        await page.keyboard.press('Escape');
+        await seek(page, 4);
+        await page.keyboard.press('y');
+        await page.keyboard.press('Escape');
+        expect(await events(page)).toEqual(['goal/team-a@4']);
+        // No key: the title has none
+        await page.evaluate(() => {
+            localStorage.setItem('sportsDashcam_analysisKeys', JSON.stringify({ stats: null }));
+            AnalysisUI.showKeys();
+            localStorage.removeItem('sportsDashcam_analysisKeys');
+        });
+        await expect(page.locator('#analysisStatsBtn')).toHaveAttribute('title', 'Stats: phases, events, players');
+    });
+
     test('touch: buttons for everything', async ({ page }) => {
         test.setTimeout(60000);
         await addMjpegVideo(page);
@@ -712,19 +759,14 @@ test.describe('Studio', () => {
         await bar.locator('.analysis-add-type').click();
         await bar.locator('.analysis-setup-type').nth(1).locator('.analysis-opposite').selectOption({ label: 'Shot' });
         await bar.locator('.analysis-setup-type').nth(1).locator('.analysis-remove').click();
-        await bar.locator('.analysis-endkey').press(','); // a fixed key
+        await bar.locator('.analysis-endkey').press('='); // a fixed key
         await page.locator('#analysisSetupSave').click();
-        await expect(page.locator('#modalMessage')).toHaveText('The key , (End of Chances) is used by the Studio. Please pick another one.');
+        await expect(page.locator('#modalMessage')).toHaveText('The key = (End of Chances) is used by the Studio. Please pick another one.');
         await page.locator('#modalOk').click();
         await bar.locator('.analysis-endkey').press('s'); // a Studio key
         await page.locator('#analysisSetupSave').click();
         await expect(page.locator('#modalMessage')).toHaveText('The key S is used twice: Studio: Change: players out and in and End of Chances.');
         await page.locator('#modalOk').click();
-        // Studio keys: Stats on K; Note: none
-        const studioKey = (id) => box.locator(`.analysis-setup-key[data-command="${id}"] input`);
-        await expect(studioKey('stats')).toHaveValue('I');
-        await studioKey('stats').press('k');
-        await studioKey('note').press('Delete');
         await bar.locator('.analysis-endkey').press('q'); // twice
         await page.locator('#analysisSetupSave').click();
         await expect(page.locator('#modalMessage')).toHaveText('The key Q is used twice: Shot and End of Chances.');
@@ -741,24 +783,6 @@ test.describe('Studio', () => {
         await toast(page, 'Setup saved');
         await expect(page.locator('#analysisCourt .analysis-label')).toHaveText([/^Lions/]); // Team 3: nobody on the court, no row
         await expect(page.locator('#analysisButtons [data-type]').last()).toContainText('Shot');
-        // The new Studio keys: K opens Stats, I does nothing; shown in titles and help
-        await expect(page.locator('#analysisStatsBtn')).toHaveAttribute('title', 'Stats: phases, events, players (K)');
-        await page.keyboard.press('i');
-        await expect(page.locator('#analysisStatsDialog')).not.toHaveClass(/active/);
-        await page.keyboard.press('k');
-        await expect(page.locator('#analysisStatsDialog')).toHaveClass(/active/);
-        await page.keyboard.press('Escape');
-        await page.keyboard.press('?');
-        await expect(page.locator('#analysisHelpContent tr', { hasText: 'Note on the selected event' }).locator('kbd')).toHaveText('—');
-        await expect(page.locator('#analysisHelpContent tr', { hasText: 'Stats' }).first().locator('kbd')).toHaveText('K');
-        await page.keyboard.press('Escape');
-        // No key: the title has none
-        await page.evaluate(() => {
-            localStorage.setItem('sportsDashcam_analysisKeys', JSON.stringify({ stats: null }));
-            AnalysisUI.showKeys();
-        });
-        await expect(page.locator('#analysisStatsBtn')).toHaveAttribute('title', 'Stats: phases, events, players');
-        await page.evaluate(() => localStorage.removeItem('sportsDashcam_analysisKeys'));
         // The key of the new type works
         await page.keyboard.press('q');
         await page.keyboard.press('Escape');

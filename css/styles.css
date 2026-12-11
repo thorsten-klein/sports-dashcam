@@ -5845,20 +5845,16 @@ span.analysis-player {
     display: none;
 }
 
-/* Setup: the Studio keys, a key field and what it does */
-.analysis-setup-keys {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 6px 12px;
+/* The keys dialog: the keys that can be changed are small fields */
+.analysis-keys .analysis-key {
+    width: 52px;
+    text-align: center;
 }
 
-.analysis-setup-key {
+.analysis-keys-bar {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 13px;
-}
-
-.analysis-setup-key .analysis-key {
-    flex: 0 0 auto;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
 }
