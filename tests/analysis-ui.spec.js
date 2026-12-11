@@ -639,7 +639,7 @@ test.describe('Studio', () => {
         await page.locator('#modalOk').click();
         await expect(page.locator('#analysisSetupDialog')).not.toHaveClass(/active/);
         await toast(page, 'Setup saved');
-        await expect(page.locator('#analysisCourt .analysis-label')).toHaveText([/^Lions/, /^Team 3/]);
+        await expect(page.locator('#analysisCourt .analysis-label')).toHaveText([/^Lions/]); // Team 3: nobody on the court, no row
         await expect(page.locator('#analysisButtons [data-type]').last()).toContainText('Shot');
         // The key of the new type works
         await page.keyboard.press('q');

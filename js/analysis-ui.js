@@ -533,6 +533,7 @@ class AnalysisUI {
         this.court.innerHTML = '';
         a.teams.forEach(team => {
             const on = a.onCourt(team.id, time);
+            if (on.length === 0) return; // nobody on the court: no row
             const row = document.createElement('div');
             row.className = 'analysis-team-court';
             row.dataset.team = team.id;
@@ -549,7 +550,6 @@ class AnalysisUI {
                 chip.title = p.name || `#${p.number}`;
                 row.appendChild(chip);
             });
-            if (on.length === 0) row.append('nobody');
             this.court.appendChild(row);
         });
         // One Change and one Lineup for all teams: the picker can switch the team
