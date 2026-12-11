@@ -5532,20 +5532,30 @@ span.analysis-player {
         display: grid;
         grid-template-columns: minmax(0, 1fr) clamp(300px, 30vw, 440px);
         grid-template-rows: auto auto minmax(160px, 1fr) auto auto auto;
+        /* Named areas: a hidden part (the title in fullscreen) moves nothing */
+        grid-template-areas:
+            "title panel"
+            "tools panel"
+            "stage panel"
+            "timeline panel"
+            "lanes panel"
+            "controls panel";
         column-gap: 16px;
     }
 
-    .editor-main.studio > * {
-        grid-column: 1;
-    }
+    .editor-main.studio > .editor-title { grid-area: title; }
+    .editor-main.studio > .editor-tools { grid-area: tools; }
+    .editor-main.studio > .editor-stage-area { grid-area: stage; }
+    .editor-main.studio > .editor-timeline { grid-area: timeline; }
+    .editor-main.studio > .analysis-lanes { grid-area: lanes; }
+    .editor-main.studio > .editor-controls { grid-area: controls; }
 
     .editor-main.studio .editor-stage-area {
         height: auto;
     }
 
     .editor-main.studio > .analysis-panel {
-        grid-column: 2;
-        grid-row: 1 / -1;
+        grid-area: panel;
         min-height: 0;
         overflow-y: auto;
         margin-top: 0;
@@ -5691,5 +5701,78 @@ span.analysis-player {
 
     .analysis-panel .btn-small {
         min-height: 40px;
+    }
+}
+
+/* Studio in fullscreen, narrow screen: the video gets more room, the
+   panel below can be scrolled to */
+.editor-main.studio:fullscreen {
+    overflow-y: auto;
+}
+
+.editor-main.studio:fullscreen .editor-stage-area {
+    height: min(70vh, 75vw);
+}
+
+@media (min-width: 1000px) and (orientation: landscape) {
+    /* Wide fullscreen: the video fills its row */
+    .editor-main.studio:fullscreen .editor-stage-area {
+        height: auto;
+    }
+}
+
+/* Jump to, in the Studio: chips for the types, then the events */
+.analysis-jump-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.analysis-jump-chip {
+    padding: 4px 10px;
+    border: 1px solid var(--outline-solid);
+    border-left: 4px solid var(--type-color);
+    border-radius: 14px;
+    background: transparent;
+    color: var(--on-surface-variant);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.analysis-jump-chip.active {
+    border-color: var(--type-color);
+    background: var(--type-color);
+    color: #0b1120;
+    font-weight: 600;
+}
+
+.analysis-jump-list {
+    max-height: 45vh;
+    overflow-y: auto;
+}
+
+/* Studio: one Undo / Redo (in its toolbar) for events and drawings */
+.editor-main.studio #editorUndo,
+.editor-main.studio #editorRedo {
+    display: none;
+}
+
+/* Studio: jump and speed sit in the player row, next to play */
+.editor-main.studio .analysis-time-tools {
+    display: flex;
+}
+
+.editor-controls .analysis-time-tools .analysis-tool {
+    min-width: 34px;
+    height: 32px;
+    padding: 0 6px;
+}
+
+@media (pointer: coarse) {
+    .editor-controls .analysis-time-tools .analysis-tool {
+        min-width: 40px;
+        height: 40px;
     }
 }

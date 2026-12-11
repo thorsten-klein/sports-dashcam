@@ -355,6 +355,18 @@
                                     <button class="icon-button editor-loop" id="editorLoop" title="Play in a loop" aria-pressed="false">
                                         <span class="material-icons">repeat</span>
                                     </button>
+                                    <!-- Studio: jump and speed, next to play -->
+                                    <div class="analysis-tool-group analysis-time-tools studio-only">
+                                        <button type="button" class="analysis-tool" data-jump="-5" title="5 s back (Shift+←)"><span class="material-icons">replay_5</span></button>
+                                        <button type="button" class="analysis-tool" data-jump="-1" title="1 s back (←)">−1s</button>
+                                        <button type="button" class="analysis-tool" data-jump="1" title="1 s forward (→)">+1s</button>
+                                        <button type="button" class="analysis-tool" data-jump="5" title="5 s forward (Shift+→)"><span class="material-icons">forward_5</span></button>
+                                    </div>
+                                    <div class="analysis-tool-group analysis-speed analysis-time-tools studio-only">
+                                        <button type="button" class="analysis-tool" id="analysisSlower" title="Slower (−)">−</button>
+                                        <span id="analysisSpeedValue" title="Play speed">1.0×</span>
+                                        <button type="button" class="analysis-tool" id="analysisFaster" title="Faster (+)">+</button>
+                                    </div>
                                     <span class="editor-time" id="editorTime">0:00.00 / 0:00.00</span>
                                     <div class="editor-control-actions">
                                         <button class="btn btn-secondary btn-small" id="editorJumpTo" title="Jump to a freeze moment">
@@ -386,17 +398,6 @@
                                 <div class="analysis-panel studio-only" id="analysisPanel">
                                     <!-- One row of small tools: jump, speed, undo, and what to do with the events -->
                                     <div class="analysis-toolbar">
-                                        <div class="analysis-tool-group">
-                                            <button type="button" class="analysis-tool" data-jump="-5" title="5 s back (Shift+←)"><span class="material-icons">replay_5</span></button>
-                                            <button type="button" class="analysis-tool" data-jump="-1" title="1 s back (←)">−1s</button>
-                                            <button type="button" class="analysis-tool" data-jump="1" title="1 s forward (→)">+1s</button>
-                                            <button type="button" class="analysis-tool" data-jump="5" title="5 s forward (Shift+→)"><span class="material-icons">forward_5</span></button>
-                                        </div>
-                                        <div class="analysis-tool-group analysis-speed">
-                                            <button type="button" class="analysis-tool" id="analysisSlower" title="Slower (−)">−</button>
-                                            <span id="analysisSpeedValue" title="Play speed">1.0×</span>
-                                            <button type="button" class="analysis-tool" id="analysisFaster" title="Faster (+)">+</button>
-                                        </div>
                                         <div class="analysis-tool-group">
                                             <button type="button" class="analysis-tool" id="analysisUndo" title="Undo (Ctrl+Z)"><span class="material-icons">undo</span></button>
                                             <button type="button" class="analysis-tool" id="analysisRedo" title="Redo (Ctrl+Y)"><span class="material-icons">redo</span></button>
@@ -591,6 +592,8 @@
                 </button>
             </div>
             <div class="dialog-content">
+                <!-- Studio: its events, with chips to pick types -->
+                <div class="analysis-jump hidden" id="analysisJump"></div>
                 <div class="editor-freeze-list" id="editorFreezeList"></div>
                 <p class="editor-jump-empty hidden" id="editorJumpEmpty">No freeze moments yet. Draw on the video, or press F, to add one.</p>
             </div>

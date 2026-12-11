@@ -733,6 +733,7 @@ class EditorUI {
     openJump() {
         if (!this.player) return;
         this.renderFreezes();
+        this.analysis.renderJump(); // the Studio's events
         this.jumpDialog.classList.add('active');
     }
 

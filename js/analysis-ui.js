@@ -22,7 +22,7 @@ class AnalysisUI {
     static PART_GAP_MS = 5000; // parts of a match: at most this far apart
     static HOLD_MS = 500; // a button held this long: the other team
     /** Keys with a fixed meaning in the Studio: not for event types. */
-    static RESERVED = [' ', 't', 'p', 's', 'c', 'n', 'm', 'e', 'l', 'i', 'g', ',', '.', '+', '-', '=', '?'];
+    static RESERVED = [' ', 't', 'p', 's', 'c', 'n', 'm', 'e', 'l', 'i', 'g', 'j', ',', '.', '+', '-', '=', '?'];
 
     constructor(editor) {
         this.editor = editor;
@@ -30,13 +30,17 @@ class AnalysisUI {
         this.analysis = null;
         this.clipId = null;
         this.selected = null; // { eventId } or { teamId, time } (a lineup change)
-        this.undoStack = [];
+        this.undoStack = []; // earlier states of the analysis
         this.redoStack = [];
+        // One history for events and drawings: which kind each step was
+        this.order = [];
+        this.redoOrder = [];
         this.playlist = null;
         this.parts = [];
         this.lanesKey = '';
         this.stateKey = '';
         this.setup = null; // the copy the setup dialog edits
+        this.jumpTypes = new Set(); // Jump to: the types picked (none: all events)
     }
 
     init() {
@@ -50,9 +54,12 @@ class AnalysisUI {
         this.speedValue = $('analysisSpeedValue');
         this.joinBtn = $('analysisJoinBtn');
         this.teamId = localStorage.getItem(AnalysisUI.TEAM_KEY);
+        this.jumpBox = $('analysisJump');
+        // A drawing changed: a step in the one history of the Studio
+        this.editor.drawing.onStep = () => this.step('drawing');
         this.picker = new AnalysisPicker();
 
-        document.querySelectorAll('#analysisPanel [data-jump]').forEach(button => {
+        document.querySelectorAll('.analysis-time-tools [data-jump]').forEach(button => {
             button.addEventListener('click', () => this.jump(Number(button.dataset.jump)));
         });
         $('analysisSlower').addEventListener('click', () => this.changeSpeed(-0.1));
@@ -148,6 +155,8 @@ class AnalysisUI {
         this.selected = null;
         this.undoStack = [];
         this.redoStack = [];
+        this.order = [];
+        this.redoOrder = [];
         this.parts = [];
         this.joinBtn.classList.add('hidden');
         if (clipId) this.findParts(clipId);
@@ -160,33 +169,57 @@ class AnalysisUI {
         this.refresh();
     }
 
+    /** A new step in the history: 'events' or 'drawing'. Nothing to redo then. */
+    step(kind) {
+        this.order.push(kind);
+        this.redoOrder = [];
+        this.update();
+    }
+
     /** Change the analysis: `fn` changes it; undo can go back. Returns what fn returns. */
     change(fn) {
         this.undoStack.push(JSON.stringify(this.analysis.toJSON()));
         if (this.undoStack.length > AnalysisUI.MAX_UNDO) this.undoStack.shift();
         this.redoStack = [];
         const result = fn(this.analysis);
+        this.step('events');
         this.changed();
         return result;
     }
 
+    /** Undo the last step, an event or a drawing (the Studio has one Undo). */
     undo() {
-        this.restore(this.undoStack, this.redoStack, 'Undone', 'Nothing to undo');
+        this.travel(this.order, this.redoOrder, true);
     }
 
     redo() {
-        this.restore(this.redoStack, this.undoStack, 'Redone', 'Nothing to redo');
+        this.travel(this.redoOrder, this.order, false);
     }
 
-    restore(from, to, done, nothing) {
-        if (from.length === 0) {
-            this.app.showToast(nothing);
+    travel(from, to, back) {
+        const drawing = this.editor.drawing;
+        // A step that cannot go (e.g. undone in the Editor tab meanwhile): skip it
+        const can = (kind) => (kind === 'drawing'
+            ? (back ? drawing.undoStack : drawing.redoStack)
+            : (back ? this.undoStack : this.redoStack)).length > 0;
+        let kind = from.pop();
+        while (kind && !can(kind)) kind = from.pop();
+        if (!kind) {
+            this.app.showToast(back ? 'Nothing to undo' : 'Nothing to redo');
             return;
         }
-        to.push(JSON.stringify(this.analysis.toJSON()));
-        this.analysis = new Analysis(JSON.parse(from.pop()));
-        this.changed();
-        this.app.showToast(done);
+        to.push(kind);
+        if (kind === 'drawing') {
+            if (back) drawing.undo();
+            else drawing.redo();
+            this.refresh();
+        } else {
+            const [older, newer] = back ? [this.undoStack, this.redoStack] : [this.redoStack, this.undoStack];
+            newer.push(JSON.stringify(this.analysis.toJSON()));
+            this.analysis = new Analysis(JSON.parse(older.pop()));
+            this.changed();
+        }
+        this.app.showToast(back ? 'Undone' : 'Redone');
     }
 
     /** Draw everything again. */
@@ -373,12 +406,12 @@ class AnalysisUI {
         const time = this.time;
         const phases = a.groups.map(g => a.phaseAt(g.id, time)?.id);
         const court = a.teams.map(t => a.onCourt(t.id, time));
-        const key = JSON.stringify([a.toJSON(), this.currentTeam(), phases, court, this.selected, this.editor.speed.value, this.undoStack.length, this.redoStack.length]);
+        const key = JSON.stringify([a.toJSON(), this.currentTeam(), phases, court, this.selected, this.editor.speed.value, this.order.length, this.redoOrder.length]);
         if (key === this.stateKey) return;
         this.stateKey = key;
         this.speedValue.textContent = `${Number(this.editor.speed.value).toFixed(1)}×`;
-        document.getElementById('analysisUndo').disabled = this.undoStack.length === 0;
-        document.getElementById('analysisRedo').disabled = this.redoStack.length === 0;
+        document.getElementById('analysisUndo').disabled = this.order.length === 0;
+        document.getElementById('analysisRedo').disabled = this.redoOrder.length === 0;
         this.renderTeamPick();
         this.renderButtons(time);
         this.renderCourt(time);
@@ -629,7 +662,8 @@ class AnalysisUI {
             e: () => this.openFilter(),
             l: () => this.togglePlaylist(),
             i: () => this.openStats(),
-            g: () => this.openSetup()
+            g: () => this.openSetup(),
+            j: () => this.editor.openJump()
         };
         const command = commands[key] || commands[lower];
         if (command) {
@@ -747,6 +781,76 @@ class AnalysisUI {
         return button;
     }
 
+    // ── Jump to ────────────────────────────────────────────────────────────
+
+    /**
+     * The events in the Editor's "Jump to" dialog (only in the Studio).
+     * Chips pick the types: none picked, all events (moments, no phases);
+     * a phase type lists those phases. A tap on a row goes there.
+     */
+    renderJump() {
+        const box = this.jumpBox;
+        box.classList.toggle('hidden', !this.studio);
+        box.innerHTML = '';
+        if (!this.studio) return;
+        const a = this.analysis;
+        const chips = document.createElement('div');
+        chips.className = 'analysis-jump-chips';
+        const chip = (text, color, on, onClick) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'analysis-jump-chip';
+            button.textContent = text;
+            button.style.setProperty('--type-color', color);
+            button.classList.toggle('active', on);
+            button.addEventListener('click', () => {
+                onClick();
+                this.renderJump();
+            });
+            chips.appendChild(button);
+            return button;
+        };
+        chip('All events', 'var(--primary-color)', this.jumpTypes.size === 0, () => this.jumpTypes.clear()).dataset.type = '';
+        a.types.forEach(type => {
+            chip(type.name, type.color, this.jumpTypes.has(type.id), () => {
+                if (this.jumpTypes.has(type.id)) this.jumpTypes.delete(type.id);
+                else this.jumpTypes.add(type.id);
+            }).dataset.type = type.id;
+        });
+        box.appendChild(chips);
+
+        const list = document.createElement('div');
+        list.className = 'analysis-results-list analysis-jump-list';
+        const picked = this.jumpTypes;
+        const scenes = a.scenes(this.editor.player.duration)
+            .filter(s => (picked.size ? picked.has(s.type.id) : s.group.kind !== 'phase'));
+        scenes.forEach(scene => {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'analysis-result';
+            row.style.setProperty('--type-color', scene.type.color);
+            const text = this.label(scene);
+            row.textContent = `${EditorUI.clock(scene.start)}  ${text.title}${text.note ? ` — ${text.note}` : ''}`;
+            row.title = 'Go there';
+            row.addEventListener('click', () => {
+                this.editor.closeJump();
+                this.select({ eventId: scene.event.id }, true);
+            });
+            list.appendChild(row);
+        });
+        if (scenes.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'form-hint';
+            empty.textContent = a.events.length ? 'None of these yet.' : 'No events yet.';
+            list.appendChild(empty);
+        }
+        box.appendChild(list);
+        const freezes = document.createElement('h3');
+        freezes.className = 'analysis-setup-title';
+        freezes.textContent = 'Freeze moments';
+        box.appendChild(freezes);
+    }
+
     // ── Help ───────────────────────────────────────────────────────────────
 
     openHelp() {
@@ -769,6 +873,7 @@ class AnalysisUI {
             ['Delete', 'Delete the selected event or change'],
             ['Esc', 'Stop playing scenes / unselect'],
             ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+            ['J', 'Jump to: the events (pick types), freeze moments'],
             ['E', 'Filter & Export'],
             ['L', 'Play the scenes of the filter'],
             ['I', 'Stats'],

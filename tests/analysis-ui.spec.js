@@ -307,6 +307,87 @@ test.describe('Studio', () => {
         expect(start).toBe(0);
     });
 
+    test('Jump to: the events, chips to pick types or phases; the Editor: only freeze moments', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.keyboard.press('j');
+        await expect(page.locator('#analysisJump')).toContainText('No events yet.');
+        await page.locator('#editorJumpClose').click();
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            ui.analysis.addEvent('offense', 'team-a', 0);
+            ui.analysis.addEvent('defense', 'team-a', 10);
+            const goal = ui.analysis.addEvent('goal', 'team-a', 5);
+            ui.analysis.updateEvent(goal.id, { note: 'Top' });
+            ui.analysis.addEvent('foul', 'team-b', 20);
+            ui.changed();
+        });
+        await page.locator('#editorJumpTo').click();
+        const rows = page.locator('#analysisJump .analysis-result');
+        // All events: no phases
+        await expect(rows).toHaveText(['0:05.00  Goal · Team A — Top', '0:20.00  Foul · Team B']);
+        // A phase and an event picked; one off again; nothing of a type
+        await page.locator('.analysis-jump-chip[data-type="defense"]').click();
+        await page.locator('.analysis-jump-chip[data-type="foul"]').click();
+        await expect(rows).toHaveText(['0:10.00  Defense · Team A', '0:20.00  Foul · Team B']);
+        await page.locator('.analysis-jump-chip[data-type="foul"]').click();
+        await expect(rows).toHaveText(['0:10.00  Defense · Team A']);
+        await page.locator('.analysis-jump-chip[data-type="defense"]').click();
+        await page.locator('.analysis-jump-chip[data-type="standard"]').click();
+        await expect(page.locator('#analysisJump')).toContainText('None of these yet.');
+        await page.locator('.analysis-jump-chip[data-type=""]').click();
+        await expect(rows).toHaveCount(2);
+        // A row: goes there, selects the event
+        await rows.last().click();
+        await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
+        expect(await time(page)).toBe(20);
+        await expect(page.locator('#analysisSelected .analysis-select-type')).toHaveValue('foul');
+        // The Editor: no events in its Jump to
+        await page.locator('#editorTab').click();
+        await page.locator('#editorJumpTo').click();
+        await expect(page.locator('#analysisJump')).toBeHidden();
+    });
+
+    test('one Undo for events and drawings, in the order they were made', async ({ page }) => {
+        await addMjpegVideo(page);
+        // A drawing in the Editor tab, undone there: the Studio skips that step
+        await openStudio(page, 'fv_m');
+        await page.locator('#editorTab').click();
+        await page.locator('.editor-tool[data-tool="arrow"]').click(); // stays picked
+        const draw = async () => {
+            const box = await page.locator('#editorCanvas').boundingBox();
+            await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+            await page.mouse.down();
+            await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+            await page.mouse.up();
+        };
+        await draw();
+        await page.locator('#editorUndo').click();
+        await page.locator('#studioTab').click();
+        await expect(page.locator('#editorUndo')).toBeHidden(); // one pair in the Studio
+        await page.keyboard.press('Control+z');
+        await toast(page, 'Nothing to undo');
+        // A drawing, then an event: undone from the newest, redone again
+        await draw();
+        await seek(page, 3);
+        await page.keyboard.press('5');
+        const count = () => page.evaluate(() => {
+            const ed = window.sportsDashcamApp.editorUI;
+            return [ed.analysis.analysis.events.length, ed.drawing.drawings.length];
+        });
+        expect(await count()).toEqual([1, 1]);
+        await page.locator('#analysisUndo').click();
+        expect(await count()).toEqual([0, 1]);
+        await page.locator('#analysisUndo').click();
+        expect(await count()).toEqual([0, 0]);
+        await expect(page.locator('#analysisUndo')).toBeDisabled();
+        await page.locator('#analysisRedo').click();
+        expect(await count()).toEqual([0, 1]);
+        await page.locator('#analysisRedo').click();
+        expect(await count()).toEqual([1, 1]);
+        await expect(page.locator('#analysisRedo')).toBeDisabled();
+    });
+
     test('touch: buttons for everything', async ({ page }) => {
         test.setTimeout(60000);
         await addMjpegVideo(page);

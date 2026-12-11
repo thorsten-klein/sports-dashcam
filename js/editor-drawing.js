@@ -56,6 +56,7 @@ class EditorDrawing {
         this.field = null; // PitchField made from the calibration
         this.drawings = [];
         this.freezes = [];
+        this.onStep = () => {}; // a new undo step (the Studio keeps one history)
         this.undoStack = []; // earlier states, for Ctrl+Z
         this.redoStack = []; // undone states, for Ctrl+Y
         this.changing = false;
@@ -251,6 +252,7 @@ class EditorDrawing {
         if (this.changing) return fn();
         this.undoStack.push(this.snapshot());
         this.redoStack = [];
+        this.onStep();
         this.changing = true;
         try {
             return fn();
@@ -558,6 +560,7 @@ class EditorDrawing {
             this.dragging = null;
             if (moved) {
                 this.redoStack = [];
+                this.onStep();
                 this.save();
             } else {
                 this.undoStack.pop(); // only a click: nothing changed
