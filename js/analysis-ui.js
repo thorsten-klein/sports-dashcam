@@ -321,6 +321,10 @@ class AnalysisUI {
         }
         // On a whole pixel: the bars scroll by whole pixels, so nothing shakes
         const width = this.lanes.offsetWidth;
+        if (width !== this.lanesWidth) { // CSS: the names of the phases stay in view
+            this.lanesWidth = width;
+            this.lanes.style.setProperty('--lanes-width', `${width}px`);
+        }
         const x = Math.round((this.headPercent() / 100) * width);
         this.playhead.style.left = `${(x / width) * 100}%`;
         this.follow(x);
@@ -395,6 +399,7 @@ class AnalysisUI {
             mark.classList.toggle('has-note', event.note !== '');
             if (phase) {
                 mark.style.width = `${this.percent(scene.end) - this.percent(scene.start)}%`;
+                mark.style.setProperty('--start', this.percent(scene.start) / 100); // CSS: keeps the name in view
                 mark.textContent = scene.type.name;
             }
             track.appendChild(mark);

@@ -5789,3 +5789,9 @@ span.analysis-player {
     text-align: center;
     font-variant-numeric: tabular-nums;
 }
+
+/* Zoomed in: the name of a phase that starts left of the view moves along,
+   so each block shows its name while a part of it is in view */
+.analysis-lanes-content .analysis-phase {
+    text-indent: max(0px, calc(var(--scroll, 0px) - var(--start, 0) * var(--lanes-width, 0px)));
+}
