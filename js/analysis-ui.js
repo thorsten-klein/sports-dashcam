@@ -15,7 +15,6 @@
  * The data: Analysis (js/analysis.js), one per video (clip ID).
  */
 class AnalysisUI {
-    static TEAM_KEY = 'sportsDashcam_analysisTeam';
     static EXPORT_KEY = 'sportsDashcam_analysisExport';
     static MAX_RESULTS = 200; // rows in the result list
     static MAX_UNDO = 200;
@@ -23,7 +22,7 @@ class AnalysisUI {
     static HOLD_MS = 500; // a button held this long: the other team
     static MAX_ZOOM = 32; // the bars: at most 32 times as wide
     /** Keys with a fixed meaning in the Studio: not for event types. */
-    static RESERVED = [' ', 't', 'p', 's', 'c', 'n', 'm', 'e', 'l', 'i', 'g', 'j', 'z', ',', '.', '+', '-', '=', '?'];
+    static RESERVED = [' ', 'p', 's', 'c', 'n', 'm', 'e', 'l', 'i', 'g', 'j', 'z', ',', '.', '+', '-', '=', '?'];
 
     constructor(editor) {
         this.editor = editor;
@@ -63,14 +62,12 @@ class AnalysisUI {
         this.lanesScroll.addEventListener('scroll', () => {
             this.lanes.style.setProperty('--scroll', `${this.lanesScroll.scrollLeft}px`);
         });
-        this.teamPick = $('analysisTeamPick');
         this.buttons = $('analysisButtons');
         this.court = $('analysisCourt');
         this.selectedRow = $('analysisSelected');
         this.badge = $('analysisPlaylistBadge');
         this.speedValue = $('analysisSpeedValue');
         this.joinBtn = $('analysisJoinBtn');
-        this.teamId = localStorage.getItem(AnalysisUI.TEAM_KEY);
         this.jumpBox = $('analysisJump');
         // A drawing changed: a step in the one history of the Studio
         this.editor.drawing.onStep = () => this.step('drawing');
@@ -81,8 +78,6 @@ class AnalysisUI {
         });
         $('analysisSlower').addEventListener('click', () => this.changeSpeed(-0.1));
         $('analysisFaster').addEventListener('click', () => this.changeSpeed(0.1));
-        $('analysisUndo').addEventListener('click', () => this.undo());
-        $('analysisRedo').addEventListener('click', () => this.redo());
         $('analysisHelpBtn').addEventListener('click', () => this.openHelp());
         $('analysisFilterBtn').addEventListener('click', () => this.openFilter());
         $('analysisPlayBtn').addEventListener('click', () => this.togglePlaylist());
@@ -269,25 +264,11 @@ class AnalysisUI {
     }
 
     /**
-     * The team for new events: the picked one, if it still exists. Never
-     * picked: the first team (usually the coach's own). '' : no team.
+     * The team for new events: the first team (your own, first in Setup).
+     * Shift + key or holding a button: the other team.
      */
     currentTeam() {
-        if (this.teamId === null && this.analysis.teams.length) return this.analysis.teams[0].id;
-        return this.analysis.team(this.teamId) ? this.teamId : null;
-    }
-
-    setTeam(teamId) {
-        this.teamId = teamId || '';
-        localStorage.setItem(AnalysisUI.TEAM_KEY, this.teamId);
-        this.refresh();
-    }
-
-    /** T: the next team (Shift+T: the one before). The last step is "no team". */
-    cycleTeam(step) {
-        const ids = [...this.analysis.teams.map(t => t.id), null];
-        const index = ids.indexOf(this.currentTeam());
-        this.setTeam(ids[(index + step + ids.length) % ids.length]);
+        return this.analysis.teams.length ? this.analysis.teams[0].id : null;
     }
 
     /** Called on each change of the player (often while playing): only what changed. */
@@ -357,14 +338,14 @@ class AnalysisUI {
         view.scrollLeft = part * this.lanes.offsetWidth - viewX;
     }
 
-    /** Zoomed in: when the playhead moves out of view, scroll to it. */
+    /** Zoomed in: the playhead stays in the middle, and the bars move. */
     follow(at) {
         const moved = at !== this.followAt;
         this.followAt = at;
         const view = this.lanesScroll;
         const x = (at / 100) * this.lanes.offsetWidth;
-        if (!moved || this.zoom === 1 || (x >= view.scrollLeft && x <= view.scrollLeft + view.clientWidth - 20)) return;
-        view.scrollLeft = x - view.clientWidth / 4;
+        // The browser stops the scrolling at both ends: there the playhead moves
+        if (moved && this.zoom > 1) view.scrollLeft = x - view.clientWidth / 2;
     }
 
     /** A mark on a bar: a button that selects its event (and goes there). */
@@ -459,29 +440,9 @@ class AnalysisUI {
         if (key === this.stateKey) return;
         this.stateKey = key;
         this.speedValue.textContent = `${Number(this.editor.speed.value).toFixed(1)}×`;
-        document.getElementById('analysisUndo').disabled = this.order.length === 0;
-        document.getElementById('analysisRedo').disabled = this.redoOrder.length === 0;
-        this.renderTeamPick();
         this.renderButtons(time);
         this.renderCourt(time);
         this.renderSelected();
-    }
-
-    renderTeamPick() {
-        const a = this.analysis;
-        this.teamPick.innerHTML = '';
-        [...a.teams, { id: null, name: 'None', color: 'transparent' }].forEach(team => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'choice-btn analysis-team-btn';
-            button.dataset.team = team.id || '';
-            button.style.setProperty('--team-color', team.color);
-            button.textContent = team.name;
-            button.title = `Team for new events: ${team.name} (T: next team)`;
-            button.classList.toggle('active', this.currentTeam() === team.id);
-            button.addEventListener('click', () => this.setTeam(team.id));
-            this.teamPick.appendChild(button);
-        });
     }
 
     /** "<kbd>1</kbd>" for a key, or nothing. */
@@ -574,10 +535,15 @@ class AnalysisUI {
                 chip.title = p.name || `#${p.number}`;
                 row.appendChild(chip);
             });
-            row.appendChild(this.smallButton('swap_horiz', `Change: players of ${team.name} out and in`, 'analysis-sub-btn analysis-icon-btn', () => this.substitution(team.id), 'S'));
-            row.appendChild(this.smallButton('groups', `Lineup of ${team.name} from now`, 'analysis-lineup-btn analysis-icon-btn', () => this.lineup(team.id), 'C'));
+            if (on.length === 0) row.append('nobody');
             this.court.appendChild(row);
         });
+        // One Change and one Lineup for all teams: the picker can switch the team
+        const actions = document.createElement('div');
+        actions.className = 'analysis-court-actions';
+        actions.appendChild(this.smallButton('swap_horiz', 'Change', 'analysis-sub-btn', () => this.substitution(), 'S'));
+        actions.appendChild(this.smallButton('groups', 'Lineup', 'analysis-lineup-btn', () => this.lineup(), 'C'));
+        this.court.appendChild(actions);
     }
 
     // ── Changes ────────────────────────────────────────────────────────────
@@ -702,7 +668,6 @@ class AnalysisUI {
             Backspace: () => this.deleteSelected(),
             Escape: () => this.escape(),
             '?': () => this.openHelp(),
-            t: () => this.cycleTeam(e.shiftKey ? -1 : 1),
             p: () => this.pickInvolved(),
             s: () => this.substitution(),
             c: () => this.lineup(this.currentTeam(), e.shiftKey),
@@ -913,8 +878,8 @@ class AnalysisUI {
             ['↑ ↓', 'The event before / after: select it and go there'],
             ...a.types.filter(t => t.key).map(t => [t.key.toUpperCase(), `${t.name} (${a.group(t.groupId).name})${t.ask ? ', then who' : ''}`]),
             ...a.groups.filter(g => g.endKey).map(g => [g.endKey.toUpperCase(), `End the ${g.name} phase`]),
+            ['Event key', 'The event now, for the first team (your own, first in Setup)'],
             ['Shift + event key', 'The same event for the other team (e.g. a goal against). Touch: hold the button.'],
-            ['T', 'Next team (Shift+T: the one before)'],
             ['S', 'Change: players out and in'],
             ['C', 'Lineup from now (Shift+C: from the start)'],
             ['P', 'Players involved in the selected event'],

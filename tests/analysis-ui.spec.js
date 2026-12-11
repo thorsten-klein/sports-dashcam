@@ -142,26 +142,14 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisPickerTitle')).toHaveText('Lineup from 0:12.00');
         await page.keyboard.press('Escape');
 
-        // Team B (T), Defense; Shift+T back to Team A; T T: no team
-        await page.keyboard.press('t');
-        await expect(page.locator('#analysisTeamPick .active')).toHaveText('Team B');
-        await page.keyboard.press('2');
-        await page.keyboard.press('Shift+T');
-        await page.keyboard.press('t');
-        await page.keyboard.press('t');
-        await expect(page.locator('#analysisTeamPick .active')).toHaveText('None');
+        // Shift + key: for the other team (Team B); a key alone: Team A
+        await page.keyboard.press('Shift+Digit2');
         await seek(page, 20);
-        await page.keyboard.press('5'); // Standard, no team
-        // Shift + key: the other team. With no team picked: the first team
+        await page.keyboard.press('5');
         await page.keyboard.press('Shift+Digit6');
         await page.keyboard.press('Escape');
-        await page.keyboard.press('t');
-        await page.keyboard.press('Shift+Digit6'); // Team A picked: for Team B
-        await page.keyboard.press('Escape');
-        expect((await events(page)).filter(e => e.startsWith('foul'))).toEqual(['foul/team-a@20', 'foul/team-b@20']);
+        expect((await events(page)).filter(e => e.startsWith('foul'))).toEqual(['foul/team-b@20']);
         await page.keyboard.press('Control+z');
-        await page.keyboard.press('Control+z');
-        await page.keyboard.press('Shift+T');
         await page.keyboard.press('Shift+KeyX'); // no event: nothing
         // A letter key of an event: Shift + it, as typed (any keyboard layout)
         const added = await page.evaluate(() => {
@@ -177,7 +165,7 @@ test.describe('Studio', () => {
         expect(added).toBe(1);
         await page.keyboard.press('0'); // End of the phase
         await page.keyboard.press('0'); // no phase now: nothing
-        expect(await events(page)).toEqual(['offense/team-a@0', 'goal/team-a@5[team-a:10]"Great finish"', 'defense/team-b@12', 'standard@20', 'end@20']);
+        expect(await events(page)).toEqual(['offense/team-a@0', 'goal/team-a@5[team-a:10]"Great finish"', 'defense/team-b@12', 'standard/team-a@20', 'end@20']);
         await expect(page.locator('#analysisLanes .analysis-end')).toHaveCount(1);
         await expect(page.locator('#analysisLanes .analysis-change')).toHaveCount(2);
 
@@ -211,7 +199,7 @@ test.describe('Studio', () => {
         await page.keyboard.press('Enter');
         await seek(page, 22);
         await page.keyboard.press('m');
-        expect((await events(page))[4]).toBe('standard@22[team-b:3]');
+        expect((await events(page))[4]).toBe('standard/team-a@22[team-b:3]');
         await page.keyboard.press('Escape'); // unselect
         await expect(page.locator('#analysisSelected')).toBeHidden();
         await page.keyboard.press('n');
@@ -363,8 +351,9 @@ test.describe('Studio', () => {
         };
         await draw();
         await page.locator('#editorUndo').click();
+        await page.locator('#editorRedo').click();
+        await page.locator('#editorUndo').click();
         await page.locator('#studioTab').click();
-        await expect(page.locator('#editorUndo')).toBeHidden(); // one pair in the Studio
         await page.keyboard.press('Control+z');
         await toast(page, 'Nothing to undo');
         // A drawing, then an event: undone from the newest, redone again
@@ -376,16 +365,17 @@ test.describe('Studio', () => {
             return [ed.analysis.analysis.events.length, ed.drawing.drawings.length];
         });
         expect(await count()).toEqual([1, 1]);
-        await page.locator('#analysisUndo').click();
+        // The Undo / Redo buttons of the Editor: the same one history here
+        await page.locator('#editorUndo').click();
         expect(await count()).toEqual([0, 1]);
-        await page.locator('#analysisUndo').click();
+        await page.locator('#editorUndo').click();
         expect(await count()).toEqual([0, 0]);
-        await expect(page.locator('#analysisUndo')).toBeDisabled();
-        await page.locator('#analysisRedo').click();
+        await page.locator('#editorRedo').click();
         expect(await count()).toEqual([0, 1]);
-        await page.locator('#analysisRedo').click();
+        await page.locator('#editorRedo').click();
         expect(await count()).toEqual([1, 1]);
-        await expect(page.locator('#analysisRedo')).toBeDisabled();
+        await page.locator('#editorRedo').click();
+        await toast(page, 'Nothing to redo');
     });
 
     test('zoom the bars: buttons, Z keys, Ctrl + wheel; zoomed, the view follows the playhead', async ({ page }) => {
@@ -434,6 +424,11 @@ test.describe('Studio', () => {
         // Zoom with the playhead out of view: around the middle
         await page.locator('#analysisZoomIn').click();
         expect((await view()).zoom).toBe('16×');
+        // Playing: the bars scroll along
+        await page.evaluate(() => { document.getElementById('analysisLanesScroll').scrollLeft = 0; });
+        await page.keyboard.press(' ');
+        await expect.poll(async () => (await view()).left, { timeout: 10000 }).toBeGreaterThan(0);
+        await page.keyboard.press(' ');
         // Back to 1×: no scrolling
         for (let i = 0; i < 4; i++) await page.locator('#analysisZoomOut').click();
         await seek(page, 5);
@@ -459,8 +454,8 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisSpeedValue')).toHaveText('0.5×');
 
         // Lineup by tapping, both teams
-        await page.locator('#analysisCourt [data-team="team-b"] .analysis-lineup-btn').click();
-        await expect(page.locator('#analysisPickerTeams .active')).toHaveText('Team B');
+        await page.locator('#analysisCourt .analysis-lineup-btn').click();
+        await expect(page.locator('#analysisPickerTeams .active')).toHaveText('Team A');
         await page.locator('#analysisPickerTeams [data-team="team-a"]').click();
         for (const n of ['1', '2', '3']) await page.locator(`#analysisPickerBody [data-player="${n}"]`).click();
         await page.locator('#analysisPickerBody [data-player="3"]').click();
@@ -468,23 +463,21 @@ test.describe('Studio', () => {
         await page.locator('#analysisPickerOk').click();
         expect(await lineups(page)).toEqual(['team-a@0:1,2']);
 
-        // Team buttons, type buttons, End
-        await page.locator('#analysisTeamPick [data-team="team-b"]').click();
+        // Type buttons (for Team A), End
         await page.locator('#analysisButtons [data-type="offense"]').click();
         await expect(page.locator('#analysisButtons [data-type="offense"]')).toHaveClass(/active/);
         await seek(page, 6);
         await page.locator('#analysisButtons [data-type="foul"]').click(); // asks who
         await page.locator('#analysisPickerBody [data-player="4"]').click();
-        await page.locator('#analysisPickerTeams [data-team="team-a"]').click();
+        await page.locator('#analysisPickerTeams [data-team="team-b"]').click();
         await page.locator('#analysisPickerBody [data-player="2"]').click();
         await page.locator('#analysisPickerOk').click();
         await seek(page, 10);
         await page.locator('#analysisButtons [data-end-group="phases"]').click();
         await expect(page.locator('#analysisButtons [data-end-group="phases"]')).toBeDisabled();
-        expect(await events(page)).toEqual(['offense/team-b@0', 'foul/team-b@6[team-a:2,team-b:4]', 'end@10']);
+        expect(await events(page)).toEqual(['offense/team-a@0', 'foul/team-a@6[team-a:4,team-b:2]', 'end@10']);
 
         // Hold a button: for the other team. The time is when the finger went down.
-        await page.locator('#analysisTeamPick [data-team="team-a"]').click();
         const hold = async (selector, ms) => {
             const button = await page.locator(selector).elementHandle(); // the same one, even when drawn again
             await button.dispatchEvent('pointerdown');
@@ -494,30 +487,29 @@ test.describe('Studio', () => {
         };
         await hold('#analysisButtons [data-type="standard"]', 700);
         expect((await events(page)).filter(e => e.startsWith('standard'))).toEqual(['standard/team-b@10']);
-        // Held on the phase that goes on for Team B: nothing new, and no tap after it
+        // A tap on the phase that goes on: nothing new
         await seek(page, 3);
-        await hold('#analysisButtons [data-type="offense"]', 700);
+        await page.locator('#analysisButtons [data-type="offense"]').click();
         await toast(page, 'Already Offense');
         await page.locator('#analysisButtons [data-type="standard"]').dispatchEvent('contextmenu');
         await page.keyboard.press('Control+z');
-        expect((await events(page)).filter(e => e.startsWith('standard') || e.startsWith('offense'))).toEqual(['offense/team-b@0']);
-        await page.locator('#analysisTeamPick [data-team="team-b"]').click();
+        expect((await events(page)).filter(e => e.startsWith('standard') || e.startsWith('offense'))).toEqual(['offense/team-a@0']);
         await seek(page, 10);
         // A change by tapping: Team A, 2 out, 5 in
-        await page.locator('#analysisCourt [data-team="team-a"] .analysis-sub-btn').click();
+        await page.locator('#analysisCourt .analysis-sub-btn').click();
         await page.locator('#analysisPickerBody [data-kind="out"] [data-player="2"]').click();
         await page.locator('#analysisPickerBody [data-kind="in"] [data-player="5"]').click();
         await expect(page.locator('#analysisPickerInfo')).toHaveText('1 out, 1 in.');
         await page.locator('#analysisPickerOk').click();
         expect(await lineups(page)).toEqual(['team-a@0:1,2', 'team-a@10:1,5']);
         // Keys while the field of the picker has no focus yet: they still count
-        await page.locator('#analysisCourt [data-team="team-b"] .analysis-lineup-btn').click();
+        await page.locator('#analysisCourt .analysis-lineup-btn').click();
         await expect(page.locator('#analysisPickerInput')).toBeFocused();
         await page.evaluate(() => document.getElementById('analysisPickerInput').blur());
         await page.keyboard.press('x');
         await page.keyboard.press('Control+a');
         await page.keyboard.press('T');
-        await expect(page.locator('#analysisPickerTeams .active')).toHaveText('Team A');
+        await expect(page.locator('#analysisPickerTeams .active')).toHaveText('Team B');
         await page.evaluate(() => document.getElementById('analysisPickerInput').blur());
         await page.keyboard.press('t');
         await page.evaluate(() => document.getElementById('analysisPickerInput').blur());
@@ -525,16 +517,16 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisPickerInput')).toHaveValue('3');
         await page.evaluate(() => document.getElementById('analysisPickerInput').blur());
         await page.keyboard.press('Enter');
-        await expect(page.locator('#analysisPickerInfo')).toHaveText('1 on the court.');
+        await expect(page.locator('#analysisPickerInfo')).toHaveText('3 on the court.');
         await page.evaluate(() => document.getElementById('analysisPickerInput').blur());
         await page.keyboard.press('Escape');
         await expect(page.locator('#analysisPickerDialog')).not.toHaveClass(/active/);
         // Pickers closed in other ways: Cancel, ×, beside it; and a second open
-        await page.locator('#analysisCourt [data-team="team-a"] .analysis-sub-btn').click();
+        await page.locator('#analysisCourt .analysis-sub-btn').click();
         await page.locator('#analysisPickerCancel').click();
-        await page.locator('#analysisCourt [data-team="team-a"] .analysis-sub-btn').click();
+        await page.locator('#analysisCourt .analysis-sub-btn').click();
         await page.locator('#analysisPickerClose').click();
-        await page.locator('#analysisCourt [data-team="team-a"] .analysis-sub-btn').click();
+        await page.locator('#analysisCourt .analysis-sub-btn').click();
         await page.locator('#analysisPickerDialog').click({ position: { x: 5, y: 5 } });
         await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI.analysis;
@@ -550,7 +542,7 @@ test.describe('Studio', () => {
         await page.locator('#analysisSelected .analysis-select-type').selectOption('standard');
         await page.locator('#analysisSelected .analysis-select-team').selectOption('');
         await page.locator('#analysisSelected .analysis-involved-btn').click();
-        await page.locator('#analysisPickerBody [data-player="2"]').click(); // no team on the event: the picked team (B)
+        await page.locator('#analysisPickerBody [data-player="2"]').click(); // no team on the event: the first team (A)
         await page.locator('#analysisPickerOk').click();
         await page.locator('#analysisSelected .analysis-note-btn').click();
         await page.locator('#modalInput').fill('Watch the line');
@@ -559,7 +551,7 @@ test.describe('Studio', () => {
         await page.locator('#modalCancel').click();
         await seek(page, 7);
         await page.locator('#analysisSelected .analysis-move').click();
-        expect((await events(page))[1]).toBe('standard@7[team-a:2,team-b:4,team-b:2]"Watch the line"');
+        expect((await events(page))[1]).toBe('standard@7[team-a:4,team-b:2,team-a:2]"Watch the line"');
         await expect(page.locator('#analysisLanes .analysis-moment.has-note')).toHaveCount(1);
         await page.locator('#analysisSelected .analysis-delete').click();
         await expect(page.locator('#analysisSelected')).toBeHidden();
@@ -572,9 +564,9 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisSelected')).toContainText('Team A on court from 0:10.00: #1, #5');
         await page.locator('#analysisSelected .analysis-delete').click();
         expect(await lineups(page)).toEqual(['team-a@0:1,2']);
-        await page.locator('#analysisUndo').click();
-        await page.locator('#analysisRedo').click();
-        await page.locator('#analysisRedo').click({ force: true });
+        await page.locator('#editorUndo').click();
+        await page.locator('#editorRedo').click();
+        await page.locator('#editorRedo').click();
         await page.locator('#analysisHelpBtn').click();
         await page.locator('#analysisHelpClose').click();
         await page.locator('#analysisStatsBtn').click();
@@ -647,7 +639,7 @@ test.describe('Studio', () => {
         await page.locator('#modalOk').click();
         await expect(page.locator('#analysisSetupDialog')).not.toHaveClass(/active/);
         await toast(page, 'Setup saved');
-        await expect(page.locator('#analysisTeamPick .analysis-team-btn')).toHaveText(['Lions', 'Team 3', 'None']);
+        await expect(page.locator('#analysisCourt .analysis-label')).toHaveText([/^Lions/, /^Team 3/]);
         await expect(page.locator('#analysisButtons [data-type]').last()).toContainText('Shot');
         // The key of the new type works
         await page.keyboard.press('q');

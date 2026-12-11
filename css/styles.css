@@ -5663,16 +5663,11 @@ span.analysis-player {
     font-size: 13px;
 }
 
-/* Who is on the court: numbers and two icon buttons */
-.analysis-icon-btn .analysis-btn-text {
-    display: none;
-}
-
-.analysis-panel .analysis-icon-btn {
-    min-width: 34px;
-    height: 30px;
-    padding: 0 6px;
-    gap: 2px;
+/* Who is on the court: the numbers per team, then one Change and one Lineup */
+.analysis-court-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
 }
 
 .analysis-panel .analysis-team-court .analysis-player {
@@ -5694,8 +5689,7 @@ span.analysis-player {
         height: 40px;
     }
 
-    .analysis-panel .analysis-team-btn,
-    .analysis-panel .analysis-icon-btn {
+    .analysis-panel .analysis-team-btn {
         min-height: 40px;
     }
 
@@ -5751,12 +5745,6 @@ span.analysis-player {
 .analysis-jump-list {
     max-height: 45vh;
     overflow-y: auto;
-}
-
-/* Studio: one Undo / Redo (in its toolbar) for events and drawings */
-.editor-main.studio #editorUndo,
-.editor-main.studio #editorRedo {
-    display: none;
 }
 
 /* Studio: jump and speed sit in the player row, next to play */

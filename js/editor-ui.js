@@ -146,6 +146,18 @@ class EditorUI {
         this.setSpeed(speeds.includes(current) ? current : 1);
     }
 
+    /** Undo (`back`) or redo: the drawings; in the Studio also its events, newest first. */
+    undoStep(back) {
+        if (this.main.classList.contains('studio')) {
+            if (back) this.analysis.undo();
+            else this.analysis.redo();
+        } else if (back) {
+            this.drawing.undo();
+        } else {
+            this.drawing.redo();
+        }
+    }
+
     /** Play at this speed (one of the speeds in the list). */
     setSpeed(speed) {
         this.speed.value = String(speed);
