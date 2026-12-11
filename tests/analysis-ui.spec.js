@@ -332,6 +332,8 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisSelected .analysis-select-type')).toHaveValue('foul');
         // The Editor: no events in its Jump to
         await page.locator('#editorTab').click();
+        // The jump, speed and zoom buttons of the Studio: not in the Editor
+        for (const id of ['#analysisZoomIn', '#analysisFaster', '.analysis-time-tools [data-jump="1"]']) await expect(page.locator(id)).toBeHidden();
         await page.locator('#editorJumpTo').click();
         await expect(page.locator('#analysisJump')).toBeHidden();
     });
