@@ -556,6 +556,9 @@ class SettingsController {
         document.getElementById('projectSettingsContent').classList.toggle('hidden', tab !== 'project');
         document.getElementById('hotkeyControlsBar').classList.toggle('hidden', tab !== 'hotkey');
 
+        // On narrow screens the tab row scrolls: show the picked tab in full
+        Utils.showInScrollRow(document.querySelector('.settings-tab.active'));
+
         if (tab === 'project') {
             this.renderStorage();
             this.renderSaveFolder();

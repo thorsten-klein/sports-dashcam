@@ -248,6 +248,68 @@ body {
     overflow: hidden;
 }
 
+/* A tab row that scrolls sideways when the tabs do not fit (Utils.makeScrollRow).
+   No scrollbar: a fade and arrow buttons show where more tabs are. */
+.scroll-row-wrap {
+    position: relative;
+    min-width: 0;
+}
+
+.scroll-row {
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.scroll-row::-webkit-scrollbar {
+    display: none;
+}
+
+.scroll-row.fade-left,
+.scroll-row.fade-right {
+    --fade-l: 0px;
+    --fade-r: 0px;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
+}
+
+.scroll-row.fade-left { --fade-l: 40px; }
+.scroll-row.fade-right { --fade-r: 40px; }
+
+.scroll-row-arrow {
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    padding: 0 4px;
+    background: rgba(15, 23, 42, 0.95);
+    border: none;
+    color: var(--primary-light);
+    cursor: pointer;
+}
+
+.scroll-row-arrow.left {
+    left: 0;
+    border-right: 1px solid var(--outline);
+}
+
+.scroll-row-arrow.right {
+    right: 0;
+    border-left: 1px solid var(--outline);
+}
+
+.scroll-row-arrow:hover {
+    background: rgba(14, 165, 233, 0.15);
+}
+
+.scroll-row.fade-left ~ .scroll-row-arrow.left,
+.scroll-row.fade-right ~ .scroll-row-arrow.right {
+    display: flex;
+}
+
 /* No backdrop-filter (blur) anywhere: it is slow on tablets, above all over live video */
 .main-header {
     padding: 0;
@@ -259,10 +321,17 @@ body {
     flex-shrink: 0;
 }
 
-.main-tabs {
-    display: flex;
+.main-tabs-wrap {
     flex: 1;
-    justify-content: center;
+    display: flex;
+}
+
+.main-tabs {
+    flex: 1;
+    /* Do not grow past the screen: app.js must see the overflow */
+    min-width: 0;
+    /* safe: when the row scrolls, the first tab is not cut off */
+    justify-content: safe center;
 }
 
 .main-tab {
@@ -286,6 +355,19 @@ body {
 
 .main-tab .material-icons {
     font-size: 20px;
+}
+
+/* Text stays on one line, so a too-narrow row can be found (see app.js) */
+.main-tab span:not(.material-icons) {
+    white-space: nowrap;
+}
+
+/* Too narrow for icon and text side by side: icon above the text */
+.main-tabs.stacked .main-tab {
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 8px;
+    letter-spacing: 0;
 }
 
 .main-tab:hover {
@@ -2122,17 +2204,24 @@ input[type="range"]::-moz-range-thumb {
     flex-shrink: 0;
 }
 
-/* Settings Tabs */
-.settings-tabs {
-    display: flex;
-    border-bottom: 1px solid var(--outline);
-    background: rgba(15, 23, 42, 0.6);
+/* Settings Tabs (they scroll: see .scroll-row) */
+.settings-tabs-wrap {
     flex-shrink: 0;
     z-index: 9;
 }
 
+.settings-tabs {
+    border-bottom: 1px solid var(--outline);
+    background: rgba(15, 23, 42, 0.6);
+}
+
+.settings-tabs-wrap .scroll-row-arrow {
+    bottom: 1px;
+}
+
 .settings-tab {
-    flex: 1;
+    flex: 1 0 auto;
+    white-space: nowrap;
     padding: 12px 16px;
     background: transparent;
     border: none;

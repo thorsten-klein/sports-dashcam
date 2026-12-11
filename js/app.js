@@ -178,6 +178,7 @@ class SportsDashcamApp {
         document.getElementById('projectSettingsTab').addEventListener('click', () => this.switchSettingsTab('project'));
         document.getElementById('editorSettingsTab').addEventListener('click', () => this.switchSettingsTab('editor'));
         document.getElementById('developerSettingsTab').addEventListener('click', () => this.switchSettingsTab('developer'));
+        Utils.makeScrollRow(document.querySelector('.settings-tabs'));
 
         // New, export and open the whole project
         document.getElementById('newProject').addEventListener('click', () => this.newProject());
@@ -275,6 +276,7 @@ class SportsDashcamApp {
         document.getElementById('tagsTab').addEventListener('click', () => this.switchTab('tags'));
         document.getElementById('fullVideosTab').addEventListener('click', () => this.switchTab('fullVideos'));
         document.getElementById('editorTab').addEventListener('click', () => this.switchTab('editor'));
+        this.stackMainTabsWhenNarrow();
 
         // Start/Stop Recording button
         document.getElementById('startRecordingBtn').addEventListener('click', () => this.recordingController.toggleRecordingAll());
@@ -472,6 +474,26 @@ class SportsDashcamApp {
     }
 
     // ========== Settings Tabs ==========
+
+    // Main tabs: icon left of the text. When that does not fit, all tabs
+    // show the icon above the text. Still too wide: the row scrolls.
+    stackMainTabsWhenNarrow() {
+        const tabs = document.querySelector('.main-tabs');
+        const updateScroll = Utils.makeScrollRow(tabs);
+        let lastWidth = -1;
+        const check = () => {
+            if (tabs.clientWidth === lastWidth) return;
+            lastWidth = tabs.clientWidth;
+            tabs.classList.remove('stacked');
+            const tooWide = tabs.scrollWidth > tabs.clientWidth;
+            tabs.classList.toggle('stacked', tooWide);
+            updateScroll();
+            Utils.showInScrollRow(tabs.querySelector('.main-tab.active'));
+        };
+        new ResizeObserver(check).observe(tabs);
+        // The icon font may load late and change the width
+        document.fonts?.ready.then(() => { lastWidth = -1; check(); });
+    }
 
     switchSettingsTab(tab) { this.settingsController.switchTab(tab); }
 
@@ -2079,6 +2101,9 @@ class SportsDashcamApp {
         if (this.recordingController) this.updateTagButtonVisibility();
 
         // Activate the selected tab
+        // Active tab: in full view, also when the tab row scrolls
+        requestAnimationFrame(() => Utils.showInScrollRow(document.querySelector('.main-tab.active')));
+
         if (tab === 'cameras') {
             document.getElementById('camerasTab').classList.add('active');
             document.getElementById('camerasTabContent').classList.remove('hidden');
