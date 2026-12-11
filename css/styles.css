@@ -5795,3 +5795,37 @@ span.analysis-player {
 .analysis-lanes-content .analysis-phase {
     text-indent: max(0px, calc(var(--scroll, 0px) - var(--start, 0) * var(--lanes-width, 0px)));
 }
+
+/* The playhead on the bars: drag it (a wide grip, a knob on top) */
+.analysis-lanes-content .analysis-playhead {
+    pointer-events: auto;
+    cursor: ew-resize;
+    touch-action: none;
+}
+
+.analysis-lanes-content .analysis-playhead::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -8px;
+    right: -8px;
+}
+
+.analysis-lanes-content .analysis-playhead::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -5px;
+    width: 12px;
+    height: 6px;
+    border-radius: 2px;
+    background: #ffffff;
+}
+
+@media (pointer: coarse) {
+    .analysis-lanes-content .analysis-playhead::before {
+        left: -14px;
+        right: -14px;
+    }
+}

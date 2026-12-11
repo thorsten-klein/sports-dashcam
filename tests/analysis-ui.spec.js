@@ -435,6 +435,52 @@ test.describe('Studio', () => {
         expect(await view()).toMatchObject({ zoom: '1×', left: 0 });
     });
 
+    test('drag the playhead on the bars, also zoomed in', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        const view = page.locator('#analysisLanesScroll');
+        const box = await view.boundingBox();
+        const y = box.y + 8;
+        const share = () => page.evaluate(() => {
+            const bar = window.sportsDashcamApp.editorUI.seekBar;
+            return Number(bar.value) / Number(bar.max);
+        });
+        // Not on the playhead: nothing
+        await page.mouse.move(box.x + box.width / 2, y);
+        await page.mouse.down();
+        await page.mouse.up();
+        expect(await time(page)).toBe(0);
+        // Drag it to the middle
+        const grab = async () => {
+            const head = await page.locator('#analysisLanes .analysis-playhead').boundingBox();
+            await page.mouse.move(head.x + head.width / 2, y);
+            await page.mouse.down();
+        };
+        await grab();
+        await page.mouse.move(box.x + box.width / 2, y);
+        await page.mouse.up();
+        expect(await share()).toBeCloseTo(0.5, 1);
+        expect(await time(page)).toBeGreaterThan(0);
+        // Zoomed in: at the edges the bars scroll; a cancel keeps the place
+        await page.keyboard.press('z');
+        await page.keyboard.press('z');
+        await grab();
+        const left = await view.evaluate(v => v.scrollLeft);
+        await page.mouse.move(box.x + box.width - 4, y);
+        expect(await view.evaluate(v => v.scrollLeft)).toBeGreaterThan(left);
+        await page.mouse.move(box.x + 4, y);
+        await page.mouse.move(box.x + 4, y + 1);
+        expect(await view.evaluate(v => v.scrollLeft)).toBeLessThan(left + 24);
+        await view.dispatchEvent('pointercancel');
+        await page.mouse.up();
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drag)).toBeNull();
+        // Busy with the seek bar: the playhead waits
+        await page.evaluate(() => { window.sportsDashcamApp.editorUI.drag = { bar: null }; });
+        await page.locator('#analysisLanes .analysis-playhead').dispatchEvent('pointerdown');
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.dragging)).toBeFalsy();
+        await page.evaluate(() => { window.sportsDashcamApp.editorUI.drag = null; });
+    });
+
     test('touch: buttons for everything', async ({ page }) => {
         test.setTimeout(60000);
         await addMjpegVideo(page);

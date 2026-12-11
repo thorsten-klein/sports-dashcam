@@ -21,6 +21,7 @@ class AnalysisUI {
     static PART_GAP_MS = 5000; // parts of a match: at most this far apart
     static HOLD_MS = 500; // a button held this long: the other team
     static MAX_ZOOM = 32; // the bars: at most 32 times as wide
+    static EDGE_PX = 24; // dragging the playhead this near the edge: the bars scroll
     /** Keys with a fixed meaning in the Studio: not for event types. */
     static RESERVED = [' ', 'p', 's', 'c', 'n', 'm', 'e', 'l', 'i', 'g', 'j', 'z', ',', '.', '+', '-', '=', '?'];
 
@@ -60,6 +61,7 @@ class AnalysisUI {
         }, { passive: false });
         // The bar names stay at the left while the bars scroll
         this.lanesScroll.addEventListener('scroll', () => this.keepLabels());
+        this.watchPlayhead();
         this.buttons = $('analysisButtons');
         this.court = $('analysisCourt');
         this.selectedRow = $('analysisSelected');
@@ -353,6 +355,47 @@ class AnalysisUI {
         this.keepLabels();
     }
 
+    /**
+     * Drag the playhead on the bars, like the seek bar: the picture follows,
+     * and it plays on after if it played. At the edge of a zoomed view the
+     * bars scroll.
+     */
+    watchPlayhead() {
+        const view = this.lanesScroll;
+        const editor = this.editor;
+        const shownAt = (e) => {
+            const r = this.lanes.getBoundingClientRect();
+            return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * editor.totalTime();
+        };
+        const move = (e) => {
+            const box = view.getBoundingClientRect();
+            if (e.clientX < box.left + AnalysisUI.EDGE_PX) view.scrollLeft -= AnalysisUI.EDGE_PX;
+            else if (e.clientX > box.right - AnalysisUI.EDGE_PX) view.scrollLeft += AnalysisUI.EDGE_PX;
+            editor.seekBar.value = shownAt(e);
+            EditorUI.fill(editor.seekBar);
+            editor.preview(Number(editor.seekBar.value));
+        };
+        view.addEventListener('pointerdown', (e) => {
+            if (!e.target.closest('.analysis-playhead') || editor.drag) return;
+            e.preventDefault();
+            view.setPointerCapture(e.pointerId);
+            editor.drag = { bar: editor.seekBar, wasPlaying: editor.runner.active };
+            this.dragging = true; // the view does not follow the playhead now
+            editor.runner.stop();
+            move(e);
+        });
+        view.addEventListener('pointermove', (e) => {
+            if (this.dragging) move(e);
+        });
+        const end = (e) => {
+            if (!this.dragging) return;
+            this.dragging = false;
+            editor.endDrag(e.type === 'pointerup' ? shownAt(e) : Number(editor.seekBar.value));
+        };
+        view.addEventListener('pointerup', end);
+        view.addEventListener('pointercancel', end);
+    }
+
     /** The bar names stay at the left of the view. */
     keepLabels() {
         this.lanes.style.setProperty('--scroll', `${this.lanesScroll.scrollLeft}px`);
@@ -363,7 +406,7 @@ class AnalysisUI {
         const moved = x !== this.followAt;
         this.followAt = x;
         const view = this.lanesScroll;
-        if (!moved || this.zoom === 1) return;
+        if (!moved || this.zoom === 1 || this.dragging) return;
         // The browser stops the scrolling at both ends: there the playhead moves
         view.scrollLeft = x - Math.round(view.clientWidth / 2);
         this.keepLabels(); // now, not one frame later in the scroll event
