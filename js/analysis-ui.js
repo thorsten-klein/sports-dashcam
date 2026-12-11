@@ -300,6 +300,14 @@ class AnalysisUI {
         return (this.editor.shownAt(time) / this.editor.totalTime()) * 100;
     }
 
+    /**
+     * Where the playhead is, in %: the time of the seek bar. It runs on
+     * smoothly, also while a freeze moment stands still.
+     */
+    headPercent() {
+        return (Number(this.editor.seekBar.value) / this.editor.totalTime()) * 100;
+    }
+
     renderLanes() {
         const a = this.analysis;
         const key = JSON.stringify([this.editor.totalTime(), a.toJSON(), this.selected]);
@@ -313,7 +321,7 @@ class AnalysisUI {
             this.playhead.className = 'analysis-playhead';
             this.lanes.appendChild(this.playhead);
         }
-        const at = this.percent(this.time);
+        const at = this.headPercent();
         this.playhead.style.left = `${at}%`;
         this.follow(at);
     }
@@ -328,7 +336,7 @@ class AnalysisUI {
         const view = this.lanesScroll;
         const width = this.lanes.offsetWidth;
         if (viewX === null) {
-            const head = (this.percent(this.time) / 100) * width - view.scrollLeft;
+            const head = (this.headPercent() / 100) * width - view.scrollLeft;
             viewX = head >= 0 && head <= view.clientWidth ? head : view.clientWidth / 2;
         }
         const part = (view.scrollLeft + viewX) / width; // the place under viewX, 0..1
