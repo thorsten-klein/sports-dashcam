@@ -21,6 +21,7 @@ class AnalysisUI {
     static PART_GAP_MS = 5000; // parts of a match: at most this far apart
     static HOLD_MS = 500; // a button held this long: the other team
     static MAX_ZOOM = 32; // the bars: at most 32 times as wide
+    static LOOK_MS = 1500; // scrolled by hand while playing: the view stays this long
     static EDGE_PX = 24; // dragging the playhead this near the edge: the bars scroll
     /** Keys with a fixed meaning in the Studio: not for event types. */
     static RESERVED = [' ', 'p', 's', 'c', 'n', 'm', 'e', 'l', 'i', 'g', 'j', 'z', ',', '.', '+', '-', '=', '?'];
@@ -44,6 +45,7 @@ class AnalysisUI {
         this.jumpTypes = new Set(); // Jump to: the types picked (none: all events)
         this.zoom = 1; // the bars: 1 = the whole video
         this.followAt = null; // where the playhead was last: follow it when it moves
+        this.lookUntil = 0; // performance.now() until which the view does not follow
     }
 
     init() {
@@ -54,7 +56,14 @@ class AnalysisUI {
         $('analysisZoomIn').addEventListener('click', () => this.setZoom(this.zoom * 2));
         $('analysisZoomOut').addEventListener('click', () => this.setZoom(this.zoom / 2));
         this.lanesScroll.addEventListener('wheel', (e) => {
-            if (!e.ctrlKey) return; // a plain wheel scrolls
+            if (!e.ctrlKey) {
+                // Zoomed in: the wheel scrolls the bars sideways (not the page)
+                if (this.zoom === 1) return;
+                e.preventDefault();
+                this.lanesScroll.scrollLeft += e.deltaX || e.deltaY;
+                this.lookUntil = performance.now() + AnalysisUI.LOOK_MS; // playing: stay here a moment
+                return;
+            }
             e.preventDefault();
             const box = this.lanesScroll.getBoundingClientRect();
             this.setZoom(e.deltaY < 0 ? this.zoom * 2 : this.zoom / 2, e.clientX - box.left);
@@ -407,6 +416,7 @@ class AnalysisUI {
         this.followAt = x;
         const view = this.lanesScroll;
         if (!moved || this.zoom === 1 || this.dragging) return;
+        if (this.editor.player.playing && performance.now() < this.lookUntil) return;
         // The browser stops the scrolling at both ends: there the playhead moves
         view.scrollLeft = x - Math.round(view.clientWidth / 2);
         this.keepLabels(); // now, not one frame later in the scroll event

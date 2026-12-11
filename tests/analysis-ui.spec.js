@@ -408,7 +408,10 @@ test.describe('Studio', () => {
         await page.mouse.wheel(0, -100);
         await expect.poll(async () => (await view()).zoom).toBe('32×');
         await page.keyboard.up('Control');
+        // A plain wheel: scrolls the zoomed bars sideways
+        const before = (await view()).left;
         await page.mouse.wheel(0, 100);
+        await expect.poll(async () => (await view()).left).toBeGreaterThan(before);
         expect((await view()).zoom).toBe('32×');
         await page.keyboard.press('Shift+Z');
         await page.keyboard.press('Shift+Z'); // 8×
@@ -427,10 +430,13 @@ test.describe('Studio', () => {
         // Playing: the bars scroll along
         await page.evaluate(() => { document.getElementById('analysisLanesScroll').scrollLeft = 0; });
         await page.keyboard.press(' ');
+        await page.mouse.move(box.x + 20, box.y + 10);
+        await page.mouse.wheel(0, -100); // by hand: the view waits a moment, then follows again
         await expect.poll(async () => (await view()).left, { timeout: 10000 }).toBeGreaterThan(0);
         await page.keyboard.press(' ');
         // Back to 1×: no scrolling
         for (let i = 0; i < 4; i++) await page.locator('#analysisZoomOut').click();
+        await page.mouse.wheel(0, 100); // 1×: the wheel is the page's
         await seek(page, 5);
         expect(await view()).toMatchObject({ zoom: '1×', left: 0 });
     });
