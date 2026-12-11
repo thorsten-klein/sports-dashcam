@@ -689,7 +689,7 @@ test.describe('Studio', () => {
         await page.locator('#modalCancel').click();
         await seek(page, 7);
         await page.locator('#analysisSelected .analysis-move').click();
-        expect((await events(page))[1]).toBe('standard@7[team-a:4,team-b:2,team-a:2]"Watch the line"');
+        expect((await events(page))[1]).toBe('standard@7[team-a:4,team-a:2,team-b:2]"Watch the line"');
         await expect(page.locator('#analysisLanes .analysis-moment.has-note')).toHaveCount(1);
         await page.locator('#analysisSelected .analysis-delete').click();
         await expect(page.locator('#analysisSelected')).toBeHidden();
@@ -781,7 +781,7 @@ test.describe('Studio', () => {
         await page.locator('#modalOk').click();
         await expect(page.locator('#analysisSetupDialog')).not.toHaveClass(/active/);
         await toast(page, 'Setup saved');
-        await expect(page.locator('#analysisCourt .analysis-label')).toHaveText([/^Lions/]); // Team 3: nobody on the court, no row
+        await expect(page.locator('#analysisCourt .analysis-team-court')).toHaveCount(0); // nobody on the court: no rows
         await expect(page.locator('#analysisButtons [data-type]').last()).toContainText('Shot');
         // The key of the new type works
         await page.keyboard.press('q');
@@ -839,7 +839,8 @@ test.describe('Studio', () => {
         await field.selectOption('phase');
         await expect(tree.locator('.analysis-value option')).toHaveText(['Offense', 'Defense', 'Transition Offense', 'Transition Defense']);
         await tree.locator('.analysis-value').selectOption('defense');
-        await expect(page.locator('#analysisResultsSummary')).toContainText('1 event match · 1 scene');
+        // Also Offense of Team A: for Team B that is Defense (the opposite phase)
+        await expect(page.locator('#analysisResultsSummary')).toHaveText('2 events match · 1 scene · 0:38.00 in all');
         await field.selectOption('event');
         await expect(tree.locator('.analysis-value')).toHaveValue('standard');
         // An older saved filter: "in bar" still shows; a removed type: as an event
