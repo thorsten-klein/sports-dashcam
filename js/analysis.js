@@ -548,6 +548,13 @@ class Analysis {
         localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(this.setup()));
     }
 
+    /** Forget the analysis of a video (it was deleted). */
+    static remove(clipId) {
+        const all = Analysis.readAll();
+        delete all[clipId];
+        localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(all));
+    }
+
     /** The setup used last, or Futsal. */
     static loadSetup() {
         try {

@@ -627,8 +627,10 @@ class AnalysisUI {
             return true;
         }
         // Shift + the key of an event: the same event for the other team
-        // (e.g. a goal against). The key from e.code: Shift changes e.key.
-        const base = e.shiftKey ? this.analysis.keyAction(e.code.replace(/^(Digit|Key|Numpad)/, '')) : null;
+        // (e.g. a goal against). Shift turns "7" into "/" or "&": for digits
+        // the key on the keyboard (e.code). Letters: just lower case.
+        const digit = /^(Digit|Numpad)[0-9]$/.test(e.code) ? e.code.slice(-1) : lower;
+        const base = e.shiftKey ? this.analysis.keyAction(digit) : null;
         if (base && base.type) {
             this.addEvent(base.type.id, this.time, this.otherTeam());
             return true;

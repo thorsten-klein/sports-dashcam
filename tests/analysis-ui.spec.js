@@ -163,6 +163,18 @@ test.describe('Studio', () => {
         await page.keyboard.press('Control+z');
         await page.keyboard.press('Shift+T');
         await page.keyboard.press('Shift+KeyX'); // no event: nothing
+        // A letter key of an event: Shift + it, as typed (any keyboard layout)
+        const added = await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            ui.analysis.types.find(t => t.id === 'standard').key = 'y';
+            const before = ui.analysis.events.length;
+            ui.handleKey(new KeyboardEvent('keydown', { key: 'Y', code: 'KeyZ', shiftKey: true })); // German Z key
+            const count = ui.analysis.events.length - before;
+            ui.undo();
+            ui.analysis.types.find(t => t.id === 'standard').key = '5';
+            return count;
+        });
+        expect(added).toBe(1);
         await page.keyboard.press('0'); // End of the phase
         await page.keyboard.press('0'); // no phase now: nothing
         expect(await events(page)).toEqual(['offense/team-a@0', 'goal/team-a@5[team-a:10]"Great finish"', 'defense/team-b@12', 'standard@20', 'end@20']);

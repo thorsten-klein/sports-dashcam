@@ -327,6 +327,10 @@ test.describe('Analysis model', () => {
             b.addEvent('foul', 'team-b', 2);
             b.setOnCourt('team-b', 1, ['3']);
             const merged = Analysis.merge([{ analysis: a, offset: 0 }, { analysis: b, offset: 100 }]);
+            // A deleted video: its analysis is gone
+            out.removed = [Analysis.has('clip1')];
+            Analysis.remove('clip1');
+            out.removed.push(Analysis.has('clip1'));
             out.merged = [merged.teams[0].name, merged.events.map(e => e.time), merged.lineups.map(l => l.time)];
             return out;
         });
@@ -347,6 +351,7 @@ test.describe('Analysis model', () => {
             'This analysis file is from a newer version of the app.',
             'The analysis file is damaged.'
         ]);
+        expect(r.removed).toEqual([true, false]);
         expect(r.merged).toEqual(['Us', [1, 3, 102], [0, 101]]);
     });
 });
