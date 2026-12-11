@@ -5829,3 +5829,9 @@ span.analysis-player {
         right: -14px;
     }
 }
+
+/* Jump, speed and zoom in the player row: only in the Studio (this rule
+   comes after the toolbar rules, which would show them) */
+.editor-main:not(.studio) .analysis-time-tools {
+    display: none;
+}
