@@ -27,7 +27,25 @@ class AnalysisUI {
     static PANEL_MIN = 240; // px: the panel at least this wide
     static VIDEO_MIN = 400; // px: the video side keeps at least this // dragging the playhead this near the edge: the bars scroll
     /** Keys with a fixed meaning in the Studio: not for event types. */
-    static RESERVED = [' ', 'p', 's', 'c', 'n', 'm', 'e', 'l', 'i', 'g', 'j', 'z', ',', '.', '+', '-', '=', '?'];
+    // Keys that stay as they are (not for events)
+    static FIXED = [' ', ',', '.', '+', '-', '=', '?'];
+    // The Studio's own letter keys: [id, default key, what it does]. Changed in Setup.
+    static COMMANDS = [
+        ['change', 's', 'Change: players out and in'],
+        ['lineup', 'c', 'Lineup from now (with Shift: from the start)'],
+        ['involved', 'p', 'Players involved in the selected event'],
+        ['note', 'n', 'Note on the selected event'],
+        ['move', 'm', 'Move the selected event here'],
+        ['jump', 'j', 'Jump to: the events (pick types), freeze moments'],
+        ['zoom', 'z', 'Zoom the bars in (with Shift: out). Also Ctrl + mouse wheel.'],
+        ['filter', 'e', 'Filter & Export'],
+        ['playlist', 'l', 'Play the scenes of the filter'],
+        ['stats', 'i', 'Stats'],
+        ['setup', 'g', 'Setup: teams, players, types, keys']
+    ];
+    static KEYS_KEY = 'sportsDashcam_analysisKeys';
+    // Buttons that show a Studio key in their title, e.g. "Stats (I)"
+    static KEY_TITLES = { analysisFilterBtn: 'filter', analysisPlayBtn: 'playlist', analysisStatsBtn: 'stats', analysisSetupBtn: 'setup', analysisZoomIn: 'zoom' };
 
     constructor(editor) {
         this.editor = editor;
@@ -75,6 +93,7 @@ class AnalysisUI {
         this.lanesScroll.addEventListener('scroll', () => this.keepLabels());
         this.watchPlayhead();
         this.watchPanelWidth();
+        AnalysisUI.showKeys();
         this.buttons = $('analysisButtons');
         this.court = $('analysisCourt');
         this.selectedRow = $('analysisSelected');
@@ -662,8 +681,8 @@ class AnalysisUI {
         // One Change and one Lineup for all teams: the picker can switch the team
         const actions = document.createElement('div');
         actions.className = 'analysis-court-actions';
-        actions.appendChild(this.smallButton('swap_horiz', 'Change', 'analysis-sub-btn', () => this.substitution(), 'S'));
-        actions.appendChild(this.smallButton('groups', 'Lineup', 'analysis-lineup-btn', () => this.lineup(), 'C'));
+        actions.appendChild(this.smallButton('swap_horiz', 'Change', 'analysis-sub-btn', () => this.substitution(), AnalysisUI.keyOf('change')));
+        actions.appendChild(this.smallButton('groups', 'Lineup', 'analysis-lineup-btn', () => this.lineup(), AnalysisUI.keyOf('lineup')));
         this.court.appendChild(actions);
     }
 
@@ -788,19 +807,25 @@ class AnalysisUI {
             Delete: () => this.deleteSelected(),
             Backspace: () => this.deleteSelected(),
             Escape: () => this.escape(),
-            '?': () => this.openHelp(),
-            p: () => this.pickInvolved(),
-            s: () => this.substitution(),
-            c: () => this.lineup(this.currentTeam(), e.shiftKey),
-            n: () => this.editNote(),
-            m: () => this.moveSelected(),
-            e: () => this.openFilter(),
-            l: () => this.togglePlaylist(),
-            i: () => this.openStats(),
-            g: () => this.openSetup(),
-            j: () => this.editor.openJump(),
-            z: () => this.setZoom(e.shiftKey ? this.zoom / 2 : this.zoom * 2)
+            '?': () => this.openHelp()
         };
+        // The Studio keys (can be changed in Setup)
+        const run = {
+            change: () => this.substitution(),
+            lineup: () => this.lineup(this.currentTeam(), e.shiftKey),
+            involved: () => this.pickInvolved(),
+            note: () => this.editNote(),
+            move: () => this.moveSelected(),
+            jump: () => this.editor.openJump(),
+            zoom: () => this.setZoom(e.shiftKey ? this.zoom / 2 : this.zoom * 2),
+            filter: () => this.openFilter(),
+            playlist: () => this.togglePlaylist(),
+            stats: () => this.openStats(),
+            setup: () => this.openSetup()
+        };
+        Object.entries(AnalysisUI.commandKeys()).forEach(([id, k]) => {
+            if (k) commands[k] = run[id];
+        });
         const command = commands[key] || commands[lower];
         if (command) {
             command();
@@ -895,10 +920,10 @@ class AnalysisUI {
             team.addEventListener('change', () => this.change(an => an.updateEvent(event.id, { teamId: team.value })));
             row.appendChild(team);
             const who = event.players.length ? event.players.map(k => a.playerLabel(k)).join(', ') : 'Players';
-            row.appendChild(this.smallButton('person', who, 'analysis-involved-btn', () => this.pickInvolved(), 'P'));
-            row.appendChild(this.smallButton('sticky_note_2', event.note || 'Note', 'analysis-note-btn', () => this.editNote(), 'N'));
+            row.appendChild(this.smallButton('person', who, 'analysis-involved-btn', () => this.pickInvolved(), AnalysisUI.keyOf('involved')));
+            row.appendChild(this.smallButton('sticky_note_2', event.note || 'Note', 'analysis-note-btn', () => this.editNote(), AnalysisUI.keyOf('note')));
         }
-        row.appendChild(this.smallButton('my_location', 'Move here', 'analysis-move', () => this.moveSelected(), 'M'));
+        row.appendChild(this.smallButton('my_location', 'Move here', 'analysis-move', () => this.moveSelected(), AnalysisUI.keyOf('move')));
         row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
     }
 
@@ -1001,20 +1026,10 @@ class AnalysisUI {
             ...a.groups.filter(g => g.endKey).map(g => [g.endKey.toUpperCase(), `End the ${g.name} phase`]),
             ['Event key', 'The event now, for the first team (your own, first in Setup)'],
             ['Shift + event key', 'The same event for the other team (e.g. a goal against). Touch: hold the button.'],
-            ['S', 'Change: players out and in'],
-            ['C', 'Lineup from now (Shift+C: from the start)'],
-            ['P', 'Players involved in the selected event'],
-            ['N', 'Note on the selected event'],
-            ['M', 'Move the selected event here'],
+            ...AnalysisUI.COMMANDS.map(([id, , text]) => [AnalysisUI.keyOf(id) || '—', text]),
             ['Delete', 'Delete the selected event or change'],
             ['Esc', 'Stop playing scenes / unselect'],
             ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
-            ['J', 'Jump to: the events (pick types), freeze moments'],
-            ['Z', 'Zoom the bars in (Shift+Z: out). Also Ctrl + mouse wheel.'],
-            ['E', 'Filter & Export'],
-            ['L', 'Play the scenes of the filter'],
-            ['I', 'Stats'],
-            ['G', 'Setup: teams, players, types, keys'],
             ['Ctrl+S / Ctrl+O', 'Save to a file / load a file'],
             ['In a player picker', 'Type a number + Enter. Enter alone: done. T: other team.']
         ];
@@ -1035,6 +1050,7 @@ class AnalysisUI {
 
     openSetup() {
         this.setup = JSON.parse(JSON.stringify(this.analysis.setup()));
+        this.keys = AnalysisUI.commandKeys(); // the Studio keys, for all videos
         this.renderSetup();
         this.setupDialog.classList.add('active');
     }
@@ -1050,7 +1066,20 @@ class AnalysisUI {
             <h3 class="analysis-setup-title">Bars, event types and keys</h3>
             <small class="form-hint">A phase bar has one phase at a time: it lasts until the next one. An event bar has single moments. Key: press a key in the field. Before / after: seconds for the export; empty: the default from Settings → Editor. Ask who: after the key, pick the players (scorer, fouler). Opposite: the same phase seen by the other team (Offense ↔ Defense), for the filter.</small>
             <div class="analysis-setup-groups"></div>
-            <button type="button" class="btn btn-secondary btn-small analysis-add-group"><span class="material-icons">add</span>Bar</button>`;
+            <button type="button" class="btn btn-secondary btn-small analysis-add-group"><span class="material-icons">add</span>Bar</button>
+            <h3 class="analysis-setup-title">Studio keys</h3>
+            <small class="form-hint">For all videos. Click a field and press a key; Delete: no key (use the button).</small>
+            <div class="analysis-setup-keys"></div>`;
+        const keyRows = box.querySelector('.analysis-setup-keys');
+        AnalysisUI.COMMANDS.forEach(([id, , text]) => {
+            const label = document.createElement('label');
+            label.className = 'analysis-setup-key';
+            label.innerHTML = '<input type="text" class="analysis-key analysis-commandkey"><span></span>';
+            label.dataset.command = id;
+            label.querySelector('span').textContent = text;
+            this.bindKey(label.querySelector('input'), this.keys[id], v => { this.keys[id] = v; });
+            keyRows.appendChild(label);
+        });
 
         const teams = box.querySelector('.analysis-setup-teams');
         s.teams.forEach((team, i) => {
@@ -1177,15 +1206,41 @@ class AnalysisUI {
         });
     }
 
-    /** Keys of the setup: none reserved, none twice. The problem as text, or null. */
-    static keyProblem(setup) {
+    /** The Studio keys now: { id: key or null }. Changed ones from Setup, else the default. */
+    static commandKeys() {
+        const saved = JSON.parse(localStorage.getItem(AnalysisUI.KEYS_KEY) || '{}');
+        return Object.fromEntries(AnalysisUI.COMMANDS.map(([id, key]) => [id, id in saved ? saved[id] : key]));
+    }
+
+    /** Key of a Studio command, as shown ("E"), or '' when it has none. */
+    static keyOf(id) {
+        const key = AnalysisUI.commandKeys()[id];
+        return key ? key.toUpperCase() : '';
+    }
+
+    /** Button titles with the Studio keys now, e.g. "Stats (I)". */
+    static showKeys() {
+        Object.entries(AnalysisUI.KEY_TITLES).forEach(([buttonId, id]) => {
+            const button = document.getElementById(buttonId);
+            const key = AnalysisUI.keyOf(id);
+            button.title = button.title.replace(/ \([^)]*\)$/, '') + (key ? ` (${key})` : '');
+        });
+    }
+
+    /**
+     * Keys of the setup and the Studio keys: none of the fixed ones, none
+     * twice. The problem as text, or null.
+     */
+    static keyProblem(setup, commands = AnalysisUI.commandKeys()) {
+        const studio = AnalysisUI.COMMANDS.filter(([id]) => commands[id]).map(([id, , text]) => [commands[id], `Studio: ${text}`]);
         const keys = [
+            ...studio,
             ...setup.types.filter(t => t.key).map(t => [t.key, t.name]),
             ...setup.groups.filter(g => g.kind === 'phase' && g.endKey).map(g => [g.endKey, `End of ${g.name}`])
         ];
         const seen = new Map();
         for (const [key, name] of keys) {
-            if (AnalysisUI.RESERVED.includes(key)) return `The key ${key.toUpperCase()} (${name}) is used by the Studio. Please pick another one.`;
+            if (AnalysisUI.FIXED.includes(key)) return `The key ${key.toUpperCase()} (${name}) is used by the Studio. Please pick another one.`;
             if (seen.has(key)) return `The key ${key.toUpperCase()} is used twice: ${seen.get(key)} and ${name}.`;
             seen.set(key, name);
         }
@@ -1193,7 +1248,7 @@ class AnalysisUI {
     }
 
     async saveSetup() {
-        const problem = AnalysisUI.keyProblem(this.setup);
+        const problem = AnalysisUI.keyProblem(this.setup, this.keys);
         if (problem) {
             await Modal.alert(problem, { title: 'Keys' });
             return;
@@ -1202,6 +1257,8 @@ class AnalysisUI {
         const next = new Analysis({ ...this.setup, events: a.events, lineups: a.lineups, filter: a.filter });
         const lost = (a.events.length - next.events.length) + (a.lineups.length - next.lineups.length);
         if (lost > 0 && !(await Modal.confirm(`${lost} event${lost === 1 ? '' : 's'} or court change${lost === 1 ? '' : 's'} use a removed team, bar or type. Remove them?`, { ok: 'Remove', danger: true }))) return;
+        localStorage.setItem(AnalysisUI.KEYS_KEY, JSON.stringify(this.keys));
+        AnalysisUI.showKeys();
         this.change(() => { this.analysis = next; });
         this.closeDialog(this.setupDialog);
         this.app.showToast('Setup saved');

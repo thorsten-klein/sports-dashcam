@@ -712,10 +712,19 @@ test.describe('Studio', () => {
         await bar.locator('.analysis-add-type').click();
         await bar.locator('.analysis-setup-type').nth(1).locator('.analysis-opposite').selectOption({ label: 'Shot' });
         await bar.locator('.analysis-setup-type').nth(1).locator('.analysis-remove').click();
-        await bar.locator('.analysis-endkey').press('s'); // reserved
+        await bar.locator('.analysis-endkey').press(','); // a fixed key
         await page.locator('#analysisSetupSave').click();
-        await expect(page.locator('#modalMessage')).toHaveText('The key S (End of Chances) is used by the Studio. Please pick another one.');
+        await expect(page.locator('#modalMessage')).toHaveText('The key , (End of Chances) is used by the Studio. Please pick another one.');
         await page.locator('#modalOk').click();
+        await bar.locator('.analysis-endkey').press('s'); // a Studio key
+        await page.locator('#analysisSetupSave').click();
+        await expect(page.locator('#modalMessage')).toHaveText('The key S is used twice: Studio: Change: players out and in and End of Chances.');
+        await page.locator('#modalOk').click();
+        // Studio keys: Stats on K; Note: none
+        const studioKey = (id) => box.locator(`.analysis-setup-key[data-command="${id}"] input`);
+        await expect(studioKey('stats')).toHaveValue('I');
+        await studioKey('stats').press('k');
+        await studioKey('note').press('Delete');
         await bar.locator('.analysis-endkey').press('q'); // twice
         await page.locator('#analysisSetupSave').click();
         await expect(page.locator('#modalMessage')).toHaveText('The key Q is used twice: Shot and End of Chances.');
@@ -732,6 +741,24 @@ test.describe('Studio', () => {
         await toast(page, 'Setup saved');
         await expect(page.locator('#analysisCourt .analysis-label')).toHaveText([/^Lions/]); // Team 3: nobody on the court, no row
         await expect(page.locator('#analysisButtons [data-type]').last()).toContainText('Shot');
+        // The new Studio keys: K opens Stats, I does nothing; shown in titles and help
+        await expect(page.locator('#analysisStatsBtn')).toHaveAttribute('title', 'Stats: phases, events, players (K)');
+        await page.keyboard.press('i');
+        await expect(page.locator('#analysisStatsDialog')).not.toHaveClass(/active/);
+        await page.keyboard.press('k');
+        await expect(page.locator('#analysisStatsDialog')).toHaveClass(/active/);
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('?');
+        await expect(page.locator('#analysisHelpContent tr', { hasText: 'Note on the selected event' }).locator('kbd')).toHaveText('—');
+        await expect(page.locator('#analysisHelpContent tr', { hasText: 'Stats' }).first().locator('kbd')).toHaveText('K');
+        await page.keyboard.press('Escape');
+        // No key: the title has none
+        await page.evaluate(() => {
+            localStorage.setItem('sportsDashcam_analysisKeys', JSON.stringify({ stats: null }));
+            AnalysisUI.showKeys();
+        });
+        await expect(page.locator('#analysisStatsBtn')).toHaveAttribute('title', 'Stats: phases, events, players');
+        await page.evaluate(() => localStorage.removeItem('sportsDashcam_analysisKeys'));
         // The key of the new type works
         await page.keyboard.press('q');
         await page.keyboard.press('Escape');

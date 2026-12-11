@@ -5844,3 +5844,21 @@ span.analysis-player {
 .analysis-panel-resizer {
     display: none;
 }
+
+/* Setup: the Studio keys, a key field and what it does */
+.analysis-setup-keys {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 6px 12px;
+}
+
+.analysis-setup-key {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+}
+
+.analysis-setup-key .analysis-key {
+    flex: 0 0 auto;
+}
