@@ -20,6 +20,7 @@ class AnalysisUI {
     static MAX_RESULTS = 200; // rows in the result list
     static MAX_UNDO = 200;
     static PART_GAP_MS = 5000; // parts of a match: at most this far apart
+    static HOLD_MS = 500; // a button held this long: the other team
     /** Keys with a fixed meaning in the Studio: not for event types. */
     static RESERVED = [' ', 't', 'p', 's', 'c', 'n', 'm', 'e', 'l', 'i', 'g', ',', '.', '+', '-', '=', '?'];
 
@@ -416,9 +417,9 @@ class AnalysisUI {
                 button.style.setProperty('--type-color', type.color);
                 button.innerHTML = AnalysisUI.kbd(type.key);
                 button.append(type.name);
-                button.title = `${type.name}: now${type.key ? ` (key ${type.key.toUpperCase()})` : ''}`;
+                button.title = `${type.name}: now${type.key ? ` (key ${type.key.toUpperCase()})` : ''}. Hold: for the other team.`;
                 button.classList.toggle('active', current !== null && current.typeId === type.id);
-                button.addEventListener('click', () => this.addEvent(type.id));
+                this.holdable(button, () => this.addEvent(type.id), (time) => this.addEvent(type.id, time, this.otherTeam()));
                 row.appendChild(button);
             });
             if (group.kind === 'phase') {
@@ -433,6 +434,30 @@ class AnalysisUI {
                 row.appendChild(end);
             }
             this.buttons.appendChild(row);
+        });
+    }
+
+    /**
+     * A tap: `tap()`. Held down: `hold(time)` (the time when the finger went
+     * down), and no tap after it. For touch screens: no Shift key there.
+     */
+    holdable(button, tap, hold) {
+        let timer = null;
+        let held = false;
+        const stop = () => clearTimeout(timer);
+        button.addEventListener('pointerdown', () => {
+            const time = this.time;
+            held = false;
+            timer = setTimeout(() => {
+                held = true;
+                hold(time);
+            }, AnalysisUI.HOLD_MS);
+        });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(name => button.addEventListener(name, stop));
+        button.addEventListener('contextmenu', (e) => e.preventDefault()); // a long touch: no menu
+        button.addEventListener('click', () => {
+            if (!held) tap();
+            held = false;
         });
     }
 
@@ -721,7 +746,7 @@ class AnalysisUI {
             ['↑ ↓', 'The event before / after: select it and go there'],
             ...a.types.filter(t => t.key).map(t => [t.key.toUpperCase(), `${t.name} (${a.group(t.groupId).name})${t.ask ? ', then who' : ''}`]),
             ...a.groups.filter(g => g.endKey).map(g => [g.endKey.toUpperCase(), `End the ${g.name} phase`]),
-            ['Shift + event key', 'The same event for the other team (e.g. a goal against)'],
+            ['Shift + event key', 'The same event for the other team (e.g. a goal against). Touch: hold the button.'],
             ['T', 'Next team (Shift+T: the one before)'],
             ['S', 'Change: players out and in'],
             ['C', 'Lineup from now (Shift+C: from the start)'],

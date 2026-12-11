@@ -311,6 +311,26 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisButtons [data-end-group="phases"]')).toBeDisabled();
         expect(await events(page)).toEqual(['offense/team-b@0', 'foul/team-b@6[team-a:2,team-b:4]', 'end@10']);
 
+        // Hold a button: for the other team. The time is when the finger went down.
+        await page.locator('#analysisTeamPick [data-team="team-a"]').click();
+        const hold = async (selector, ms) => {
+            const button = await page.locator(selector).elementHandle(); // the same one, even when drawn again
+            await button.dispatchEvent('pointerdown');
+            await page.waitForTimeout(ms);
+            await button.dispatchEvent('pointerup');
+            await button.dispatchEvent('click');
+        };
+        await hold('#analysisButtons [data-type="standard"]', 700);
+        expect((await events(page)).filter(e => e.startsWith('standard'))).toEqual(['standard/team-b@10']);
+        // Held on the phase that goes on for Team B: nothing new, and no tap after it
+        await seek(page, 3);
+        await hold('#analysisButtons [data-type="offense"]', 700);
+        await toast(page, 'Already Offense');
+        await page.locator('#analysisButtons [data-type="standard"]').dispatchEvent('contextmenu');
+        await page.keyboard.press('Control+z');
+        expect((await events(page)).filter(e => e.startsWith('standard') || e.startsWith('offense'))).toEqual(['offense/team-b@0']);
+        await page.locator('#analysisTeamPick [data-team="team-b"]').click();
+        await seek(page, 10);
         // A change by tapping: Team A, 2 out, 5 in
         await page.locator('#analysisCourt [data-team="team-a"] .analysis-sub-btn').click();
         await page.locator('#analysisPickerBody [data-kind="out"] [data-player="2"]').click();
