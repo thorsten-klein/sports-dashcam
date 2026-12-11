@@ -384,19 +384,34 @@
                                 </div>
                                 <!-- Studio: set events and who is on the court. Every button has a key (? shows them). -->
                                 <div class="analysis-panel studio-only" id="analysisPanel">
-                                    <div class="analysis-transport">
-                                        <button type="button" class="analysis-tool" data-jump="-5" title="5 s back (Shift+←)"><span class="material-icons">replay_5</span></button>
-                                        <button type="button" class="analysis-tool" data-jump="-1" title="1 s back (←)">−1s</button>
-                                        <button type="button" class="analysis-tool" data-jump="1" title="1 s forward (→)">+1s</button>
-                                        <button type="button" class="analysis-tool" data-jump="5" title="5 s forward (Shift+→)"><span class="material-icons">forward_5</span></button>
-                                        <span class="analysis-speed">
+                                    <!-- One row of small tools: jump, speed, undo, and what to do with the events -->
+                                    <div class="analysis-toolbar">
+                                        <div class="analysis-tool-group">
+                                            <button type="button" class="analysis-tool" data-jump="-5" title="5 s back (Shift+←)"><span class="material-icons">replay_5</span></button>
+                                            <button type="button" class="analysis-tool" data-jump="-1" title="1 s back (←)">−1s</button>
+                                            <button type="button" class="analysis-tool" data-jump="1" title="1 s forward (→)">+1s</button>
+                                            <button type="button" class="analysis-tool" data-jump="5" title="5 s forward (Shift+→)"><span class="material-icons">forward_5</span></button>
+                                        </div>
+                                        <div class="analysis-tool-group analysis-speed">
                                             <button type="button" class="analysis-tool" id="analysisSlower" title="Slower (−)">−</button>
-                                            <span id="analysisSpeedValue">1.0×</span>
+                                            <span id="analysisSpeedValue" title="Play speed">1.0×</span>
                                             <button type="button" class="analysis-tool" id="analysisFaster" title="Faster (+)">+</button>
-                                        </span>
-                                        <button type="button" class="analysis-tool" id="analysisUndo" title="Undo (Ctrl+Z)"><span class="material-icons">undo</span></button>
-                                        <button type="button" class="analysis-tool" id="analysisRedo" title="Redo (Ctrl+Y)"><span class="material-icons">redo</span></button>
-                                        <button type="button" class="analysis-tool" id="analysisHelpBtn" title="All keys (?)"><span class="material-icons">keyboard</span></button>
+                                        </div>
+                                        <div class="analysis-tool-group">
+                                            <button type="button" class="analysis-tool" id="analysisUndo" title="Undo (Ctrl+Z)"><span class="material-icons">undo</span></button>
+                                            <button type="button" class="analysis-tool" id="analysisRedo" title="Redo (Ctrl+Y)"><span class="material-icons">redo</span></button>
+                                        </div>
+                                        <div class="analysis-tool-group">
+                                            <button type="button" class="analysis-tool analysis-tool-primary" id="analysisFilterBtn" title="Filter &amp; Export: pick scenes by events and players, then export them (E)"><span class="material-icons">filter_alt</span>Export</button>
+                                            <button type="button" class="analysis-tool" id="analysisPlayBtn" title="Play the scenes of the filter one after another (L)"><span class="material-icons">playlist_play</span></button>
+                                            <button type="button" class="analysis-tool" id="analysisStatsBtn" title="Stats: phases, events, players (I)"><span class="material-icons">bar_chart</span></button>
+                                            <button type="button" class="analysis-tool" id="analysisSetupBtn" title="Setup: teams, players, bars, event types and keys (G)"><span class="material-icons">tune</span></button>
+                                            <button type="button" class="analysis-tool" id="analysisSaveBtn" title="Save the analysis to a file, e.g. to send it (Ctrl+S)"><span class="material-icons">download</span></button>
+                                            <button type="button" class="analysis-tool" id="analysisLoadBtn" title="Load an analysis file (Ctrl+O)"><span class="material-icons">upload_file</span></button>
+                                            <input type="file" id="analysisLoadInput" accept=".json,application/json" hidden>
+                                            <button type="button" class="analysis-tool hidden" id="analysisJoinBtn" title="This match is in several parts: join them into one video"><span class="material-icons">merge</span>Join parts</button>
+                                            <button type="button" class="analysis-tool" id="analysisHelpBtn" title="All keys (?)"><span class="material-icons">keyboard</span></button>
+                                        </div>
                                     </div>
                                     <div class="analysis-marking">
                                         <div class="analysis-row" id="analysisTeamPick"></div>
@@ -404,37 +419,6 @@
                                     </div>
                                     <div class="analysis-court" id="analysisCourt"></div>
                                     <div class="analysis-selected hidden" id="analysisSelected"></div>
-                                    <div class="analysis-actions">
-                                        <button class="btn btn-primary btn-small" id="analysisFilterBtn" title="Pick scenes by events and players, then export them (E)">
-                                            <span class="material-icons">filter_alt</span>
-                                            Filter &amp; Export <kbd>E</kbd>
-                                        </button>
-                                        <button class="btn btn-secondary btn-small" id="analysisPlayBtn" title="Play the scenes of the filter one after another (L)">
-                                            <span class="material-icons">playlist_play</span>
-                                            Play scenes <kbd>L</kbd>
-                                        </button>
-                                        <button class="btn btn-secondary btn-small" id="analysisStatsBtn" title="Numbers: phases, events, players (I)">
-                                            <span class="material-icons">bar_chart</span>
-                                            Stats <kbd>I</kbd>
-                                        </button>
-                                        <button class="btn btn-secondary btn-small" id="analysisSetupBtn" title="Teams, players, bars, event types and keys (G)">
-                                            <span class="material-icons">tune</span>
-                                            Setup <kbd>G</kbd>
-                                        </button>
-                                        <button class="btn btn-secondary btn-small" id="analysisSaveBtn" title="Save the analysis to a file, e.g. to send it (Ctrl+S)">
-                                            <span class="material-icons">download</span>
-                                            Save file
-                                        </button>
-                                        <button class="btn btn-secondary btn-small" id="analysisLoadBtn" title="Load an analysis file (Ctrl+O)">
-                                            <span class="material-icons">upload_file</span>
-                                            Load file
-                                        </button>
-                                        <input type="file" id="analysisLoadInput" accept=".json,application/json" hidden>
-                                        <button class="btn btn-secondary btn-small hidden" id="analysisJoinBtn" title="This match is in several parts: join them into one video">
-                                            <span class="material-icons">merge</span>
-                                            Join match parts
-                                        </button>
-                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -489,6 +473,7 @@
             </div>
             <div class="dialog-content">
                 <div class="analysis-filter" id="analysisFilterTree"></div>
+                <small class="form-hint">Lists the events (goals, fouls, ...). Phases only when the filter asks for one, e.g. "Event type is Defense".</small>
                 <div class="analysis-results">
                     <div class="analysis-results-summary" id="analysisResultsSummary"></div>
                     <div class="analysis-results-list" id="analysisResultsList"></div>

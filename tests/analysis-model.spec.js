@@ -227,6 +227,14 @@ test.describe('Analysis model', () => {
                 any: match({ op: 'any', items: [c('type', 'goal'), c('type', 'foul')] }),
                 one: match({ op: 'one', items: [c('group', 'events'), c('team', 'team-a')] }),
                 not: match({ op: 'all', not: true, items: [c('group', 'phases')] }),
+                wants: [
+                    a.wantsPhases(Analysis.emptyFilter()),
+                    a.wantsPhases({ op: 'all', items: [c('type', 'goal'), c('player', '7', { team: 'team-a' })] }),
+                    a.wantsPhases({ op: 'any', items: [c('type', 'goal'), { op: 'all', items: [c('type', 'defense')] }] }),
+                    a.wantsPhases({ op: 'all', items: [c('group', 'phases')] }),
+                    a.wantsPhases({ op: 'all', items: [c('group', 'events')] }),
+                    a.wantsPhases({ op: 'all', items: [c('group', 'gone'), c('type', 'gone')] })
+                ],
                 notCond: match({ op: 'all', items: [c('group', 'events', { not: true }), c('team', 'team-a')] })
             };
         });
@@ -253,6 +261,7 @@ test.describe('Analysis model', () => {
         expect(r.any).toBe('goal,foul');
         expect(r.one).toBe('standard,offense,transition-offense,foul');
         expect(r.not).toBe('standard,goal,foul');
+        expect(r.wants).toEqual([false, false, true, true, false, false]);
         expect(r.notCond).toBe('offense,transition-offense');
     });
 

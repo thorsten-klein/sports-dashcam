@@ -395,6 +395,18 @@ class Analysis {
         return { op: 'all', not: false, items: [] };
     }
 
+    /**
+     * Does the filter ask for phases? (A condition on a phase type or a
+     * phase bar.) If not, only the moments (goals, fouls, ...) are listed:
+     * all phases together are just the whole match.
+     */
+    wantsPhases(node) {
+        if (node.items) return node.items.some(item => this.wantsPhases(item));
+        if (node.field === 'group') return this.group(node.value)?.kind === 'phase';
+        if (node.field === 'type') return this.group(this.type(node.value)?.groupId)?.kind === 'phase';
+        return false;
+    }
+
     /** Does a scene match the filter? (As marked, or as the other team sees it.) */
     static matches(node, scene) {
         return scene.views.some(view => Analysis.test(node, scene, view));

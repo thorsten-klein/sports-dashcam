@@ -387,7 +387,7 @@ class AnalysisUI {
 
     renderTeamPick() {
         const a = this.analysis;
-        this.teamPick.innerHTML = '<span class="analysis-label">Team <kbd>T</kbd></span>';
+        this.teamPick.innerHTML = '';
         [...a.teams, { id: null, name: 'None', color: 'transparent' }].forEach(team => {
             const button = document.createElement('button');
             button.type = 'button';
@@ -395,6 +395,7 @@ class AnalysisUI {
             button.dataset.team = team.id || '';
             button.style.setProperty('--team-color', team.color);
             button.textContent = team.name;
+            button.title = `Team for new events: ${team.name} (T: next team)`;
             button.classList.toggle('active', this.currentTeam() === team.id);
             button.addEventListener('click', () => this.setTeam(team.id));
             this.teamPick.appendChild(button);
@@ -491,8 +492,8 @@ class AnalysisUI {
                 chip.title = p.name || `#${p.number}`;
                 row.appendChild(chip);
             });
-            row.appendChild(this.smallButton('swap_horiz', 'Change', 'analysis-sub-btn', () => this.substitution(team.id), 'S'));
-            row.appendChild(this.smallButton('groups', 'Lineup', 'analysis-lineup-btn', () => this.lineup(team.id), 'C'));
+            row.appendChild(this.smallButton('swap_horiz', `Change: players of ${team.name} out and in`, 'analysis-sub-btn analysis-icon-btn', () => this.substitution(team.id), 'S'));
+            row.appendChild(this.smallButton('groups', `Lineup of ${team.name} from now`, 'analysis-lineup-btn analysis-icon-btn', () => this.lineup(team.id), 'C'));
             this.court.appendChild(row);
         });
     }
@@ -735,6 +736,7 @@ class AnalysisUI {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `btn btn-secondary btn-small ${className}`;
+        button.title = key ? `${text} (${key})` : text;
         button.innerHTML = `<span class="material-icons">${icon}</span>`;
         const label = document.createElement('span');
         label.className = 'analysis-btn-text';
@@ -1185,10 +1187,12 @@ class AnalysisUI {
         this.app.showToast(`Filter "${name}" deleted`);
     }
 
-    /** The scenes that match the filter. */
+    /** The scenes that match the filter. Phases only if the filter asks for them. */
     matching() {
+        const filter = this.analysis.filter;
+        const phases = this.analysis.wantsPhases(filter);
         return this.analysis.scenes(this.editor.player.duration, this.defaults())
-            .filter(scene => Analysis.matches(this.analysis.filter, scene));
+            .filter(scene => (phases || scene.group.kind !== 'phase') && Analysis.matches(filter, scene));
     }
 
     /** What to export: one job for all scenes, or one per player. */

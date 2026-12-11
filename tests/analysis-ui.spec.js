@@ -557,7 +557,7 @@ test.describe('Studio', () => {
         });
         await page.keyboard.press('e');
         const tree = page.locator('#analysisFilterTree');
-        await expect(page.locator('#analysisResultsSummary')).toHaveText('4 events match · 1 scene · 0:38.00 in all');
+        await expect(page.locator('#analysisResultsSummary')).toHaveText('2 events match · 2 scenes · 0:24.00 in all');
         // One condition: type is Goal
         await tree.locator('.analysis-add-condition').click();
         await tree.locator('.analysis-value').selectOption('goal');
@@ -567,6 +567,8 @@ test.describe('Studio', () => {
         const field = tree.locator('.analysis-field');
         await field.selectOption('group');
         await tree.locator('.analysis-value').selectOption('phases');
+        // A phase bar asked for: the phases are listed
+        await expect(page.locator('#analysisResultsSummary')).toHaveText('2 events match · 1 scene · 0:38.00 in all');
         await field.selectOption('team');
         await tree.locator('.analysis-value').selectOption('');
         await field.selectOption('note');
@@ -580,7 +582,7 @@ test.describe('Studio', () => {
         await expect(tree.locator('.analysis-value option')).toHaveCount(0);
         await tree.locator('.analysis-value-team').selectOption('team-a');
         await field.selectOption('player');
-        await expect(page.locator('#analysisResultsSummary')).toContainText('4 events match'); // #7 always on the court
+        await expect(page.locator('#analysisResultsSummary')).toContainText('2 events match'); // #7 always on the court; no phases asked
         // NOT on the condition, a group with OR, NOT on the group, XOR, remove
         await tree.locator('.analysis-fcond .analysis-not').click();
         await expect(page.locator('#analysisResultsSummary')).toContainText('0 events match');
@@ -594,7 +596,7 @@ test.describe('Studio', () => {
         await inner.locator('.analysis-op').selectOption('all');
         await expect(page.locator('#analysisResultsSummary')).toContainText('0 events match');
         await inner.locator('.analysis-fhead .analysis-not').click();
-        await expect(page.locator('#analysisResultsSummary')).toContainText('4 events match');
+        await expect(page.locator('#analysisResultsSummary')).toContainText('2 events match');
         await tree.locator('.analysis-op').first().selectOption('one');
         await inner.locator('.analysis-fhead .analysis-fremove').click();
         await expect(tree.locator('.analysis-fgroup')).toHaveCount(1);
@@ -609,7 +611,7 @@ test.describe('Studio', () => {
         await page.locator('#modalOk').click();
         await toast(page, 'Filter "Goals" saved');
         await page.locator('#analysisClearFilter').click();
-        await expect(page.locator('#analysisResultsSummary')).toContainText('4 events match');
+        await expect(page.locator('#analysisResultsSummary')).toContainText('2 events match');
         await page.locator('#analysisSavedFilters').selectOption('Goals');
         await expect(page.locator('#analysisResultsSummary')).toContainText('1 event match');
         await page.locator('#analysisSavedFilters').selectOption('');

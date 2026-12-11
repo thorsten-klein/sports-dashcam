@@ -5599,3 +5599,97 @@ span.analysis-player {
 .editor-main.studio .editor-control-actions .btn .material-icons {
     font-size: 20px;
 }
+
+/* Studio panel: compact.
+   The toolbar: small icon buttons in groups; the tooltips tell the keys. */
+.analysis-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+
+.analysis-tool-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.analysis-toolbar .analysis-tool {
+    min-width: 34px;
+    height: 32px;
+    padding: 0 6px;
+    gap: 4px;
+}
+
+.analysis-tool-primary {
+    padding: 0 10px;
+    border-color: var(--primary-color);
+    background: var(--primary-color);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+/* Labels: a small line above their buttons (the buttons get the whole width) */
+.analysis-panel .analysis-group > .analysis-label,
+.analysis-panel .analysis-team-court > .analysis-label {
+    flex-basis: 100%;
+    min-width: 0;
+    margin-bottom: -2px;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.analysis-panel .analysis-buttons,
+.analysis-panel .analysis-court,
+.analysis-panel .analysis-marking {
+    gap: 6px;
+}
+
+.analysis-panel .analysis-team-btn {
+    padding: 4px 12px;
+    font-size: 13px;
+}
+
+/* Who is on the court: numbers and two icon buttons */
+.analysis-icon-btn .analysis-btn-text {
+    display: none;
+}
+
+.analysis-panel .analysis-icon-btn {
+    min-width: 34px;
+    height: 30px;
+    padding: 0 6px;
+    gap: 2px;
+}
+
+.analysis-panel .analysis-team-court .analysis-player {
+    min-width: 28px;
+    height: 26px;
+    font-size: 12px;
+}
+
+/* Tablets: still easy to tap, but not huge */
+@media (pointer: coarse) {
+    .analysis-type-btn {
+        min-height: 42px;
+        padding: 6px 12px;
+        font-size: 14px;
+    }
+
+    .analysis-toolbar .analysis-tool {
+        min-width: 40px;
+        height: 40px;
+    }
+
+    .analysis-panel .analysis-team-btn,
+    .analysis-panel .analysis-icon-btn {
+        min-height: 40px;
+    }
+
+    .analysis-panel .btn-small {
+        min-height: 40px;
+    }
+}
