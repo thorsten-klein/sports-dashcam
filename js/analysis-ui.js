@@ -59,9 +59,7 @@ class AnalysisUI {
             this.setZoom(e.deltaY < 0 ? this.zoom * 2 : this.zoom / 2, e.clientX - box.left);
         }, { passive: false });
         // The bar names stay at the left while the bars scroll
-        this.lanesScroll.addEventListener('scroll', () => {
-            this.lanes.style.setProperty('--scroll', `${this.lanesScroll.scrollLeft}px`);
-        });
+        this.lanesScroll.addEventListener('scroll', () => this.keepLabels());
         this.buttons = $('analysisButtons');
         this.court = $('analysisCourt');
         this.selectedRow = $('analysisSelected');
@@ -321,9 +319,11 @@ class AnalysisUI {
             this.playhead.className = 'analysis-playhead';
             this.lanes.appendChild(this.playhead);
         }
-        const at = this.headPercent();
-        this.playhead.style.left = `${at}%`;
-        this.follow(at);
+        // On a whole pixel: the bars scroll by whole pixels, so nothing shakes
+        const width = this.lanes.offsetWidth;
+        const x = Math.round((this.headPercent() / 100) * width);
+        this.playhead.style.left = `${(x / width) * 100}%`;
+        this.follow(x);
     }
 
     /**
@@ -346,14 +346,20 @@ class AnalysisUI {
         view.scrollLeft = part * this.lanes.offsetWidth - viewX;
     }
 
-    /** Zoomed in: the playhead stays in the middle, and the bars move. */
-    follow(at) {
-        const moved = at !== this.followAt;
-        this.followAt = at;
+    /** The bar names stay at the left of the view. */
+    keepLabels() {
+        this.lanes.style.setProperty('--scroll', `${this.lanesScroll.scrollLeft}px`);
+    }
+
+    /** Zoomed in: the playhead (at pixel x) stays in the middle, and the bars move. */
+    follow(x) {
+        const moved = x !== this.followAt;
+        this.followAt = x;
         const view = this.lanesScroll;
-        const x = (at / 100) * this.lanes.offsetWidth;
+        if (!moved || this.zoom === 1) return;
         // The browser stops the scrolling at both ends: there the playhead moves
-        if (moved && this.zoom > 1) view.scrollLeft = x - view.clientWidth / 2;
+        view.scrollLeft = x - Math.round(view.clientWidth / 2);
+        this.keepLabels(); // now, not one frame later in the scroll event
     }
 
     /** A mark on a bar: a button that selects its event (and goes there). */
