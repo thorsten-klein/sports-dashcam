@@ -451,21 +451,19 @@ test.describe('Studio', () => {
             const bar = window.sportsDashcamApp.editorUI.seekBar;
             return Number(bar.value) / Number(bar.max);
         });
-        // Not on the playhead: nothing
-        await page.mouse.move(box.x + box.width / 2, y);
-        await page.mouse.down();
-        await page.mouse.up();
-        expect(await time(page)).toBe(0);
-        // Drag it to the middle
+        // A click on an empty place: the playhead goes there
+        await page.mouse.click(box.x + box.width / 2, y);
+        await expect.poll(share).toBeCloseTo(0.5, 1);
+        // Drag it to three quarters
         const grab = async () => {
             const head = await page.locator('#analysisLanes .analysis-playhead').boundingBox();
             await page.mouse.move(head.x + head.width / 2, y);
             await page.mouse.down();
         };
         await grab();
-        await page.mouse.move(box.x + box.width / 2, y);
+        await page.mouse.move(box.x + box.width * 0.75, y);
         await page.mouse.up();
-        expect(await share()).toBeCloseTo(0.5, 1);
+        expect(await share()).toBeCloseTo(0.75, 1);
         expect(await time(page)).toBeGreaterThan(0);
         // Zoomed in: at the edges the bars scroll; a cancel keeps the place
         await page.keyboard.press('z');

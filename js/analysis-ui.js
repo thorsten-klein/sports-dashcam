@@ -367,7 +367,7 @@ class AnalysisUI {
     /**
      * Drag the playhead on the bars, like the seek bar: the picture follows,
      * and it plays on after if it played. At the edge of a zoomed view the
-     * bars scroll.
+     * bars scroll. A click on an empty place moves it there.
      */
     watchPlayhead() {
         const view = this.lanesScroll;
@@ -403,6 +403,11 @@ class AnalysisUI {
         };
         view.addEventListener('pointerup', end);
         view.addEventListener('pointercancel', end);
+        // A click on an empty place: the playhead goes there (a mark selects its event)
+        view.addEventListener('click', (e) => {
+            if (e.target.closest('button, .analysis-playhead')) return;
+            editor.seekShown(shownAt(e));
+        });
     }
 
     /** The bar names stay at the left of the view. */
