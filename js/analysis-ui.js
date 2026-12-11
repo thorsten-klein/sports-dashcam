@@ -347,7 +347,10 @@ class AnalysisUI {
         this.zoom = next;
         this.lanes.style.width = `${next * 100}%`;
         document.getElementById('analysisZoomValue').textContent = `${next}×`;
-        view.scrollLeft = part * this.lanes.offsetWidth - viewX;
+        this.lanesWidth = this.lanes.offsetWidth;
+        this.lanes.style.setProperty('--lanes-width', `${this.lanesWidth}px`);
+        view.scrollLeft = part * this.lanesWidth - viewX;
+        this.keepLabels();
     }
 
     /** The bar names stay at the left of the view. */
