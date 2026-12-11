@@ -252,7 +252,11 @@ test.describe('Studio', () => {
         // Typing in a field: not for the Studio
         await page.keyboard.press('i');
         await page.locator('#analysisStatsClose').click();
-        await page.locator('#editorSpeed').focus();
+        // (a field outside a dialog: the Editor's speed list, hidden in the Studio)
+        await page.evaluate(() => {
+            document.querySelector('.editor-speed').style.display = 'flex';
+            document.getElementById('editorSpeed').focus();
+        });
         await page.keyboard.press('ArrowLeft');
         expect((await events(page)).length).toBe(5);
 

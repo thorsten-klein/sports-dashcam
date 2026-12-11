@@ -5485,3 +5485,29 @@ span.analysis-player {
         display: none; /* no keyboard: no key hints */
     }
 }
+
+/* Studio: one speed control (the Studio's own − 1.0× +) */
+.editor-main.studio .editor-speed {
+    display: none;
+}
+
+/* Studio on a big screen: the team and event buttons stay at the
+   bottom of the screen, so a coach can mark without scrolling */
+.analysis-marking {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+@media (min-width: 700px) and (min-height: 600px) {
+    .analysis-marking {
+        position: sticky;
+        bottom: 0;
+        z-index: 3;
+        margin: 0 -8px;
+        padding: 8px;
+        border-top: 1px solid var(--outline);
+        background: var(--surface);
+        box-shadow: 0 -6px 12px rgba(0, 0, 0, 0.35);
+    }
+}
