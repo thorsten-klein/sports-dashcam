@@ -5593,24 +5593,8 @@ span.analysis-player {
     }
 }
 
-/* Studio: fewer rows above and below the video.
-   The drawing tools: one row, swipe or scroll for more. */
-.editor-main.studio .editor-tools {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-}
-
-.editor-main.studio .editor-tools::-webkit-scrollbar {
-    display: none;
-}
-
-.editor-main.studio .editor-tools-drawing,
-.editor-main.studio .editor-tools-actions {
-    flex-wrap: nowrap;
-    flex-shrink: 0;
-}
-
+/* Studio: the drawing tools and the actions wrap to the next row when
+   there is no room, so every button stays in view. */
 .editor-main.studio .editor-tools-drawing > *,
 .editor-main.studio .editor-tools-actions > * {
     flex-shrink: 0;
