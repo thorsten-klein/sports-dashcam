@@ -5530,7 +5530,8 @@ span.analysis-player {
     .editor-main.studio {
         flex: 1 1 auto;
         display: grid;
-        grid-template-columns: minmax(0, 1fr) clamp(300px, 30vw, 440px);
+        /* --panel-width: set by dragging the line at the left of the panel */
+        grid-template-columns: minmax(0, 1fr) var(--panel-width, clamp(300px, 30vw, 440px));
         grid-template-rows: auto auto minmax(160px, 1fr) auto auto auto;
         /* Named areas: a hidden part (the title in fullscreen) moves nothing */
         grid-template-areas:
@@ -5552,6 +5553,23 @@ span.analysis-player {
 
     .editor-main.studio .editor-stage-area {
         height: auto;
+    }
+
+    /* The line at the left of the panel: drag it for a wider or narrower panel */
+    .editor-main.studio > .analysis-panel-resizer {
+        display: block;
+        grid-area: panel;
+        justify-self: start;
+        width: 12px;
+        margin-left: -6px;
+        cursor: col-resize;
+        touch-action: none;
+        z-index: 2;
+    }
+
+    .editor-main.studio > .analysis-panel-resizer:hover,
+    .editor-main.studio > .analysis-panel-resizer.dragging {
+        background: linear-gradient(90deg, transparent 4px, var(--primary) 4px, var(--primary) 8px, transparent 8px);
     }
 
     .editor-main.studio > .analysis-panel {
@@ -5833,5 +5851,10 @@ span.analysis-player {
 /* Jump, speed and zoom in the player row: only in the Studio (this rule
    comes after the toolbar rules, which would show them) */
 .editor-main:not(.studio) .analysis-time-tools {
+    display: none;
+}
+
+/* Only on wide screens, in the Studio (see the media rule above) */
+.analysis-panel-resizer {
     display: none;
 }

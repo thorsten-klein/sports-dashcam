@@ -487,6 +487,45 @@ test.describe('Studio', () => {
         await page.evaluate(() => { window.sportsDashcamApp.editorUI.drag = null; });
     });
 
+    test('the panel: drag its left line for its width; kept; double-click: normal', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 900 });
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        const handle = page.locator('#analysisPanelResizer');
+        const width = async () => Math.round((await page.locator('#analysisPanel').boundingBox()).width);
+        const saved = () => page.evaluate(() => localStorage.getItem('sportsDashcam_analysisPanelWidth'));
+        const normal = await width();
+        const drag = async (toX) => {
+            const h = await handle.boundingBox();
+            await page.mouse.move(h.x + h.width / 2, h.y + 40); // not pressed yet: nothing
+            await page.mouse.down();
+            await page.mouse.move(toX, h.y + 40);
+            await page.mouse.up();
+        };
+        const h = await handle.boundingBox();
+        await drag(h.x + h.width / 2 - 100);
+        expect(await width()).toBeGreaterThan(normal + 80);
+        // Not wider than the video side allows, not narrower than 240 px
+        const main = await page.locator('#editorMain').boundingBox();
+        await drag(main.x + 5);
+        expect(Number(await saved())).toBe(Math.round(main.width - 400));
+        await drag(main.x + main.width - 5);
+        expect(await saved()).toBe('240');
+        // A cancel ends the drag
+        await handle.dispatchEvent('pointercancel');
+        await expect(handle).not.toHaveClass(/dragging/);
+        // Kept for next time; double-click: back to normal
+        const kept = await page.evaluate(() => {
+            localStorage.setItem('sportsDashcam_analysisPanelWidth', '500');
+            window.sportsDashcamApp.editorUI.analysis.watchPanelWidth();
+            return document.getElementById('editorMain').style.getPropertyValue('--panel-width');
+        });
+        expect(kept).toBe('500px');
+        await handle.dblclick();
+        expect(await saved()).toBeNull();
+        expect(await width()).toBe(normal);
+    });
+
     test('touch: buttons for everything', async ({ page }) => {
         test.setTimeout(60000);
         await addMjpegVideo(page);

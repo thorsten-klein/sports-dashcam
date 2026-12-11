@@ -22,7 +22,10 @@ class AnalysisUI {
     static HOLD_MS = 500; // a button held this long: the other team
     static MAX_ZOOM = 32; // the bars: at most 32 times as wide
     static LOOK_MS = 1500; // scrolled by hand while playing: the view stays this long
-    static EDGE_PX = 24; // dragging the playhead this near the edge: the bars scroll
+    static EDGE_PX = 24;
+    static PANEL_KEY = 'sportsDashcam_analysisPanelWidth';
+    static PANEL_MIN = 240; // px: the panel at least this wide
+    static VIDEO_MIN = 400; // px: the video side keeps at least this // dragging the playhead this near the edge: the bars scroll
     /** Keys with a fixed meaning in the Studio: not for event types. */
     static RESERVED = [' ', 'p', 's', 'c', 'n', 'm', 'e', 'l', 'i', 'g', 'j', 'z', ',', '.', '+', '-', '=', '?'];
 
@@ -71,6 +74,7 @@ class AnalysisUI {
         // The bar names stay at the left while the bars scroll
         this.lanesScroll.addEventListener('scroll', () => this.keepLabels());
         this.watchPlayhead();
+        this.watchPanelWidth();
         this.buttons = $('analysisButtons');
         this.court = $('analysisCourt');
         this.selectedRow = $('analysisSelected');
@@ -407,6 +411,43 @@ class AnalysisUI {
         view.addEventListener('click', (e) => {
             if (e.target.closest('button, .analysis-playhead')) return;
             editor.seekShown(shownAt(e));
+        });
+    }
+
+    /** Drag the line at the left of the panel: its width. Kept for next time. */
+    watchPanelWidth() {
+        const handle = document.getElementById('analysisPanelResizer');
+        const main = this.editor.main;
+        const set = (width) => {
+            if (width === null) main.style.removeProperty('--panel-width');
+            else main.style.setProperty('--panel-width', `${width}px`);
+        };
+        const saved = Number(localStorage.getItem(AnalysisUI.PANEL_KEY));
+        set(saved > 0 ? saved : null);
+        let dragging = false;
+        handle.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            handle.setPointerCapture(e.pointerId);
+            handle.classList.add('dragging');
+            dragging = true;
+        });
+        handle.addEventListener('pointermove', (e) => {
+            if (!dragging) return;
+            const box = main.getBoundingClientRect();
+            const max = Math.max(AnalysisUI.PANEL_MIN, box.width - AnalysisUI.VIDEO_MIN);
+            const width = Math.round(Math.min(max, Math.max(AnalysisUI.PANEL_MIN, box.right - e.clientX)));
+            set(width);
+            localStorage.setItem(AnalysisUI.PANEL_KEY, width);
+        });
+        const end = () => {
+            dragging = false;
+            handle.classList.remove('dragging');
+        };
+        handle.addEventListener('pointerup', end);
+        handle.addEventListener('pointercancel', end);
+        handle.addEventListener('dblclick', () => {
+            localStorage.removeItem(AnalysisUI.PANEL_KEY);
+            set(null);
         });
     }
 
