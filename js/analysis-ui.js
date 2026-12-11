@@ -1226,31 +1226,41 @@ class AnalysisUI {
         const add = document.createElement('div');
         add.className = 'analysis-fadd';
         add.appendChild(this.smallButton('add', 'Condition', 'analysis-add-condition', () => {
-            node.items.push(this.conditionFor('type'));
+            node.items.push(this.conditionFor('event'));
             this.filterChanged(true);
         }));
         add.appendChild(this.smallButton('playlist_add', 'Group', 'analysis-add-fgroup', () => {
-            node.items.push({ op: 'any', not: false, items: [this.conditionFor('type')] });
+            node.items.push({ op: 'any', not: false, items: [this.conditionFor('event')] });
             this.filterChanged(true);
         }));
         box.appendChild(add);
         return box;
     }
 
-    /** A new condition of a field, with the first value that fits. */
+    /** 'phase' for a type of a phase bar, else 'event'. */
+    kindOf(typeId) {
+        const a = this.analysis;
+        return a.group(a.type(typeId)?.groupId)?.kind === 'phase' ? 'phase' : 'event';
+    }
+
+    /**
+     * A new condition of a field, with the first value that fits. The
+     * fields 'event' and 'phase' are both a condition on the type.
+     */
     conditionFor(field) {
         const a = this.analysis;
         const team = a.teams[0];
         const player = team && team.players[0] ? team.players[0].number : '';
+        const first = (kind) => a.types.find(t => this.kindOf(t.id) === kind)?.id;
         const values = {
-            type: a.types[0]?.id,
-            group: a.groups[0]?.id,
+            event: first('event'),
+            phase: first('phase'),
             team: team?.id,
             player,
             involved: player,
             note: ''
         };
-        const node = { field, value: values[field] || '', not: false };
+        const node = { field: field === 'event' || field === 'phase' ? 'type' : field, value: values[field] || '', not: false };
         if (field === 'player' || field === 'involved') node.team = team?.id || '';
         return node;
     }
@@ -1263,9 +1273,12 @@ class AnalysisUI {
         row.appendChild(this.notButton(node));
         const field = document.createElement('select');
         field.className = 'analysis-field';
-        [['type', 'Event type is'], ['group', 'Event is in bar'], ['team', 'Team of the event is'],
-            ['involved', 'Player involved'], ['player', 'Player on the court'], ['note', 'Has a note']]
-            .forEach(([value, text]) => field.add(new Option(text, value, false, node.field === value)));
+        // A type: shown as "Event is" or "Phase is"
+        const shown = node.field === 'type' ? this.kindOf(node.value) : node.field;
+        const fields = [['event', 'Event is'], ['phase', 'Phase is'], ['team', 'Team of the event is'],
+            ['involved', 'Player involved'], ['player', 'Player on the court'], ['note', 'Has a note']];
+        if (node.field === 'group') fields.push(['group', 'Event is in bar']); // from an older saved filter
+        fields.forEach(([value, text]) => field.add(new Option(text, value, false, shown === value)));
         field.addEventListener('change', () => {
             const not = node.not;
             Object.keys(node).forEach(k => delete node[k]);
@@ -1278,7 +1291,7 @@ class AnalysisUI {
             const value = document.createElement('select');
             value.className = 'analysis-value';
             if (node.field === 'type') {
-                a.groups.forEach(group => {
+                a.groups.filter(group => (group.kind === 'phase' ? 'phase' : 'event') === shown).forEach(group => {
                     const optgroup = document.createElement('optgroup');
                     optgroup.label = group.name;
                     a.typesOf(group.id).forEach(t => optgroup.appendChild(new Option(t.name, t.id, false, t.id === node.value)));

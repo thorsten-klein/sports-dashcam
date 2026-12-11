@@ -736,10 +736,29 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisResultsList .analysis-result')).toHaveText(['0:15.00  Goal · Team A · #7 Tom — Top']);
         // Every kind of field
         const field = tree.locator('.analysis-field');
-        await field.selectOption('group');
-        await tree.locator('.analysis-value').selectOption('phases');
-        // A phase bar asked for: the phases are listed
-        await expect(page.locator('#analysisResultsSummary')).toHaveText('2 events match · 1 scene · 0:38.00 in all');
+        await expect(field.locator('option')).toHaveText(['Event is', 'Phase is', 'Team of the event is', 'Player involved', 'Player on the court', 'Has a note']);
+        await expect(field).toHaveValue('event');
+        await expect(tree.locator('.analysis-value option')).toHaveText(['Standard', 'Foul', 'Goal']);
+        // A phase asked for: the phases are listed
+        await field.selectOption('phase');
+        await expect(tree.locator('.analysis-value option')).toHaveText(['Offense', 'Defense', 'Transition Offense', 'Transition Defense']);
+        await tree.locator('.analysis-value').selectOption('defense');
+        await expect(page.locator('#analysisResultsSummary')).toContainText('1 event match · 1 scene');
+        await field.selectOption('event');
+        await expect(tree.locator('.analysis-value')).toHaveValue('standard');
+        // An older saved filter: "in bar" still shows; a removed type: as an event
+        const shown = await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            const keep = ui.analysis.filter;
+            ui.analysis.filter = { op: 'all', not: false, items: [{ field: 'group', value: 'phases', not: false }, { field: 'type', value: 'gone', not: false }] };
+            ui.filterChanged(true);
+            const fields = [...document.querySelectorAll('#analysisFilterTree .analysis-field')].map(f => f.value);
+            const bar = document.querySelector('#analysisFilterTree .analysis-value').value;
+            ui.analysis.filter = keep;
+            ui.filterChanged(true);
+            return [fields, bar];
+        });
+        expect(shown).toEqual([['group', 'event'], 'phases']);
         await field.selectOption('team');
         await tree.locator('.analysis-value').selectOption('');
         await field.selectOption('note');
