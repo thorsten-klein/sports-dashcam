@@ -90,7 +90,7 @@ class SettingsController {
         this.viewAngleInput = document.getElementById('editorViewAngle');
         this.freezeInput = document.getElementById('editorFreezeSeconds');
         this.lineWidthInput = document.getElementById('editorLineWidth');
-        this.analysisInputs = ['analysisMomentPre', 'analysisMomentPost', 'analysisPhasePre', 'analysisPhasePost']
+        this.analysisInputs = ['analysisMomentPre', 'analysisMomentPost', 'analysisPhasePre', 'analysisPhasePost', 'analysisReaction']
             .map(id => document.getElementById(id));
         // Developer tab
         this.debugInput = document.getElementById('debugMode');
@@ -174,6 +174,7 @@ class SettingsController {
             analysisMomentPost: 2,
             analysisPhasePre: 0,
             analysisPhasePost: 0,
+            analysisReaction: 1, // seconds: marked this much earlier while playing
             labels: [], // project labels: to pick, also before a video has them
             // Developer
             debug: false, // live fullscreen shows measurements (LiveStats)

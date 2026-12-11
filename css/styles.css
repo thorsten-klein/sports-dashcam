@@ -5511,3 +5511,91 @@ span.analysis-player {
         box-shadow: 0 -6px 12px rgba(0, 0, 0, 0.35);
     }
 }
+
+/* Studio: room for the video.
+   Narrow screens: the video keeps a good size, the page scrolls (the
+   event buttons stay at the bottom). */
+.editor-main.studio {
+    flex: 0 0 auto;
+}
+
+.editor-main.studio .editor-stage-area {
+    flex: 0 0 auto;
+    height: min(55vh, 60vw);
+}
+
+/* Wide screens (laptop, tablet across): two columns. Left the video with
+   its bars and buttons, as high as the screen allows; right the Studio panel. */
+@media (min-width: 1000px) and (orientation: landscape) {
+    .editor-main.studio {
+        flex: 1 1 auto;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) clamp(300px, 30vw, 440px);
+        grid-template-rows: auto auto minmax(160px, 1fr) auto auto auto;
+        column-gap: 16px;
+    }
+
+    .editor-main.studio > * {
+        grid-column: 1;
+    }
+
+    .editor-main.studio .editor-stage-area {
+        height: auto;
+    }
+
+    .editor-main.studio > .analysis-panel {
+        grid-column: 2;
+        grid-row: 1 / -1;
+        min-height: 0;
+        overflow-y: auto;
+        margin-top: 0;
+        padding: 0 0 0 16px;
+        border-top: none;
+        border-left: 1px solid var(--outline);
+    }
+
+    /* The whole panel is in view: no need to keep the buttons at the bottom */
+    .editor-main.studio .analysis-marking {
+        position: static;
+        margin: 0;
+        padding: 0;
+        border-top: none;
+        background: none;
+        box-shadow: none;
+    }
+}
+
+/* Studio: fewer rows above and below the video.
+   The drawing tools: one row, swipe or scroll for more. */
+.editor-main.studio .editor-tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.editor-main.studio .editor-tools::-webkit-scrollbar {
+    display: none;
+}
+
+.editor-main.studio .editor-tools-drawing,
+.editor-main.studio .editor-tools-actions {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+}
+
+.editor-main.studio .editor-tools-drawing > *,
+.editor-main.studio .editor-tools-actions > * {
+    flex-shrink: 0;
+}
+
+/* The Editor's buttons (jump, export frame, export video): icons only.
+   Their titles tell what they do. */
+.editor-main.studio .editor-control-actions .btn {
+    gap: 0;
+    padding: 0 10px;
+    font-size: 0;
+}
+
+.editor-main.studio .editor-control-actions .btn .material-icons {
+    font-size: 20px;
+}

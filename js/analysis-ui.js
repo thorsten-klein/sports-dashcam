@@ -198,6 +198,15 @@ class AnalysisUI {
 
     get time() { return this.editor.player.time; }
 
+    /**
+     * The time for a new mark. While playing, the key comes a little after
+     * the moment (reaction time): that much earlier. Paused: this frame.
+     */
+    get markTime() {
+        const player = this.editor.player;
+        return player.playing ? Math.max(0, player.time - this.app.settings.analysisReaction) : player.time;
+    }
+
     get studio() { return this.editor.main.classList.contains('studio'); }
 
     /** Seconds before / after from the settings, for types without their own. */
@@ -446,7 +455,7 @@ class AnalysisUI {
         let held = false;
         const stop = () => clearTimeout(timer);
         button.addEventListener('pointerdown', () => {
-            const time = this.time;
+            const time = this.markTime;
             held = false;
             timer = setTimeout(() => {
                 held = true;
@@ -497,7 +506,7 @@ class AnalysisUI {
     }
 
     /** Set an event of this type now (for the picked team). Asks who, if the type says so. */
-    async addEvent(typeId, time = this.time, teamId = this.currentTeam()) {
+    async addEvent(typeId, time = this.markTime, teamId = this.currentTeam()) {
         const a = this.analysis;
         const type = a.type(typeId);
         const group = a.group(type.groupId);
@@ -513,7 +522,7 @@ class AnalysisUI {
         if (type.ask) await this.pickInvolved();
     }
 
-    endPhase(groupId, time = this.time) {
+    endPhase(groupId, time = this.markTime) {
         if (!this.analysis.phaseAt(groupId, time)) return;
         const event = this.change(a => a.endPhase(groupId, time));
         this.selected = { eventId: event.id };
@@ -521,7 +530,7 @@ class AnalysisUI {
     }
 
     /** A substitution for a team (default: the picked one), at the time the key was pressed. */
-    async substitution(teamId = this.currentTeam(), time = this.time) {
+    async substitution(teamId = this.currentTeam(), time = this.markTime) {
         const result = await this.picker.open({ mode: 'sub', title: `Change at ${EditorUI.clock(time)}`, analysis: this.analysis, teamId, time });
         if (!result || (result.out.length === 0 && result.into.length === 0)) return;
         this.change(a => a.substitute(result.teamId, time, result.out, result.into));
@@ -531,7 +540,7 @@ class AnalysisUI {
 
     /** Who is on the court from now (or from the start: `fromStart`). */
     async lineup(teamId = this.currentTeam(), fromStart = false) {
-        const time = fromStart ? 0 : this.time;
+        const time = fromStart ? 0 : this.markTime;
         const title = fromStart ? 'Lineup at the start' : `Lineup from ${EditorUI.clock(time)}`;
         const result = await this.picker.open({ mode: 'lineup', title, analysis: this.analysis, teamId, time });
         if (!result) return;
@@ -565,7 +574,7 @@ class AnalysisUI {
 
     moveSelected() {
         const event = this.selectedEvent();
-        if (event) this.change(a => a.updateEvent(event.id, { time: this.time }));
+        if (event) this.change(a => a.updateEvent(event.id, { time: this.markTime }));
     }
 
     deleteSelected() {
@@ -632,7 +641,7 @@ class AnalysisUI {
         const digit = /^(Digit|Numpad)[0-9]$/.test(e.code) ? e.code.slice(-1) : lower;
         const base = e.shiftKey ? this.analysis.keyAction(digit) : null;
         if (base && base.type) {
-            this.addEvent(base.type.id, this.time, this.otherTeam());
+            this.addEvent(base.type.id, this.markTime, this.otherTeam());
             return true;
         }
         const action = this.analysis.keyAction(key);

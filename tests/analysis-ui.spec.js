@@ -280,6 +280,33 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisLanes .analysis-phase')).toHaveCount(2);
     });
 
+    test('while playing: marks are set earlier by the reaction time (Settings)', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => {
+            window.sportsDashcamApp.settings.analysisReaction = 2;
+            window.sportsDashcamApp.editorUI.seek(10);
+            window.sportsDashcamApp.editorUI.togglePlay();
+        });
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.playing)).toBe(true);
+        const marked = await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            const now = ui.time;
+            ui.addEvent('standard');
+            return now - ui.analysis.events[0].time;
+        });
+        expect(marked).toBeCloseTo(2, 5);
+        // Near the start: not before 0
+        const start = await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            window.sportsDashcamApp.settings.analysisReaction = 99;
+            ui.addEvent('foul');
+            window.sportsDashcamApp.editorUI.pause();
+            return ui.analysis.events[0].time;
+        });
+        expect(start).toBe(0);
+    });
+
     test('touch: buttons for everything', async ({ page }) => {
         test.setTimeout(60000);
         await addMjpegVideo(page);
