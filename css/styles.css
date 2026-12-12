@@ -5779,6 +5779,21 @@ span.analysis-player {
     overflow-y: auto;
 }
 
+.analysis-jump-list .analysis-result {
+    white-space: pre-wrap;
+}
+
+/* The phase an event is in, behind its text */
+.analysis-jump-phase {
+    display: inline-block;
+    margin-left: 10px;
+    padding: 0 8px;
+    border: 1px solid var(--phase-color);
+    border-radius: 10px;
+    color: var(--on-surface-variant);
+    font-size: 12px;
+}
+
 /* Studio: jump and speed sit in the player row, next to play */
 .editor-main.studio .analysis-time-tools {
     display: flex;

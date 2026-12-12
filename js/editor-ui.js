@@ -756,9 +756,14 @@ class EditorUI {
     /** List of freeze moments: jump there, change the time, remove. */
     renderFreezes() {
         this.freezeList.innerHTML = '';
-        document.getElementById('editorJumpEmpty').classList.toggle('hidden', this.drawing.freezes.length > 0);
+        const all = this.drawing.freezes;
+        // In the Studio, the chips of "Jump to" filter them
+        const shown = this.player ? all.filter(f => this.analysis.jumpShowsFreeze(f.time)) : all;
+        const empty = document.getElementById('editorJumpEmpty');
+        empty.classList.toggle('hidden', shown.length > 0);
+        empty.textContent = all.length ? 'None for these types.' : 'No freeze moments yet. Draw on the video, or press F, to add one.';
         const now = this.player ? this.player.time : null;
-        this.drawing.freezes.forEach(freeze => {
+        shown.forEach(freeze => {
             const drawings = this.drawing.visible(freeze.time).length;
             const row = document.createElement('div');
             row.className = 'editor-freeze';

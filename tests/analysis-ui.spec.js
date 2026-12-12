@@ -323,32 +323,66 @@ test.describe('Studio', () => {
         });
         await page.locator('#editorJumpTo').click();
         const rows = page.locator('#analysisJump .analysis-result');
-        // All: events and phases in time order, no chips
-        await expect(rows).toHaveText([/Offense/, '0:05.00  Goal · Team A — Top', '0:10.00  Defense · Team A', '0:20.00  Foul · Team B']);
-        await expect(page.locator('.analysis-jump-chip')).toHaveCount(0);
-        // Phases: only phases, also the chips
+        const chip = (type) => page.locator(`.analysis-jump-chip[data-type="${type}"]`);
+        const freezeRows = page.locator('#editorFreezeList .editor-freeze');
+        const goal = '0:05.00  Goal · Team A — Top';
+        const defense = '0:10.00  Defense · Team A';
+        const foul = '0:20.00  Foul · Team B';
+        // Events: with the phase they are in
+        const goalIn = `${goal}Offense · Team A`;
+        const foulIn = `${foul}Defense · Team A`;
+        // All: events and phases in time order
+        await expect(rows).toHaveText([/Offense/, goal, defense, foul]);
+        // Each tab has all chips
+        const count = await page.locator('.analysis-jump-chip').count();
+        for (const name of ['event', 'phase', 'freeze', 'all']) {
+            await tab(name).click();
+            await expect(page.locator('.analysis-jump-chip')).toHaveCount(count);
+            await expect(chip('defense')).toBeVisible();
+            await expect(chip('foul')).toBeVisible();
+        }
+        // Phases: a phase type picked
         await tab('phase').click();
         await expect(tab('phase')).toHaveClass(/active/);
         await expect(freezes).toBeHidden();
-        await expect(rows).toHaveText([/Offense/, '0:10.00  Defense · Team A']);
-        await expect(page.locator('.analysis-jump-chip[data-type="foul"]')).toHaveCount(0);
-        await page.locator('.analysis-jump-chip[data-type="defense"]').click();
-        await expect(rows).toHaveText(['0:10.00  Defense · Team A']);
-        // Freeze Moments: only those
-        await tab('freeze').click();
-        await expect(page.locator('#analysisJump')).toBeHidden();
-        await expect(freezes).toBeVisible();
-        // Events: the phase picked does not count here. One on, off, nothing of a type, all
+        await expect(rows).toHaveText([/Offense/, defense]);
+        await chip('defense').click();
+        await expect(rows).toHaveText([defense]);
+        // The pick stays in the other tabs. Events: the ones in that phase
         await tab('event').click();
-        await expect(rows).toHaveText(['0:05.00  Goal · Team A — Top', '0:20.00  Foul · Team B']);
-        await page.locator('.analysis-jump-chip[data-type="foul"]').click();
-        await expect(rows).toHaveText(['0:20.00  Foul · Team B']);
-        await page.locator('.analysis-jump-chip[data-type="foul"]').click();
-        await expect(rows).toHaveCount(2);
-        await page.locator('.analysis-jump-chip[data-type="standard"]').click();
+        await expect(rows).toHaveText([foulIn]);
+        await tab('all').click();
+        await expect(rows).toHaveText([defense, foul]);
+        // Freeze Moments: the ones in that phase
+        await page.evaluate(() => {
+            const d = window.sportsDashcamApp.editorUI.drawing;
+            d.addFreeze(4);
+            d.addFreeze(15);
+        });
+        await tab('freeze').click();
+        await expect(rows).toHaveCount(0);
+        await expect(freezeRows).toHaveCount(1);
+        await chip('defense').click();
+        await expect(freezeRows).toHaveCount(2);
+        // Near an event of a type; none of a type
+        await chip('goal').click();
+        await expect(freezeRows).toHaveCount(1);
+        await chip('goal').click();
+        await chip('standard').click();
+        await expect(freezeRows).toHaveCount(0);
+        await expect(page.locator('#editorJumpEmpty')).toHaveText('None for these types.');
+        await tab('event').click();
         await expect(page.locator('#analysisJump')).toContainText('None of these yet.');
-        await page.locator('.analysis-jump-chip[data-type=""]').click();
-        await expect(rows).toHaveCount(2);
+        await chip('').click();
+        // Phases with an event of a type
+        await chip('goal').click();
+        await expect(rows).toHaveText([goalIn]);
+        await tab('phase').click();
+        await expect(rows).toHaveText([/Offense/]);
+        await chip('').click();
+        await tab('event').click();
+        await expect(rows).toHaveText([goalIn, foulIn]);
+        await expect(page.locator('.analysis-jump-phase')).toHaveText(['Offense · Team A', 'Defense · Team A']);
         // A row: goes there, selects the event
         await rows.last().click();
         await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
