@@ -103,8 +103,9 @@ test.describe('Remote control: gamepads', () => {
         // Here (a tag button): no device. Twice in the same second: a double trigger, once.
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            await app.tagAllRecordingCameras('C');
-            await app.tagAllRecordingCameras('C');
+            const at = Date.now(); // one time for both: the clock may go to the next second in between
+            await app.tagAllRecordingCameras('C', at);
+            await app.tagAllRecordingCameras('C', at);
         });
         await expect.poll(() => tags(page)).toEqual([
             { label: 'A', camera: 'Field', by: 'Pad 1' },
