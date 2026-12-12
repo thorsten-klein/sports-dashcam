@@ -346,7 +346,7 @@ test.describe('Studio', () => {
         expect(await off(ids[1])).toEqual([]);
     });
 
-    test('Move to current time: only while the marker is away from the selected event', async ({ page }) => {
+    test('Move to current time: grey while the marker is at the selected event', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         const add = (time) => page.evaluate((time) => {
@@ -358,14 +358,14 @@ test.describe('Studio', () => {
         const button = page.locator('#analysisSelected .analysis-move');
         await add(5.4); // between two frames: the marker is at the nearest one
         await expect(page.locator('#analysisSelected .analysis-delete')).toBeVisible();
-        await expect(button).toBeHidden();
+        await expect(button).toBeDisabled();
         await seek(page, 7);
-        await expect(button).toBeVisible();
+        await expect(button).toBeEnabled();
         await expect(button).toContainText('Move to current time');
         await expect(button).toHaveAttribute('title', 'Move to current time: 0:07.00 (M)');
         await button.click();
         expect((await events(page))[0]).toBe('goal/team-a@7');
-        await expect(button).toBeHidden();
+        await expect(button).toBeDisabled();
         // No key for it
         await page.evaluate(() => localStorage.setItem('sportsDashcam_analysisKeys', JSON.stringify({ move: null })));
         await seek(page, 8);
@@ -375,9 +375,9 @@ test.describe('Studio', () => {
         await openStudio(page, 'fv_w');
         await add(1);
         await expect(page.locator('#analysisSelected .analysis-delete')).toBeVisible();
-        await expect(button).toBeHidden();
+        await expect(button).toBeDisabled();
         await seek(page, 0.5);
-        await expect(button).toBeVisible();
+        await expect(button).toBeEnabled();
     });
 
     test('Jump to: tabs for all, events, phases and freeze moments, chips to pick types; the Editor: only freeze moments', async ({ page }) => {

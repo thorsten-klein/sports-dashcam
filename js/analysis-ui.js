@@ -1009,13 +1009,12 @@ class AnalysisUI {
         row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
     }
 
-    /** "Move to current time" of the selected event: only while the marker is at another frame. */
+    /** "Move to current time" of the selected event: grey while the marker is at its frame. */
     showMove() {
         const event = this.selectedEvent();
         if (!event) return;
         const time = this.markTime;
-        const here = Math.abs(time - event.time) <= this.editor.player.frame / 2 + 0.001;
-        this.moveBtn.classList.toggle('hidden', here);
+        this.moveBtn.disabled = Math.abs(time - event.time) <= this.editor.player.frame / 2 + 0.001;
         const key = AnalysisUI.keyOf('move');
         this.moveBtn.title = `Move to current time: ${EditorUI.clock(time)}${key ? ` (${key})` : ''}`;
     }
