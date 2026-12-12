@@ -209,18 +209,10 @@ class FullVideoUI {
                         <span class="material-icons">open_in_full</span>
                         <span>Fullscreen Editor</span>
                     </button>
-                    <button class="tag-open-studio" title="Open in the Studio: events on a timeline">
-                        <span class="material-icons">analytics</span>
-                        <span>Open in Studio</span>
-                    </button>
                 </div>
             `;
 
-            // Open in the Studio or the Editor (switches to that tab)
-            item.querySelector('.tag-open-studio').addEventListener('click', async (e) => {
-                e.stopPropagation();
-                await this.app.editorUI.open(this.playerItem(video), { tab: 'studio' });
-            });
+            // Open in the Editor (switches to the Editor tab). The Studio: see Details.
             item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
                 e.stopPropagation();
                 await this.app.editorUI.open(this.playerItem(video));

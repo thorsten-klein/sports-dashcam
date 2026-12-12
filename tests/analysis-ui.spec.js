@@ -85,9 +85,12 @@ test.describe('Studio', () => {
     test('keyboard only: lineup, phases, goal with scorer, note, change, undo, keys', async ({ page }) => {
         test.setTimeout(60000);
         await addMjpegVideo(page);
-        // From the list of full videos
+        // From the details of a full video (the list has no Studio button)
         await page.locator('#fullVideosTab').click();
-        await page.locator('.tag-open-studio').first().click();
+        const item = page.locator('#fullVideosList .tag-item').first();
+        await expect(item).not.toContainText('Studio');
+        await item.locator('.tag-details').click();
+        await page.locator('#openInStudio').click();
         await expect(page.locator('#studioTab')).toHaveClass(/active/);
         await expect(page.locator('#analysisPanel')).toBeVisible();
         // The Studio speeds: 0.5x to 3x
