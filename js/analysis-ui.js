@@ -612,10 +612,10 @@ class AnalysisUI {
         const a = this.analysis;
         this.buttons.innerHTML = '';
         a.groups.forEach(group => {
-            const row = document.createElement('div');
-            row.className = 'analysis-group';
-            const name = document.createElement('span');
-            name.className = 'analysis-label';
+            const row = document.createElement('section');
+            row.className = 'analysis-section analysis-group';
+            const name = document.createElement('h3');
+            name.className = 'analysis-section-title';
             name.textContent = group.name;
             row.appendChild(name);
             // Only a phase bar has a phase going on now

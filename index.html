@@ -411,25 +411,38 @@
                                 <!-- Studio: set events and who is on the court. Every button has a key (? shows them). -->
                                 <div class="analysis-panel-resizer" id="analysisPanelResizer" title="Drag: width of the panel. Double-click: back to normal."></div>
                                 <div class="analysis-panel studio-only" id="analysisPanel">
-                                    <!-- One row of small tools: jump, speed, undo, and what to do with the events -->
-                                    <div class="analysis-toolbar">
+                                    <!-- Sections, each with a title -->
+                                    <section class="analysis-section">
+                                        <h3 class="analysis-section-title">Scenes</h3>
                                         <div class="analysis-tool-group">
                                             <button type="button" class="analysis-tool analysis-tool-primary" id="analysisFilterBtn" title="Filter &amp; Export: pick scenes by events and players, then export them (E)"><span class="material-icons">filter_alt</span>Filter</button>
-                                            <button type="button" class="analysis-tool" id="analysisPlayBtn" title="Play the scenes of the filter one after another (L)"><span class="material-icons">playlist_play</span></button>
-                                            <button type="button" class="analysis-tool" id="analysisStatsBtn" title="Stats: phases, events, players (I)"><span class="material-icons">bar_chart</span></button>
-                                            <button type="button" class="analysis-tool" id="analysisSetupBtn" title="Setup: teams, players, bars, event types and keys (G)"><span class="material-icons">tune</span></button>
-                                            <button type="button" class="analysis-tool" id="analysisSaveBtn" title="Save the analysis to a file, e.g. to send it (Ctrl+S)"><span class="material-icons">download</span></button>
-                                            <button type="button" class="analysis-tool" id="analysisLoadBtn" title="Load an analysis file (Ctrl+O)"><span class="material-icons">upload_file</span></button>
+                                            <button type="button" class="analysis-tool" id="analysisPlayBtn" title="Play the scenes of the filter one after another (L)"><span class="material-icons">playlist_play</span>Play scenes</button>
+                                            <button type="button" class="analysis-tool" id="analysisStatsBtn" title="Stats: phases, events, players (I)"><span class="material-icons">bar_chart</span>Stats</button>
+                                        </div>
+                                    </section>
+                                    <section class="analysis-section">
+                                        <h3 class="analysis-section-title">Setup and files</h3>
+                                        <div class="analysis-tool-group">
+                                            <button type="button" class="analysis-tool" id="analysisSetupBtn" title="Setup: teams, players, bars, event types and keys (G)"><span class="material-icons">tune</span>Setup</button>
+                                            <button type="button" class="analysis-tool" id="analysisHelpBtn" title="All keys (?)"><span class="material-icons">keyboard</span>Keys</button>
+                                            <button type="button" class="analysis-tool" id="analysisSaveBtn" title="Save the analysis to a file, e.g. to send it (Ctrl+S)"><span class="material-icons">download</span>Save</button>
+                                            <button type="button" class="analysis-tool" id="analysisLoadBtn" title="Load an analysis file (Ctrl+O)"><span class="material-icons">upload_file</span>Load</button>
                                             <input type="file" id="analysisLoadInput" accept=".json,application/json" hidden>
                                             <button type="button" class="analysis-tool hidden" id="analysisJoinBtn" title="This match is in several parts: join them into one video"><span class="material-icons">merge</span>Join parts</button>
-                                            <button type="button" class="analysis-tool" id="analysisHelpBtn" title="All keys (?)"><span class="material-icons">keyboard</span></button>
                                         </div>
-                                    </div>
+                                    </section>
+                                    <!-- A section for each bar: Phases, Events, ... -->
                                     <div class="analysis-marking">
                                         <div class="analysis-buttons" id="analysisButtons"></div>
                                     </div>
-                                    <div class="analysis-court" id="analysisCourt"></div>
-                                    <div class="analysis-selected hidden" id="analysisSelected"></div>
+                                    <section class="analysis-section">
+                                        <h3 class="analysis-section-title">On the court</h3>
+                                        <div class="analysis-court" id="analysisCourt"></div>
+                                    </section>
+                                    <section class="analysis-section">
+                                        <h3 class="analysis-section-title">Selected Element</h3>
+                                        <div class="analysis-selected hidden" id="analysisSelected"></div>
+                                    </section>
                                 </div>
                             </div>
                         </div>

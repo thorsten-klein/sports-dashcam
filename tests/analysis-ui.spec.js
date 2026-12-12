@@ -309,6 +309,18 @@ test.describe('Studio', () => {
         expect((await widths())[0]).toBeGreaterThan(1950); // the top bar: always
     });
 
+    test('the panel: sections with titles, every button has a text', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        const titles = page.locator('#analysisPanel .analysis-section-title:visible');
+        await expect(titles).toHaveText(['Scenes', 'Setup and files', 'Phases', 'Events', 'On the court']);
+        const texts = { Filter: 'Filter', Play: 'Play scenes', Stats: 'Stats', Setup: 'Setup', Help: 'Keys', Save: 'Save', Load: 'Load' };
+        for (const [id, text] of Object.entries(texts)) await expect(page.locator(`#analysis${id}Btn`)).toContainText(text);
+        // An event selected: a section for it
+        await page.locator('#analysisButtons [data-type="standard"]').click();
+        await expect(titles).toHaveText(['Scenes', 'Setup and files', 'Phases', 'Events', 'On the court', 'Selected Element']);
+    });
+
     test('Jump to: tabs for all, events, phases and freeze moments, chips to pick types; the Editor: only freeze moments', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');

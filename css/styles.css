@@ -5616,12 +5616,37 @@ span.analysis-player {
 }
 
 /* Studio panel: compact.
-   The toolbar: small icon buttons in groups; the tooltips tell the keys. */
-.analysis-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 12px;
+   Sections with a title; the tooltips of the buttons tell the keys. */
+.analysis-section {
+    padding: 8px 10px 10px;
+    border: 1px solid var(--outline);
+    border-radius: var(--border-radius-sm);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.analysis-section-title {
+    flex-basis: 100%;
+    margin: 0 0 6px;
+    color: var(--on-surface-variant);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/* The buttons of a bar have their own gap */
+.analysis-group > .analysis-section-title {
+    margin-bottom: 0;
+}
+
+/* Nothing selected: no section for it */
+.analysis-section:has(> .analysis-selected.hidden) {
+    display: none;
+}
+
+.analysis-section > .analysis-selected {
+    padding: 0;
+    background: none;
 }
 
 .analysis-tool-group {
@@ -5631,10 +5656,10 @@ span.analysis-player {
     gap: 4px;
 }
 
-.analysis-toolbar .analysis-tool {
+.analysis-panel .analysis-tool {
     min-width: 34px;
     height: 32px;
-    padding: 0 6px;
+    padding: 0 10px 0 8px;
     gap: 4px;
 }
 
@@ -5647,7 +5672,6 @@ span.analysis-player {
 }
 
 /* Labels: a small line above their buttons (the buttons get the whole width) */
-.analysis-panel .analysis-group > .analysis-label,
 .analysis-panel .analysis-team-court > .analysis-label {
     flex-basis: 100%;
     min-width: 0;
@@ -5689,7 +5713,7 @@ span.analysis-player {
         font-size: 14px;
     }
 
-    .analysis-toolbar .analysis-tool {
+    .analysis-panel .analysis-tool {
         min-width: 40px;
         height: 40px;
     }
