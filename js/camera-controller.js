@@ -1835,9 +1835,14 @@ class CameraController {
         if (!this.cardObserver) {
             this.cardObserver = new ResizeObserver(() => this.matchAddCardSize());
         }
-        this.cardObserver.disconnect();
+        // Observe a card only once: each new start reports its size again, so
+        // doing it in the callback went on forever (an error in each frame)
+        if (card !== this.observedCard) {
+            this.cardObserver.disconnect();
+            if (card) this.cardObserver.observe(card);
+            this.observedCard = card;
+        }
         if (!card) return;
-        this.cardObserver.observe(card);
         this.app.addCameraCard.style.height = `${card.offsetHeight}px`;
         this.app.addCameraCard.style.width = `${card.offsetWidth}px`;
     }
