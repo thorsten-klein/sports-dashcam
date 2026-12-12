@@ -900,6 +900,25 @@ class AnalysisUI {
         if (event) this.select({ eventId: event.id }, true);
     }
 
+    /** A line of a change: "Out" or "In", and its players. CSS: out red, in green. */
+    changedPlayers(kind, title, teamId, numbers) {
+        const line = document.createElement('div');
+        line.className = 'analysis-changed';
+        line.dataset.kind = kind;
+        const name = document.createElement('span');
+        name.className = 'analysis-changed-name';
+        name.textContent = title;
+        line.appendChild(name);
+        numbers.forEach(n => {
+            const player = document.createElement('span');
+            player.className = 'analysis-changed-player';
+            player.textContent = this.analysis.playerLabel(`${teamId}:${n}`);
+            line.appendChild(player);
+        });
+        if (numbers.length === 0) line.append('nobody');
+        return line;
+    }
+
     renderSelected() {
         const row = this.selectedRow;
         row.innerHTML = '';
@@ -911,6 +930,12 @@ class AnalysisUI {
             const text = document.createElement('span');
             text.textContent = `${a.team(lineup.teamId).name} on court from ${EditorUI.clock(lineup.time)}: ${this.players(lineup.teamId, lineup.players)}`;
             row.appendChild(text);
+            // Who went out and who came in (not for the first lineup)
+            const before = a.onCourt(lineup.teamId, lineup.time - Analysis.SAME_TIME / 2);
+            if (before.length) {
+                row.appendChild(this.changedPlayers('out', 'Out', lineup.teamId, before.filter(p => !lineup.players.includes(p))));
+                row.appendChild(this.changedPlayers('in', 'In', lineup.teamId, lineup.players.filter(p => !before.includes(p))));
+            }
             row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
             return;
         }

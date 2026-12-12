@@ -5048,6 +5048,37 @@ input[type="range"]::-moz-range-thumb {
     font-size: 13px;
 }
 
+/* A selected change: who went out (red) and who came in (green) */
+.analysis-changed {
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.analysis-changed[data-kind="out"] {
+    --change-color: #ef4444;
+}
+
+.analysis-changed[data-kind="in"] {
+    --change-color: #22c55e;
+}
+
+.analysis-changed-name {
+    min-width: 28px;
+    color: var(--change-color);
+    font-weight: 600;
+}
+
+.analysis-changed-player {
+    padding: 2px 10px;
+    border-radius: 12px;
+    background: var(--change-color);
+    color: #0b1120;
+    font-weight: 600;
+}
+
 .analysis-selected-time {
     font-variant-numeric: tabular-nums;
     color: var(--on-surface-variant);

@@ -918,6 +918,27 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisSelected .analysis-select-type')).toHaveValue('offense');
         await page.locator('#analysisLanes .analysis-change').nth(1).click();
         await expect(page.locator('#analysisSelected')).toContainText('Team A on court from 0:10.00: #1, #5');
+        // Who went out (red), who came in (green)
+        const changed = (kind) => page.locator(`#analysisSelected .analysis-changed[data-kind="${kind}"] .analysis-changed-player`);
+        await expect(changed('out')).toHaveText(['#2']);
+        await expect(changed('out')).toHaveCSS('background-color', 'rgb(239, 68, 68)');
+        await expect(changed('in')).toHaveText(['#5']);
+        await expect(changed('in')).toHaveCSS('background-color', 'rgb(34, 197, 94)');
+        // Only out: nobody came in. The first lineup: no change to show
+        const pickLineup = (time, players) => page.evaluate(([time, players]) => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            const lineup = ui.analysis.lineups.find(l => l.time === time);
+            const old = lineup.players;
+            if (players) lineup.players = players;
+            ui.selected = { teamId: 'team-a', time };
+            ui.renderSelected();
+            lineup.players = old;
+        }, [time, players]);
+        await pickLineup(10, ['1']);
+        await expect(page.locator('#analysisSelected .analysis-changed[data-kind="in"]')).toHaveText('Innobody');
+        await pickLineup(0);
+        await expect(page.locator('#analysisSelected .analysis-changed')).toHaveCount(0);
+        await pickLineup(10);
         await page.locator('#analysisSelected .analysis-delete').click();
         expect(await lineups(page)).toEqual(['team-a@0:1,2']);
         await page.locator('#editorUndo').click();
