@@ -51,6 +51,25 @@ class TagUI {
         });
     }
 
+    /**
+     * Make the thumbnails that are missing, one after the other. Not in the
+     * background: no pictures there. Also those that get missing meanwhile.
+     */
+    async fillThumbnails() {
+        if (document.hidden || this.filling) return;
+        this.filling = true;
+        const tried = new Set();
+        const missing = (item) => !item.thumbnail && !tried.has(item.id);
+        for (;;) {
+            const tag = this.tagManager.getAllTags().find(missing);
+            const item = tag || this.app.fullVideoManager.getAllFullVideos().find(v => missing(v) && !v.isRecording && v.type !== 'lost');
+            if (!item) break;
+            tried.add(item.id);
+            await this.generateMissingThumbnail(item, tag ? 'tag' : 'fullvideo');
+        }
+        this.filling = false;
+    }
+
     async generateMissingThumbnail(item, itemType) {
         try {
             // Determine the correct clip ID to use
