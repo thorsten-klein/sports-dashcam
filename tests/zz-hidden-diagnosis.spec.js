@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 
 // Temporary: a normal Chrome (no Playwright emulation), with the app in a tab in the background.
-for (const mode of ['visible', 'hidden']) {
+for (const mode of ['hidden']) {
     test(`diagnosis: ${mode}`, async ({ browserName }) => {
         test.skip(browserName !== 'chromium', 'Chrome only');
         test.setTimeout(120000);
@@ -74,7 +74,33 @@ for (const mode of ['visible', 'hidden']) {
                 await app.recordingController.toggleRecording(camera.id);
             });
             let other = null;
-            if (mode === 'hidden') other = await send('Target.createTarget', { url: 'about:blank' }).then(t => send('Target.activateTarget', { targetId: t.targetId }));
+            if (mode === 'hidden') {
+                other = [];
+                const state = async (name) => {
+                    await new Promise(r => setTimeout(r, 1500));
+                    const { windowId, bounds } = await send('Browser.getWindowForTarget', { targetId });
+                    const now = await run(() => document.visibilityState);
+                    other.push(`${name}: ${now} window ${windowId} ${bounds.windowState}`);
+                    return now === 'hidden';
+                };
+                const ways = {
+                    start: async () => {},
+                    tab: async () => {
+                        const t = await send('Target.createTarget', { url: 'http://localhost:8000/README.md', newWindow: false, background: false });
+                        other.push(`new tab: window ${(await send('Browser.getWindowForTarget', { targetId: t.targetId })).windowId}`);
+                        await send('Target.activateTarget', { targetId: t.targetId });
+                    },
+                    open: () => run(() => { window.open('http://localhost:8000/README.md'); }),
+                    minimize: async () => {
+                        const { windowId } = await send('Browser.getWindowForTarget', { targetId });
+                        await send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } });
+                    }
+                };
+                for (const [name, way] of Object.entries(ways)) {
+                    await way().catch(e => other.push(`${name}: ${e.message}`));
+                    if (await state(name)) break;
+                }
+            }
             await new Promise(r => setTimeout(r, 16000));
             const seen = await run(() => document.visibilityState);
             await send('Target.activateTarget', { targetId });
@@ -113,84 +139,5 @@ for (const mode of ['visible', 'hidden']) {
             child.kill('SIGKILL');
             screen.kill('SIGKILL');
         }
-    });
-}
-
-// Temporary: a phone camera (its own frames are stored), parts from the middle of the recording.
-for (const [codec, audio] of [['H264', true], ['VP8', true], ['H264', false], ['VP8', false]]) {
-    test(`diagnosis: phone ${codec}${audio ? ' with sound' : ''}`, async ({ page, browserName }) => {
-        test.skip(browserName !== 'chromium', 'Chrome only');
-        test.setTimeout(60000);
-        await page.goto('/');
-        await page.waitForFunction(() => window.sportsDashcamApp);
-        await page.evaluate(() => window.sportsDashcamApp.ready);
-        const out = await page.evaluate(async ({ codec, audio }) => {
-            const canvas = document.createElement('canvas');
-            canvas.width = 640; canvas.height = 360;
-            const ctx = canvas.getContext('2d');
-            let n = 0;
-            setInterval(() => { ctx.fillStyle = `hsl(${n++ * 7}, 80%, 50%)`; ctx.fillRect(0, 0, 640, 360); }, 33);
-            const stream = canvas.captureStream(30);
-            if (audio) {
-                const ac = new AudioContext();
-                const osc = ac.createOscillator();
-                const dest = ac.createMediaStreamDestination();
-                osc.connect(dest);
-                osc.start();
-                stream.addTrack(dest.stream.getAudioTracks()[0]);
-            }
-            const a = new RTCPeerConnection();
-            const b = new RTCPeerConnection();
-            a.onicecandidate = e => e.candidate && b.addIceCandidate(e.candidate);
-            b.onicecandidate = e => e.candidate && a.addIceCandidate(e.candidate);
-            stream.getTracks().forEach(t => a.addTrack(t, stream));
-            const tap = new PhoneTap(b);
-            const remote = new Promise(r => { b.ontrack = (e) => { tap.add(e.receiver); r(e.streams[0]); }; });
-            const offer = await a.createOffer();
-            offer.sdp = PhoneCamera.preferCodec(offer.sdp, codec);
-            await a.setLocalDescription(offer);
-            await b.setRemoteDescription(offer);
-            const answer = await b.createAnswer();
-            answer.sdp = PhoneCamera.preferCodec(answer.sdp, codec);
-            await b.setLocalDescription(answer);
-            await a.setRemoteDescription(answer);
-            const received = await remote;
-            const video = document.createElement('video');
-            video.muted = true;
-            video.srcObject = received;
-            await video.play();
-            await new Promise(r => setTimeout(r, 1000));
-            const app = window.sportsDashcamApp;
-            const rec = new TapRecorder(video, 'tapcam', app.settings, app.cacheManager, received, tap);
-            await rec.start();
-            await new Promise(r => setTimeout(r, 12000));
-            rec.stop();
-            await rec.stopped;
-            await rec.written;
-            const pieces = await app.cacheManager.getRecordingChunks('tapcam', 0, Date.now());
-            const lines = [`${pieces[0].mimeType} pieces ${pieces.length} keys ${pieces.filter(p => p.key).length}`];
-            const keys = pieces.map((p, i) => (p.key ? i : -1)).filter(i => i >= 0);
-            for (const i of keys) {
-                const blob = await VideoRecorder.buildVideo(pieces.slice(i, i + 3));
-                const url = await Utils.thumbnailFromVideoBlob(blob).catch(e => e.message);
-                let light = url;
-                if (url.startsWith('data:')) {
-                    const img = new Image();
-                    img.src = url;
-                    await img.decode();
-                    const c = document.createElement('canvas');
-                    c.width = 64; c.height = 36;
-                    c.getContext('2d').drawImage(img, 0, 0, 64, 36);
-                    const { data } = c.getContext('2d').getImageData(0, 0, 64, 36);
-                    let sum = 0;
-                    for (let k = 0; k < data.length; k += 4) sum += data[k] + data[k + 1] + data[k + 2];
-                    light = Math.round(sum / (64 * 36) / 3);
-                }
-                lines.push(`piece ${i} at ${pieces[i].timestamp - pieces[0].timestamp} ms, ${blob.size} bytes: ${light}`);
-            }
-            return lines;
-        }, { codec, audio });
-        console.log(`DIAGNOSIS {phone ${codec} ${audio}\n${out.join('\n')}\nDIAGNOSIS-END`);
-        for (const line of out.slice(1)) expect(Number(line.split(': ').pop()), line).toBeGreaterThan(40);
     });
 }
