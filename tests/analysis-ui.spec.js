@@ -455,9 +455,23 @@ test.describe('Studio', () => {
         await tab('event').click();
         await expect(rows).toHaveText([/Goal/, /Foul/]);
 
-        // On the court: all of them
+        // All of them: no event has both
+        await button.click();
+        await expect(picker.locator('[data-match="one"]')).toHaveClass(/active/);
+        await picker.locator('[data-match="all"]').click();
+        await page.locator('#analysisPickerOk').click();
+        await expect(button).toHaveText('Involved: #4 (Team A) and #7 (Team A)');
+        await expect(rows).toHaveCount(0);
+
+        // On the court: one of them, then all of other two
         await button.click();
         await picker.locator('[data-where="court"]').click();
+        await picker.locator('[data-match="one"]').click();
+        await page.locator('#analysisPickerOk').click();
+        await expect(button).toHaveText('On the court: #4 (Team A) or #7 (Team A)');
+        await expect(rows).toHaveText([/Goal/, /Foul/]);
+        await button.click();
+        await picker.locator('[data-match="all"]').click();
         await player('4').click(); // off
         await player('1').click();
         await expect(page.locator('#analysisPickerInfo')).toHaveText(/ and /);

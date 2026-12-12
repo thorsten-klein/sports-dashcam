@@ -71,7 +71,7 @@ class AnalysisUI {
         this.setup = null; // the copy the setup dialog edits
         this.jumpTab = 'all'; // Jump to: 'all', 'event', 'phase' or 'freeze'
         this.jumpTypes = new Set(); // Jump to: the types picked (none: all), the same in each tab
-        this.jumpWho = null; // Jump to: { players, where: 'involved' or 'court' }, null: no player filter
+        this.jumpWho = null; // Jump to: { players, where: 'involved' or 'court', match: 'one' or 'all' }, null: no player filter
         this.zoom = 1; // the bars: 1 = the whole video
         this.followAt = null; // where the playhead was last: follow it when it moves
         this.lookUntil = 0; // performance.now() until which the view does not follow
@@ -1038,7 +1038,7 @@ class AnalysisUI {
         button.textContent = 'Players…';
         if (who) {
             const names = who.players.map(k => a.playerLabel(k, a.teams.length > 1));
-            button.textContent = who.where === 'court' ? `On the court: ${names.join(' and ')}` : `Involved: ${names.join(' or ')}`;
+            button.textContent = `${who.where === 'court' ? 'On the court' : 'Involved'}: ${names.join(who.match === 'all' ? ' and ' : ' or ')}`;
         }
         button.title = 'Filter by players: involved, or on the court';
         button.addEventListener('click', () => this.pickJumpPlayers());
@@ -1060,9 +1060,9 @@ class AnalysisUI {
 
     /** Pick the players to filter "Jump to" by. Nobody picked: no player filter. */
     async pickJumpPlayers() {
-        const { players, where } = this.jumpWho || { players: [], where: 'involved' };
+        const { players, where, match } = this.jumpWho || { players: [], where: 'involved', match: 'one' };
         const result = await this.picker.open({
-            mode: 'filter', title: 'Filter by players', analysis: this.analysis, teamId: this.currentTeam(), players, where
+            mode: 'filter', title: 'Filter by players', analysis: this.analysis, teamId: this.currentTeam(), players, where, match
         });
         if (!result) return;
         this.jumpWho = result.players.length ? result : null;
@@ -1076,13 +1076,17 @@ class AnalysisUI {
         this.jumpWho = players.length ? { ...this.jumpWho, players } : null;
     }
 
-    /** Does a scene fit the player filter? One of them involved, or all of them on the court. */
+    /** Is one of the picked players (or all of them) in `list`? */
+    jumpMatch(list) {
+        const { players, match } = this.jumpWho;
+        return match === 'all' ? players.every(p => list.includes(p)) : players.some(p => list.includes(p));
+    }
+
+    /** Does a scene fit the player filter? */
     jumpFits(scene) {
         const who = this.jumpWho;
         if (!who) return true;
-        return who.where === 'court'
-            ? who.players.every(p => scene.players.includes(p))
-            : who.players.some(p => scene.involved.includes(p));
+        return this.jumpMatch(who.where === 'court' ? scene.players : scene.involved);
     }
 
     /**
@@ -1120,7 +1124,7 @@ class AnalysisUI {
         if (!this.studio || (this.jumpTypes.size === 0 && !who)) return true;
         if (who?.where === 'court') {
             const on = this.analysis.teams.flatMap(t => this.analysis.onCourt(t.id, time).map(p => `${t.id}:${p}`));
-            if (!who.players.every(p => on.includes(p))) return false;
+            if (!this.jumpMatch(on)) return false;
         }
         const events = this.jumpPicked('event');
         const phases = this.jumpPicked('phase');
