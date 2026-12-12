@@ -5077,7 +5077,8 @@ input[type="range"]::-moz-range-thumb {
     white-space: pre-wrap;
 }
 
-/* Edit and Delete: small, only as wide as their text */
+/* Move, Edit and Delete: small, only as wide as their text */
+.analysis-selected .btn.analysis-move,
 .analysis-selected .btn.analysis-edit,
 .analysis-selected .btn.analysis-delete {
     flex: 0 0 auto;
@@ -5087,6 +5088,7 @@ input[type="range"]::-moz-range-thumb {
     letter-spacing: 0.3px;
 }
 
+.analysis-selected .btn.analysis-move .material-icons,
 .analysis-selected .btn.analysis-edit .material-icons,
 .analysis-selected .btn.analysis-delete .material-icons {
     font-size: 16px;
