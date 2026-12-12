@@ -5098,6 +5098,17 @@ input[type="range"]::-moz-range-thumb {
     margin-left: auto;
 }
 
+/* Move to current time: blue, grey while the marker is at the event */
+.analysis-selected .btn.analysis-move:not(:disabled) {
+    border-color: #2563eb;
+    background: #2563eb;
+    color: #ffffff;
+}
+
+.analysis-selected .btn.analysis-move:not(:disabled):hover {
+    filter: brightness(1.1);
+}
+
 /* Edit yellow, Delete red */
 .analysis-selected .btn.analysis-edit {
     border-color: #facc15;
