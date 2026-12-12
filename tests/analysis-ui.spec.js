@@ -370,7 +370,7 @@ test.describe('Studio', () => {
         await chip('goal').click();
         await chip('standard').click();
         await expect(freezeRows).toHaveCount(0);
-        await expect(page.locator('#editorJumpEmpty')).toHaveText('None for these types.');
+        await expect(page.locator('#editorJumpEmpty')).toHaveText('None for these filters.');
         await tab('event').click();
         await expect(page.locator('#analysisJump')).toContainText('None of these yet.');
         await chip('').click();
@@ -396,6 +396,97 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisJump')).toBeHidden();
         await expect(page.locator('#analysisJumpTabs')).toBeHidden();
         await expect(freezes).toBeVisible();
+    });
+
+    test('Jump to: filter by players, involved or on the court', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => {
+            const app = window.sportsDashcamApp.editorUI;
+            const ui = app.analysis;
+            const a = ui.analysis;
+            a.setOnCourt('team-a', 0, ['1', '4']);
+            a.setOnCourt('team-a', 12, ['1', '7']);
+            a.addEvent('offense', 'team-a', 0);
+            a.addEvent('defense', 'team-a', 10);
+            a.updateEvent(a.addEvent('goal', 'team-a', 5).id, { players: ['team-a:4'] });
+            a.updateEvent(a.addEvent('foul', 'team-a', 30).id, { players: ['team-a:7'] });
+            ui.changed();
+            app.drawing.addFreeze(4);
+            app.drawing.addFreeze(15);
+        });
+        await page.locator('#editorJumpTo').click();
+        const rows = page.locator('#analysisJump .analysis-result');
+        const freezeRows = page.locator('#editorFreezeList .editor-freeze');
+        const button = page.locator('.analysis-jump-players');
+        const picker = page.locator('#analysisPickerDialog');
+        const player = (n) => picker.locator(`.analysis-player[data-player="${n}"]`);
+        const tab = (name) => page.locator(`#analysisJumpTabs [data-tab="${name}"]`);
+        await expect(button).toHaveText('Players…');
+        await expect(rows).toHaveCount(4);
+
+        // Cancel, and Done with nobody: no filter. Jump to stays open
+        await button.click();
+        await expect(picker).toHaveClass(/active/);
+        await expect(page.locator('#analysisPickerInput')).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(picker).not.toHaveClass(/active/);
+        await expect(page.locator('#editorJumpDialog')).toHaveClass(/active/);
+        await button.click();
+        await page.locator('#analysisPickerOk').click();
+        await expect(button).toHaveText('Players…');
+
+        // Involved: the goal, the phase it is in, the freeze near it
+        await button.click();
+        await player('4').click();
+        await page.locator('#analysisPickerOk').click();
+        await expect(button).toHaveText('Involved: #4 (Team A)');
+        await expect(rows).toHaveText([/Offense/, /Goal/]);
+        await expect(freezeRows).toHaveCount(1);
+        // With a type: both must fit
+        await page.locator('.analysis-jump-chip[data-type="foul"]').click();
+        await expect(page.locator('#analysisJump')).toContainText('None of these yet.');
+        await page.locator('.analysis-jump-chip[data-type=""]').click();
+        // Two players: one of them is enough
+        await button.click();
+        await player('7').click();
+        await expect(page.locator('#analysisPickerInfo')).toHaveText('Picked: #4 (Team A) or #7 (Team A)');
+        await page.locator('#analysisPickerOk').click();
+        await tab('event').click();
+        await expect(rows).toHaveText([/Goal/, /Foul/]);
+
+        // On the court: all of them
+        await button.click();
+        await picker.locator('[data-where="court"]').click();
+        await player('4').click(); // off
+        await player('1').click();
+        await expect(page.locator('#analysisPickerInfo')).toHaveText(/ and /);
+        await page.locator('#analysisPickerOk').click();
+        await expect(button).toHaveText(/^On the court: /);
+        await expect(rows).toHaveText([/Foul/]);
+        await tab('phase').click();
+        await expect(rows).toHaveText([/Defense/]);
+        await tab('freeze').click();
+        await expect(freezeRows).toHaveCount(1);
+
+        // A player the setup does not have any more leaves the filter
+        const drop = (n) => page.evaluate((n) => {
+            const ui = window.sportsDashcamApp.editorUI;
+            const team = ui.analysis.analysis.team('team-a');
+            team.players = team.players.filter(p => p.number !== n);
+            ui.openJump();
+        }, n);
+        await drop('1');
+        await expect(button).toHaveText('On the court: #7 (Team A)');
+        // All players: no filter
+        await page.locator('.analysis-jump-players-clear').click();
+        await expect(button).toHaveText('Players…');
+        await expect(freezeRows).toHaveCount(2);
+        await button.click();
+        await player('7').click();
+        await page.locator('#analysisPickerOk').click();
+        await drop('7');
+        await expect(button).toHaveText('Players…');
     });
 
     test('one Undo for events and drawings, in the order they were made', async ({ page }) => {

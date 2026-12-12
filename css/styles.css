@@ -5774,13 +5774,24 @@ span.analysis-player {
     font-weight: 600;
 }
 
-.analysis-jump-list {
-    max-height: 45vh;
-    overflow-y: auto;
+/* Higher and wider than other dialogs. In the Studio the height is fixed,
+   so it stays the same in each tab. The whole content scrolls. */
+#editorJumpDialog .dialog {
+    max-width: 720px;
+}
+
+#editorJumpDialog .dialog:has(.analysis-jump-tabs:not(.hidden)) {
+    height: 90vh;
+    height: 90dvh;
 }
 
 .analysis-jump-list .analysis-result {
     white-space: pre-wrap;
+}
+
+/* The player picker opens above the Jump to dialog */
+#analysisPickerDialog {
+    z-index: 1001;
 }
 
 /* The phase an event is in, behind its text */

@@ -71,6 +71,7 @@ class AnalysisUI {
         this.setup = null; // the copy the setup dialog edits
         this.jumpTab = 'all'; // Jump to: 'all', 'event', 'phase' or 'freeze'
         this.jumpTypes = new Set(); // Jump to: the types picked (none: all), the same in each tab
+        this.jumpWho = null; // Jump to: { players, where: 'involved' or 'court' }, null: no player filter
         this.zoom = 1; // the bars: 1 = the whole video
         this.followAt = null; // where the playhead was last: follow it when it moves
         this.lookUntil = 0; // performance.now() until which the view does not follow
@@ -211,6 +212,7 @@ class AnalysisUI {
         this.clipId = clipId;
         this.analysis = clipId ? Analysis.load(clipId) : null;
         this.jumpTypes.clear();
+        this.jumpWho = null;
         this.selected = null;
         this.undoStack = [];
         this.redoStack = [];
@@ -976,6 +978,7 @@ class AnalysisUI {
         box.innerHTML = '';
         if (!this.studio) return;
         box.appendChild(this.jumpChips());
+        box.appendChild(this.jumpPlayers());
         if (tab !== 'freeze') box.appendChild(this.jumpList(tab));
         if (tab === 'all') {
             const title = document.createElement('h3');
@@ -999,8 +1002,7 @@ class AnalysisUI {
             button.classList.toggle('active', on);
             button.addEventListener('click', () => {
                 onClick();
-                this.editor.renderFreezes(); // the chips filter them too
-                this.renderJump();
+                this.jumpChanged();
             });
             chips.appendChild(button);
         };
@@ -1016,19 +1018,94 @@ class AnalysisUI {
         return chips;
     }
 
-    /** The scenes of the picked types of a kind ('event' or 'phase'). Null: none picked. */
-    jumpPicked(kind) {
+    /** The filter of "Jump to" changed: show all lists again. */
+    jumpChanged() {
+        this.editor.renderFreezes();
+        this.renderJump();
+    }
+
+    /** The button for the player filter (it opens the picker), and one to drop the filter. */
+    jumpPlayers() {
         const a = this.analysis;
-        const ids = a.types.filter(t => this.kindOf(t.id) === kind && this.jumpTypes.has(t.id)).map(t => t.id);
-        if (ids.length === 0) return null;
-        return a.scenes(this.editor.player.duration, this.defaults()).filter(s => ids.includes(s.type.id));
+        const who = this.jumpWho;
+        const row = document.createElement('div');
+        row.className = 'analysis-jump-chips';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'analysis-jump-chip analysis-jump-players';
+        button.style.setProperty('--type-color', 'var(--primary-color)');
+        button.classList.toggle('active', Boolean(who));
+        button.textContent = 'Players…';
+        if (who) {
+            const names = who.players.map(k => a.playerLabel(k, a.teams.length > 1));
+            button.textContent = who.where === 'court' ? `On the court: ${names.join(' and ')}` : `Involved: ${names.join(' or ')}`;
+        }
+        button.title = 'Filter by players: involved, or on the court';
+        button.addEventListener('click', () => this.pickJumpPlayers());
+        row.appendChild(button);
+        if (who) {
+            const clear = document.createElement('button');
+            clear.type = 'button';
+            clear.className = 'analysis-jump-chip analysis-jump-players-clear';
+            clear.style.setProperty('--type-color', 'var(--primary-color)');
+            clear.textContent = 'All players';
+            clear.addEventListener('click', () => {
+                this.jumpWho = null;
+                this.jumpChanged();
+            });
+            row.appendChild(clear);
+        }
+        return row;
+    }
+
+    /** Pick the players to filter "Jump to" by. Nobody picked: no player filter. */
+    async pickJumpPlayers() {
+        const { players, where } = this.jumpWho || { players: [], where: 'involved' };
+        const result = await this.picker.open({
+            mode: 'filter', title: 'Filter by players', analysis: this.analysis, teamId: this.currentTeam(), players, where
+        });
+        if (!result) return;
+        this.jumpWho = result.players.length ? result : null;
+        this.jumpChanged();
+    }
+
+    /** Drop players from the filter that the setup does not have any more. */
+    checkJumpPlayers() {
+        if (!this.jumpWho) return;
+        const players = this.jumpWho.players.filter(k => this.analysis.player(...k.split(':')));
+        this.jumpWho = players.length ? { ...this.jumpWho, players } : null;
+    }
+
+    /** Does a scene fit the player filter? One of them involved, or all of them on the court. */
+    jumpFits(scene) {
+        const who = this.jumpWho;
+        if (!who) return true;
+        return who.where === 'court'
+            ? who.players.every(p => scene.players.includes(p))
+            : who.players.some(p => scene.involved.includes(p));
     }
 
     /**
-     * Do the chips show this scene? Its own kind: one of the picked types.
+     * The scenes picked for a kind ('event' or 'phase'). Null: no filter.
+     * 'event': they also fit the player filter. Players involved, but no
+     * event type: all scenes with them.
+     */
+    jumpPicked(kind) {
+        const a = this.analysis;
+        const ids = a.types.filter(t => this.kindOf(t.id) === kind && this.jumpTypes.has(t.id)).map(t => t.id);
+        const involved = kind === 'event' && this.jumpWho?.where === 'involved';
+        if (ids.length === 0 && !involved) return null;
+        return a.scenes(this.editor.player.duration, this.defaults())
+            .filter(s => ids.length === 0 || ids.includes(s.type.id))
+            .filter(s => kind === 'phase' || this.jumpFits(s));
+    }
+
+    /**
+     * Do the filters show this scene? Its own kind: one of the picked types.
      * The other kind: an event in a picked phase, a phase with a picked event.
      */
     jumpShows(scene, events, phases) {
+        if (this.jumpWho?.where === 'court' && !this.jumpFits(scene)) return false;
         const same = (s) => s.event.id === scene.event.id;
         const within = (event, phase) => event.start >= phase.start && event.start < phase.end;
         if (this.kindOf(scene.type.id) === 'phase') {
@@ -1037,9 +1114,14 @@ class AnalysisUI {
         return (!events || events.some(same)) && (!phases || phases.some(p => within(scene, p)));
     }
 
-    /** Do the chips show a freeze moment at `time`? In a picked phase, and in the scene of a picked event. */
+    /** Do the filters show a freeze moment at `time`? In a picked phase, in the scene of a picked event, with the players on the court. */
     jumpShowsFreeze(time) {
-        if (!this.studio || this.jumpTypes.size === 0) return true;
+        const who = this.jumpWho;
+        if (!this.studio || (this.jumpTypes.size === 0 && !who)) return true;
+        if (who?.where === 'court') {
+            const on = this.analysis.teams.flatMap(t => this.analysis.onCourt(t.id, time).map(p => `${t.id}:${p}`));
+            if (!who.players.every(p => on.includes(p))) return false;
+        }
         const events = this.jumpPicked('event');
         const phases = this.jumpPicked('phase');
         return (!events || events.some(s => time >= s.from && time <= s.to))
@@ -1086,7 +1168,7 @@ class AnalysisUI {
         if (scenes.length === 0) {
             const empty = document.createElement('p');
             empty.className = 'form-hint';
-            if (this.jumpTypes.size) empty.textContent = 'None of these yet.';
+            if (this.jumpTypes.size || this.jumpWho) empty.textContent = 'None of these yet.';
             else empty.textContent = { all: 'No events or phases yet.', event: 'No events yet.', phase: 'No phases yet.' }[tab];
             list.appendChild(empty);
         }

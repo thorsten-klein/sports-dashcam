@@ -744,6 +744,7 @@ class EditorUI {
     /** Jump to: a dialog with all freeze moments. A tap on a time jumps there. */
     openJump() {
         if (!this.player) return;
+        this.analysis.checkJumpPlayers();
         this.renderFreezes();
         this.analysis.renderJump(); // the Studio's events
         this.jumpDialog.classList.add('active');
@@ -757,11 +758,11 @@ class EditorUI {
     renderFreezes() {
         this.freezeList.innerHTML = '';
         const all = this.drawing.freezes;
-        // In the Studio, the chips of "Jump to" filter them
+        // In the Studio, the filters of "Jump to" count here too
         const shown = this.player ? all.filter(f => this.analysis.jumpShowsFreeze(f.time)) : all;
         const empty = document.getElementById('editorJumpEmpty');
         empty.classList.toggle('hidden', shown.length > 0);
-        empty.textContent = all.length ? 'None for these types.' : 'No freeze moments yet. Draw on the video, or press F, to add one.';
+        empty.textContent = all.length ? 'None for these filters.' : 'No freeze moments yet. Draw on the video, or press F, to add one.';
         const now = this.player ? this.player.time : null;
         shown.forEach(freeze => {
             const drawings = this.drawing.visible(freeze.time).length;

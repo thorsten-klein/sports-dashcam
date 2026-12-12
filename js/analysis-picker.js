@@ -5,6 +5,7 @@
  *   'sub':      a substitution. Out: who is on the court. In: the bench.
  *   'lineup':   who is on the court (tap to switch each player).
  *   'involved': the players of an event (scorer, fouler, ...).
+ *   'filter':   players to filter by: involved, or on the court.
  *
  * Keys: type a number and Enter: that player (of the shown team) is
  * picked or not. Enter with no number: done. T: the other team.
@@ -48,14 +49,16 @@ class AnalysisPicker {
 
     /**
      * Open it. `options`: { mode, title, analysis, teamId, time, players }
-     * (players: for 'involved', the picked "teamId:number" keys).
+     * (players: for 'involved' and 'filter', the picked "teamId:number" keys;
+     * where: for 'filter', 'involved' or 'court').
      * Resolves with { teamId, out, into } ('sub'), { teamId, players } ('lineup'),
-     * { players } ('involved'), or null (cancelled).
+     * { players } ('involved'), { players, where } ('filter'), or null (cancelled).
      */
     open(options) {
         if (this.resolve) this.finish(false);
         const { analysis, teamId, time } = options;
         this.mode = options.mode;
+        this.where = options.where;
         this.analysis = analysis;
         this.time = time;
         this.teamId = analysis.team(teamId) ? teamId : analysis.teams[0].id;
@@ -100,14 +103,39 @@ class AnalysisPicker {
                 ? `${picked.out.size} out, ${picked.into.size} in.`
                 : `${picked.out.size} out, ${picked.into.size} in: not the same number.`;
         } else {
-            this.body.appendChild(this.row(this.mode === 'lineup' ? 'On court' : 'Involved', team, team.players, picked, 'pick'));
+            if (this.mode === 'filter') this.body.appendChild(this.whereRow());
+            const label = { lineup: 'On court', involved: 'Involved', filter: 'Players' }[this.mode];
+            this.body.appendChild(this.row(label, team, team.players, picked, 'pick'));
             if (this.mode === 'lineup') {
                 this.info.textContent = `${picked.size} on the court.`;
             } else {
                 const all = [...this.picked.entries()].flatMap(([id, set]) => [...set].map(n => a.playerLabel(`${id}:${n}`, a.teams.length > 1)));
-                this.info.textContent = all.length ? `Picked: ${all.join(', ')}` : 'Nobody picked yet.';
+                // Filter: one of them involved, or all of them on the court
+                const join = this.mode === 'involved' ? ', ' : { involved: ' or ', court: ' and ' }[this.where];
+                this.info.textContent = all.length ? `Picked: ${all.join(join)}` : 'Nobody picked yet.';
             }
         }
+    }
+
+    /** Filter: were the players involved, or on the court? */
+    whereRow() {
+        const row = document.createElement('div');
+        row.className = 'analysis-picker-row';
+        [['involved', 'Involved'], ['court', 'On the court']].forEach(([where, text]) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'choice-btn';
+            button.dataset.where = where;
+            button.textContent = text;
+            button.classList.toggle('active', where === this.where);
+            button.addEventListener('click', () => {
+                this.where = where;
+                this.render();
+                this.input.focus();
+            });
+            row.appendChild(button);
+        });
+        return row;
     }
 
     /** A row of player buttons; `set`: the picked numbers. */
@@ -161,6 +189,7 @@ class AnalysisPicker {
     onKey(e) {
         if (e.key === 'Escape') {
             e.preventDefault();
+            e.stopPropagation(); // a dialog below stays open
             this.finish(false);
         } else if (e.key === 'Enter') {
             e.preventDefault();
@@ -187,6 +216,7 @@ class AnalysisPicker {
             return resolve({ teamId: this.teamId, out: [...picked.out], into: [...picked.into] });
         }
         if (this.mode === 'lineup') return resolve({ teamId: this.teamId, players: [...this.picked.get(this.teamId)] });
-        return resolve({ players: [...this.picked.entries()].flatMap(([id, set]) => [...set].map(n => `${id}:${n}`)) });
+        const players = [...this.picked.entries()].flatMap(([id, set]) => [...set].map(n => `${id}:${n}`));
+        return resolve(this.mode === 'filter' ? { players, where: this.where } : { players });
     }
 }
