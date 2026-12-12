@@ -321,6 +321,31 @@ test.describe('Studio', () => {
         await expect(titles).toHaveText(['Scenes', 'Setup and files', 'Phases', 'Events', 'On the court', 'Selected']);
     });
 
+    test('a selected phase: the phase before it is greyed out in the list', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        const ids = await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            const a = ui.analysis;
+            const ids = [
+                a.addEvent('offense', 'team-a', 0), a.addEvent('defense', 'team-a', 10), a.addEvent('goal', 'team-a', 15)
+            ].map(e => e.id);
+            ui.changed();
+            return ids;
+        });
+        const off = async (id) => {
+            await page.evaluate((id) => window.sportsDashcamApp.editorUI.analysis.select({ eventId: id }), id);
+            return page.locator('#analysisSelected .analysis-select-type option').evaluateAll(list => list.filter(o => o.disabled).map(o => o.value));
+        };
+        expect(await off(ids[0])).toEqual([]); // the first phase
+        expect(await off(ids[1])).toEqual(['offense']);
+        expect(await off(ids[2])).toEqual([]); // an event, no phase
+        // Another team: the same phase is possible
+        await off(ids[1]);
+        await page.locator('#analysisSelected .analysis-select-team').selectOption('team-b');
+        expect(await off(ids[1])).toEqual([]);
+    });
+
     test('Jump to: tabs for all, events, phases and freeze moments, chips to pick types; the Editor: only freeze moments', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');

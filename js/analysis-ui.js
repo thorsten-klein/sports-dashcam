@@ -983,6 +983,11 @@ class AnalysisUI {
             type.className = 'analysis-select-type';
             type.title = 'Event type';
             a.typesOf(group.id).forEach(t => type.add(new Option(t.name, t.id, false, t.id === event.typeId)));
+            // The phase just before (same team) cannot come again: it would be one phase
+            const before = group.kind === 'phase' ? a.phaseAt(group.id, event.time - Analysis.SAME_TIME / 2) : null;
+            [...type.options].forEach(option => {
+                option.disabled = before !== null && before.typeId === option.value && before.teamId === event.teamId;
+            });
             type.addEventListener('change', () => this.change(an => an.updateEvent(event.id, { typeId: type.value })));
             row.appendChild(type);
             const team = document.createElement('select');
