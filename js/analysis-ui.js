@@ -1004,19 +1004,18 @@ class AnalysisUI {
             note.classList.toggle('empty', !event.note);
             row.appendChild(note);
         }
-        this.moveBtn = this.smallButton('schedule', 'Move to current time', 'analysis-move', () => this.moveSelected(), AnalysisUI.keyOf('move'));
+        this.moveBtn = this.smallButton('schedule', 'Move to the current time', 'analysis-move', () => this.moveSelected(), AnalysisUI.keyOf('move'));
         row.appendChild(this.moveBtn);
         row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
     }
 
-    /** "Move to current time" of the selected event: grey while the marker is at its frame. */
+    /** "Move to 0:07.00" (the time of the marker) of the selected event: grey while the marker is at its frame. */
     showMove() {
         const event = this.selectedEvent();
         if (!event) return;
         const time = this.markTime;
         this.moveBtn.disabled = Math.abs(time - event.time) <= this.editor.player.frame / 2 + 0.001;
-        const key = AnalysisUI.keyOf('move');
-        this.moveBtn.title = `Move to current time: ${EditorUI.clock(time)}${key ? ` (${key})` : ''}`;
+        this.moveBtn.querySelector('.analysis-btn-text').textContent = `Move to ${EditorUI.clock(time)}`;
     }
 
     smallButton(icon, text, className, onClick, key) {
