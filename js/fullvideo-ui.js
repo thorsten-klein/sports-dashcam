@@ -201,9 +201,13 @@ class FullVideoUI {
                     </div>
                 </div>
                 <div class="tag-item-actions">
-                    <button class="tag-open-editor" title="Open in the Editor, in fullscreen">
+                    <button class="tag-open-editor" title="Open in the Editor">
                         <span class="material-icons">video_settings</span>
                         <span>Open in Editor (Fullscreen)</span>
+                    </button>
+                    <button class="tag-open-editor-full" title="Open in the Editor, in fullscreen. Closing it goes back to this list.">
+                        <span class="material-icons">open_in_full</span>
+                        <span>Fullscreen Editor</span>
                     </button>
                     <button class="tag-open-studio" title="Open in the Studio: events on a timeline">
                         <span class="material-icons">analytics</span>
@@ -212,12 +216,17 @@ class FullVideoUI {
                 </div>
             `;
 
-            // Open in the Editor (switches to the Editor tab), in fullscreen
+            // Open in the Studio or the Editor (switches to that tab)
             item.querySelector('.tag-open-studio').addEventListener('click', async (e) => {
                 e.stopPropagation();
                 await this.app.editorUI.open(this.playerItem(video), { tab: 'studio' });
             });
             item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
+                e.stopPropagation();
+                await this.app.editorUI.open(this.playerItem(video));
+            });
+            // The Editor in fullscreen
+            item.querySelector('.tag-open-editor-full').addEventListener('click', async (e) => {
                 e.stopPropagation();
                 await this.app.editorUI.openFrom(this.playerItem(video), 'fullVideos');
             });

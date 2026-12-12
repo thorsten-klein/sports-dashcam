@@ -663,6 +663,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 .tag-open-editor,
+.tag-open-editor-full,
 .tag-open-studio {
     display: flex;
     align-items: center;
@@ -680,11 +681,13 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 .tag-open-editor:hover,
+.tag-open-editor-full:hover,
 .tag-open-studio:hover {
     background: rgba(14, 165, 233, 0.35);
 }
 
 .tag-open-editor .material-icons,
+.tag-open-editor-full .material-icons,
 .tag-open-studio .material-icons {
     font-size: 22px;
 }
@@ -1429,15 +1432,23 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 28px;
 }
 
-/* Top left: open in the Editor */
-.fsc-editor {
+/* Top left: open in the Editor, or in the Editor in fullscreen */
+.fsc-editors {
     display: none;
 }
 
-.fsc-wrapper:fullscreen .fsc-editor {
+.fsc-wrapper:fullscreen .fsc-editors {
     position: absolute;
     top: 12px;
     left: max(12px, env(safe-area-inset-left));
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: calc(100% - 90px); /* room for the close button */
+    transition: opacity 0.2s;
+}
+
+.fsc-editors button {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -1450,10 +1461,9 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font: inherit;
     font-size: 14px;
     cursor: pointer;
-    transition: opacity 0.2s;
 }
 
-.fsc-wrapper.fsc-hidden .fsc-editor {
+.fsc-wrapper.fsc-hidden .fsc-editors {
     opacity: 0;
     pointer-events: none;
 }
