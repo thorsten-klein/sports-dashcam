@@ -2,6 +2,8 @@
   "name": "sports-dashcam",
   "version": "1.0.0",
   "description": "Sports-Dashcam - IP Camera Monitor",
+  "author": "Thorsten Klein",
+  "license": "Apache-2.0",
   "scripts": {
     "test": "playwright test",
     "test:ui": "playwright test --ui",

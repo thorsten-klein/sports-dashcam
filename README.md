@@ -165,7 +165,13 @@ The application uses vanilla JavaScript with a modular architecture:
 
 ## License
 
-This project is available as open source. See the repository for license details.
+Copyright 2026 Thorsten Klein. Licensed under the [Apache License 2.0](LICENSE).
+
+You may use, change and share the code. If you share it, also with changes:
+
+- Keep the copyright notices.
+- Add the [LICENSE](LICENSE) and the text of the [NOTICE](NOTICE) file. It names the author.
+- Mark the files you changed.
 
 ## Contributing
 
