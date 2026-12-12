@@ -998,6 +998,8 @@ class FreezeRunner {
 class VideoEditorPlayer {
     static FRAME = 1 / 30; // one step; the real frame rate is not known
 
+    get frame() { return VideoEditorPlayer.FRAME; }
+
     constructor(video, blob, onUpdate) {
         this.video = video;
         this.url = URL.createObjectURL(blob);
@@ -1083,6 +1085,7 @@ class MjpegEditorPlayer {
     }
 
     get time() { return this.index / this.fps; }
+    get frame() { return 1 / this.fps; } // s
     get duration() { return this.frames.length / this.fps; }
     get playing() { return this.timer !== null; }
     get frameText() { return `Frame ${this.index + 1}/${this.frames.length}`; }

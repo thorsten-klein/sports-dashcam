@@ -346,6 +346,40 @@ test.describe('Studio', () => {
         expect(await off(ids[1])).toEqual([]);
     });
 
+    test('Adjust time: only while the marker is away from the selected event', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        const add = (time) => page.evaluate((time) => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            const event = ui.analysis.addEvent('goal', 'team-a', time);
+            ui.changed();
+            ui.select({ eventId: event.id }, true);
+        }, time);
+        const button = page.locator('#analysisSelected .analysis-move');
+        await add(5.4); // between two frames: the marker is at the nearest one
+        await expect(page.locator('#analysisSelected .analysis-delete')).toBeVisible();
+        await expect(button).toBeHidden();
+        await seek(page, 7);
+        await expect(button).toBeVisible();
+        await expect(button).toContainText('Adjust time');
+        await expect(button).toHaveAttribute('title', 'Adjust time: move it to the marker, 0:07.00 (M)');
+        await button.click();
+        expect((await events(page))[0]).toBe('goal/team-a@7');
+        await expect(button).toBeHidden();
+        // No key for it
+        await page.evaluate(() => localStorage.setItem('sportsDashcam_analysisKeys', JSON.stringify({ move: null })));
+        await seek(page, 8);
+        await expect(button).toHaveAttribute('title', 'Adjust time: move it to the marker, 0:08.00');
+        // The same in a normal video
+        await addWebmVideo(page);
+        await openStudio(page, 'fv_w');
+        await add(1);
+        await expect(page.locator('#analysisSelected .analysis-delete')).toBeVisible();
+        await expect(button).toBeHidden();
+        await seek(page, 0.5);
+        await expect(button).toBeVisible();
+    });
+
     test('Jump to: tabs for all, events, phases and freeze moments, chips to pick types; the Editor: only freeze moments', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
