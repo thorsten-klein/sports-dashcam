@@ -154,4 +154,32 @@ test.describe('Cameras: timing paths', () => {
             window.fetch = real;
         }, id);
     });
+
+    test('reconnect: the wait loop stops when already ready (called directly, no timing)', async ({ page }) => {
+        const id = await addCamera(page, STREAM);
+        await expect(status(page, id)).toHaveText('Connected (MJPEG)', { timeout: 10000 });
+        const result = await page.evaluate((cid) => {
+            const app = window.sportsDashcamApp;
+            const { fetch, setInterval, clearInterval } = window;
+            const loops = [];
+            const stopped = [];
+            window.fetch = () => new Promise(() => {}); // the probe hangs
+            window.setInterval = (fn, ms) => {
+                const timer = setInterval(fn, ms);
+                if (String(fn).includes('naturalWidth')) loops.push({ fn, timer });
+                return timer;
+            };
+            window.clearInterval = (timer) => {
+                stopped.push(timer);
+                clearInterval(timer);
+            };
+            app.cameraController.disconnectCamera(cid);
+            app.cameraController.reconnectCamera(cid);
+            app.cameraReady.set(cid, true);
+            loops[0].fn();
+            Object.assign(window, { fetch, setInterval, clearInterval });
+            return { loops: loops.length, stopped: stopped.includes(loops[0].timer) };
+        }, id);
+        expect(result).toEqual({ loops: 1, stopped: true });
+    });
 });
