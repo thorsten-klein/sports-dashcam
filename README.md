@@ -165,7 +165,11 @@ The application uses vanilla JavaScript with a modular architecture:
 
 ## License
 
-This project is available as open source. See the repository for license details.
+Copyright (c) 2026 Thorsten Klein. Licensed under the [MIT License](LICENSE).
+
+You may use, change and share the code. One rule: every copy must keep the
+copyright notice with the author's name and the license text, also if you
+changed the code. See [NOTICE](NOTICE).
 
 ## Contributing
 
