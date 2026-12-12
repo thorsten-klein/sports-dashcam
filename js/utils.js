@@ -130,7 +130,7 @@ const Utils = {
     },
 
     THUMB_WAIT: 5000, // ms: the longest wait for the video
-    THUMB_TIMES: [0.1, 0.1, 0.5, 1, 2], // seconds: where to take the picture, one after the other
+    THUMB_TIMES: [0, 0.1, 0.1, 0.5, 1, 2], // seconds: where to take the picture, one after the other (0: no seek, the quickest)
 
     /**
      * Generate a JPEG thumbnail (at most 480×360) data-URL from a video Blob.
@@ -159,9 +159,12 @@ const Utils = {
             video.src = url;
             if (!await loaded || !video.videoWidth) return null;
             for (const time of Utils.THUMB_TIMES) {
-                const seeked = wait('seeked');
-                video.currentTime = time;
-                const ok = await seeked;
+                let ok = true;
+                if (time > 0) {
+                    const seeked = wait('seeked');
+                    video.currentTime = time;
+                    ok = await seeked;
+                }
                 const { canvas, light } = Utils.videoPicture(video);
                 if (light > 24) return canvas.toDataURL('image/jpeg', 0.85);
                 // Drawn, but dark: maybe the video is (at night). Keep the first one.
