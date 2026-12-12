@@ -649,6 +649,16 @@ body {
     gap: 6px;
 }
 
+/* Phones: no room next to the text. The buttons get their own row below it. */
+@media (max-width: 900px) {
+    .tag-item-actions {
+        position: static;
+        flex: 1 0 100%;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+}
+
 .tag-open-editor {
     display: flex;
     align-items: center;

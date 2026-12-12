@@ -51,6 +51,27 @@ test.describe('Big thumbnails in the lists', () => {
         });
     }
 
+    test('phones: the buttons are below the text, not over it', async ({ page }) => {
+        await page.evaluate(() => document.querySelectorAll('.tag-item .tag-info').forEach(info => {
+            info.insertAdjacentHTML('beforeend', Utils.notesRow('A long note about this scene, over the whole width of the item'));
+        }));
+        for (const width of [320, 360, 412, 600, 800]) {
+            await page.setViewportSize({ width, height: 800 });
+            for (const [tab, list] of [['#tagsTab', 'tagsList'], ['#fullVideosTab', 'fullVideosList']]) {
+                await page.locator(tab).click();
+                const item = await page.locator(`#${list} .tag-item`).first().boundingBox();
+                const info = await page.locator(`#${list} .tag-item .tag-info`).first().boundingBox();
+                const buttons = page.locator(`#${list} .tag-item .tag-item-actions button`);
+                for (const button of await buttons.all()) {
+                    const box = await button.boundingBox();
+                    expect(box.y, `${list} at ${width}`).toBeGreaterThanOrEqual(info.y + info.height);
+                    expect(box.x, `${list} at ${width}`).toBeGreaterThanOrEqual(item.x);
+                    expect(box.x + box.width, `${list} at ${width}`).toBeLessThanOrEqual(item.x + item.width);
+                }
+            }
+        }
+    });
+
     test('big delete button in both lists, inside the item', async ({ page }) => {
         for (const [tab, list] of [['#tagsTab', 'tagsList'], ['#fullVideosTab', 'fullVideosList']]) {
             await page.locator(tab).click();
