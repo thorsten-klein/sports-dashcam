@@ -5785,6 +5785,10 @@ span.analysis-player {
     height: 90dvh;
 }
 
+.analysis-results-list.analysis-jump-list {
+    max-height: none;
+}
+
 .analysis-jump-list .analysis-result {
     white-space: pre-wrap;
 }
