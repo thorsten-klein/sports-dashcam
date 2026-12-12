@@ -5748,11 +5748,27 @@ span.analysis-player {
     color: var(--primary-light);
 }
 
+/* One line per filter: Phases, Events, Players */
+.analysis-jump-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.analysis-jump-line-name {
+    flex: 0 0 60px;
+    padding-top: 5px;
+    color: var(--on-surface-variant);
+    font-size: 13px;
+}
+
 .analysis-jump-chips {
     display: flex;
+    flex: 1;
     flex-wrap: wrap;
     gap: 6px;
-    margin-bottom: 10px;
+    min-width: 0;
 }
 
 .analysis-jump-chip {

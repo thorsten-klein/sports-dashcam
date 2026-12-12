@@ -977,8 +977,9 @@ class AnalysisUI {
         box.classList.toggle('hidden', !this.studio);
         box.innerHTML = '';
         if (!this.studio) return;
-        box.appendChild(this.jumpChips());
-        box.appendChild(this.jumpPlayers());
+        box.appendChild(this.jumpTypeLine('phase', 'Phases:'));
+        box.appendChild(this.jumpTypeLine('event', 'Events:'));
+        box.appendChild(this.jumpPlayerLine());
         if (tab !== 'freeze') box.appendChild(this.jumpList(tab));
         if (tab === 'all') {
             const title = document.createElement('h3');
@@ -988,34 +989,52 @@ class AnalysisUI {
         }
     }
 
-    /** Chips to pick types: all of them in each tab. The first one: no filter. */
-    jumpChips() {
-        const chips = document.createElement('div');
-        chips.className = 'analysis-jump-chips';
-        const chip = (id, text, color, on, onClick) => {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'analysis-jump-chip';
-            button.dataset.type = id;
-            button.textContent = text;
-            button.style.setProperty('--type-color', color);
-            button.classList.toggle('active', on);
-            button.addEventListener('click', () => {
-                onClick();
-                this.jumpChanged();
-            });
-            chips.appendChild(button);
-        };
+    /** A line of filters: its name, then its chips. */
+    jumpLine(kind, title, chips) {
+        const line = document.createElement('div');
+        line.className = 'analysis-jump-line';
+        line.dataset.kind = kind;
+        const name = document.createElement('span');
+        name.className = 'analysis-jump-line-name';
+        name.textContent = title;
+        const box = document.createElement('div');
+        box.className = 'analysis-jump-chips';
+        box.append(...chips);
+        line.append(name, box);
+        return line;
+    }
+
+    jumpChip(text, color, on, onClick) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'analysis-jump-chip';
+        button.textContent = text;
+        button.style.setProperty('--type-color', color);
+        button.classList.toggle('active', on);
+        button.addEventListener('click', onClick);
+        return button;
+    }
+
+    /** The types of a kind ('phase' or 'event') to pick. The first chip: no filter on them. */
+    jumpTypeLine(kind, title) {
         const picked = this.jumpTypes;
-        chip('', 'All types', 'var(--primary-color)', picked.size === 0, () => picked.clear());
-        this.analysis.types.forEach(type => {
+        const types = this.analysis.types.filter(t => this.kindOf(t.id) === kind);
+        const all = this.jumpChip('All', 'var(--primary-color)', !types.some(t => picked.has(t.id)), () => {
+            types.forEach(t => picked.delete(t.id));
+            this.jumpChanged();
+        });
+        all.dataset.type = '';
+        const chips = types.map(type => {
             const on = picked.has(type.id);
-            chip(type.id, type.name, type.color, on, () => {
+            const chip = this.jumpChip(type.name, type.color, on, () => {
                 if (on) picked.delete(type.id);
                 else picked.add(type.id);
+                this.jumpChanged();
             });
+            chip.dataset.type = type.id;
+            return chip;
         });
-        return chips;
+        return this.jumpLine(kind, title, [all, ...chips]);
     }
 
     /** The filter of "Jump to" changed: show all lists again. */
@@ -1024,38 +1043,24 @@ class AnalysisUI {
         this.renderJump();
     }
 
-    /** The button for the player filter (it opens the picker), and one to drop the filter. */
-    jumpPlayers() {
+    /** The player filter: "All" drops it, the button opens the picker. */
+    jumpPlayerLine() {
         const a = this.analysis;
         const who = this.jumpWho;
-        const row = document.createElement('div');
-        row.className = 'analysis-jump-chips';
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'analysis-jump-chip analysis-jump-players';
-        button.style.setProperty('--type-color', 'var(--primary-color)');
-        button.classList.toggle('active', Boolean(who));
-        button.textContent = 'Players…';
+        const all = this.jumpChip('All', 'var(--primary-color)', !who, () => {
+            this.jumpWho = null;
+            this.jumpChanged();
+        });
+        all.classList.add('analysis-jump-players-clear');
+        let text = 'Pick players…';
         if (who) {
             const names = who.players.map(k => a.playerLabel(k, a.teams.length > 1));
-            button.textContent = `${who.where === 'court' ? 'On the court' : 'Involved'}: ${names.join(who.match === 'all' ? ' and ' : ' or ')}`;
+            text = `${who.where === 'court' ? 'On the court' : 'Involved'}: ${names.join(who.match === 'all' ? ' and ' : ' or ')}`;
         }
-        button.title = 'Filter by players: involved, or on the court';
-        button.addEventListener('click', () => this.pickJumpPlayers());
-        row.appendChild(button);
-        if (who) {
-            const clear = document.createElement('button');
-            clear.type = 'button';
-            clear.className = 'analysis-jump-chip analysis-jump-players-clear';
-            clear.style.setProperty('--type-color', 'var(--primary-color)');
-            clear.textContent = 'All players';
-            clear.addEventListener('click', () => {
-                this.jumpWho = null;
-                this.jumpChanged();
-            });
-            row.appendChild(clear);
-        }
-        return row;
+        const pick = this.jumpChip(text, 'var(--primary-color)', Boolean(who), () => this.pickJumpPlayers());
+        pick.classList.add('analysis-jump-players');
+        pick.title = 'Filter by players: involved, or on the court';
+        return this.jumpLine('player', 'Players:', [all, pick]);
     }
 
     /** Pick the players to filter "Jump to" by. Nobody picked: no player filter. */

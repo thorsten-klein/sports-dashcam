@@ -324,6 +324,7 @@ test.describe('Studio', () => {
         await page.locator('#editorJumpTo').click();
         const rows = page.locator('#analysisJump .analysis-result');
         const chip = (type) => page.locator(`.analysis-jump-chip[data-type="${type}"]`);
+        const allEvents = page.locator('.analysis-jump-line[data-kind="event"] .analysis-jump-chip[data-type=""]');
         const freezeRows = page.locator('#editorFreezeList .editor-freeze');
         const goal = '0:05.00  Goal · Team A — Top';
         const defense = '0:10.00  Defense · Team A';
@@ -333,6 +334,11 @@ test.describe('Studio', () => {
         const foulIn = `${foul}Defense · Team A`;
         // All: events and phases in time order
         await expect(rows).toHaveText([/Offense/, goal, defense, foul]);
+        // One line per filter
+        await expect(page.locator('.analysis-jump-line-name')).toHaveText(['Phases:', 'Events:', 'Players:']);
+        await expect(page.locator('.analysis-jump-line[data-kind="phase"] [data-type="defense"]')).toBeVisible();
+        await expect(page.locator('.analysis-jump-line[data-kind="event"] [data-type="foul"]')).toBeVisible();
+        await expect(allEvents).toHaveClass(/active/);
         // Each tab has all chips
         const count = await page.locator('.analysis-jump-chip').count();
         for (const name of ['event', 'phase', 'freeze', 'all']) {
@@ -373,13 +379,13 @@ test.describe('Studio', () => {
         await expect(page.locator('#editorJumpEmpty')).toHaveText('None for these filters.');
         await tab('event').click();
         await expect(page.locator('#analysisJump')).toContainText('None of these yet.');
-        await chip('').click();
+        await allEvents.click();
         // Phases with an event of a type
         await chip('goal').click();
         await expect(rows).toHaveText([goalIn]);
         await tab('phase').click();
         await expect(rows).toHaveText([/Offense/]);
-        await chip('').click();
+        await allEvents.click();
         await tab('event').click();
         await expect(rows).toHaveText([goalIn, foulIn]);
         await expect(page.locator('.analysis-jump-phase')).toHaveText(['Offense · Team A', 'Defense · Team A']);
@@ -422,7 +428,7 @@ test.describe('Studio', () => {
         const picker = page.locator('#analysisPickerDialog');
         const player = (n) => picker.locator(`.analysis-player[data-player="${n}"]`);
         const tab = (name) => page.locator(`#analysisJumpTabs [data-tab="${name}"]`);
-        await expect(button).toHaveText('Players…');
+        await expect(button).toHaveText('Pick players…');
         await expect(rows).toHaveCount(4);
 
         // Cancel, and Done with nobody: no filter. Jump to stays open
@@ -434,7 +440,7 @@ test.describe('Studio', () => {
         await expect(page.locator('#editorJumpDialog')).toHaveClass(/active/);
         await button.click();
         await page.locator('#analysisPickerOk').click();
-        await expect(button).toHaveText('Players…');
+        await expect(button).toHaveText('Pick players…');
 
         // Involved: the goal, the phase it is in, the freeze near it
         await button.click();
@@ -446,7 +452,7 @@ test.describe('Studio', () => {
         // With a type: both must fit
         await page.locator('.analysis-jump-chip[data-type="foul"]').click();
         await expect(page.locator('#analysisJump')).toContainText('None of these yet.');
-        await page.locator('.analysis-jump-chip[data-type=""]').click();
+        await page.locator('.analysis-jump-line[data-kind="event"] .analysis-jump-chip[data-type=""]').click();
         // Two players: one of them is enough
         await button.click();
         await player('7').click();
@@ -494,13 +500,13 @@ test.describe('Studio', () => {
         await expect(button).toHaveText('On the court: #7 (Team A)');
         // All players: no filter
         await page.locator('.analysis-jump-players-clear').click();
-        await expect(button).toHaveText('Players…');
+        await expect(button).toHaveText('Pick players…');
         await expect(freezeRows).toHaveCount(2);
         await button.click();
         await player('7').click();
         await page.locator('#analysisPickerOk').click();
         await drop('7');
-        await expect(button).toHaveText('Players…');
+        await expect(button).toHaveText('Pick players…');
     });
 
     test('one Undo for events and drawings, in the order they were made', async ({ page }) => {
