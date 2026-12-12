@@ -318,7 +318,7 @@ test.describe('Studio', () => {
         for (const [id, text] of Object.entries(texts)) await expect(page.locator(`#analysis${id}Btn`)).toContainText(text);
         // An event selected: a section for it
         await page.locator('#analysisButtons [data-type="standard"]').click();
-        await expect(titles).toHaveText(['Scenes', 'Setup and files', 'Phases', 'Events', 'On the court', 'Selected Element']);
+        await expect(titles).toHaveText(['Scenes', 'Setup and files', 'Phases', 'Events', 'On the court', 'Selected']);
     });
 
     test('Jump to: tabs for all, events, phases and freeze moments, chips to pick types; the Editor: only freeze moments', async ({ page }) => {
