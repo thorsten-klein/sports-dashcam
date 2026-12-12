@@ -754,6 +754,34 @@ class AnalysisUI {
         this.change(a => a.setOnCourt(result.teamId, time, result.players));
     }
 
+    /** Who was on the court just before a change. */
+    playersBefore(lineup) {
+        return this.analysis.onCourt(lineup.teamId, lineup.time - Analysis.SAME_TIME / 2);
+    }
+
+    /** Edit the selected change: who goes out and who comes in. The first lineup: who is on the court. */
+    async editLineup() {
+        const { teamId, time, players } = this.selectedLineup();
+        const before = this.playersBefore({ teamId, time });
+        const options = { analysis: this.analysis, teamId, onlyTeam: true };
+        let next;
+        if (before.length) {
+            const result = await this.picker.open({
+                ...options,
+                mode: 'sub',
+                title: `Change at ${EditorUI.clock(time)}`,
+                time: time - Analysis.SAME_TIME / 2,
+                out: before.filter(p => !players.includes(p)),
+                into: players.filter(p => !before.includes(p))
+            });
+            next = result && [...before.filter(p => !result.out.includes(p)), ...result.into];
+        } else {
+            const result = await this.picker.open({ ...options, mode: 'lineup', title: `Lineup from ${EditorUI.clock(time)}`, time });
+            next = result && result.players;
+        }
+        if (next) this.change(a => a.setOnCourt(teamId, time, next));
+    }
+
     /** The players involved in the selected event (scorer, fouler, ...). */
     async pickInvolved() {
         const event = this.selectedEvent();
@@ -931,11 +959,12 @@ class AnalysisUI {
             text.textContent = `${a.team(lineup.teamId).name} on court from ${EditorUI.clock(lineup.time)}: ${this.players(lineup.teamId, lineup.players)}`;
             row.appendChild(text);
             // Who went out and who came in (not for the first lineup)
-            const before = a.onCourt(lineup.teamId, lineup.time - Analysis.SAME_TIME / 2);
+            const before = this.playersBefore(lineup);
             if (before.length) {
                 row.appendChild(this.changedPlayers('out', 'Out', lineup.teamId, before.filter(p => !lineup.players.includes(p))));
                 row.appendChild(this.changedPlayers('in', 'In', lineup.teamId, lineup.players.filter(p => !before.includes(p))));
             }
+            row.appendChild(this.smallButton('edit', 'Edit…', 'analysis-edit', () => this.editLineup()));
             row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
             return;
         }

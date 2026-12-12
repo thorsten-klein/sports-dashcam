@@ -51,6 +51,7 @@ class AnalysisPicker {
      * Open it. `options`: { mode, title, analysis, teamId, time, players }
      * (players: for 'involved' and 'filter', the picked "teamId:number" keys;
      * for 'filter' also where: 'involved' or 'court', match: 'one' or 'all').
+     * For 'sub' also out, into: the numbers picked at first. onlyTeam: no other team to pick.
      * Resolves with { teamId, out, into } ('sub'), { teamId, players } ('lineup'),
      * { players } ('involved'), { players, where, match } ('filter'), or null (cancelled).
      */
@@ -63,11 +64,12 @@ class AnalysisPicker {
         this.analysis = analysis;
         this.time = time;
         this.teamId = analysis.team(teamId) ? teamId : analysis.teams[0].id;
+        this.teams = options.onlyTeam ? [analysis.team(this.teamId)] : analysis.teams;
         this.title.textContent = options.title;
         // What is picked, per team: 'sub' { out, into }, else the numbers
         this.picked = new Map();
         analysis.teams.forEach(team => {
-            if (this.mode === 'sub') this.picked.set(team.id, { out: new Set(), into: new Set() });
+            if (this.mode === 'sub') this.picked.set(team.id, { out: new Set(options.out), into: new Set(options.into) });
             else if (this.mode === 'lineup') this.picked.set(team.id, new Set(analysis.onCourt(team.id, time)));
             else this.picked.set(team.id, new Set((options.players || []).filter(k => k.startsWith(`${team.id}:`)).map(k => k.slice(team.id.length + 1))));
         });
@@ -81,7 +83,7 @@ class AnalysisPicker {
     render() {
         const a = this.analysis;
         this.teamsBox.innerHTML = '';
-        a.teams.forEach(team => {
+        this.teams.forEach(team => {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'choice-btn analysis-team-btn';
@@ -202,7 +204,7 @@ class AnalysisPicker {
             else if (!this.toggle(number)) this.info.textContent = `No player #${number} in ${this.analysis.team(this.teamId).name}.`;
         } else if (e.key.toLowerCase() === 't') {
             e.preventDefault();
-            const teams = this.analysis.teams;
+            const teams = this.teams;
             this.setTeam(teams[(teams.findIndex(t => t.id === this.teamId) + 1) % teams.length].id);
         }
     }

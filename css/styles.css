@@ -5048,6 +5048,24 @@ input[type="range"]::-moz-range-thumb {
     font-size: 13px;
 }
 
+/* Edit yellow, Delete red */
+.analysis-selected .btn.analysis-edit {
+    border-color: #facc15;
+    background: #facc15;
+    color: #0b1120;
+}
+
+.analysis-selected .btn.analysis-delete {
+    border-color: #dc2626;
+    background: #dc2626;
+    color: #ffffff;
+}
+
+.analysis-selected .btn.analysis-edit:hover,
+.analysis-selected .btn.analysis-delete:hover {
+    filter: brightness(1.1);
+}
+
 /* A selected change: who went out (red) and who came in (green) */
 .analysis-changed {
     display: flex;

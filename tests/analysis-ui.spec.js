@@ -938,7 +938,30 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisSelected .analysis-changed[data-kind="in"]')).toHaveText('Innobody');
         await pickLineup(0);
         await expect(page.locator('#analysisSelected .analysis-changed')).toHaveCount(0);
+        // Edit: the first lineup opens the lineup. Cancel: nothing changes
+        const edit = page.locator('#analysisSelected .analysis-edit');
+        await edit.click();
+        await expect(page.locator('#analysisPickerTitle')).toHaveText('Lineup from 0:00.00');
+        await page.locator('#analysisPickerCancel').click();
+        await edit.click();
+        await page.locator('#analysisPickerBody [data-player="3"]').click();
+        await page.locator('#analysisPickerOk').click();
+        expect(await lineups(page)).toEqual(['team-a@0:1,2,3', 'team-a@10:1,5']);
+        await page.locator('#editorUndo').click();
+        // Edit a change: its players are picked, only its team. 6 comes in, not 5
         await pickLineup(10);
+        await edit.click();
+        await expect(page.locator('#analysisPickerTeams button')).toHaveText(['Team A']);
+        await expect(page.locator('#analysisPickerBody [data-kind="out"] .on')).toHaveText(['2']);
+        await expect(page.locator('#analysisPickerBody [data-kind="in"] .on')).toHaveText(['5']);
+        await page.locator('#analysisPickerCancel').click();
+        expect(await lineups(page)).toEqual(['team-a@0:1,2', 'team-a@10:1,5']);
+        await edit.click();
+        await page.locator('#analysisPickerBody [data-kind="in"] [data-player="5"]').click();
+        await page.locator('#analysisPickerBody [data-kind="in"] [data-player="6"]').click();
+        await page.locator('#analysisPickerOk').click();
+        expect(await lineups(page)).toEqual(['team-a@0:1,2', 'team-a@10:1,6']);
+        await expect(changed('in')).toHaveText(['#6']);
         await page.locator('#analysisSelected .analysis-delete').click();
         expect(await lineups(page)).toEqual(['team-a@0:1,2']);
         await page.locator('#editorUndo').click();
