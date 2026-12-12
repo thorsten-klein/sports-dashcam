@@ -70,7 +70,7 @@ test.describe('Main tabs', () => {
         await expect(right).toBeVisible();
 
         // The picked tab scrolls into view
-        await page.evaluate(() => window.sportsDashcamApp.switchTab('editor'));
+        await page.evaluate(() => window.sportsDashcamApp.switchTab('studio')); // the last tab
         await expect.poll(() => tabs.evaluate(t => t.scrollLeft)).toBeGreaterThan(0);
         await expect(right).toBeHidden();
     });
