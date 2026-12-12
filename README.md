@@ -165,13 +165,11 @@ The application uses vanilla JavaScript with a modular architecture:
 
 ## License
 
-Copyright 2026 Thorsten Klein. Licensed under the [Apache License 2.0](LICENSE).
+Copyright (c) 2026 Thorsten Klein. Licensed under the [MIT License](LICENSE).
 
-You may use, change and share the code. If you share it, also with changes:
-
-- Keep the copyright notices.
-- Add the [LICENSE](LICENSE) and the text of the [NOTICE](NOTICE) file. It names the author.
-- Mark the files you changed.
+You may use, change and share the code. One rule: every copy must keep the
+copyright notice with the author's name and the license text, also if you
+changed the code. See [NOTICE](NOTICE).
 
 ## Contributing
 
