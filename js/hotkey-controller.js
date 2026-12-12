@@ -789,8 +789,8 @@ class HotkeyController {
                 return;
             }
 
-            // The Editor tab has its own keys (tools, undo)
-            if (!this.app.isLocked && !document.getElementById('editorTabContent').classList.contains('hidden')) {
+            // The Editor and Studio tabs have their own keys (tools, undo, events)
+            if (!this.app.isLocked && ['editor', 'studio'].includes(this.app.activeTab)) {
                 return;
             }
 

@@ -56,6 +56,7 @@ class EditorDrawing {
         this.field = null; // PitchField made from the calibration
         this.drawings = [];
         this.freezes = [];
+        // this.onStep(): a new undo step. Set by the Studio, which keeps one history.
         this.undoStack = []; // earlier states, for Ctrl+Z
         this.redoStack = []; // undone states, for Ctrl+Y
         this.changing = false;
@@ -92,8 +93,9 @@ class EditorDrawing {
             swatch.addEventListener('click', () => this.setColor(color));
             colors.appendChild(swatch);
         });
-        document.getElementById('editorUndo').addEventListener('click', () => this.undo());
-        document.getElementById('editorRedo').addEventListener('click', () => this.redo());
+        // In the Studio: one history for drawings and events
+        document.getElementById('editorUndo').addEventListener('click', () => this.editor.undoStep(true));
+        document.getElementById('editorRedo').addEventListener('click', () => this.editor.undoStep(false));
 
         // Only the first finger: a second one while drawing is ignored
         this.canvas.addEventListener('pointerdown', (e) => {
@@ -251,6 +253,7 @@ class EditorDrawing {
         if (this.changing) return fn();
         this.undoStack.push(this.snapshot());
         this.redoStack = [];
+        this.onStep();
         this.changing = true;
         try {
             return fn();
@@ -558,6 +561,7 @@ class EditorDrawing {
             this.dragging = null;
             if (moved) {
                 this.redoStack = [];
+                this.onStep();
                 this.save();
             } else {
                 this.undoStack.pop(); // only a click: nothing changed

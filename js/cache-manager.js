@@ -298,5 +298,6 @@ class CacheManager {
     async deleteClip(clipId) {
         if (!this.db) throw new Error('Database not initialized');
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').delete(clipId));
+        Analysis.remove(clipId); // its Studio events go with it
     }
 }

@@ -208,7 +208,7 @@ class FullVideoUI {
                 </div>
             `;
 
-            // Open in the Editor (switches to the Editor tab), in fullscreen
+            // Open in the Editor (switches to the Editor tab), in fullscreen. The Studio: see Details.
             item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
                 e.stopPropagation();
                 await this.app.editorUI.openFrom(this.playerItem(video), 'fullVideos');

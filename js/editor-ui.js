@@ -59,10 +59,7 @@ class EditorUI {
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && this.jumpDialog.classList.contains('active')) this.closeJump();
         });
-        this.speed.addEventListener('change', () => {
-            this.player.setSpeed(Number(this.speed.value));
-            this.runner.speedChanged(); // a freeze held now goes faster or slower too
-        });
+        this.speed.addEventListener('change', () => this.setSpeed(Number(this.speed.value)));
         this.watchSeekBar(this.seekBar);
         this.fullscreenBtn = document.getElementById('editorFullscreen');
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
@@ -96,6 +93,10 @@ class EditorUI {
         // Ctrl+Z / Ctrl+Y (also Cmd on Mac, and Ctrl+Shift+Z) while the Editor is open
         document.addEventListener('keydown', (e) => this.onKey(e));
 
+        // Studio: events on a timeline (shown only in the Studio tab)
+        this.analysis = new AnalysisUI(this);
+        this.analysis.init();
+
         // Reopen the video that was open before the reload
         const saved = this.loadItem();
         if (saved) this.open(saved, { show: false });
@@ -118,11 +119,64 @@ class EditorUI {
         }
     }
 
-    /** Open a tag or full video (the same object the video player gets). */
-    async open(item, { show = true } = {}) {
+    /**
+     * Editor and Studio share the video, tools and controls: move them into
+     * the tab that opens. The Studio adds its timeline bars and panel.
+     */
+    showIn(tab) {
+        const studio = tab === 'studio';
+        const host = studio ? document.getElementById('studioHost') : this.empty.parentElement;
+        if (this.main.parentElement !== host) host.appendChild(this.main);
+        this.main.classList.toggle('studio', studio);
+        this.fillSpeeds(studio);
+        this.analysis.refresh();
+    }
+
+    /**
+     * The speeds to pick. Editor: slow motion to 2x. Studio: 0.5x to 3x in
+     * 0.1 steps (watch a match faster). Keeps the speed if it is in the list.
+     */
+    fillSpeeds(studio) {
+        const speeds = studio
+            ? Array.from({ length: 26 }, (_, i) => Math.round((0.5 + i * 0.1) * 10) / 10)
+            : [0.1, 0.25, 0.5, 1, 1.5, 2];
+        const current = Number(this.speed.value);
+        this.speed.innerHTML = '';
+        speeds.forEach(v => this.speed.add(new Option(`${v}×`, String(v))));
+        this.setSpeed(speeds.includes(current) ? current : 1);
+    }
+
+    /** Undo (`back`) or redo: the drawings; in the Studio also its events, newest first. */
+    undoStep(back) {
+        if (this.main.classList.contains('studio')) {
+            if (back) this.analysis.undo();
+            else this.analysis.redo();
+        } else if (back) {
+            this.drawing.undo();
+        } else {
+            this.drawing.redo();
+        }
+    }
+
+    /** Play at this speed (one of the speeds in the list). */
+    setSpeed(speed) {
+        this.speed.value = String(speed);
+        if (!this.player) return;
+        this.player.setSpeed(speed);
+        this.runner.speedChanged(); // a freeze held now goes faster or slower too
+        this.analysis.update(); // the Studio shows the speed
+    }
+
+    /** Is the Editor (or Studio) on the screen? */
+    isShown() {
+        return !this.main.classList.contains('hidden') && !this.main.closest('.tab-content.hidden');
+    }
+
+    /** Open a tag or full video (the same object the video player gets) in the Editor or the Studio (`tab`). */
+    async open(item, { show = true, tab = 'editor' } = {}) {
         this.close();
         const clip = await this.app.cacheManager.getClip(item.clipId);
-        if (show) this.app.switchTab('editor');
+        if (show) this.app.switchTab(tab);
         if (!clip) {
             this.saveItem(null);
             this.showEmpty('The video was not found. It may have been deleted.');
@@ -142,7 +196,7 @@ class EditorUI {
         this.title.textContent = item.filename;
         this.empty.classList.add('hidden');
         this.main.classList.remove('hidden');
-        this.speed.value = '1';
+        this.setSpeed(1);
 
         this.player = EditorUI.createPlayer(clip, this.video, this.image, () => this.updateControls());
         this.runner = new FreezeRunner(this.player, () => this.drawing.effectiveFreezes(), (freeze, holding) => {
@@ -153,6 +207,7 @@ class EditorUI {
         this.video.classList.toggle('hidden', this.player instanceof MjpegEditorPlayer);
         this.image.classList.toggle('hidden', !(this.player instanceof MjpegEditorPlayer));
         this.drawing.load(item.clipId);
+        this.analysis.load(item.clipId);
         this.updateControls();
     }
 
@@ -197,6 +252,7 @@ class EditorUI {
 
     showEmpty(text) {
         this.drawing.load(null);
+        this.analysis.load(null);
         this.emptyText.textContent = text;
         this.empty.classList.remove('hidden');
         this.main.classList.add('hidden');
@@ -208,11 +264,22 @@ class EditorUI {
      * F: freeze here.
      */
     onKey(e) {
-        if (!this.player || document.getElementById('editorTabContent').classList.contains('hidden')) return;
+        if (!this.player || !this.isShown()) return;
         if (document.querySelector('.dialog-overlay.active')) return;
         // Typing in a field: the keys belong to the field (not for sliders like the timeline)
         const typing = 'textarea, select, input:not([type="range"]):not([type="checkbox"]):not([type="button"])';
-        if (e.target.matches && e.target.matches(typing)) return;
+        // (a field in a closed dialog may keep the focus: that is not typing)
+        if (e.target.matches && e.target.matches(typing) && !e.target.closest('.dialog-overlay:not(.active)')) return;
+        // Studio: its own keys (play, jump, speed, events, players, undo, ...)
+        if (this.main.classList.contains('studio')) {
+            if (this.analysis.handleKey(e)) {
+                e.preventDefault();
+                // Space must not also "click" the button that has the focus
+                // (not for other keys: they may have opened a dialog with a field)
+                if (e.key === ' ') document.activeElement.blur();
+            }
+            return;
+        }
         const key = e.key.toLowerCase();
 
         if (e.ctrlKey || e.metaKey) {
@@ -603,6 +670,7 @@ class EditorUI {
         }
         this.renderMarkers();
         this.drawing.render();
+        this.analysis.update();
     }
 
     // ── Freeze moments ──────────────────────────────────────────────────────
@@ -676,7 +744,9 @@ class EditorUI {
     /** Jump to: a dialog with all freeze moments. A tap on a time jumps there. */
     openJump() {
         if (!this.player) return;
+        this.analysis.checkJumpPlayers();
         this.renderFreezes();
+        this.analysis.renderJump(); // the Studio's events
         this.jumpDialog.classList.add('active');
     }
 
@@ -687,9 +757,14 @@ class EditorUI {
     /** List of freeze moments: jump there, change the time, remove. */
     renderFreezes() {
         this.freezeList.innerHTML = '';
-        document.getElementById('editorJumpEmpty').classList.toggle('hidden', this.drawing.freezes.length > 0);
+        const all = this.drawing.freezes;
+        // In the Studio, the filters of "Jump to" count here too
+        const shown = this.player ? all.filter(f => this.analysis.jumpShowsFreeze(f.time)) : all;
+        const empty = document.getElementById('editorJumpEmpty');
+        empty.classList.toggle('hidden', shown.length > 0);
+        empty.textContent = all.length ? 'None for these filters.' : 'No freeze moments yet. Draw on the video, or press F, to add one.';
         const now = this.player ? this.player.time : null;
-        this.drawing.freezes.forEach(freeze => {
+        shown.forEach(freeze => {
             const drawings = this.drawing.visible(freeze.time).length;
             const row = document.createElement('div');
             row.className = 'editor-freeze';
@@ -923,6 +998,8 @@ class FreezeRunner {
 class VideoEditorPlayer {
     static FRAME = 1 / 30; // one step; the real frame rate is not known
 
+    get frame() { return VideoEditorPlayer.FRAME; }
+
     constructor(video, blob, onUpdate) {
         this.video = video;
         this.url = URL.createObjectURL(blob);
@@ -1008,6 +1085,7 @@ class MjpegEditorPlayer {
     }
 
     get time() { return this.index / this.fps; }
+    get frame() { return 1 / this.fps; } // s
     get duration() { return this.frames.length / this.fps; }
     get playing() { return this.timer !== null; }
     get frameText() { return `Frame ${this.index + 1}/${this.frames.length}`; }

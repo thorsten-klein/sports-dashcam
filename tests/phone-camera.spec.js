@@ -673,6 +673,11 @@ test.describe('Phone camera (PC side)', () => {
         }, camera.peerId);
         await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Phone disconnected. Waiting...', { timeout: 5000 });
         expect(await page.evaluate(() => window.__stuckCall.closed)).toBe(true);
+
+        // The video of the dropped call loads late: the camera still waits
+        await page.locator(`#video-${camera.id}`).evaluate(v => v.dispatchEvent(new Event('loadedmetadata')));
+        await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Phone disconnected. Waiting...');
+        expect(await page.evaluate((id) => window.sportsDashcamApp.cameraReady.get(id), camera.id)).toBe(false);
     });
 
     test('no link to the phone at all: the card says it is not in the local network', async ({ page }) => {
