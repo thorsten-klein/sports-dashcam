@@ -41,7 +41,7 @@ class AnalysisUI {
         ['lineup', 'c', 'Lineup from now (with Shift: from the start)'],
         ['involved', 'p', 'Players involved in the selected event'],
         ['note', 'n', 'Note on the selected event'],
-        ['move', 'm', 'Adjust time: move the selected event to the marker'],
+        ['move', 'm', 'Move the selected event to the current time'],
         ['jump', 'j', 'Jump to: events, phases, freeze moments'],
         ['zoom', 'z', 'Zoom the bars in (with Shift: out). Also Ctrl + mouse wheel.'],
         ['filter', 'e', 'Filter & Export'],
@@ -1004,12 +1004,12 @@ class AnalysisUI {
             note.classList.toggle('empty', !event.note);
             row.appendChild(note);
         }
-        this.moveBtn = this.smallButton('more_time', 'Adjust time', 'analysis-move', () => this.moveSelected(), AnalysisUI.keyOf('move'));
+        this.moveBtn = this.smallButton('schedule', 'Move to current time', 'analysis-move', () => this.moveSelected(), AnalysisUI.keyOf('move'));
         row.appendChild(this.moveBtn);
         row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
     }
 
-    /** "Adjust time" of the selected event: only while the marker is at another frame. */
+    /** "Move to current time" of the selected event: only while the marker is at another frame. */
     showMove() {
         const event = this.selectedEvent();
         if (!event) return;
@@ -1017,7 +1017,7 @@ class AnalysisUI {
         const here = Math.abs(time - event.time) <= this.editor.player.frame / 2 + 0.001;
         this.moveBtn.classList.toggle('hidden', here);
         const key = AnalysisUI.keyOf('move');
-        this.moveBtn.title = `Adjust time: move it to the marker, ${EditorUI.clock(time)}${key ? ` (${key})` : ''}`;
+        this.moveBtn.title = `Move to current time: ${EditorUI.clock(time)}${key ? ` (${key})` : ''}`;
     }
 
     smallButton(icon, text, className, onClick, key) {

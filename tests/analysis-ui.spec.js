@@ -346,7 +346,7 @@ test.describe('Studio', () => {
         expect(await off(ids[1])).toEqual([]);
     });
 
-    test('Adjust time: only while the marker is away from the selected event', async ({ page }) => {
+    test('Move to current time: only while the marker is away from the selected event', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         const add = (time) => page.evaluate((time) => {
@@ -361,15 +361,15 @@ test.describe('Studio', () => {
         await expect(button).toBeHidden();
         await seek(page, 7);
         await expect(button).toBeVisible();
-        await expect(button).toContainText('Adjust time');
-        await expect(button).toHaveAttribute('title', 'Adjust time: move it to the marker, 0:07.00 (M)');
+        await expect(button).toContainText('Move to current time');
+        await expect(button).toHaveAttribute('title', 'Move to current time: 0:07.00 (M)');
         await button.click();
         expect((await events(page))[0]).toBe('goal/team-a@7');
         await expect(button).toBeHidden();
         // No key for it
         await page.evaluate(() => localStorage.setItem('sportsDashcam_analysisKeys', JSON.stringify({ move: null })));
         await seek(page, 8);
-        await expect(button).toHaveAttribute('title', 'Adjust time: move it to the marker, 0:08.00');
+        await expect(button).toHaveAttribute('title', 'Move to current time: 0:08.00');
         // The same in a normal video
         await addWebmVideo(page);
         await openStudio(page, 'fv_w');
