@@ -1347,14 +1347,16 @@ test.describe('Phone camera (phone side)', () => {
         await page.locator('#phoneSenderSwitch').click();
         await page.waitForFunction(() => window.__calls && window.__calls.length === 2);
 
-        // A retry is pending when we stop: it must not fire
+        // A retry is pending when we stop: it must not fire.
+        // Stop in the same step: a slow browser could call again before a later click.
+        await expect(page.locator('#phoneSenderHint')).toBeHidden();
+        await expect(page.locator('#phoneSenderStop')).toBeVisible();
         await page.evaluate(() => {
             PhoneCamera.RETRY_MS = 500;
             window.__peers[0].emit('error', { type: 'peer-unavailable' });
+            document.getElementById('phoneSenderStop').click();
+            PhoneCamera.RETRY_MS = 20;
         });
-        await expect(page.locator('#phoneSenderHint')).toBeHidden();
-        await page.locator('#phoneSenderStop').click();
-        await page.evaluate(() => { PhoneCamera.RETRY_MS = 20; });
         await expect(status(page)).toHaveText('Stopped. Tap Start to stream again.');
         await expect(page.locator('#phoneSenderHint')).toBeVisible();
         await expect(page.locator('#phoneSenderStart')).toBeVisible();
