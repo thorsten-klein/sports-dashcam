@@ -5098,7 +5098,7 @@ input[type="range"]::-moz-range-thumb {
     margin-left: auto;
 }
 
-/* "Move to 0:07.00": blue, grey while the marker is at the event */
+/* "Move (to 0:07.00)": blue, grey while the marker is at the event */
 .analysis-selected .btn.analysis-move {
     font-variant-numeric: tabular-nums; /* the time runs while playing: no shaking */
 }

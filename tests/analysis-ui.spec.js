@@ -346,7 +346,7 @@ test.describe('Studio', () => {
         expect(await off(ids[1])).toEqual([]);
     });
 
-    test('Move to <time>: grey while the marker is at the selected event', async ({ page }) => {
+    test('Move (to <time>): grey while the marker is at the selected event', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         const add = (time) => page.evaluate((time) => {
@@ -361,13 +361,13 @@ test.describe('Studio', () => {
         await expect(button).toBeDisabled();
         await seek(page, 7);
         await expect(button).toBeEnabled();
-        await expect(button.locator('.analysis-btn-text')).toHaveText('Move to 0:07.00');
+        await expect(button.locator('.analysis-btn-text')).toHaveText('Move (to 0:07.00)');
         await expect(button).toHaveAttribute('title', 'Move to the current time (M)');
         await button.click();
         expect((await events(page))[0]).toBe('goal/team-a@7');
         await expect(button).toBeDisabled();
         await seek(page, 8);
-        await expect(button.locator('.analysis-btn-text')).toHaveText('Move to 0:08.00');
+        await expect(button.locator('.analysis-btn-text')).toHaveText('Move (to 0:08.00)');
         // The same in a normal video
         await addWebmVideo(page);
         await openStudio(page, 'fv_w');

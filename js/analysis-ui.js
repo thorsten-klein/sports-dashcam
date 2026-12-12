@@ -1009,13 +1009,13 @@ class AnalysisUI {
         row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
     }
 
-    /** "Move to 0:07.00" (the time of the marker) of the selected event: grey while the marker is at its frame. */
+    /** "Move (to 0:07.00)", the time of the marker, of the selected event: grey while the marker is at its frame. */
     showMove() {
         const event = this.selectedEvent();
         if (!event) return;
         const time = this.markTime;
         this.moveBtn.disabled = Math.abs(time - event.time) <= this.editor.player.frame / 2 + 0.001;
-        this.moveBtn.querySelector('.analysis-btn-text').textContent = `Move to ${EditorUI.clock(time)}`;
+        this.moveBtn.querySelector('.analysis-btn-text').textContent = `Move (to ${EditorUI.clock(time)})`;
     }
 
     smallButton(icon, text, className, onClick, key) {
