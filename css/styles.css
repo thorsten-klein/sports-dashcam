@@ -5791,7 +5791,7 @@ span.analysis-player {
 }
 
 /* Higher and wider than other dialogs. In the Studio the height is fixed,
-   so it stays the same in each tab. The whole content scrolls. */
+   so it stays the same in each tab. */
 #editorJumpDialog .dialog {
     max-width: 720px;
 }
@@ -5807,6 +5807,32 @@ span.analysis-player {
 
 .analysis-jump-list .analysis-result {
     white-space: pre-wrap;
+}
+
+/* Only the lists scroll: the tabs and the filters stay */
+#editorJumpDialog .dialog-content {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.analysis-jump-tabs,
+.analysis-jump-filters {
+    flex-shrink: 0;
+}
+
+.editor-jump-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+/* A low screen has no room for that: all of it scrolls */
+@media (max-height: 500px) {
+    #editorJumpDialog .dialog-content {
+        display: block;
+        overflow-y: auto;
+    }
 }
 
 /* The player picker opens above the Jump to dialog */

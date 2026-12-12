@@ -110,6 +110,7 @@ class AnalysisUI {
         this.joinBtn = $('analysisJoinBtn');
         this.jumpBox = $('analysisJump');
         this.jumpTabs = $('analysisJumpTabs');
+        this.jumpFilters = $('analysisJumpFilters');
         this.jumpTabs.querySelectorAll('[data-tab]').forEach(tab => {
             tab.addEventListener('click', () => {
                 this.jumpTab = tab.dataset.tab;
@@ -976,10 +977,11 @@ class AnalysisUI {
         document.getElementById('editorJumpFreezes').classList.toggle('hidden', tab === 'event' || tab === 'phase');
         box.classList.toggle('hidden', !this.studio);
         box.innerHTML = '';
+        this.jumpFilters.classList.toggle('hidden', !this.studio);
+        this.jumpFilters.innerHTML = '';
+        document.getElementById('editorJumpScroll').scrollTop = 0;
         if (!this.studio) return;
-        box.appendChild(this.jumpTypeLine('phase', 'Phases:'));
-        box.appendChild(this.jumpTypeLine('event', 'Events:'));
-        box.appendChild(this.jumpPlayerLine());
+        this.jumpFilters.append(this.jumpTypeLine('phase', 'Phases:'), this.jumpTypeLine('event', 'Events:'), this.jumpPlayerLine());
         if (tab !== 'freeze') box.appendChild(this.jumpList(tab));
         if (tab === 'all') {
             const title = document.createElement('h3');

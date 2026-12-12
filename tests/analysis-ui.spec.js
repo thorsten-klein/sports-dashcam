@@ -509,6 +509,27 @@ test.describe('Studio', () => {
         await expect(button).toHaveText('Pick players…');
     });
 
+    test('Jump to: with many events only the list scrolls, not the tabs and filters', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            for (let i = 0; i < 70; i++) ui.analysis.addEvent('goal', 'team-a', i * 0.5);
+            ui.changed();
+        });
+        await page.locator('#editorJumpTo').click();
+        const last = page.locator('#analysisJump .analysis-result').last();
+        await expect(last).not.toBeInViewport();
+        await last.scrollIntoViewIfNeeded();
+        await expect(last).toBeInViewport();
+        await expect(page.locator('#analysisJumpTabs')).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('#analysisJumpFilters')).toBeInViewport({ ratio: 1 });
+        // Another tab starts at the top
+        await page.locator('#analysisJumpTabs [data-tab="event"]').click();
+        await expect(page.locator('#analysisJump .analysis-result').first()).toBeInViewport();
+    });
+
     test('one Undo for events and drawings, in the order they were made', async ({ page }) => {
         await addMjpegVideo(page);
         // A drawing in the Editor tab, undone there: the Studio skips that step
