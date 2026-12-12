@@ -19,7 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox]
-    name: Tests (${{ matrix.browser }})
+        shard: [1, 2, 3, 4]    # each browser's tests in 4 parts, at the same time
+    name: Tests (${{ matrix.browser }} ${{ matrix.shard }}/4)
     steps:
       - uses: actions/checkout@v4
 
@@ -40,13 +41,13 @@ jobs:
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Run tests
-        run: ./test.sh --project=${{ matrix.browser }}
+        run: ./test.sh --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
 
       - name: Upload coverage data
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-shard-${{ matrix.browser }}
+          name: coverage-shard-${{ matrix.browser }}-${{ matrix.shard }}
           path: .nyc_output/
           # Chromium MUST produce coverage data; firefox/webkit don't (page.coverage is Chromium-only)
           if-no-files-found: ${{ matrix.browser == 'chromium' && 'error' || 'ignore' }}
@@ -84,7 +85,7 @@ jobs:
         # Files below 100%, with their uncovered lines, then the totals
         run: npx nyc report --reporter=text --skip-full --reporter=text-summary
 
-      # Both browsers together must cover every line, branch and function
+      # All shards together must cover every line, branch and function
       - name: Require 100% coverage
         run: npx nyc check-coverage --lines 100 --functions 100 --branches 100 --statements 100
 
