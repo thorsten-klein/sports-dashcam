@@ -5092,6 +5092,12 @@ input[type="range"]::-moz-range-thumb {
     font-size: 16px;
 }
 
+/* Both at the right end of the row (events have only Delete) */
+.analysis-selected .btn.analysis-edit,
+.analysis-selected :not(.analysis-edit) + .btn.analysis-delete {
+    margin-left: auto;
+}
+
 /* Edit yellow, Delete red */
 .analysis-selected .btn.analysis-edit {
     border-color: #facc15;
