@@ -295,11 +295,22 @@ test.describe('Studio', () => {
         expect(start).toBe(0);
     });
 
-    test('Jump to: the events, chips to pick types or phases; the Editor: only freeze moments', async ({ page }) => {
+    test('Jump to: tabs for all, events, phases and freeze moments, chips to pick types; the Editor: only freeze moments', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         await page.keyboard.press('j');
+        const tab = (name) => page.locator(`#analysisJumpTabs [data-tab="${name}"]`);
+        const freezes = page.locator('#editorJumpFreezes');
+        await expect(page.locator('#analysisJumpTabs button')).toHaveText(['All', 'Events', 'Phases', 'Freeze Moments']);
+        // All is open at first
+        await expect(tab('all')).toHaveAttribute('aria-selected', 'true');
+        await expect(page.locator('#analysisJump')).toContainText('No events or phases yet.');
+        await expect(freezes).toBeVisible();
+        await tab('event').click();
         await expect(page.locator('#analysisJump')).toContainText('No events yet.');
+        await tab('phase').click();
+        await expect(page.locator('#analysisJump')).toContainText('No phases yet.');
+        await tab('all').click();
         await page.locator('#editorJumpClose').click();
         await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI.analysis;
@@ -312,15 +323,28 @@ test.describe('Studio', () => {
         });
         await page.locator('#editorJumpTo').click();
         const rows = page.locator('#analysisJump .analysis-result');
-        // All events: no phases
-        await expect(rows).toHaveText(['0:05.00  Goal · Team A — Top', '0:20.00  Foul · Team B']);
-        // A phase and an event picked; one off again; nothing of a type
+        // All: events and phases in time order, no chips
+        await expect(rows).toHaveText([/Offense/, '0:05.00  Goal · Team A — Top', '0:10.00  Defense · Team A', '0:20.00  Foul · Team B']);
+        await expect(page.locator('.analysis-jump-chip')).toHaveCount(0);
+        // Phases: only phases, also the chips
+        await tab('phase').click();
+        await expect(tab('phase')).toHaveClass(/active/);
+        await expect(freezes).toBeHidden();
+        await expect(rows).toHaveText([/Offense/, '0:10.00  Defense · Team A']);
+        await expect(page.locator('.analysis-jump-chip[data-type="foul"]')).toHaveCount(0);
         await page.locator('.analysis-jump-chip[data-type="defense"]').click();
-        await page.locator('.analysis-jump-chip[data-type="foul"]').click();
-        await expect(rows).toHaveText(['0:10.00  Defense · Team A', '0:20.00  Foul · Team B']);
-        await page.locator('.analysis-jump-chip[data-type="foul"]').click();
         await expect(rows).toHaveText(['0:10.00  Defense · Team A']);
-        await page.locator('.analysis-jump-chip[data-type="defense"]').click();
+        // Freeze Moments: only those
+        await tab('freeze').click();
+        await expect(page.locator('#analysisJump')).toBeHidden();
+        await expect(freezes).toBeVisible();
+        // Events: the phase picked does not count here. One on, off, nothing of a type, all
+        await tab('event').click();
+        await expect(rows).toHaveText(['0:05.00  Goal · Team A — Top', '0:20.00  Foul · Team B']);
+        await page.locator('.analysis-jump-chip[data-type="foul"]').click();
+        await expect(rows).toHaveText(['0:20.00  Foul · Team B']);
+        await page.locator('.analysis-jump-chip[data-type="foul"]').click();
+        await expect(rows).toHaveCount(2);
         await page.locator('.analysis-jump-chip[data-type="standard"]').click();
         await expect(page.locator('#analysisJump')).toContainText('None of these yet.');
         await page.locator('.analysis-jump-chip[data-type=""]').click();
@@ -336,6 +360,8 @@ test.describe('Studio', () => {
         for (const id of ['#analysisZoomIn', '#analysisFaster', '.analysis-time-tools [data-jump="1"]']) await expect(page.locator(id)).toBeHidden();
         await page.locator('#editorJumpTo').click();
         await expect(page.locator('#analysisJump')).toBeHidden();
+        await expect(page.locator('#analysisJumpTabs')).toBeHidden();
+        await expect(freezes).toBeVisible();
     });
 
     test('one Undo for events and drawings, in the order they were made', async ({ page }) => {

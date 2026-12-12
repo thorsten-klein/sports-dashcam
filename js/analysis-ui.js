@@ -42,7 +42,7 @@ class AnalysisUI {
         ['involved', 'p', 'Players involved in the selected event'],
         ['note', 'n', 'Note on the selected event'],
         ['move', 'm', 'Move the selected event here'],
-        ['jump', 'j', 'Jump to: the events (pick types), freeze moments'],
+        ['jump', 'j', 'Jump to: events, phases, freeze moments'],
         ['zoom', 'z', 'Zoom the bars in (with Shift: out). Also Ctrl + mouse wheel.'],
         ['filter', 'e', 'Filter & Export'],
         ['playlist', 'l', 'Play the scenes of the filter'],
@@ -69,7 +69,8 @@ class AnalysisUI {
         this.lanesKey = '';
         this.stateKey = '';
         this.setup = null; // the copy the setup dialog edits
-        this.jumpTypes = new Set(); // Jump to: the types picked (none: all events)
+        this.jumpTab = 'all'; // Jump to: 'all', 'event', 'phase' or 'freeze'
+        this.jumpTypes = new Set(); // Jump to: the types picked (none of a tab: all of it)
         this.zoom = 1; // the bars: 1 = the whole video
         this.followAt = null; // where the playhead was last: follow it when it moves
         this.lookUntil = 0; // performance.now() until which the view does not follow
@@ -107,6 +108,13 @@ class AnalysisUI {
         this.speedValue = $('analysisSpeedValue');
         this.joinBtn = $('analysisJoinBtn');
         this.jumpBox = $('analysisJump');
+        this.jumpTabs = $('analysisJumpTabs');
+        this.jumpTabs.querySelectorAll('[data-tab]').forEach(tab => {
+            tab.addEventListener('click', () => {
+                this.jumpTab = tab.dataset.tab;
+                this.renderJump();
+            });
+        });
         // A drawing changed: a step in the one history of the Studio
         this.editor.drawing.onStep = () => this.step('drawing');
         this.picker = new AnalysisPicker();
@@ -951,22 +959,45 @@ class AnalysisUI {
     // ── Jump to ────────────────────────────────────────────────────────────
 
     /**
-     * The events in the Editor's "Jump to" dialog (only in the Studio).
-     * Chips pick the types: none picked, all events (moments, no phases);
-     * a phase type lists those phases. A tap on a row goes there.
+     * The "Jump to" dialog in the Studio: tabs for all, the events, the
+     * phases and the freeze moments. The Editor has only the freeze moments.
      */
     renderJump() {
         const box = this.jumpBox;
-        box.classList.toggle('hidden', !this.studio);
+        const tab = this.studio ? this.jumpTab : 'freeze';
+        this.jumpTabs.classList.toggle('hidden', !this.studio);
+        this.jumpTabs.querySelectorAll('[data-tab]').forEach(button => {
+            button.classList.toggle('active', button.dataset.tab === tab);
+            button.setAttribute('aria-selected', String(button.dataset.tab === tab));
+        });
+        document.getElementById('editorJumpFreezes').classList.toggle('hidden', tab === 'event' || tab === 'phase');
+        box.classList.toggle('hidden', tab === 'freeze');
         box.innerHTML = '';
-        if (!this.studio) return;
-        const a = this.analysis;
+        if (tab === 'freeze') return;
+        if (tab !== 'all') box.appendChild(this.jumpChips(tab));
+        box.appendChild(this.jumpList(tab));
+        if (tab === 'all') {
+            const title = document.createElement('h3');
+            title.className = 'analysis-setup-title';
+            title.textContent = 'Freeze moments';
+            box.appendChild(title);
+        }
+    }
+
+    /** The types of a tab ('event' or 'phase') that are picked. */
+    jumpPicked(tab) {
+        return this.analysis.types.filter(t => this.kindOf(t.id) === tab && this.jumpTypes.has(t.id)).map(t => t.id);
+    }
+
+    /** Chips to pick types of a tab ('event' or 'phase'). The first one: all of them. */
+    jumpChips(tab) {
         const chips = document.createElement('div');
         chips.className = 'analysis-jump-chips';
-        const chip = (text, color, on, onClick) => {
+        const chip = (id, text, color, on, onClick) => {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'analysis-jump-chip';
+            button.dataset.type = id;
             button.textContent = text;
             button.style.setProperty('--type-color', color);
             button.classList.toggle('active', on);
@@ -975,22 +1006,28 @@ class AnalysisUI {
                 this.renderJump();
             });
             chips.appendChild(button);
-            return button;
         };
-        chip('All events', 'var(--primary-color)', this.jumpTypes.size === 0, () => this.jumpTypes.clear()).dataset.type = '';
-        a.types.forEach(type => {
-            chip(type.name, type.color, this.jumpTypes.has(type.id), () => {
-                if (this.jumpTypes.has(type.id)) this.jumpTypes.delete(type.id);
+        const picked = this.jumpPicked(tab);
+        chip('', tab === 'phase' ? 'All phases' : 'All events', 'var(--primary-color)', picked.length === 0,
+            () => picked.forEach(id => this.jumpTypes.delete(id)));
+        this.analysis.types.filter(t => this.kindOf(t.id) === tab).forEach(type => {
+            const on = picked.includes(type.id);
+            chip(type.id, type.name, type.color, on, () => {
+                if (on) this.jumpTypes.delete(type.id);
                 else this.jumpTypes.add(type.id);
-            }).dataset.type = type.id;
+            });
         });
-        box.appendChild(chips);
+        return chips;
+    }
 
+    /** The events and phases of a tab, in time order. A tap on a row goes there. */
+    jumpList(tab) {
         const list = document.createElement('div');
         list.className = 'analysis-results-list analysis-jump-list';
-        const picked = this.jumpTypes;
-        const scenes = a.scenes(this.editor.player.duration)
-            .filter(s => (picked.size ? picked.has(s.type.id) : s.group.kind !== 'phase'));
+        const picked = tab === 'all' ? [] : this.jumpPicked(tab);
+        const scenes = this.analysis.scenes(this.editor.player.duration)
+            .filter(s => tab === 'all' || this.kindOf(s.type.id) === tab)
+            .filter(s => picked.length === 0 || picked.includes(s.type.id));
         scenes.forEach(scene => {
             const row = document.createElement('button');
             row.type = 'button';
@@ -1008,14 +1045,11 @@ class AnalysisUI {
         if (scenes.length === 0) {
             const empty = document.createElement('p');
             empty.className = 'form-hint';
-            empty.textContent = a.events.length ? 'None of these yet.' : 'No events yet.';
+            if (picked.length) empty.textContent = 'None of these yet.';
+            else empty.textContent = { all: 'No events or phases yet.', event: 'No events yet.', phase: 'No phases yet.' }[tab];
             list.appendChild(empty);
         }
-        box.appendChild(list);
-        const freezes = document.createElement('h3');
-        freezes.className = 'analysis-setup-title';
-        freezes.textContent = 'Freeze moments';
-        box.appendChild(freezes);
+        return list;
     }
 
     // ── Help ───────────────────────────────────────────────────────────────

@@ -602,10 +602,18 @@
                 </button>
             </div>
             <div class="dialog-content">
-                <!-- Studio: its events, with chips to pick types -->
+                <!-- Studio: tabs, then its events and phases -->
+                <div class="analysis-jump-tabs hidden" id="analysisJumpTabs" role="tablist" aria-label="What to list">
+                    <button type="button" class="analysis-jump-tab" role="tab" data-tab="all">All</button>
+                    <button type="button" class="analysis-jump-tab" role="tab" data-tab="event">Events</button>
+                    <button type="button" class="analysis-jump-tab" role="tab" data-tab="phase">Phases</button>
+                    <button type="button" class="analysis-jump-tab" role="tab" data-tab="freeze">Freeze Moments</button>
+                </div>
                 <div class="analysis-jump hidden" id="analysisJump"></div>
-                <div class="editor-freeze-list" id="editorFreezeList"></div>
-                <p class="editor-jump-empty hidden" id="editorJumpEmpty">No freeze moments yet. Draw on the video, or press F, to add one.</p>
+                <div id="editorJumpFreezes">
+                    <div class="editor-freeze-list" id="editorFreezeList"></div>
+                    <p class="editor-jump-empty hidden" id="editorJumpEmpty">No freeze moments yet. Draw on the video, or press F, to add one.</p>
+                </div>
             </div>
         </div>
     </div>

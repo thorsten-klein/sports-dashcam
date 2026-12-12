@@ -5717,7 +5717,37 @@ span.analysis-player {
     }
 }
 
-/* Jump to, in the Studio: chips for the types, then the events */
+/* Jump to, in the Studio: tabs, chips for the types, then the list */
+.analysis-jump-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--outline);
+}
+
+.analysis-jump-tab {
+    flex: 1 0 auto;
+    padding: 10px 12px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--on-surface-variant);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.analysis-jump-tab:hover {
+    color: var(--primary-light);
+}
+
+.analysis-jump-tab.active {
+    border-bottom-color: var(--primary-color);
+    color: var(--primary-light);
+}
+
 .analysis-jump-chips {
     display: flex;
     flex-wrap: wrap;
