@@ -316,6 +316,9 @@ class SportsDashcamApp {
             if (e.target === this.videoPlayerDialog) this.closeVideoPlayer();
         });
 
+        // Back from the background: make the thumbnails that could not be made there
+        document.addEventListener('visibilitychange', () => this.tagUI.fillThumbnails());
+
         // Listen for fullscreen changes (e.g., when user presses ESC)
         document.addEventListener('fullscreenchange', () => {
             this.handleFullscreenChange();
@@ -756,7 +759,7 @@ class SportsDashcamApp {
             data = cut.blob;
             start = cut.start;
             metadata = { type: 'video', mimeType: data.type, duration: cut.duration };
-            thumbnail = await Utils.thumbnailFromVideoBlob(data).catch(() => null);
+            thumbnail = await Utils.thumbnailFromVideoBlob(data);
         }
         metadata.thumbnail = thumbnail;
 

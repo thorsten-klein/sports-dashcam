@@ -87,7 +87,7 @@ const Utils = {
 
             const id = `${idPrefix}_${Date.now()}_${imported.length}`;
             const duration = await Utils.videoDuration(file);
-            const thumbnail = await Utils.thumbnailFromVideoBlob(file).catch(() => null);
+            const thumbnail = await Utils.thumbnailFromVideoBlob(file);
             await cacheManager.storeClip(id, 'imported', file, {
                 type: 'imported', mimeType: file.type, duration, originalName: file.name
             });
@@ -129,41 +129,72 @@ const Utils = {
         });
     },
 
-    thumbnailFromVideoBlob(videoBlob) {
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-        const maxWidth = 480, maxHeight = 360; // twice the shown size: sharp on phones and tablets
+    THUMB_WAIT: 5000, // ms: the longest wait for the video
+    THUMB_TIMES: [0.1, 0.1, 0.5, 1, 2], // seconds: where to take the picture, one after the other
+
+    /**
+     * Generate a JPEG thumbnail (at most 480×360) data-URL from a video Blob.
+     * Some browsers have no picture ready at once: then nothing is drawn, and
+     * the thumbnail would be black. So look at the picture and try again.
+     * Null: no picture. Also in the background, where browsers do not load
+     * the video: TagUI.fillThumbnails makes the thumbnail later.
+     */
+    async thumbnailFromVideoBlob(videoBlob) {
+        if (document.hidden) return null;
         const video = document.createElement('video');
         video.muted = true;
         video.playsInline = true;
-        video.preload = 'metadata';
-
-        return new Promise((resolve, reject) => {
-            let generated = false;
-            const capture = () => {
-                if (generated) return;
-                generated = true;
-                let w = video.videoWidth, h = video.videoHeight;
-                if (w > maxWidth) { h = (h * maxWidth) / w; w = maxWidth; }
-                if (h > maxHeight) { w = (w * maxHeight) / h; h = maxHeight; }
-                canvas.width = w; canvas.height = h;
-                ctx.drawImage(video, 0, 0, w, h);
-                const thumb = canvas.toDataURL('image/jpeg', 0.85);
-                URL.revokeObjectURL(video.src);
-                resolve(thumb);
-            };
-            video.onloadeddata = () => { video.currentTime = 0.1; };
-            video.onseeked = capture;
-            video.onloadedmetadata = () => {
-                setTimeout(() => { if (!generated && video.readyState >= 2) capture(); }, 200);
-            };
-            video.onerror = (e) => {
-                URL.revokeObjectURL(video.src);
-                reject(new Error('Failed to load video: ' + (e.message || 'Unknown error')));
-            };
-            video.src = URL.createObjectURL(videoBlob);
-            video.load();
+        video.preload = 'auto';
+        const url = URL.createObjectURL(videoBlob);
+        // True when the event came, false after an error or a long wait
+        const wait = (event) => new Promise(resolve => {
+            const timer = setTimeout(() => resolve(false), Utils.THUMB_WAIT);
+            const done = (ok) => { clearTimeout(timer); resolve(ok); };
+            video.addEventListener(event, () => done(true), { once: true });
+            video.addEventListener('error', () => done(false), { once: true });
         });
+        let dark = null;
+        try {
+            const loaded = wait('loadeddata');
+            video.src = url;
+            if (!await loaded || !video.videoWidth) return null;
+            for (const time of Utils.THUMB_TIMES) {
+                const seeked = wait('seeked');
+                video.currentTime = time;
+                const ok = await seeked;
+                const { canvas, light } = Utils.videoPicture(video);
+                if (light > 24) return canvas.toDataURL('image/jpeg', 0.85);
+                // Drawn, but dark: maybe the video is (at night). Keep the first one.
+                if (light !== null) dark = dark || canvas.toDataURL('image/jpeg', 0.85);
+                if (!ok) break;
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+            return dark;
+        } finally {
+            video.removeAttribute('src'); // frees the decoder: tablets have only a few
+            video.load();
+            URL.revokeObjectURL(url);
+        }
+    },
+
+    /** The picture of a video on a canvas, and its brightest value (0 to 255). Null: nothing was drawn. */
+    videoPicture(video) {
+        const scale = Math.min(1, 480 / video.videoWidth, 360 / video.videoHeight); // twice the shown size: sharp on phones and tablets
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        const small = document.createElement('canvas');
+        small.width = 32;
+        small.height = 18;
+        const ctx = small.getContext('2d');
+        ctx.drawImage(canvas, 0, 0, 32, 18);
+        const { data } = ctx.getImageData(0, 0, 32, 18);
+        let light = null;
+        for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] > 0) light = Math.max(light, data[i], data[i + 1], data[i + 2]);
+        }
+        return { canvas, light };
     },
 
     /**

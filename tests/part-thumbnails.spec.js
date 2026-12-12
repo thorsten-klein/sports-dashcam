@@ -112,6 +112,24 @@ test.describe('Thumbnails of the parts of a long recording', () => {
         expect(await thumbnail(page)).toBeNull();
     });
 
+    test('a video that does not load or does not seek: no endless wait', async ({ page }) => {
+        await makeVideo(page, '#000000');
+        // No seek: the dark picture from the start
+        await page.evaluate(() => {
+            Utils.THUMB_WAIT = 1500;
+            const time = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime');
+            Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { ...time, set() {} });
+        });
+        expect(await brightness(page, await thumbnail(page))).toBeLessThan(10);
+        // No load in time
+        await page.evaluate(() => { Utils.THUMB_WAIT = 0; });
+        expect(await page.evaluate(() => {
+            const load = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+            Object.defineProperty(HTMLMediaElement.prototype, 'src', { ...load, set() {} });
+            return Utils.thumbnailFromVideoBlob(window.__video);
+        })).toBeNull();
+    });
+
     test('a video that is really dark keeps its dark picture', async ({ page }) => {
         await makeVideo(page, '#000000');
         expect(await brightness(page, await thumbnail(page))).toBeLessThan(10);
