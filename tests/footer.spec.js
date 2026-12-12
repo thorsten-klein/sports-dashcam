@@ -6,7 +6,7 @@ test('footer: the author and a link to the project; not in the Editor and the St
     await page.evaluate(() => window.sportsDashcamApp.ready);
     const footer = page.locator('#appFooter');
     const link = footer.locator('a');
-    await expect(footer).toContainText('© by Thorsten Klein');
+    await expect(footer).toContainText('© by Thorsten Klein · Open Source Project, see');
     await expect(link).toHaveAttribute('href', 'https://github.com/thorsten-klein/sports-dashcam');
     await expect(link).toHaveAttribute('target', '_blank');
 
