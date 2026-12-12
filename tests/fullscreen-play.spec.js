@@ -320,7 +320,7 @@ test.describe('Play a tag in fullscreen', () => {
         // The icon of the Editor tab, and text
         await expect(editorButton.locator('.material-icons')).toHaveText('video_settings');
         await expect(page.locator('#editorTab .material-icons')).toHaveText('video_settings');
-        await expect(editorButton).toContainText('Open in Editor (fullscreen)');
+        await expect(editorButton).toContainText('Open in Editor (Fullscreen)');
         const item = await page.locator('#tagsList .tag-item').boundingBox();
         const box = await editorButton.boundingBox();
         expect(box.x + box.width).toBeGreaterThan(item.x + item.width - 20);

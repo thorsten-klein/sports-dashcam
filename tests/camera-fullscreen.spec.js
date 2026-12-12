@@ -654,7 +654,7 @@ test.describe('Camera video fullscreen', () => {
         }
 
         // The toast after a tag has a button: open the tag in the Editor
-        await expect(page.locator('#toastAction')).toHaveText('Open in Editor (fullscreen)');
+        await expect(page.locator('#toastAction')).toHaveText('Open in Editor (Fullscreen)');
 
         await record.click();
         await expect(record).toContainText('Record');
@@ -997,7 +997,7 @@ test.describe('Open a new tag in the Editor from the toast', () => {
         await page.locator('.timeshift-tag').first().click();
 
         const action = page.locator('#toastAction');
-        await expect(action).toHaveText('Open in Editor (fullscreen)');
+        await expect(action).toHaveText('Open in Editor (Fullscreen)');
         await action.click();
         await expect(page.locator('#editorTabContent')).toBeVisible();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.item?.clipId)).toMatch(/^clip_/);
