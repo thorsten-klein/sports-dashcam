@@ -770,6 +770,26 @@ body {
     margin-bottom: 8px;
 }
 
+/* Phones: the title row on top, then the thumbnail, then the text */
+@media (max-width: 600px) {
+    .tag-item .tag-content {
+        display: contents; /* its title row and text are laid out in the item */
+    }
+
+    .tag-item .tag-header {
+        order: -1;
+        flex: 1 0 100%;
+        min-width: 0;
+        max-width: 100%;
+        margin-bottom: 0;
+    }
+
+    .tag-item .tag-info {
+        flex: 1 1 200px;
+        min-width: 0;
+    }
+}
+
 .tag-title {
     font-size: 14px;
     font-weight: 500;

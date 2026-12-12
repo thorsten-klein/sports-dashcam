@@ -29,7 +29,7 @@ test.describe('Big thumbnails in the lists', () => {
     const layout = (page, list) => page.evaluate((list) => {
         const item = document.querySelector(`#${list} .tag-item`);
         const box = (sel) => item.querySelector(sel).getBoundingClientRect();
-        return { thumb: box('.tag-thumbnail'), content: box('.tag-content') };
+        return { thumb: box('.tag-thumbnail'), header: box('.tag-header'), info: box('.tag-info') };
     }, list);
 
     for (const [tab, list] of [['#tagsTab', 'tagsList'], ['#fullVideosTab', 'fullVideosList']]) {
@@ -37,16 +37,18 @@ test.describe('Big thumbnails in the lists', () => {
             await page.locator(tab).click();
 
             // Wide screen: text right of the thumbnail
-            let { thumb, content } = await layout(page, list);
+            let { thumb, header, info } = await layout(page, list);
             expect([thumb.width, thumb.height]).toEqual([240, 180]);
-            expect(content.left).toBeGreaterThanOrEqual(thumb.right);
+            expect(header.left).toBeGreaterThanOrEqual(thumb.right);
+            expect(info.left).toBeGreaterThanOrEqual(thumb.right);
             if (SHOTS) await page.locator(`#${list} .tag-item`).first().screenshot({ path: `${SHOTS}/${list}-wide.png` });
 
-            // Phone: text below the thumbnail
+            // Phone: the title row above the thumbnail, the text below it
             await page.setViewportSize({ width: 360, height: 800 });
-            ({ thumb, content } = await layout(page, list));
+            ({ thumb, header, info } = await layout(page, list));
             expect([thumb.width, thumb.height]).toEqual([240, 180]);
-            expect(content.top).toBeGreaterThanOrEqual(thumb.bottom);
+            expect(header.bottom).toBeLessThanOrEqual(thumb.top);
+            expect(info.top).toBeGreaterThanOrEqual(thumb.bottom);
             if (SHOTS) await page.locator(`#${list} .tag-item`).first().screenshot({ path: `${SHOTS}/${list}-phone.png` });
         });
     }
