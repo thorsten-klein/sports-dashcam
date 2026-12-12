@@ -1,6 +1,5 @@
 /* CSS Variables for theming */
 :root {
-    --app-max-width: 1920px; /* header, content and tag buttons */
     --primary-color: #0ea5e9;
     --primary-light: #38bdf8;
     --primary-dark: #0284c7;
@@ -116,7 +115,7 @@ body {
 }
 
 .header-content {
-    max-width: var(--app-max-width);
+    max-width: 1400px;
     margin: 0 auto;
     padding: 6px 16px; /* low, to leave room for the content */
     padding-right: 32px; /* curved screen edges: Settings not at the very end */
@@ -239,7 +238,7 @@ body {
 /* Main Content */
 .main-content {
     width: 100%;
-    max-width: var(--app-max-width);
+    max-width: 1400px;
     margin: 0 auto;
     background: transparent;
     display: flex;
@@ -247,6 +246,11 @@ body {
     flex: 1;
     min-height: 0;
     overflow: hidden;
+}
+
+/* Editor and Studio: the whole width of the screen, also the header */
+body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) :is(.main-content, .header-content) {
+    max-width: none;
 }
 
 /* A tab row that scrolls sideways when the tabs do not fit (Utils.makeScrollRow).
@@ -2885,7 +2889,7 @@ input[type="range"]::-moz-range-thumb {
     justify-content: center;
     gap: 12px;
     width: 90%;
-    max-width: var(--app-max-width);
+    max-width: 1400px;
     z-index: 90;
     padding: 16px 20px;
     background: rgba(8, 12, 24, 0.9);

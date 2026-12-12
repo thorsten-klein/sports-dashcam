@@ -295,6 +295,19 @@ test.describe('Studio', () => {
         expect(start).toBe(0);
     });
 
+    test('Editor and Studio use the whole width of a big screen, the other tabs do not', async ({ page }) => {
+        await page.setViewportSize({ width: 2000, height: 1000 });
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        const widths = () => page.evaluate(() => ['.header-content', '.main-content'].map(s => document.querySelector(s).offsetWidth));
+        const wide = async () => (await widths()).every(w => w > 1950); // a scrollbar may take some
+        await expect.poll(wide).toBe(true);
+        await page.locator('#editorTab').click();
+        await expect.poll(wide).toBe(true);
+        await page.locator('#tagsTab').click();
+        await expect.poll(widths).toEqual([1400, 1400]);
+    });
+
     test('Jump to: tabs for all, events, phases and freeze moments, chips to pick types; the Editor: only freeze moments', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');

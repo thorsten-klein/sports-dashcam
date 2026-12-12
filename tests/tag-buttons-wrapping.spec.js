@@ -112,14 +112,14 @@ test.describe('Tag Buttons Wrapping', () => {
     await expect(page.locator('#startRecordingBtn')).not.toBeDisabled({ timeout: 10000 });
     await page.locator('#startRecordingBtn').click();
 
-    // Check that container has max-width of 1920px (same as main-content)
+    // Check that container has max-width of 1400px (same as main-content)
     const maxWidth = await page.evaluate(() => {
       const container = document.getElementById('tagButtonsContainer');
       const styles = window.getComputedStyle(container);
       return styles.maxWidth;
     });
 
-    expect(maxWidth).toBe('1920px');
+    expect(maxWidth).toBe('1400px');
   });
 
   test('should show all 10 buttons without overflow on small viewport', async ({ page }) => {
@@ -247,7 +247,7 @@ test.describe('Tag Buttons Wrapping', () => {
 
   test('should respect max-width constraint', async ({ page }) => {
     // Use very large viewport
-    await page.setViewportSize({ width: 2400, height: 1080 });
+    await page.setViewportSize({ width: 2000, height: 1080 });
 
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
@@ -280,7 +280,7 @@ test.describe('Tag Buttons Wrapping', () => {
       return container.offsetWidth;
     });
 
-    // Should be at most 1920px (max-width)
-    expect(containerWidth).toBeLessThanOrEqual(1920);
+    // Should be at most 1400px (max-width)
+    expect(containerWidth).toBeLessThanOrEqual(1400);
   });
 });
