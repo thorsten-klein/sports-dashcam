@@ -276,7 +276,7 @@ class TagUI {
             <div class="tag-item-actions">
                 <button class="tag-open-editor" title="Open in the Editor, in fullscreen">
                     <span class="material-icons">video_settings</span>
-                    <span>Open in Editor</span>
+                    <span>Open in Editor (Fullscreen)</span>
                 </button>
             </div>
         `;
