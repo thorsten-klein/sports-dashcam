@@ -100,10 +100,10 @@ test.describe('Remote control: gamepads', () => {
         await page.evaluate(() => window.__press(1, 1));
         await page.waitForTimeout(300);
         await page.evaluate(() => window.__press(1, 1, false));
-        // Here (a tag button): no device. Twice in the same second: a double trigger, once.
+        // Here (a tag button): no device. Twice at the same time: a double press, once.
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            const at = Date.now(); // one time for both: the clock may go to the next second in between
+            const at = Date.now();
             await app.tagAllRecordingCameras('C', at);
             await app.tagAllRecordingCameras('C', at);
         });
@@ -142,6 +142,22 @@ test.describe('Remote control: gamepads', () => {
         // All pads gone: no more checks
         await page.evaluate(() => { window.__dropPad(0); window.__dropPad(1); });
         expect(await page.evaluate(() => window.sportsDashcamApp.gamepads.timer)).toBeNull();
+    });
+
+    test('a double press counts once, also over the change of a second; 1 s later it counts', async ({ page }) => {
+        const field = await addDemo(page, 'Field');
+        await page.evaluate((id) => window.sportsDashcamApp.recordingController.toggleRecording(id), field);
+        await page.waitForTimeout(1500);
+        const counts = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const at = Date.now();
+            const out = [];
+            // 999 ms apart: nearly always in two different seconds
+            for (const time of [at - 999, at, at + 1]) out.push(await app.tagAllRecordingCameras('C', time));
+            return out;
+        });
+        expect(counts).toEqual([1, 0, 1]);
+        expect(await tags(page)).toHaveLength(2);
     });
 
     test('no gamepad API; a removed camera; a list without the dialog', async ({ page }) => {

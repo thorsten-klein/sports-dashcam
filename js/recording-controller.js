@@ -1,5 +1,6 @@
 class RecordingController {
     static CHECK_MS = 10000; // how often the length of a full video is checked
+    static DOUBLE_MS = 1000; // the same tag again within this time: a double press
 
     constructor(app) {
         this.app = app;
@@ -481,14 +482,14 @@ class RecordingController {
         const totalDuration = this.app.settings.preTagDuration + this.app.settings.postTagDuration;
         const clipId = `clip_${cameraId}_${tagTimestamp}`;
 
-        // The same letter from the same source in the same second: a double
-        // trigger, ignored. Another letter or another remote: a name of its own.
-        const sameSecond = this.app.tagManager.getAllTags()
-            .filter(t => t.cameraId === cameraId && (t.filename === baseName || t.filename.startsWith(`${baseName}-`)));
-        if (sameSecond.some(t => t.label === label && (t.taggedBy || null) === (by || null))) {
+        // The same letter from the same source less than 1 s apart: a double
+        // press, ignored. Any other tag with the same name gets a number.
+        const others = this.app.tagManager.getAllTags().filter(t => t.cameraId === cameraId);
+        if (others.some(t => t.label === label && (t.taggedBy || null) === (by || null)
+            && Math.abs(t.tagTimestamp - tagTimestamp) < RecordingController.DOUBLE_MS)) {
             return { success: false, cameraName: camera.name, duplicate: true };
         }
-        const names = new Set(sameSecond.map(t => t.filename));
+        const names = new Set(others.map(t => t.filename));
         let filename = baseName;
         for (let n = 2; names.has(filename); n++) filename = `${baseName}-${n}`;
 
