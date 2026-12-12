@@ -201,24 +201,15 @@ class FullVideoUI {
                     </div>
                 </div>
                 <div class="tag-item-actions">
-                    <button class="tag-open-editor" title="Open in the Editor">
+                    <button class="tag-open-editor" title="Open in the Editor, in fullscreen">
                         <span class="material-icons">video_settings</span>
-                        <span>Open in Editor (Fullscreen)</span>
-                    </button>
-                    <button class="tag-open-editor-full" title="Open in the Editor, in fullscreen. Closing it goes back to this list.">
-                        <span class="material-icons">open_in_full</span>
-                        <span>Fullscreen Editor</span>
+                        <span>Open in Editor (fullscreen)</span>
                     </button>
                 </div>
             `;
 
-            // Open in the Editor (switches to the Editor tab). The Studio: see Details.
+            // Open in the Editor (switches to the Editor tab), in fullscreen. The Studio: see Details.
             item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
-                e.stopPropagation();
-                await this.app.editorUI.open(this.playerItem(video));
-            });
-            // The Editor in fullscreen
-            item.querySelector('.tag-open-editor-full').addEventListener('click', async (e) => {
                 e.stopPropagation();
                 await this.app.editorUI.openFrom(this.playerItem(video), 'fullVideos');
             });

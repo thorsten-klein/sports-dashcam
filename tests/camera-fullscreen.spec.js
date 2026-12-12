@@ -654,7 +654,7 @@ test.describe('Camera video fullscreen', () => {
         }
 
         // The toast after a tag has a button: open the tag in the Editor
-        await expect(page.locator('#toastAction')).toHaveText('Open in Editor (Fullscreen)');
+        await expect(page.locator('#toastAction')).toHaveText('Open in Editor (fullscreen)');
 
         await record.click();
         await expect(record).toContainText('Record');
@@ -975,7 +975,7 @@ test.describe('Camera video fullscreen', () => {
 });
 
 test.describe('Open a new tag in the Editor from the toast', () => {
-    test('the Editor opens the tag, not in fullscreen; the camera fullscreen closes', async ({ page, browserName }) => {
+    test('the Editor opens the tag; closing it goes back to the camera fullscreen at the tag start', async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox records too few frames of the test stream');
         await page.goto('/');
         await page.evaluate(() => localStorage.clear());
@@ -997,13 +997,26 @@ test.describe('Open a new tag in the Editor from the toast', () => {
         await page.locator('.timeshift-tag').first().click();
 
         const action = page.locator('#toastAction');
-        await expect(action).toHaveText('Open in Editor (Fullscreen)');
+        await expect(action).toHaveText('Open in Editor (fullscreen)');
         await action.click();
         await expect(page.locator('#editorTabContent')).toBeVisible();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.item?.clipId)).toMatch(/^clip_/);
         expect(await page.evaluate(() => window.sportsDashcamApp.cameraController.videoFullscreenId)).toBe(null);
 
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBe(null);
-        await page.evaluate((i) => window.sportsDashcamApp.recordingController.toggleRecording(i), id);
+        // Close the Editor's fullscreen: back in the camera fullscreen, at the tag's start
+        const back = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const tag = app.tagManager.getAllTags()[0];
+            const done = new Promise(resolve => document.addEventListener('fullscreenchange', resolve, { once: true }));
+            if (document.fullscreenElement) await document.exitFullscreen();
+            else app.editorUI.updateFullscreenButton(); // no real fullscreen here: same path
+            await done.catch(() => {});
+            await new Promise(r => setTimeout(r, 300));
+            const player = app.cameraController.timeshift;
+            return { camera: app.cameraController.videoFullscreenId, position: player && player.position, start: tag.tagTimestamp - tag.preTagDuration * 1000 };
+        });
+        expect(back.camera).toBe(id);
+        expect(Math.abs(back.position - back.start)).toBeLessThan(1500);
+        await page.locator('.timeshift-record').click();
     });
 });

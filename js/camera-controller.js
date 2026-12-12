@@ -1294,7 +1294,8 @@ class CameraController {
         this.lockOrientation(cameraId);
     }
 
-    leaveVideoFullscreen() {
+    /** `keepPage`: the page stays in fullscreen (e.g. for the Editor). */
+    leaveVideoFullscreen({ keepPage = false } = {}) {
         const cameraId = this.videoFullscreenId;
         this.videoFullscreenId = null;
         this.timeshift.close();
@@ -1310,7 +1311,7 @@ class CameraController {
             this.orientationLocked = false;
             Utils.unlockOrientation();
         }
-        if (this.ownsPageFullscreen) {
+        if (this.ownsPageFullscreen && !keepPage) {
             this.ownsPageFullscreen = false;
             if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         }

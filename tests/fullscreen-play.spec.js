@@ -233,21 +233,12 @@ test.describe('Play a tag in fullscreen', () => {
         expect(broken).toBe(false);
     });
 
-    test('top left in the fullscreen player: open the video in the Editor, or in the Editor in fullscreen', async ({ page }) => {
+    test('top left in the fullscreen player: open the video in the Editor, in fullscreen', async ({ page }) => {
         await addTag(page, 'webm');
         await page.locator('#tagsTab').click();
         await page.locator('#tagsList .tag-item').click({ position: { x: 300, y: 20 } });
         await expect.poll(() => fullscreenId(page)).toBe('videoPlayerFullscreen');
         await page.locator('.fsc-editor').click();
-        await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player !== null)).toBe(true);
-        await expect(page.locator('#editorTab')).toHaveClass(/active/);
-        expect(await fullscreenId(page)).toBeNull();
-        // The other button: the Editor in fullscreen
-        await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item').click({ position: { x: 300, y: 20 } });
-        await expect.poll(() => fullscreenId(page)).toBe('videoPlayerFullscreen');
-        await page.locator('.fsc-editor-full').click();
         await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.item && window.sportsDashcamApp.editorUI.item.clipId)).toBe('clip_fs');
         await expect.poll(() => fullscreenId(page)).toBe('editorMain');
@@ -272,10 +263,6 @@ test.describe('Play a tag in fullscreen', () => {
         await page.locator('#fullVideosTab').click();
         await item.locator('.tag-open-editor').click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.item && window.sportsDashcamApp.editorUI.item.clipId)).toBe('fullvideo_fs');
-        await expect(page.locator('#editorTab')).toHaveClass(/active/);
-        expect(await fullscreenId(page)).toBeNull();
-        await page.locator('#fullVideosTab').click();
-        await item.locator('.tag-open-editor-full').click();
         await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
         await page.evaluate(() => document.exitFullscreen());
         await expect(page.locator('#fullVideosTab')).toHaveClass(/active/);
@@ -326,27 +313,20 @@ test.describe('Play a tag in fullscreen', () => {
         await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
     });
 
-    test('Open in Editor, bottom right: not in fullscreen; Fullscreen Editor: closing it goes back to the list', async ({ page }) => {
+    test('Open in Editor, bottom right: the tag in the Editor, in fullscreen; closing it goes back to the list', async ({ page }) => {
         await addTag(page, 'mjpeg');
         await page.locator('#tagsTab').click();
         const editorButton = page.locator('#tagsList .tag-item .tag-open-editor');
         // The icon of the Editor tab, and text
         await expect(editorButton.locator('.material-icons')).toHaveText('video_settings');
         await expect(page.locator('#editorTab .material-icons')).toHaveText('video_settings');
-        await expect(editorButton).toContainText('Open in Editor (Fullscreen)');
+        await expect(editorButton).toContainText('Open in Editor (fullscreen)');
         const item = await page.locator('#tagsList .tag-item').boundingBox();
-        const fullButton = page.locator('#tagsList .tag-item .tag-open-editor-full');
-        const box = await fullButton.boundingBox(); // the last one
+        const box = await editorButton.boundingBox();
         expect(box.x + box.width).toBeGreaterThan(item.x + item.width - 20);
         expect(box.height).toBeGreaterThanOrEqual(40); // big enough for a finger
 
         await editorButton.click();
-        await expect(page.locator('#editorTab')).toHaveClass(/active/);
-        await expect(page.locator('#editorTitle')).toHaveText('Scene');
-        expect(await fullscreenId(page)).toBeNull();
-
-        await page.locator('#tagsTab').click();
-        await fullButton.click();
         await expect(page.locator('#editorTab')).toHaveClass(/active/);
         await expect(page.locator('#editorTitle')).toHaveText('Scene');
         await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
@@ -357,7 +337,7 @@ test.describe('Play a tag in fullscreen', () => {
         await expect(page.locator('#tagsTab')).toHaveClass(/active/);
         // Fullscreen refused: no going back later
         await page.evaluate(() => { Element.prototype.requestFullscreen = () => Promise.reject(new Error('no')); });
-        await fullButton.click();
+        await page.locator('#tagsList .tag-item .tag-open-editor').click();
         await expect(page.locator('#editorTab')).toHaveClass(/active/);
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.returnTab)).toBe(null);
     });

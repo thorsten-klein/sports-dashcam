@@ -274,13 +274,9 @@ class TagUI {
                 </div>
             </div>
             <div class="tag-item-actions">
-                <button class="tag-open-editor" title="Open in the Editor">
+                <button class="tag-open-editor" title="Open in the Editor, in fullscreen">
                     <span class="material-icons">video_settings</span>
-                    <span>Open in Editor (Fullscreen)</span>
-                </button>
-                <button class="tag-open-editor-full" title="Open in the Editor, in fullscreen. Closing it goes back to this list.">
-                    <span class="material-icons">open_in_full</span>
-                    <span>Fullscreen Editor</span>
+                    <span>Open in Editor (fullscreen)</span>
                 </button>
             </div>
         `;
@@ -327,13 +323,8 @@ class TagUI {
             this.app.itemSettings.open(tag);
         });
 
-        // Open in the Editor (switches to the Editor tab)
+        // Open in the Editor (switches to the Editor tab), in fullscreen
         item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
-            e.stopPropagation();
-            await this.app.editorUI.open(tag);
-        });
-        // The same in fullscreen
-        item.querySelector('.tag-open-editor-full').addEventListener('click', async (e) => {
             e.stopPropagation();
             await this.app.editorUI.openFrom(tag, 'tags');
         });

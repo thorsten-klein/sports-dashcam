@@ -706,17 +706,26 @@ class RecordingController {
         const done = results.filter(r => r && r.tag);
         const shown = done.find(r => r.tag.cameraId === fullscreenId) || done[0];
         if (shown) {
-            this.app.showToast(`Tagged ${label}${by ? ` by ${by}` : ''}`, 6000, { label: 'Open in Editor (Fullscreen)', run: () => this.openTagInEditor(shown.tag, shown.made) });
+            this.app.showToast(`Tagged ${label}${by ? ` by ${by}` : ''}`, 6000, { label: 'Open in Editor (fullscreen)', run: () => this.openTagInEditor(shown.tag, shown.made) });
         }
         return done.length;
     }
 
-    /** Open a new tag in the Editor (once its clip is cut). */
+    /**
+     * Open a new tag in the Editor (once its clip is cut). Closing the Editor
+     * goes back: to the camera in fullscreen at the tag's start, or to the tab.
+     */
     async openTagInEditor(tag, made = null) {
         const cameras = this.app.cameraController;
-        // The Editor cannot show over the camera fullscreen
-        if (cameras.videoFullscreenId) cameras.leaveVideoFullscreen();
+        const back = { tab: this.app.activeTab || 'cameras', cameraId: cameras.videoFullscreenId, time: TimeshiftPlayer.tagStart(tag, this.app.settings) };
+        // The Editor cannot show over the camera fullscreen. The page stays in fullscreen.
+        if (back.cameraId) cameras.leaveVideoFullscreen({ keepPage: true });
         if (made) await made;
-        await this.app.editorUI.open(tag);
+        await this.app.editorUI.openFrom(tag, back.tab, () => {
+            if (!back.cameraId || !this.app.videoRecorders.has(back.cameraId)) return;
+            cameras.enterVideoFullscreen(back.cameraId);
+            cameras.ownsPageFullscreen = Boolean(document.fullscreenElement);
+            cameras.timeshift.seekTo(back.time);
+        });
     }
 }
