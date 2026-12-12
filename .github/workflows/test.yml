@@ -5,10 +5,10 @@ on:
     branches: [develop]
   pull_request:
 
-# Cancel any in-progress run for the same branch/PR when a new commit is pushed.
-# Different branches and PRs still run independently.
+# A new commit in a PR cancels the older run of this PR.
+# On develop every run has its own group: all of them run to the end.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
