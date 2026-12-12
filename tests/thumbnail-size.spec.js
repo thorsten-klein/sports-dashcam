@@ -29,7 +29,7 @@ test.describe('Big thumbnails in the lists', () => {
     const layout = (page, list) => page.evaluate((list) => {
         const item = document.querySelector(`#${list} .tag-item`);
         const box = (sel) => item.querySelector(sel).getBoundingClientRect();
-        return { thumb: box('.tag-thumbnail'), content: box('.tag-content') };
+        return { thumb: box('.tag-thumbnail'), header: box('.tag-header'), info: box('.tag-info') };
     }, list);
 
     for (const [tab, list] of [['#tagsTab', 'tagsList'], ['#fullVideosTab', 'fullVideosList']]) {
@@ -37,19 +37,42 @@ test.describe('Big thumbnails in the lists', () => {
             await page.locator(tab).click();
 
             // Wide screen: text right of the thumbnail
-            let { thumb, content } = await layout(page, list);
+            let { thumb, header, info } = await layout(page, list);
             expect([thumb.width, thumb.height]).toEqual([240, 180]);
-            expect(content.left).toBeGreaterThanOrEqual(thumb.right);
+            expect(header.left).toBeGreaterThanOrEqual(thumb.right);
+            expect(info.left).toBeGreaterThanOrEqual(thumb.right);
             if (SHOTS) await page.locator(`#${list} .tag-item`).first().screenshot({ path: `${SHOTS}/${list}-wide.png` });
 
-            // Phone: text below the thumbnail
+            // Phone: the title row above the thumbnail, the text below it
             await page.setViewportSize({ width: 360, height: 800 });
-            ({ thumb, content } = await layout(page, list));
+            ({ thumb, header, info } = await layout(page, list));
             expect([thumb.width, thumb.height]).toEqual([240, 180]);
-            expect(content.top).toBeGreaterThanOrEqual(thumb.bottom);
+            expect(header.bottom).toBeLessThanOrEqual(thumb.top);
+            expect(info.top).toBeGreaterThanOrEqual(thumb.bottom);
             if (SHOTS) await page.locator(`#${list} .tag-item`).first().screenshot({ path: `${SHOTS}/${list}-phone.png` });
         });
     }
+
+    test('phones: the buttons are below the text, not over it', async ({ page }) => {
+        await page.evaluate(() => document.querySelectorAll('.tag-item .tag-info').forEach(info => {
+            info.insertAdjacentHTML('beforeend', Utils.notesRow('A long note about this scene, over the whole width of the item'));
+        }));
+        for (const width of [320, 360, 412, 600, 800]) {
+            await page.setViewportSize({ width, height: 800 });
+            for (const [tab, list] of [['#tagsTab', 'tagsList'], ['#fullVideosTab', 'fullVideosList']]) {
+                await page.locator(tab).click();
+                const item = await page.locator(`#${list} .tag-item`).first().boundingBox();
+                const info = await page.locator(`#${list} .tag-item .tag-info`).first().boundingBox();
+                const buttons = page.locator(`#${list} .tag-item .tag-item-actions button`);
+                for (const button of await buttons.all()) {
+                    const box = await button.boundingBox();
+                    expect(box.y, `${list} at ${width}`).toBeGreaterThanOrEqual(info.y + info.height);
+                    expect(box.x, `${list} at ${width}`).toBeGreaterThanOrEqual(item.x);
+                    expect(box.x + box.width, `${list} at ${width}`).toBeLessThanOrEqual(item.x + item.width);
+                }
+            }
+        }
+    });
 
     test('big delete button in both lists, inside the item', async ({ page }) => {
         for (const [tab, list] of [['#tagsTab', 'tagsList'], ['#fullVideosTab', 'fullVideosList']]) {
