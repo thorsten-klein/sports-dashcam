@@ -5048,6 +5048,35 @@ input[type="range"]::-moz-range-thumb {
     font-size: 13px;
 }
 
+/* The note: like a text field, the whole width, with all its text */
+.analysis-selected .btn.analysis-note-btn {
+    flex: 1 0 100%;
+    align-items: flex-start;
+    justify-content: flex-start;
+    min-width: 0;
+    padding: 8px 10px;
+    border-color: var(--outline-solid);
+    background: var(--surface);
+    color: var(--on-surface);
+    font-weight: 400;
+    letter-spacing: normal;
+    text-align: left;
+    text-transform: none;
+    cursor: text;
+}
+
+.analysis-selected .btn.analysis-note-btn.empty {
+    color: var(--on-surface-variant);
+}
+
+.analysis-selected .analysis-note-btn .analysis-btn-text {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
 /* Edit yellow, Delete red */
 .analysis-selected .btn.analysis-edit {
     border-color: #facc15;

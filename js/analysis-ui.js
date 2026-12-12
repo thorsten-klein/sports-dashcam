@@ -993,7 +993,10 @@ class AnalysisUI {
             row.appendChild(team);
             const who = event.players.length ? event.players.map(k => a.playerLabel(k)).join(', ') : 'Players';
             row.appendChild(this.smallButton('person', who, 'analysis-involved-btn', () => this.pickInvolved(), AnalysisUI.keyOf('involved')));
-            row.appendChild(this.smallButton('sticky_note_2', event.note || 'Note', 'analysis-note-btn', () => this.editNote(), AnalysisUI.keyOf('note')));
+            // Looks like a text field with the whole note
+            const note = this.smallButton('sticky_note_2', event.note || 'Add a note…', 'analysis-note-btn', () => this.editNote(), AnalysisUI.keyOf('note'));
+            note.classList.toggle('empty', !event.note);
+            row.appendChild(note);
         }
         row.appendChild(this.smallButton('my_location', 'Move here', 'analysis-move', () => this.moveSelected(), AnalysisUI.keyOf('move')));
         row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));

@@ -900,9 +900,14 @@ test.describe('Studio', () => {
         await page.locator('#analysisSelected .analysis-involved-btn').click();
         await page.locator('#analysisPickerBody [data-player="2"]').click(); // no team on the event: the first team (A)
         await page.locator('#analysisPickerOk').click();
+        const note = page.locator('#analysisSelected .analysis-note-btn');
+        await expect(note.locator('.analysis-btn-text')).toHaveText('Add a note…');
         await page.locator('#analysisSelected .analysis-note-btn').click();
         await page.locator('#modalInput').fill('Watch the line');
         await page.locator('#modalOk').click();
+        await expect(note.locator('.analysis-btn-text')).toHaveText('Watch the line');
+        // Like a text field: the whole width
+        expect(await note.evaluate(el => el.parentElement.clientWidth - el.offsetWidth)).toBeLessThanOrEqual(1);
         await page.locator('#analysisSelected .analysis-note-btn').click();
         await page.locator('#modalCancel').click();
         await seek(page, 7);
