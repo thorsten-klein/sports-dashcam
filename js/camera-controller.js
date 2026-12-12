@@ -1839,7 +1839,7 @@ class CameraController {
         // doing it in the callback went on forever (an error in each frame)
         if (card !== this.observedCard) {
             this.cardObserver.disconnect();
-            if (card) this.cardObserver.observe(card);
+            if (card) this.cardObserver.observe(card, { box: 'border-box' }); // the full size, with padding
             this.observedCard = card;
         }
         if (!card) return;
