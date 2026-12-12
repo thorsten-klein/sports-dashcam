@@ -115,8 +115,6 @@ body {
 }
 
 .header-content {
-    max-width: 1400px;
-    margin: 0 auto;
     padding: 6px 16px; /* low, to leave room for the content */
     padding-right: 32px; /* curved screen edges: Settings not at the very end */
     display: flex;
@@ -248,8 +246,8 @@ body {
     overflow: hidden;
 }
 
-/* Editor and Studio: the whole width of the screen, also the header */
-body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) :is(.main-content, .header-content) {
+/* Editor and Studio: the whole width of the screen */
+body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-content {
     max-width: none;
 }
 

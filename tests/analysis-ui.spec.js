@@ -295,7 +295,7 @@ test.describe('Studio', () => {
         expect(start).toBe(0);
     });
 
-    test('Editor and Studio use the whole width of a big screen, the other tabs do not', async ({ page }) => {
+    test('Editor, Studio and the top bar use the whole width of a big screen, the other tabs do not', async ({ page }) => {
         await page.setViewportSize({ width: 2000, height: 1000 });
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
@@ -305,7 +305,8 @@ test.describe('Studio', () => {
         await page.locator('#editorTab').click();
         await expect.poll(wide).toBe(true);
         await page.locator('#tagsTab').click();
-        await expect.poll(widths).toEqual([1400, 1400]);
+        await expect.poll(async () => (await widths())[1]).toBe(1400);
+        expect((await widths())[0]).toBeGreaterThan(1950); // the top bar: always
     });
 
     test('Jump to: tabs for all, events, phases and freeze moments, chips to pick types; the Editor: only freeze moments', async ({ page }) => {
