@@ -1791,6 +1791,8 @@ class CameraController {
     onPhoneStreamEnd(cameraId) {
         if (this.app.cameraConnections.get(cameraId) === false) return;
         const camera = this.app.cameraManager.getCamera(cameraId);
+        // The old video may still load: that must not show "Connected" again
+        document.getElementById(`video-${cameraId}`).onloadedmetadata = null;
         this.app.cameraReady.set(cameraId, false);
         this.showPhoneWaiting(camera, 'Phone disconnected. Waiting...');
         this.app.updateTagButtonVisibility();
