@@ -1049,7 +1049,7 @@ class CameraController {
 
             // naturalWidth polling: fires on browsers that update it for MJPEG (e.g. Chromium).
             const pollInterval = setInterval(() => {
-                if (!this.app.cameraConnections.get(camera.id)) {
+                if (this.app.cameraConnections.get(camera.id) === false || !this.app.cameraManager.getCamera(camera.id)) {
                     clearInterval(pollInterval);
                     return;
                 }
@@ -1603,7 +1603,7 @@ class CameraController {
 
                 // Polling fallback: Chromium doesn't fire img.onload for MJPEG streams
                 const pollInterval = setInterval(() => {
-                    if (!this.app.cameraConnections.get(cameraId)) {
+                    if (this.app.cameraConnections.get(cameraId) === false || !this.app.cameraManager.getCamera(cameraId)) {
                         clearInterval(pollInterval);
                         return;
                     }

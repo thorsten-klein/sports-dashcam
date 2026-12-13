@@ -279,25 +279,35 @@ class PlayerDetection {
     }
 
     /** The way of each tied player: see PlayerTracker.tracks. null: not needed any more. */
-    async followOne(shape, key, reader, length) {
+    async followOne(shape, key, reader = null, length = 0) {
         const { time, points, players } = shape;
         const stay = this.board.stayOf(shape);
-        let tracker = null;
-        const steps = Math.ceil(stay / PlayerDetection.STEP - 0.001);
-        for (let i = 0; i <= steps; i++) {
-            if (!this.current(key)) return null;
-            this.say(`Following the players… ${Math.round((i / (steps + 1)) * 100)}%`);
-            const t = Math.min(stay, i * PlayerDetection.STEP);
-            if (time + t > length) break;
-            // First picture: all of it. Then only around the players.
-            const places = tracker ? tracker.places(t) : [];
-            if (tracker && places.length === 0) break; // none was found
-            const picture = await reader.at(time + t);
-            const { width, height } = picture;
-            tracker = tracker || new PlayerTracker(points.map((p, k) => (players[k] ? p : null)), width / height);
-            tracker.step(t, await this.ask(picture, i === 0 ? null : PlayerFinder.around(places, width, height)));
+        const ownReader = !reader;
+        if (ownReader) {
+            const clip = await this.editor.app.cacheManager.getClip(this.editor.item.clipId);
+            reader = new FrameReader(clip);
+            length = await reader.open();
         }
-        return tracker ? tracker.tracks : points.map(() => null);
+        try {
+            let tracker = null;
+            const steps = Math.ceil(stay / PlayerDetection.STEP - 0.001);
+            for (let i = 0; i <= steps; i++) {
+                if (!this.current(key)) return null;
+                this.say(`Following the players… ${Math.round((i / (steps + 1)) * 100)}%`);
+                const t = Math.min(stay, i * PlayerDetection.STEP);
+                if (time + t > length) break;
+                // First picture: all of it. Then only around the players.
+                const places = tracker ? tracker.places(t) : [];
+                if (tracker && places.length === 0) break; // none was found
+                const picture = await reader.at(time + t);
+                const { width, height } = picture;
+                tracker = tracker || new PlayerTracker(points.map((p, k) => (players[k] ? p : null)), width / height);
+                tracker.step(t, await this.ask(picture, i === 0 ? null : PlayerFinder.around(places, width, height)));
+            }
+            return tracker ? tracker.tracks : points.map(() => null);
+        } finally {
+            if (ownReader) reader.close();
+        }
     }
 }
 

@@ -138,7 +138,6 @@ class TapRecorder extends VideoRecorder {
         }
         this.isRecording = false;
         this.tapping = false;
-        this.tapHeaders = {};
         this.stopped = this.tap.stop();
     }
 

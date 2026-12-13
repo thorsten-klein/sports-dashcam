@@ -191,4 +191,27 @@ test.describe('Performance & memory fixes', () => {
         });
         expect(result).toEqual({ whileClosed: 'SENTINEL', hasOpenWarning: true });
     });
+
+    test('AnalysisUI.change caps order history when undoStack exceeds MAX_UNDO', async ({ page }) => {
+        const result = await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            const origMax = AnalysisUI.MAX_UNDO;
+            const origChanged = ui.changed.bind(ui);
+            ui.analysis = new Analysis();
+            ui.undoStack = [];
+            ui.order = [];
+            ui.changed = () => {};
+            AnalysisUI.MAX_UNDO = 2;
+            try {
+                ui.change(() => {});
+                ui.change(() => {});
+                ui.change(() => {});
+                return { undoLen: ui.undoStack.length, orderLen: ui.order.length };
+            } finally {
+                AnalysisUI.MAX_UNDO = origMax;
+                ui.changed = origChanged;
+            }
+        });
+        expect(result).toEqual({ undoLen: 2, orderLen: 2 });
+    });
 });
