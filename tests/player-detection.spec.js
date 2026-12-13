@@ -354,7 +354,6 @@ test.describe('Player detection and polygons', () => {
         await expect.poll(() => page.evaluate(() => document.getElementById('editorCanvas').width)).toBeGreaterThan(0);
         // It stays on in the Studio, at its place there
         await page.locator('#studioTab').click();
-        await page.locator('#analysisOpeners [data-panel-tab="draw"]').click();
         await expect(page.locator('#analysisPanelDraw #playerDetection')).toBeChecked();
         await expect(page.locator('#analysisPanelDraw #playerDetectionInfo')).toHaveText('3 players found');
         await expect(page.locator('#analysisPanelDraw #dynamicDrawings #followTools')).toBeVisible();

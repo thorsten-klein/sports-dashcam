@@ -169,7 +169,7 @@ test.describe('Studio', () => {
             await expect(speedRow.locator('.context-menu-speed-value')).toHaveText('1.0×');
             await page.keyboard.press('Escape');
             await expect(page.locator('.context-menu')).toBeHidden();
-            expect(l.sizes).toEqual(Array(6).fill('40x40'));
+            expect(l.sizes).toEqual(Array(6).fill('36x36'));
             expect(l.timelineBelow).toBe(true);
             expect(l.lanesBelow).toBe(true);
             expect(l.panelBelow).toBe(name === 'phone'); // wide: the panel is at the right

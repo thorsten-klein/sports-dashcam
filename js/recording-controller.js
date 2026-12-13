@@ -213,7 +213,7 @@ class RecordingController {
             const first = 0.9 * (blob ? size / (2 * size + blob.size) : 1);
             const rest = await VideoRecorder.buildVideo(chunks, (done) => onProgress?.(done * first));
             blob = blob ? await MediaWorkers.run('join', { blobs: [blob, rest], type: blob.type },
-                { onProgress: (done) => onProgress?.(first + done * (0.9 - first)) }) : rest;
+                { onProgress: (done) => onProgress?.(Math.min(0.9, first + done * (0.9 - first))) }) : rest;
             onProgress?.(0.9);
         }
         const thumbnail = joined ? joined.metadata.thumbnail : await Utils.thumbnailFromVideoBlob(blob);

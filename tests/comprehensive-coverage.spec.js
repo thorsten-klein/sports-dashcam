@@ -87,6 +87,7 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
       // 1. EditorDrawing.save and readAll error handling
       const container = document.createElement('div');
       const canvas = document.createElement('canvas');
+      container.detection = { follow() {} };
       const mockDrawing = new EditorDrawing(container, canvas, 'video1', () => {});
       const origSetItem = localStorage.setItem.bind(localStorage);
       localStorage.setItem = (k, v) => {

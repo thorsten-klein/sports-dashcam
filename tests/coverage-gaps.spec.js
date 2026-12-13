@@ -102,7 +102,7 @@ test.describe('Recording: full video when recording stops', () => {
         await toggle(page);
         await page.evaluate(() => window.sportsDashcamApp.fullVideoManager.clearAll());
         await toggle(page);
-        await expect.poll(() => logs(page)).toContain('Error creating full video:');
+        await expect.poll(() => logs(page)).toContain('Could not save "Cam". The next start tries again:');
     });
 
     test('stop without a start time: only stops', async ({ page }) => {
