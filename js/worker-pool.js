@@ -93,13 +93,12 @@ class WorkerPool {
         console.warn('Media worker failed; media work runs on the page:', event.message);
         this.local = true;
         for (const [id, job] of this.jobs) {
-            if (job.worker !== worker) continue;
             this.jobs.delete(id);
             job.reject(new Error('Media worker failed'));
         }
-        worker.terminate();
-        this.workers = this.workers.filter(w => w !== worker);
-        for (const [key, w] of this.byKey) if (w === worker) this.byKey.delete(key);
+        this.workers.forEach(w => w.terminate());
+        this.workers = [];
+        this.byKey.clear();
     }
 }
 

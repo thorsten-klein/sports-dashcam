@@ -1111,6 +1111,7 @@ class SportsDashcamApp {
                 };
 
                 mediaRecorder.onstop = () => {
+                    stream.getTracks().forEach(t => t.stop());
                     if (signal && signal.aborted) return; // cancelled: no file
                     if (onProgress) onProgress(100);
                     const blob = new Blob(chunks, { type: 'video/webm' });
@@ -1126,6 +1127,7 @@ class SportsDashcamApp {
                 };
 
                 mediaRecorder.onerror = (e) => {
+                    stream.getTracks().forEach(t => t.stop());
                     reject(e.error);
                 };
 
@@ -1179,9 +1181,10 @@ class SportsDashcamApp {
     async loadImage(blob) {
         return new Promise((resolve, reject) => {
             const img = new Image();
-            img.onload = () => resolve(img);
-            img.onerror = reject;
-            img.src = URL.createObjectURL(blob);
+            const url = URL.createObjectURL(blob);
+            img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+            img.onerror = (error) => { URL.revokeObjectURL(url); reject(error); };
+            img.src = url;
         });
     }
 

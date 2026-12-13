@@ -64,19 +64,28 @@ const PhoneCamera = {
             && typeof OffscreenCanvas !== 'undefined';
     },
 
+    _scripts: new Map(),
+
     /** Load a script once. Resolves when `globalName` exists. */
     loadScript(url, globalName) {
         if (window[globalName]) return Promise.resolve();
-        return new Promise((resolve, reject) => {
+        if (this._scripts.has(url)) return this._scripts.get(url);
+        const promise = new Promise((resolve, reject) => {
             const script = document.createElement('script');
             script.src = url;
-            script.onload = () => resolve();
+            script.onload = () => {
+                this._scripts.delete(url);
+                resolve();
+            };
             script.onerror = () => {
                 script.remove();
+                this._scripts.delete(url);
                 reject(new Error(`Could not load ${url}`));
             };
             document.head.appendChild(script);
         });
+        this._scripts.set(url, promise);
+        return promise;
     },
 
     newPeerId() {
@@ -228,9 +237,14 @@ class PhoneReceiver {
         if (last && last.call === call && bytes <= last.bytes) {
             console.warn('PhoneReceiver: no video from the phone for 10 s, dropping the call');
             this.call = null;
-            call.close();
+            this._closeCall(call);
             this.onEnd();
         }
+    }
+
+    _closeCall(call) {
+        if (call.tap) call.tap.close();
+        call.close();
     }
 
     stop() {
@@ -241,7 +255,7 @@ class PhoneReceiver {
         this.call = null; // first, so the close event is ignored
         this.peer = null;
         this.control = null;
-        if (call) call.close();
+        if (call) this._closeCall(call);
         if (control) control.close();
         if (peer) peer.destroy();
     }
@@ -337,11 +351,12 @@ class PhoneReceiver {
     _answer(call) {
         const old = this.call;
         this.call = call;
-        if (old) old.close();
+        if (old) this._closeCall(old);
 
         const end = () => {
             if (this.call !== call) return;
             this.call = null;
+            if (call.tap) call.tap.close();
             this.onEnd();
         };
 
@@ -449,20 +464,23 @@ class PhoneSender {
         const turned = rotation % 180 !== 0;
         processor.readable.pipeThrough(new TransformStream({
             transform(frame, controller) {
-                const w = frame.displayWidth;
-                const h = frame.displayHeight;
-                const width = turned ? h : w;
-                const height = turned ? w : h;
-                if (canvas.width !== width || canvas.height !== height) {
-                    canvas.width = width;
-                    canvas.height = height;
-                }
-                ctx.setTransform(1, 0, 0, 1, width / 2, height / 2);
-                ctx.rotate((rotation * Math.PI) / 180);
-                if (mirrored) ctx.scale(-1, 1);
-                ctx.drawImage(frame, -w / 2, -h / 2, w, h);
                 const timestamp = frame.timestamp;
-                frame.close();
+                try {
+                    const w = frame.displayWidth;
+                    const h = frame.displayHeight;
+                    const width = turned ? h : w;
+                    const height = turned ? w : h;
+                    if (canvas.width !== width || canvas.height !== height) {
+                        canvas.width = width;
+                        canvas.height = height;
+                    }
+                    ctx.setTransform(1, 0, 0, 1, width / 2, height / 2);
+                    ctx.rotate((rotation * Math.PI) / 180);
+                    if (mirrored) ctx.scale(-1, 1);
+                    ctx.drawImage(frame, -w / 2, -h / 2, w, h);
+                } finally {
+                    frame.close();
+                }
                 controller.enqueue(new VideoFrame(canvas, { timestamp }));
             }
         })).pipeTo(generator.writable).catch(() => {}); // ends when the camera stops

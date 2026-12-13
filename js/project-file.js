@@ -55,6 +55,7 @@ const ProjectFile = {
     async reset(cacheManager) {
         await cacheManager.clearClips();
         await cacheManager.clearRecordings();
+        await cacheManager.clearThumbnails();
         this.projectKeys().forEach(key => localStorage.removeItem(key));
     },
 
@@ -65,6 +66,7 @@ const ProjectFile = {
         const project = JSON.parse(await files['project.json'].text());
 
         await cacheManager.clearClips();
+        await cacheManager.clearThumbnails();
         for (const clip of project.clips) {
             const blobs = clip.files.map(f => new Blob([files[f.name]], { type: f.type }));
             await cacheManager.putClip({

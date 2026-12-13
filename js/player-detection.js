@@ -52,7 +52,11 @@ class PlayerDetection {
         this.on = on;
         this.toggle.checked = on;
         this.palette.forEach(part => part.classList.toggle('hidden', !on));
-        if (!on) this.board.dropFollowTool();
+        if (!on) {
+            this.board.dropFollowTool();
+            clearTimeout(this.timer);
+            if (this.worker) this.crashed('Player detection stopped');
+        }
         localStorage.setItem(PlayerDetection.KEY, on ? '1' : '0');
         this.found = null;
         this.wanted = null;
@@ -237,22 +241,33 @@ class PlayerDetection {
         this.following = true;
         let d;
         let text = '';
-        while ((d = this.next())) {
-            const key = this.key(d);
-            try {
-                const tracks = await this.followOne(d, key);
-                const now = tracks && this.current(key); // undo makes new objects
-                if (now) {
-                    now.tracks = tracks;
-                    now.tracked = this.board.stayOf(now);
-                    this.board.save();
-                    this.board.render();
+        let reader = null;
+        let length = 0;
+        try {
+            while ((d = this.next())) {
+                const key = this.key(d);
+                try {
+                    if (!reader) {
+                        const clip = await this.editor.app.cacheManager.getClip(this.editor.item.clipId);
+                        reader = new FrameReader(clip);
+                        length = await reader.open();
+                    }
+                    const tracks = await this.followOne(d, key, reader, length);
+                    const now = tracks && this.current(key); // undo makes new objects
+                    if (now) {
+                        now.tracks = tracks;
+                        now.tracked = this.board.stayOf(now);
+                        this.board.save();
+                        this.board.render();
+                    }
+                } catch (error) {
+                    console.warn('Could not follow the players:', error);
+                    this.failed.add(key);
+                    text = 'Could not follow the players. Switch Player Detection off and on to try again.';
                 }
-            } catch (error) {
-                console.warn('Could not follow the players:', error);
-                this.failed.add(key);
-                text = 'Could not follow the players. Switch Player Detection off and on to try again.';
             }
+        } finally {
+            if (reader) reader.close();
         }
         this.following = false;
         this.say(text || (this.shown().length ? this.count() : ''));
@@ -264,32 +279,25 @@ class PlayerDetection {
     }
 
     /** The way of each tied player: see PlayerTracker.tracks. null: not needed any more. */
-    async followOne(shape, key) {
+    async followOne(shape, key, reader, length) {
         const { time, points, players } = shape;
         const stay = this.board.stayOf(shape);
-        const clip = await this.editor.app.cacheManager.getClip(this.editor.item.clipId);
-        const reader = new FrameReader(clip);
-        try {
-            const length = await reader.open();
-            let tracker = null;
-            const steps = Math.ceil(stay / PlayerDetection.STEP - 0.001);
-            for (let i = 0; i <= steps; i++) {
-                if (!this.current(key)) return null;
-                this.say(`Following the players… ${Math.round((i / (steps + 1)) * 100)}%`);
-                const t = Math.min(stay, i * PlayerDetection.STEP);
-                if (time + t > length) break;
-                // First picture: all of it. Then only around the players.
-                const places = tracker ? tracker.places(t) : [];
-                if (tracker && places.length === 0) break; // none was found
-                const picture = await reader.at(time + t);
-                const { width, height } = picture;
-                tracker = tracker || new PlayerTracker(points.map((p, k) => (players[k] ? p : null)), width / height);
-                tracker.step(t, await this.ask(picture, i === 0 ? null : PlayerFinder.around(places, width, height)));
-            }
-            return tracker ? tracker.tracks : points.map(() => null);
-        } finally {
-            reader.close();
+        let tracker = null;
+        const steps = Math.ceil(stay / PlayerDetection.STEP - 0.001);
+        for (let i = 0; i <= steps; i++) {
+            if (!this.current(key)) return null;
+            this.say(`Following the players… ${Math.round((i / (steps + 1)) * 100)}%`);
+            const t = Math.min(stay, i * PlayerDetection.STEP);
+            if (time + t > length) break;
+            // First picture: all of it. Then only around the players.
+            const places = tracker ? tracker.places(t) : [];
+            if (tracker && places.length === 0) break; // none was found
+            const picture = await reader.at(time + t);
+            const { width, height } = picture;
+            tracker = tracker || new PlayerTracker(points.map((p, k) => (players[k] ? p : null)), width / height);
+            tracker.step(t, await this.ask(picture, i === 0 ? null : PlayerFinder.around(places, width, height)));
         }
+        return tracker ? tracker.tracks : points.map(() => null);
     }
 }
 

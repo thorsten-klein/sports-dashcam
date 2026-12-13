@@ -102,7 +102,7 @@ class SettingsController {
         this.devLogList = document.getElementById('devLogList');
         document.getElementById('devLogCopy').addEventListener('click', () => this.copyLog());
         document.getElementById('devLogClear').addEventListener('click', () => DevLog.clear());
-        DevLog.onChange(() => this.renderLog());
+        DevLog.onChange(() => { if (this.dialog.classList.contains('active')) this.renderLog(); });
         // Project → Save folder
         this.saveFolderInput = document.getElementById('saveToFolder');
         this.saveFolderInput.addEventListener('change', () => this.toggleSaveFolder());

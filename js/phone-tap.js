@@ -111,6 +111,7 @@ class TapRecorder extends VideoRecorder {
     async _startRecording() {
         if (!this.canTap) return super._startRecording();
         this.tapping = true;
+        this.tapHeaders = {};
         this.videoTrack = this.sourceStream.getVideoTracks()[0] || null;
         const take = `${this.cameraId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
         const size = { width: this.videoElement.videoWidth || 1280, height: this.videoElement.videoHeight || 720 };
@@ -137,6 +138,7 @@ class TapRecorder extends VideoRecorder {
         }
         this.isRecording = false;
         this.tapping = false;
+        this.tapHeaders = {};
         this.stopped = this.tap.stop();
     }
 

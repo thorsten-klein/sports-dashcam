@@ -31,58 +31,65 @@ class EditorExport {
         video.muted = false;
         const player = EditorUI.createPlayer(clip, video, image, () => {});
         const media = player instanceof MjpegEditorPlayer ? image : video;
-        await this.ready(media);
-
-        // Size: the real picture size, at most 1920 wide
-        const naturalWidth = media.videoWidth || media.naturalWidth;
-        const naturalHeight = media.videoHeight || media.naturalHeight;
-        const scale = Math.min(1, EditorExport.MAX_WIDTH / naturalWidth);
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(naturalWidth * scale / 2) * 2; // encoders like even sizes
-        canvas.height = Math.round(naturalHeight * scale / 2) * 2;
-        const ctx = canvas.getContext('2d');
-        const rect = { x: 0, y: 0, w: canvas.width, h: canvas.height };
-
-        const stream = canvas.captureStream(30);
+        let stream = null;
         let audio = null;
-        if (media === video) {
-            // Sound of the video. While it stands still it is silent.
-            audio = new AudioContext();
-            const destination = audio.createMediaStreamDestination();
-            audio.createMediaElementSource(video).connect(destination);
-            destination.stream.getAudioTracks().forEach(track => stream.addTrack(track));
-        }
-
-        const recorder = new MediaRecorder(stream, { mimeType: EditorExport.mimeType(stream, this.format) });
+        let runner = null;
+        let recorder = null;
         const chunks = [];
-        recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+        try {
+            await this.ready(media);
 
-        const freezes = this.editor.board.effectiveFreezes();
-        const total = player.duration + freezes.reduce((sum, f) => sum + f.duration, 0);
-        const runner = new FreezeRunner(player, () => freezes);
-        const startedAt = performance.now();
+            // Size: the real picture size, at most 1920 wide
+            const naturalWidth = media.videoWidth || media.naturalWidth;
+            const naturalHeight = media.videoHeight || media.naturalHeight;
+            const scale = Math.min(1, EditorExport.MAX_WIDTH / naturalWidth);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(naturalWidth * scale / 2) * 2; // encoders like even sizes
+            canvas.height = Math.round(naturalHeight * scale / 2) * 2;
+            const ctx = canvas.getContext('2d');
+            const rect = { x: 0, y: 0, w: canvas.width, h: canvas.height };
 
-        // Draw every frame until the end (or cancel)
-        await new Promise(resolve => {
-            this.finish = resolve;
-            const draw = () => {
-                if (this.cancelled) return resolve();
-                ctx.drawImage(media, 0, 0, canvas.width, canvas.height);
-                this.editor.board.drawAll(ctx, rect, player.time, true);
-                this.onProgress(Math.min(1, (performance.now() - startedAt) / 1000 / total));
-                if (!runner.active && player.atEnd) return resolve();
+            stream = canvas.captureStream(30);
+            if (media === video) {
+                // Sound of the video. While it stands still it is silent.
+                audio = new AudioContext();
+                const destination = audio.createMediaStreamDestination();
+                audio.createMediaElementSource(video).connect(destination);
+                destination.stream.getAudioTracks().forEach(track => stream.addTrack(track));
+            }
+
+            recorder = new MediaRecorder(stream, { mimeType: EditorExport.mimeType(stream, this.format) });
+            recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+
+            const freezes = this.editor.board.effectiveFreezes();
+            const total = player.duration + freezes.reduce((sum, f) => sum + f.duration, 0);
+            runner = new FreezeRunner(player, () => freezes);
+            const startedAt = performance.now();
+
+            // Draw every frame until the end (or cancel)
+            await new Promise(resolve => {
+                this.finish = resolve;
+                const draw = () => {
+                    if (this.cancelled) return resolve();
+                    ctx.drawImage(media, 0, 0, canvas.width, canvas.height);
+                    this.editor.board.drawAll(ctx, rect, player.time, true);
+                    this.onProgress(Math.min(1, (performance.now() - startedAt) / 1000 / total));
+                    if (!runner.active && player.atEnd) return resolve();
+                    requestAnimationFrame(draw);
+                };
+                recorder.start(1000);
+                runner.play({ holdHere: true });
                 requestAnimationFrame(draw);
-            };
-            recorder.start(1000);
-            runner.play({ holdHere: true });
-            requestAnimationFrame(draw);
-        });
+            });
 
-        runner.stop();
-        await new Promise(resolve => { recorder.onstop = resolve; recorder.stop(); });
-        stream.getTracks().forEach(track => track.stop());
-        if (audio) audio.close();
-        player.destroy();
+            runner.stop();
+            await new Promise(resolve => { recorder.onstop = resolve; recorder.stop(); });
+        } finally {
+            if (runner) runner.stop();
+            if (stream) stream.getTracks().forEach(track => track.stop());
+            if (audio) audio.close();
+            player.destroy();
+        }
         if (this.cancelled) return null;
 
         const blob = new Blob(chunks, { type: recorder.mimeType });

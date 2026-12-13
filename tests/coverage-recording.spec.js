@@ -45,10 +45,10 @@ test.describe('Recording: rare paths', () => {
             ui.renderFullVideo(video);
             const item = document.getElementById(`fullvideo-${video.id}`);
             // The check fails: not marked
-            const hasClip = app.cacheManager.hasClip;
-            app.cacheManager.hasClip = async () => { throw new Error('no db'); };
+            const getAllClipKeys = app.cacheManager.getAllClipKeys;
+            app.cacheManager.getAllClipKeys = async () => { throw new Error('no db'); };
             await ui.markLostVideos([video]);
-            app.cacheManager.hasClip = hasClip;
+            app.cacheManager.getAllClipKeys = getAllClipKeys;
             const skipped = !item.classList.contains('video-lost');
             // No row with the length: the note is put first
             item.querySelectorAll('.tag-info-row').forEach(row => { if (row.textContent.includes('timer')) row.remove(); });

@@ -26,18 +26,13 @@ class FullVideoUI {
         // Group videos by date
         const videosByDate = Utils.groupByDate(fullVideos);
 
-        // Render videos with date separators
+        // Render videos with date separators in a single DOM insert
+        const fragment = document.createDocumentFragment();
         videosByDate.forEach(group => {
-            // Add date separator
-            const separator = Utils.createDateSeparator(group.date);
-            this.fullVideosList.appendChild(separator);
-
-            // Add videos for this date
-            group.items.forEach(video => {
-                const videoItem = this.createFullVideoItem(video, false);
-                this.fullVideosList.appendChild(videoItem);
-            });
+            fragment.appendChild(Utils.createDateSeparator(group.date));
+            group.items.forEach(video => fragment.appendChild(this.createFullVideoItem(video, false)));
         });
+        this.fullVideosList.appendChild(fragment);
 
         this.updateFullVideosEmptyState();
         this.markLostVideos(fullVideos.filter(v => !this.saving.has(v.id)));
@@ -47,13 +42,16 @@ class FullVideoUI {
 
     /** Show the videos whose file is missing as lost: they cannot play. */
     async markLostVideos(videos) {
+        if (!videos.length) return;
+        let keys;
+        try {
+            keys = new Set(await this.cacheManager.getAllClipKeys());
+        } catch (error) {
+            console.warn('Could not check video:', error);
+            return;
+        }
         for (const video of videos) {
-            try {
-                if (await this.cacheManager.hasClip(video.sessionId || video.id)) continue;
-            } catch (error) {
-                console.warn('Could not check video:', error);
-                continue;
-            }
+            if (keys.has(video.sessionId || video.id)) continue;
             const item = document.getElementById(`fullvideo-${video.id}`);
             if (item) FullVideoUI.showLost(item);
         }
@@ -270,9 +268,10 @@ class FullVideoUI {
         const videoDate = video ? Utils.getDateString(new Date(video.timestamp)) : null;
 
         // Delete from cache
+        const clipId = (video && video.sessionId) || videoId;
         try {
-            await this.cacheManager.deleteClip(videoId);
-            console.log('Deleted full video from cache:', videoId);
+            await this.cacheManager.deleteClip(clipId);
+            console.log('Deleted full video from cache:', clipId);
         } catch (error) {
             console.error('Error deleting full video from cache:', error);
         }

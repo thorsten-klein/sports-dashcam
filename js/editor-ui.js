@@ -1244,7 +1244,7 @@ class VideoEditorPlayer {
         this.knownDuration = 0;
         this.onUpdate = onUpdate;
         this.handlers = ['timeupdate', 'play', 'pause', 'seeked', 'loadedmetadata'].map(name => {
-            const fn = () => onUpdate();
+            const fn = () => onUpdate(name === 'timeupdate');
             video.addEventListener(name, fn);
             return [name, fn];
         });

@@ -427,7 +427,11 @@ class AnalysisUI {
     change(fn) {
         const beforeWrongPhases = this.analysis.wrongPhases().map(e => e.id);
         this.undoStack.push(JSON.stringify(this.analysis.toJSON()));
-        if (this.undoStack.length > AnalysisUI.MAX_UNDO) this.undoStack.shift();
+        if (this.undoStack.length > AnalysisUI.MAX_UNDO) {
+            this.undoStack.shift();
+            const firstEvent = this.order.indexOf('events');
+            if (firstEvent >= 0) this.order.splice(firstEvent, 1);
+        }
         this.redoStack = [];
         const result = fn(this.analysis);
         this.step('events');
@@ -871,24 +875,31 @@ class AnalysisUI {
         const saved = Number(localStorage.getItem(AnalysisUI.PANEL_KEY));
         set(saved > 0 ? saved : null);
         let dragging = false;
+        let boxLeft = 0;
+        let panelRight = 0;
+        let draggedWidth = null;
         handle.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             handle.setPointerCapture(e.pointerId);
             handle.classList.add('dragging');
+            boxLeft = main.getBoundingClientRect().left;
+            panelRight = document.getElementById('analysisPanel').getBoundingClientRect().right;
+            draggedWidth = null;
             dragging = true;
         });
         handle.addEventListener('pointermove', (e) => {
             if (!dragging) return;
-            const box = main.getBoundingClientRect();
-            const panelRight = document.getElementById('analysisPanel').getBoundingClientRect().right;
-            const max = Math.max(AnalysisUI.PANEL_MIN, panelRight - box.left - AnalysisUI.VIDEO_MIN);
-            const width = Math.round(Math.min(max, Math.max(AnalysisUI.PANEL_MIN, panelRight - e.clientX)));
-            set(width);
-            localStorage.setItem(AnalysisUI.PANEL_KEY, width);
+            const max = Math.max(AnalysisUI.PANEL_MIN, panelRight - boxLeft - AnalysisUI.VIDEO_MIN);
+            draggedWidth = Math.round(Math.min(max, Math.max(AnalysisUI.PANEL_MIN, panelRight - e.clientX)));
+            set(draggedWidth);
         });
         const end = () => {
             dragging = false;
             handle.classList.remove('dragging');
+            if (draggedWidth !== null) {
+                localStorage.setItem(AnalysisUI.PANEL_KEY, draggedWidth);
+                draggedWidth = null;
+            }
         };
         handle.addEventListener('pointerup', end);
         handle.addEventListener('pointercancel', end);

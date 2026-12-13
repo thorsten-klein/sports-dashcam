@@ -26,18 +26,13 @@ class TagUI {
         // Group tags by date
         const tagsByDate = Utils.groupByDate(tags);
 
-        // Render tags with date separators
+        // Render tags with date separators in a single DOM insert
+        const fragment = document.createDocumentFragment();
         tagsByDate.forEach(group => {
-            // Add date separator
-            const separator = Utils.createDateSeparator(group.date);
-            this.tagsList.appendChild(separator);
-
-            // Add tags for this date
-            group.items.forEach(tag => {
-                const tagItem = this.createTagItem(tag);
-                this.tagsList.appendChild(tagItem);
-            });
+            fragment.appendChild(Utils.createDateSeparator(group.date));
+            group.items.forEach(tag => fragment.appendChild(this.createTagItem(tag)));
         });
+        this.tagsList.appendChild(fragment);
 
         this.updateTagsEmptyState();
         this.updateTagFilterVisibility();
@@ -164,7 +159,6 @@ class TagUI {
         });
 
         Utils.updateSeparatorVisibility(this.tagsList);
-        this.updateTagsEmptyState();
     }
 
     /** Filter chips for all labels used by tags, and for the devices that tagged. */

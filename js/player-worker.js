@@ -92,12 +92,24 @@ async function load() {
     const [library, helper, engine, model] = await Promise.all(FILES.map(url => file(kept, url, count)));
     if (kept) await tidy(kept, FILES);
     postMessage({ progress: 1 });
-    importScripts(URL.createObjectURL(library));
+    const libraryUrl = URL.createObjectURL(library);
+    try {
+        importScripts(libraryUrl);
+    } finally {
+        URL.revokeObjectURL(libraryUrl);
+    }
     ort.env.wasm.numThreads = 1; // more need special headers from the server
-    ort.env.wasm.wasmPaths = { mjs: URL.createObjectURL(helper) };
+    const helperUrl = URL.createObjectURL(helper);
+    ort.env.wasm.wasmPaths = { mjs: helperUrl };
     ort.env.wasm.wasmBinary = await engine.arrayBuffer();
-    return ort.InferenceSession.create(await model.arrayBuffer(), { executionProviders: ['wasm'] });
+    try {
+        return await ort.InferenceSession.create(await model.arrayBuffer(), { executionProviders: ['wasm'] });
+    } finally {
+        URL.revokeObjectURL(helperUrl);
+    }
 }
+
+const inputValues = new Float32Array(3 * SIZE * SIZE);
 
 /** The color of the shirt: the middle of the upper body. */
 function shirt(picture, box) {
@@ -115,13 +127,12 @@ function input(picture, part, scale) {
     ctx.drawImage(picture, part.x, part.y, part.w, part.h, 0, 0, part.w * scale, part.h * scale);
     const { data } = ctx.getImageData(0, 0, SIZE, SIZE);
     const n = SIZE * SIZE;
-    const values = new Float32Array(3 * n);
     for (let i = 0; i < n; i++) {
-        values[i] = data[i * 4 + 2];
-        values[n + i] = data[i * 4 + 1];
-        values[2 * n + i] = data[i * 4];
+        inputValues[i] = data[i * 4 + 2];
+        inputValues[n + i] = data[i * 4 + 1];
+        inputValues[2 * n + i] = data[i * 4];
     }
-    return new ort.Tensor('float32', values, [1, 3, SIZE, SIZE]);
+    return new ort.Tensor('float32', inputValues, [1, 3, SIZE, SIZE]);
 }
 
 /** The model's answer as boxes in its picture: { name, score, x, y, w, h }. */

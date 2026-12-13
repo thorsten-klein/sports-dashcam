@@ -79,9 +79,9 @@ class LiveStats {
                 }
                 this.lastFrame = now;
                 this.values.shown = `${meta.width}x${meta.height}`;
-                this.video.requestVideoFrameCallback(onFrame);
+                this.vfcHandle = this.video.requestVideoFrameCallback(onFrame);
             };
-            this.video.requestVideoFrameCallback(onFrame);
+            this.vfcHandle = this.video.requestVideoFrameCallback(onFrame);
         } else {
             this.values.shown = 'no frame info in this browser';
         }
@@ -113,6 +113,9 @@ class LiveStats {
         clearInterval(this.timer);
         clearInterval(this.statsTimer);
         cancelAnimationFrame(this.redrawRequest);
+        if (this.vfcHandle && this.video.cancelVideoFrameCallback) {
+            this.video.cancelVideoFrameCallback(this.vfcHandle);
+        }
         if (this.observer) this.observer.disconnect();
         if (this.pressureObserver) this.pressureObserver.disconnect();
         if (this.box) this.box.remove();

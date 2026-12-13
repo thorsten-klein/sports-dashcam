@@ -37,9 +37,12 @@ const MediaJobs = {
     /** Encode a picture as JPEG. */
     async jpeg({ bitmap, quality }) {
         try {
-            const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-            canvas.getContext('2d').drawImage(bitmap, 0, 0);
-            return await canvas.convertToBlob({ type: 'image/jpeg', quality });
+            if (!this._jpegCanvas || this._jpegCanvas.width !== bitmap.width || this._jpegCanvas.height !== bitmap.height) {
+                this._jpegCanvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+                this._jpegCtx = this._jpegCanvas.getContext('2d');
+            }
+            this._jpegCtx.drawImage(bitmap, 0, 0);
+            return await this._jpegCanvas.convertToBlob({ type: 'image/jpeg', quality });
         } finally {
             bitmap.close();
         }

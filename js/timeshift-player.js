@@ -188,6 +188,7 @@ class TimeshiftPlayer {
     /** Show the controls; while playing, hide them again after a while. */
     showControls() {
         this.container.classList.remove('timeshift-controls-hidden');
+        this.render();
         clearTimeout(this.hideTimer);
         if (this.playing && !this.pinned) {
             this.hideTimer = setTimeout(() => this.container.classList.add('timeshift-controls-hidden'),
@@ -579,6 +580,7 @@ class TimeshiftPlayer {
     }
 
     render() {
+        if (this.container.classList.contains('timeshift-controls-hidden')) return;
         const now = Date.now();
         this.renderRecord();
         TimeshiftPlayer.setText(this.playBtn.querySelector('.material-icons'), this.playing ? 'pause' : 'play_arrow');

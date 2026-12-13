@@ -56,20 +56,26 @@ const AnalysisExport = {
     async fastJoin(blob, type, ranges, onProgress, cancelled) {
         let cutter;
         let joiner;
+        const parts = [];
+        let start = 0;
         if (type.includes('webm')) {
             cutter = (from, to) => WebmJoin.cut(blob, from, to);
             joiner = (parts) => WebmJoin.join(parts, blob.type);
         } else {
+            let first;
             try {
-                await Mp4Frag.cut(blob, ranges[0].from, ranges[0].to);
+                first = await Mp4Frag.cut(blob, ranges[0].from, ranges[0].to);
             } catch (error) {
                 return undefined; // normal MP4: cannot be joined, record instead
             }
+            if (cancelled()) return null;
+            parts.push(first.blob);
+            onProgress(1 / ranges.length);
+            start = 1;
             cutter = (from, to) => Mp4Frag.cut(blob, from, to);
             joiner = (parts) => Mp4Frag.join(parts, blob.type);
         }
-        const parts = [];
-        for (let i = 0; i < ranges.length; i++) {
+        for (let i = start; i < ranges.length; i++) {
             if (cancelled()) return null;
             parts.push((await cutter(ranges[i].from, ranges[i].to)).blob);
             onProgress((i + 1) / ranges.length);

@@ -309,6 +309,13 @@ class EditorFieldDialog {
         this.panning = null;
         this.setPanMode(false);
         cancelAnimationFrame(this.frameRequest);
+        if (this.frame) {
+            this.frame.width = 0;
+            this.frame.height = 0;
+            this.frame = null;
+        }
+        this._fieldBow = null;
+        this._fieldStraight = null;
         const resolve = this.resolve;
         this.resolve = null;
         if (resolve) resolve(result);
@@ -395,7 +402,12 @@ class EditorFieldDialog {
         if (this.type === 'none') return null;
         const { length, width } = this.size();
         if (!(length > 0 && length <= 500 && width > 0 && width <= 500)) return null;
-        return PitchField.create({ corners: this.corners, bows: bows ? this.bows : null, length, width });
+        const key = `${this.type}|${length}|${width}|${this.corners}|${bows ? this.bows : ''}`;
+        const slot = bows ? '_fieldBow' : '_fieldStraight';
+        if (this[slot] && this[slot].key === key) return this[slot].value;
+        const value = PitchField.create({ corners: this.corners, bows: bows ? this.bows : null, length, width });
+        this[slot] = { key, value };
+        return value;
     }
 
     save() {

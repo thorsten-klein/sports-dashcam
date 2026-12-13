@@ -273,6 +273,11 @@ class CacheManager {
         return this._req(this.db.transaction(['clips'], 'readonly').objectStore('clips').getAll());
     }
 
+    /** Keys of all stored clips (without reading video blobs). */
+    async getAllClipKeys() {
+        return this._req(this.db.transaction(['clips'], 'readonly').objectStore('clips').getAllKeys());
+    }
+
     /** Store a whole clip record (used when opening a project). */
     async putClip(record) {
         await this._putSafely(record);

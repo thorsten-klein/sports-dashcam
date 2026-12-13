@@ -108,12 +108,17 @@ const Utils = {
         return new Promise(resolve => {
             const video = document.createElement('video');
             const url = URL.createObjectURL(blob);
-            let timer = null;
             const done = (seconds) => {
                 clearTimeout(timer);
+                video.onloadedmetadata = null;
+                video.ondurationchange = null;
+                video.onerror = null;
+                video.removeAttribute('src');
+                video.load();
                 URL.revokeObjectURL(url);
                 resolve(Number.isFinite(seconds) ? Math.round(seconds * 10) / 10 : 0);
             };
+            const timer = setTimeout(() => done(0), 3000);
             video.muted = true;
             video.preload = 'metadata';
             video.onloadedmetadata = () => {
@@ -121,7 +126,6 @@ const Utils = {
                 video.ondurationchange = () => {
                     if (Number.isFinite(video.duration)) done(video.duration);
                 };
-                timer = setTimeout(() => done(0), 3000);
                 video.currentTime = 1e9;
             };
             video.onerror = () => done(0);
@@ -233,9 +237,7 @@ const Utils = {
 
     /** Escape text for safe HTML insertion. */
     escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
+        return String(text ?? '').replace(/[&<>]/g, c => (c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;'));
     },
 
     /** Format a Date as "HH:MM:SS AM/PM". */
@@ -365,8 +367,13 @@ const Utils = {
     /** Hide date separators without visible items below them. */
     updateSeparatorVisibility(listEl) {
         listEl.querySelectorAll('.date-separator').forEach(separator => {
-            const visible = Utils.itemsUnderDate(listEl, separator.dataset.date)
-                .some(item => item.classList.contains('tag-item') && item.style.display !== 'none');
+            let visible = false;
+            for (let next = separator.nextElementSibling; next && !next.classList.contains('date-separator'); next = next.nextElementSibling) {
+                if (next.classList.contains('tag-item') && next.style.display !== 'none') {
+                    visible = true;
+                    break;
+                }
+            }
             separator.style.display = visible ? '' : 'none';
         });
     },
