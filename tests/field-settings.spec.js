@@ -1,5 +1,11 @@
 const { test, expect } = require('./test-config');
 
+// QuickEdit: press an entry of the "…" menu
+async function menu(page, text) {
+    await page.locator('#analysisRateMore').click();
+    await page.locator('.context-menu-item', { hasText: text }).click();
+}
+
 // The field: placed in a full screen modal, for a camera (live), the
 // Editor and each tag or full video. New videos get their camera's field.
 
@@ -503,7 +509,7 @@ test.describe('Field settings', () => {
             const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Ed', clipId: 'clip_ed', label: 'A', isMjpeg: true });
             await app.editorUI.open(tag);
         });
-        await page.locator('#editorSettingsBtn').click();
+        await menu(page, 'Court setting');
         await expect(page.locator('#editorFieldTitle')).toHaveText('Field: Ed');
         await page.locator('#cancelEditorField').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.calibration)).toBe(null);

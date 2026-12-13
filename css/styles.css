@@ -4003,17 +4003,35 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .editor-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
+    container-type: inline-size;
 }
 
-/* The groups are only for the Studio: here they make no boxes */
-.editor-controls-rows,
+/* Time at the left, the player buttons in the center, the rest at the right */
+.editor-controls-rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: "time transport rate";
+    align-items: center;
+    gap: 6px 10px;
+}
+
 .editor-transport,
 .editor-rate {
-    display: contents;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.editor-transport { grid-area: transport; }
+.editor-rate { grid-area: rate; justify-self: end; justify-content: flex-end; gap: 4px; }
+.editor-rate > * { flex-shrink: 0; } /* no room: see AnalysisUI.watchRateOverflow */
+
+/* QuickEdit: these are in the menu of "…" */
+.editor-main:not(.studio) .editor-rate :is(#editorSettingsBtn, .analysis-speed),
+.editor-control-actions,
+.editor-speed {
+    display: none;
 }
 
 /* Loop or freeze moments on: the icon in the main color */
@@ -4029,8 +4047,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .editor-time {
+    grid-area: time;
     position: relative;
-    margin-left: 8px;
     font-variant-numeric: tabular-nums;
     color: var(--on-surface-variant);
 }
@@ -4044,22 +4062,6 @@ input[type="range"]::-moz-range-thumb {
     font-size: 11px;
     font-weight: 600;
     line-height: 1.2;
-}
-
-.editor-speed {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--on-surface-variant);
-}
-
-.editor-speed select {
-    padding: 6px 10px;
-    border: 1px solid var(--outline-solid);
-    border-radius: var(--border-radius-sm);
-    background: rgba(15, 23, 42, 0.8);
-    color: var(--on-surface);
-    font: inherit;
 }
 
 /* Editor: drawing */
@@ -4139,14 +4141,6 @@ input[type="range"]::-moz-range-thumb {
 
 /* Editor: freeze moments and export */
 /* Export buttons below the list of freeze moments */
-/* Jump to, Export frame, Export video: right of the time, left of Speed */
-.editor-control-actions {
-    margin-left: auto;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
 .editor-jump-empty {
     color: var(--on-surface-variant);
 }
@@ -6002,11 +5996,6 @@ span.analysis-player {
     }
 }
 
-/* Studio: one speed control (the Studio's own − 1.0× +) */
-.editor-main.studio .editor-speed {
-    display: none;
-}
-
 /* Studio on a big screen: the team and event buttons stay at the
    bottom of the screen, so a coach can mark without scrolling */
 .analysis-marking {
@@ -6066,31 +6055,8 @@ span.analysis-player {
 /* The controls, directly below the video. Then the bars.
    Time, the 7 player buttons in the center, then jump, loop and speed at the right. */
 .editor-main.studio > .editor-controls {
-    display: block;
-    container-type: inline-size;
     margin-top: 6px;
 }
-
-.editor-main.studio .editor-controls-rows {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    grid-template-areas: "time transport rate";
-    align-items: center;
-    gap: 6px 10px;
-}
-
-.editor-main.studio .editor-transport,
-.editor-main.studio .editor-rate {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-}
-
-.editor-main.studio .editor-transport { grid-area: transport; }
-.editor-main.studio .editor-rate { grid-area: rate; justify-self: end; gap: 4px; }
-.editor-main.studio .editor-time { grid-area: time; }
-.editor-main.studio .editor-control-actions { display: none; } /* empty in the Studio */
 
 /* Compact rate controls (Jump to, Freeze, Loop, Speed) */
 .editor-main.studio .editor-rate .icon-button,
@@ -6104,6 +6070,11 @@ span.analysis-player {
 .editor-main.studio .editor-rate .icon-button .material-icons,
 .editor-main.studio .editor-rate .btn .material-icons {
     font-size: 16px;
+}
+
+.editor-main.studio .editor-rate .court-icon {
+    width: 18px;
+    height: 18px;
 }
 
 .editor-main.studio .editor-rate .analysis-tool {
@@ -6152,7 +6123,7 @@ span.analysis-player {
 }
 
 /* All 7 buttons are in one row: the groups of the jumps make no boxes */
-.editor-main.studio .editor-transport .analysis-time-tools {
+.editor-main .editor-transport .analysis-time-tools {
     display: contents;
 }
 
@@ -6164,8 +6135,8 @@ span.analysis-player {
     display: none;
 }
 
-/* Collapse extra rate controls into "..." when space between player controls and Jump to is < 2x icon width */
-.editor-main.studio > .editor-controls.rate-compact .editor-rate > :not(#editorJumpTo):not(.analysis-rate-more) {
+/* No room: these go into the menu of "…" (AnalysisUI.watchRateOverflow) */
+.editor-main > .editor-controls.rate-compact .editor-rate > :not(#editorJumpTo):not(.analysis-rate-more) {
     display: none;
 }
 
@@ -6175,17 +6146,15 @@ span.analysis-player {
 
 /* Narrow width: slightly tighter time font and transport gap; Play stays centered */
 @container (max-width: 760px) {
-    .editor-main.studio .editor-controls-rows {
-        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-        grid-template-areas: "time transport rate";
+    .editor-controls-rows {
         gap: 6px 8px;
     }
 
-    .editor-main.studio .editor-time {
+    .editor-time {
         font-size: 12px;
     }
 
-    .editor-main.studio .editor-transport {
+    .editor-main .editor-transport {
         gap: 4px;
     }
 }
@@ -6196,26 +6165,27 @@ span.analysis-player {
     order: 1; /* narrow screens: after the buttons */
 }
 
-.editor-main.studio .editor-time {
-    margin-left: 0;
-}
-
 /* Narrow phone: wrap transport into 2 symmetric rows (|< ▶ >| above −5s −1s +1s +5s) so Play stays perfectly centered */
 @container (max-width: 480px) {
-    .editor-main.studio .editor-time {
+    .editor-time {
         font-size: 11px;
     }
 
-    .editor-main.studio .editor-transport {
+    /* Room for the freeze time below the time */
+    .editor-main:not(.studio) .editor-controls-rows {
+        padding-bottom: 14px;
+    }
+
+    .editor-main .editor-transport {
         flex-wrap: wrap;
         max-width: 176px;
     }
 
-    .editor-main.studio .editor-transport :is(#editorBack, #editorPlay, #editorForward) {
+    .editor-main .editor-transport :is(#editorBack, #editorPlay, #editorForward) {
         order: 1;
     }
 
-    .editor-main.studio .editor-transport [data-jump] {
+    .editor-main .editor-transport [data-jump] {
         order: 2;
     }
 }
@@ -6970,6 +6940,11 @@ span.analysis-player {
     font-size: 20px;
 }
 
+.context-menu-item svg {
+    width: 20px;
+    height: 20px;
+}
+
 .context-menu-item:hover,
 .context-menu-item:focus {
     outline: none;
@@ -7691,12 +7666,6 @@ span.analysis-player {
         left: -14px;
         right: -14px;
     }
-}
-
-/* Jump, speed and zoom in the player row: only in the Studio (this rule
-   comes after the toolbar rules, which would show them) */
-.editor-main:not(.studio) .analysis-time-tools {
-    display: none;
 }
 
 /* Only on wide screens, in the Studio (see the media rule above) */

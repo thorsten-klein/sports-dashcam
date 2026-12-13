@@ -5,7 +5,7 @@
  * Freeze moment: the video stops there for some seconds. The drawings
  * of that moment show while it stands still.
  *
- * Tools (key): select (Space), pen (D), text (T), arrow (A), line (L),
+ * Tools (key): select (S), pen (D), text (T), arrow (A), line (L),
  * rectangle (R), circle (C), player (P). Select is the default tool. With Select, the
  * ends of a line or arrow can be dragged. With Text, a click on a text edits it.
  * Selecting a drawing makes its color the active one; a color click recolors it.
@@ -34,7 +34,7 @@ class EditorDrawing {
     static STORAGE_KEY = 'sportsDashcam_editor';
     static COLORS = ['#FFEB3B', '#F44336', '#FFFFFF', '#2196F3', '#FF9800', '#4CAF50', '#000000'];
     static SAME_MOMENT = 0.05; // seconds: closer than this is the same moment
-    static TOOL_KEYS = { ' ': 'select', d: 'pen', t: 'text', a: 'arrow', l: 'line', r: 'rect', c: 'circle', p: 'player' };
+    static TOOL_KEYS = { s: 'select', d: 'pen', t: 'text', a: 'arrow', l: 'line', r: 'rect', c: 'circle', p: 'player' };
     static PLAYER_SIZE = 0.025; // part of the picture width: ring of a Player placed with a click
     static PLAYER_PARTS = 2; // turning parts of the Player ring
     static BASIC_ANGLE = 17; // view angle "Basic"

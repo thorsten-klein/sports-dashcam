@@ -2,6 +2,19 @@ const { test, expect } = require('./test-config');
 
 // Editor tab: open a video, play and step, draw, freeze moments, export.
 
+// QuickEdit: press an entry of the "…" menu
+async function menu(page, text) {
+    await page.locator('#analysisRateMore').click();
+    await page.locator('.context-menu-item', { hasText: text }).click();
+}
+
+// The play speed (QuickEdit: the list is hidden, the "…" menu steps through it)
+const setSpeed = (page, speed) => page.evaluate((speed) => {
+    const list = document.getElementById('editorSpeed');
+    list.value = speed;
+    list.dispatchEvent(new Event('change'));
+}, speed);
+
 async function ready(page) {
     await page.waitForFunction(() => window.sportsDashcamApp);
     await page.evaluate(() => window.sportsDashcamApp.ready);
@@ -125,7 +138,7 @@ test.describe('Editor', () => {
         await expect(page.locator('#editorTime')).toContainText('0:00.47 / 0:01.');
 
         // Speed
-        await page.locator('#editorSpeed').selectOption('0.25');
+        await setSpeed(page, '0.25');
         expect(await page.locator('#editorVideo').evaluate(v => v.playbackRate)).toBe(0.25);
 
         // Leaving the tab pauses
@@ -153,9 +166,9 @@ test.describe('Editor', () => {
         await page.locator('#editorBack').click(); // not below frame 1
         await expect(page.locator('#editorTime')).toContainText('Frame 1/10');
 
-        await page.locator('#editorSpeed').selectOption('2');
+        await setSpeed(page, '2');
         await page.locator('#editorPlay').click();
-        await page.locator('#editorSpeed').selectOption('1.5'); // while playing
+        await setSpeed(page, '1.5'); // while playing
         await expect(page.locator('#editorTime')).toContainText('Frame 10/10', { timeout: 5000 });
         await expect(page.locator('#editorPlay .material-icons')).toHaveText('play_arrow');
 
@@ -241,12 +254,12 @@ test.describe('Editor', () => {
         await expect(count()).toHaveText('3 drawings');
         await page.locator('#editorRedo').click();
         await expect(count()).toHaveText('4 drawings');
-        await page.locator('#editorRedo').click(); // nothing left to redo
-        await expect(count()).toHaveText('4 drawings');
+        await expect(page.locator('#editorRedo')).toBeDisabled(); // nothing left to redo
+        await expect(page.locator('#editorUndo')).toBeEnabled();
 
         // Removing the freeze moment (with its drawings) is one step too
         await expect(page.locator('#editorClear')).toHaveCount(0); // no extra "clear" button
-        await page.locator('#editorJumpTo').click(); // the list is in "Jump to"
+        await menu(page, 'Jump to'); // the list is in "Jump to"
         await page.locator('.editor-freeze-remove').click();
         await expect(page.locator('.editor-freeze')).toHaveCount(0);
         await page.locator('#editorJumpClose').click(); // keys work again
@@ -256,7 +269,10 @@ test.describe('Editor', () => {
         await expect(page.locator('.editor-freeze')).toHaveCount(0);
 
         // Keys do nothing in a text field, or on another tab
-        await page.locator('#editorSpeed').focus();
+        await page.evaluate(() => {
+            document.querySelector('.editor-speed').style.display = 'flex'; // hidden in the app
+            document.getElementById('editorSpeed').focus();
+        });
         await page.keyboard.press('Control+z');
         await page.locator('#editorSeek').focus();
         await page.locator('#tagsTab').click();
@@ -344,6 +360,18 @@ test.describe('Editor', () => {
         expect(r.custom[3][0]).toBeLessThan(r.custom[0][0] * 0.9);
     });
 
+    test('from the Studio to QuickEdit: the freeze moments are on the bar at once', async ({ page }) => {
+        await addMjpegTag(page);
+        await openInEditor(page, 'clip_ed_m');
+        await page.keyboard.press('f');
+        const marks = page.locator('#editorMarkers .editor-marker');
+        await expect(marks).toHaveCount(1);
+        await page.locator('#studioTab').click();
+        await expect(marks).toHaveCount(0); // they have their own bar there
+        await page.locator('#editorTab').click();
+        await expect(marks).toHaveCount(1);
+    });
+
     test('freeze moments: add, change time in 0.2 s steps, remove, jump', async ({ page }) => {
         await addMjpegTag(page);
         await openInEditor(page, 'clip_ed_m');
@@ -353,10 +381,10 @@ test.describe('Editor', () => {
         await page.locator('#editorSeek').fill(await shownAt(page, 1.5)); // after the freeze at 0.5
         await page.keyboard.press('f');
         await expect(page.locator('.editor-freeze')).toHaveCount(2);
-        // At their time on the bar: the second one after the first one's 2 s
-        await expect(page.locator('.editor-freeze-time')).toHaveText(['0:00.50', '0:03.50']);
+        // Their time in the video, without the freeze times
+        await expect(page.locator('.editor-freeze-time')).toHaveText(['0:00.50', '0:01.50']);
         // The list is in the "Jump to" dialog; where the video stands is marked
-        await page.locator('#editorJumpTo').click();
+        await menu(page, 'Jump to');
         await expect(page.locator('#editorJumpDialog')).toHaveClass(/active/);
         await expect(page.locator('.editor-freeze').nth(1)).toHaveClass(/current/);
         await expect(page.locator('.editor-freeze').first()).not.toHaveClass(/current/);
@@ -383,7 +411,7 @@ test.describe('Editor', () => {
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.effectiveFreezes().map(f => f.duration))).toEqual([0.2, 4]);
 
         // Jump by list (closes the dialog) and by timeline marker
-        await page.locator('#editorJumpTo').click();
+        await menu(page, 'Jump to');
         await page.locator('.editor-freeze-time').first().click();
         await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
         await expect.poll(() => editorTime(page)).toBeCloseTo(0.5, 1);
@@ -393,7 +421,7 @@ test.describe('Editor', () => {
         // Remove one (and its drawings)
         await page.locator('[data-tool="line"]').click();
         await drag(page, [0.1, 0.1], [0.3, 0.1]);
-        await page.locator('#editorJumpTo').click();
+        await menu(page, 'Jump to');
         await page.locator('.editor-freeze-remove').nth(1).click();
         const left = await page.evaluate(() => {
             const d = window.sportsDashcamApp.editorUI.drawing;
@@ -408,7 +436,7 @@ test.describe('Editor', () => {
         // Escape and a click beside it close the dialog too
         await page.keyboard.press('Escape');
         await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
-        await page.locator('#editorJumpTo').click();
+        await menu(page, 'Jump to');
         await page.locator('#editorJumpDialog').click({ position: { x: 5, y: 5 } });
         await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
     });
@@ -446,7 +474,7 @@ test.describe('Editor', () => {
         });
         const [download] = await Promise.all([
             page.waitForEvent('download', { timeout: 20000 }),
-            page.locator('#editorExport').click()
+            menu(page, 'Export video')
         ]);
         expect(download.suggestedFilename()).toBe('Mjpeg-tag-analysis.webm');
         await expect(page.locator('#editorExportOverlay')).toBeHidden();
@@ -466,7 +494,7 @@ test.describe('Editor', () => {
         await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.duration > 1);
         const [download] = await Promise.all([
             page.waitForEvent('download', { timeout: 20000 }),
-            page.locator('#editorExport').click()
+            menu(page, 'Export video')
         ]);
         const bytes = require('fs').readFileSync(await download.path());
         const info = await page.evaluate(async (data) => {
@@ -480,7 +508,7 @@ test.describe('Editor', () => {
         // Cancel: no download
         let downloads = 0;
         page.on('download', () => downloads++);
-        await page.locator('#editorExport').click();
+        await menu(page, 'Export video');
         await expect(page.locator('#editorExportOverlay')).toBeVisible();
         await page.locator('#editorExportCancel').click();
         await expect(page.locator('#editorExportOverlay')).toBeHidden();
@@ -503,9 +531,8 @@ test.describe('Editor tools and keys', () => {
     const drawings = (page) => page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.drawings.map(d => d.tool));
 
     test('keys pick tools; F sets a freeze; Esc drops the tool', async ({ page }) => {
-        await page.locator('#editorPlay').focus(); // Space must not press this button
-        for (const [key, name] of [[' ', 'select'], ['d', 'pen'], ['t', 'text'], ['a', 'arrow'], ['l', 'line'], ['r', 'rect'], ['C', 'circle']]) {
-            await page.keyboard.press(key === ' ' ? 'Space' : key);
+        for (const [key, name] of [['s', 'select'], ['d', 'pen'], ['t', 'text'], ['a', 'arrow'], ['l', 'line'], ['r', 'rect'], ['C', 'circle']]) {
+            await page.keyboard.press(key);
             expect(await tool(page)).toBe(name);
         }
         await page.keyboard.press('r');
@@ -560,7 +587,7 @@ test.describe('Editor tools and keys', () => {
         expect(await drawings(page)).toEqual(['rect', 'text']);
 
         // Select the text and move it
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         const before = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.drawings[1].points[0]);
         const r = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.pictureRect());
         const at = (p) => [box.x + r.x + p[0] * r.w + 10, box.y + r.y + p[1] * r.h + 8];
@@ -606,7 +633,7 @@ test.describe('Editor tools and keys', () => {
             return [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])];
         });
         const before = await groundSize();
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         const box = await page.locator('#editorCanvas').boundingBox();
         await page.mouse.move(box.x + box.width * 0.27, box.y + box.height * 0.55);
         await page.mouse.down();
@@ -629,7 +656,7 @@ test.describe('Editor tools and keys', () => {
         await drag(page, [0.5, 0.8], [0.7, 0.85]);
         await page.keyboard.press('c');
         await drag(page, [0.5, 0.3], [0.6, 0.3]);
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         const box = await page.locator('#editorCanvas').boundingBox();
         const picked = async (x, y) => {
             await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
@@ -656,7 +683,7 @@ test.describe('Editor tools and keys', () => {
         await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.8);
         await page.locator('#editorTextInput').fill('Hi');
         await page.locator('#editorTextInput').press('Enter');
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         await expect(controls).toBeHidden();
 
         const get = (i) => page.evaluate((n) => window.sportsDashcamApp.editorUI.drawing.drawings[n], i);
@@ -703,7 +730,7 @@ test.describe('Editor tools and keys', () => {
         await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.resizeSelected(2)); // no selection: nothing
     });
 
-    test('toolbar: tools on the left, actions on the right; Jump to and export left of Speed', async ({ page }) => {
+    test('toolbar: tools on the left, actions on the right; time, play and "…" below the video', async ({ page }) => {
         await expect(page.locator('#editorFreeze')).toHaveCount(0); // F key instead
         const bar = await page.locator('#editorTools').boundingBox();
         const actions = await page.locator('.editor-tools-actions').boundingBox();
@@ -712,16 +739,54 @@ test.describe('Editor tools and keys', () => {
         expect(tools.x).toBeCloseTo(bar.x, 0);
         expect(actions.x + actions.width).toBeCloseTo(bar.x + bar.width, 0);
 
-        // In the controls row, in this order: Jump to, Export frame, Export video, Speed
-        const row = await page.locator('.editor-controls').boundingBox();
-        const xs = [];
-        for (const id of ['#editorJumpTo', '#editorExportFrame', '#editorExport', '#editorSpeed']) {
-            const box = await page.locator(id).boundingBox();
-            expect(box.y).toBeGreaterThanOrEqual(row.y);
-            expect(box.y + box.height).toBeLessThanOrEqual(row.y + row.height + 1);
-            xs.push(box.x);
+        // Below the video: the time, play in the center, freeze moments, loop and "…" at the right
+        const box = (id) => page.locator(id).boundingBox();
+        for (const width of [1280, 390]) {
+            await page.setViewportSize({ width, height: 844 });
+            const centers = async () => {
+                const [stage, play] = [await box('#editorStage'), await box('#editorPlay')];
+                return Math.abs(play.x + play.width / 2 - stage.x - stage.width / 2);
+            };
+            await expect.poll(centers).toBeLessThanOrEqual(2);
+            const [row, time, back, more] = [await box('.editor-controls'), await box('#editorTime'), await box('.editor-transport'), await box('#analysisRateMore')];
+            expect(time.x).toBeCloseTo(row.x, 0);
+            expect(time.x + time.width).toBeLessThanOrEqual(back.x + 1);
+            expect(more.x + more.width).toBeCloseTo(row.x + row.width, 0);
+            for (const jump of ['-5', '-1', '1', '5']) await expect(page.locator(`.editor-transport [data-jump="${jump}"]`)).toBeVisible();
+            // A phone has no room for these two: they are in the menu
+            for (const id of ['#editorFreezes', '#editorLoop']) await expect(page.locator(id)).toBeVisible({ visible: width > 390 });
         }
-        expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+        await page.locator('#analysisRateMore').click();
+        await expect(page.locator('.context-menu-item')).toContainText(['Jump to…', 'Export frame', 'Export video', 'Freeze moments: On', 'Loop: Off', 'Court setting']);
+        await page.keyboard.press('Escape');
+        await page.setViewportSize({ width: 1280, height: 844 });
+        await expect(page.locator('#editorLoop')).toBeVisible();
+        expect((await box('#editorFreezes')).x).toBeLessThan((await box('#editorLoop')).x);
+        expect((await box('#editorLoop')).x).toBeLessThan((await box('#analysisRateMore')).x);
+        // 1 s forward and back
+        await page.locator('[data-jump="1"]').click();
+        await expect.poll(() => editorTime(page)).toBeCloseTo(1, 1);
+        await page.locator('[data-jump="-1"]').click();
+        await expect.poll(() => editorTime(page)).toBeCloseTo(0, 1);
+        await expect(page.locator('[data-jump="1"]')).toHaveAttribute('title', '1 s forward'); // its key is only for the Studio
+        // The other buttons are only in the menu
+        for (const id of ['#editorJumpTo', '#editorExportFrame', '#editorExport', '#editorSettingsBtn', '#analysisFaster', '#editorSpeed']) await expect(page.locator(id)).toBeHidden();
+        await page.locator('#analysisRateMore').click();
+        await expect(page.locator('.context-menu-item')).toHaveCount(4); // no freeze moments, no loop
+        // Speed: the next one of the list, not past its ends
+        const value = page.locator('.context-menu-speed-value');
+        const step = (text) => page.locator('.context-menu-speed button', { hasText: text }).click();
+        await expect(value).toHaveText('1×');
+        for (const speed of ['0.5×', '0.25×', '0.1×', '0.1×']) {
+            await step('−');
+            await expect(value).toHaveText(speed);
+        }
+        for (const speed of ['0.25×', '0.5×', '1×', '1.5×', '2×', '2×']) {
+            await step('+');
+            await expect(value).toHaveText(speed);
+        }
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.player.speed)).toBe(2);
+        await page.keyboard.press('Escape');
         // The freeze list is not on the page any more (it is in "Jump to")
         await page.keyboard.press('f');
         await expect(page.locator('#editorJumpDialog .editor-freeze')).toHaveCount(1);
@@ -733,7 +798,7 @@ test.describe('Editor tools and keys', () => {
         const controls = page.locator('#editorSizeControls');
         await page.keyboard.press('l');
         await drag(page, [0.3, 0.5], [0.5, 0.5]);
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         const box = await page.locator('#editorCanvas').boundingBox();
         await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.5);
         await page.locator('#editorRemoveDrawing').click();
@@ -749,7 +814,7 @@ test.describe('Editor tools and keys', () => {
         await drag(page, [0.2, 0.3], [0.5, 0.3]);
         await page.keyboard.press('l');
         await drag(page, [0.2, 0.7], [0.5, 0.7]);
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         const box = await page.locator('#editorCanvas').boundingBox();
         const at = (x, y) => [box.x + box.width * x, box.y + box.height * y];
 
@@ -829,7 +894,7 @@ test.describe('Editor tools and keys', () => {
         await page.keyboard.press('r');
         // Wide enough that the top arrows do not touch the − / + buttons above the corner
         await drag(page, [0.15, 0.4], [0.75, 0.7]);
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         const box = await page.locator('#editorCanvas').boundingBox();
         await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.55);
         await expect(page.locator('#editorSideControls [data-side="top"]')).toBeVisible();
@@ -877,7 +942,7 @@ test.describe('Editor tools and keys', () => {
         expect(await colors()).toEqual(['#F44336', '#4CAF50']);
 
         // Select the red line: red is active
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         const box = await page.locator('#editorCanvas').boundingBox();
         await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.3);
         expect(await active()).toBe('#F44336');
@@ -918,7 +983,7 @@ test.describe('Editor tools and keys', () => {
         expect(await picture()).not.toBe(first);
 
         // Select it on its ring and make it bigger around its center
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.6);
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.selected.tool)).toBe('player');
         await page.locator('#editorSizeControls [data-step="1"]').click();
@@ -931,7 +996,7 @@ test.describe('Editor tools and keys', () => {
         // A flat, wide rectangle: the top arrows are right below the buttons
         await page.keyboard.press('r');
         await drag(page, [0.3, 0.45], [0.7, 0.5]);
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         const box = await page.locator('#editorCanvas').boundingBox();
         await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.47);
         await expect(page.locator('#editorSizeControls')).toBeVisible();
@@ -969,7 +1034,7 @@ test.describe('Editor tools and keys', () => {
     test('the ring handle of a circle or player changes its size; the center stays', async ({ page }) => {
         await page.keyboard.press('c');
         await drag(page, [0.5, 0.5], [0.56, 0.5]);
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         const box = await page.locator('#editorCanvas').boundingBox();
         const before = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.drawings[0].points);
         await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5); // select
@@ -985,11 +1050,11 @@ test.describe('Editor tools and keys', () => {
     });
 
     test('fullscreen button: the Editor fills the screen, not playing yet; again: back', async ({ page }) => {
-        // In the toolbar, right of the settings button
-        const settings = await page.locator('#editorSettingsBtn').boundingBox();
+        // In the toolbar, right of Redo
+        const redo = await page.locator('#editorRedo').boundingBox();
         const button = await page.locator('#editorFullscreen').boundingBox();
-        expect(button.x).toBeGreaterThan(settings.x + settings.width - 1);
-        expect(Math.abs(button.y - settings.y)).toBeLessThan(2);
+        expect(button.x).toBeGreaterThan(redo.x + redo.width - 1);
+        expect(Math.abs(button.y - redo.y)).toBeLessThan(2);
         const stageBefore = await page.locator('.editor-stage').boundingBox();
         await page.locator('#editorFullscreen').click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id)).toBe('editorMain');
@@ -1050,10 +1115,10 @@ test.describe('Editor tools and keys', () => {
         await page.locator('#editorStagePlay').click();
         await expect.poll(active).toBe(false);
         await expect(page.locator('#editorStagePlay .material-icons')).toHaveText('play_arrow');
-        // The bar and time count the 2 s freeze at 0 too (the drawing's)
+        // The bar counts the 2 s freeze at 0 too (the drawing's), the time does not
         await page.locator('#editorStageSeek').fill(await shownAt(page, 0.5));
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(0.5, 1);
-        await expect(page.locator('#editorStageTime')).toContainText('0:02.50 / 0:04.00');
+        await expect(page.locator('#editorStageTime')).toHaveText('0:00.50 / 0:02.00');
         await page.evaluate(() => { const s = document.getElementById('editorSpeed'); s.value = '0.25'; s.dispatchEvent(new Event('change')); });
         await page.locator('#editorStagePlay').click();
         await expect(page.locator('#editorStage')).toHaveClass(/idle/, { timeout: 5000 });
@@ -1073,7 +1138,7 @@ test.describe('Editor tools and keys', () => {
         await page.locator('#editorSeek').fill('0.5');
         await page.keyboard.press('r');
         await drag(page, [0.3, 0.3], [0.6, 0.7]);
-        const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#editorExportFrame').click()]);
+        const [download] = await Promise.all([page.waitForEvent('download'), menu(page, 'Export frame')]);
         expect(download.suggestedFilename()).toBe('Mjpeg-tag-frame-0.50s.png');
         const bytes = require('fs').readFileSync(await download.path());
         const info = await page.evaluate(async (data) => {
@@ -1103,7 +1168,7 @@ test.describe('Editor tools and keys', () => {
             const d = window.sportsDashcamApp.editorUI.drawing;
             for (let i = 1; i <= 15; i++) d.addFreeze(i * 0.1);
         });
-        await page.locator('#editorJumpTo').click();
+        await menu(page, 'Jump to');
         const last = page.locator('.editor-freeze').last();
         await last.scrollIntoViewIfNeeded();
         await expect(last).toBeInViewport();
@@ -1230,7 +1295,7 @@ test.describe('Editor field (true perspective)', () => {
     test('settings: field type, drag corners, enter size, save, None removes it', async ({ page }) => {
         await addMjpegTag(page);
         await openInEditor(page, 'clip_ed_m');
-        await page.locator('#editorSettingsBtn').click();
+        await menu(page, 'Court setting');
         const dialog = page.locator('#editorFieldDialog');
         const type = (t) => page.locator(`.choice-btn[data-type="${t}"]`);
         await expect(dialog).toHaveClass(/active/);
@@ -1294,11 +1359,11 @@ test.describe('Editor field (true perspective)', () => {
         expect(await page.evaluate(() => Boolean(window.sportsDashcamApp.editorUI.drawing.field))).toBe(true);
 
         // Open again: the saved field; cancel and close keep it
-        await page.locator('#editorSettingsBtn').click();
+        await menu(page, 'Court setting');
         await expect(type('indoor')).toHaveClass(/active/);
         await expect(page.locator('#fieldLength')).toHaveValue('40');
         await page.locator('#cancelEditorField').click();
-        await page.locator('#editorSettingsBtn').click();
+        await menu(page, 'Court setting');
         await page.locator('#closeEditorField').click();
         expect(await page.evaluate(() => Boolean(window.sportsDashcamApp.editorUI.drawing.field))).toBe(true);
 
@@ -1308,7 +1373,7 @@ test.describe('Editor field (true perspective)', () => {
         await page.waitForFunction(() => window.sportsDashcamApp.editorUI.drawing.field);
 
         // None and Save: no field
-        await page.locator('#editorSettingsBtn').click();
+        await menu(page, 'Court setting');
         await type('none').click();
         await page.locator('#saveEditorField').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.calibration)).toBeNull();
@@ -1318,7 +1383,7 @@ test.describe('Editor field (true perspective)', () => {
     test('settings: zoom, corners outside the video, bow a side, loupe while dragging', async ({ page }) => {
         await addMjpegTag(page);
         await openInEditor(page, 'clip_ed_m');
-        await page.locator('#editorSettingsBtn').click();
+        await menu(page, 'Court setting');
         await page.locator('.choice-btn[data-type="soccer"]').click();
         const level = page.locator('#fieldZoomLevel');
         await expect(level).toHaveText('100%');
@@ -1408,7 +1473,7 @@ test.describe('Editor field (true perspective)', () => {
         const box = await page.locator('#editorCanvas').boundingBox();
         await page.keyboard.press('c');
         await drag(page, [0.5, 0.6], [0.55, 0.6]);
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.6);
         expect(await page.evaluate(() => (window.sportsDashcamApp.editorUI.drawing.selected || {}).tool)).toBe('circle');
         await page.mouse.click(box.x + box.width * 0.05, box.y + box.height * 0.05);
@@ -1451,7 +1516,7 @@ test.describe('Editor on a touch screen', () => {
         expect(arrow.tool).toBe('arrow');
 
         // 15 px beside the line: too far for a mouse, near enough for a finger
-        await page.keyboard.press('Space');
+        await page.keyboard.press('s');
         const [mx, my] = p(0.45, 0.5);
         await touch(page, [[[mx, my + 15]]]);
         expect(await page.evaluate(() => (window.sportsDashcamApp.editorUI.drawing.selected || {}).tool)).toBe('arrow');

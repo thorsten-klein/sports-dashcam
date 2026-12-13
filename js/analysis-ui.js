@@ -202,7 +202,10 @@ class AnalysisUI {
             label.className = 'analysis-speed-text';
             const val = document.createElement('span');
             val.className = 'context-menu-speed-value';
-            const syncSpeed = () => { val.textContent = `${Number(this.editor.speed.value).toFixed(1)}×`; };
+            const syncSpeed = () => {
+                const { value } = this.editor.speed;
+                val.textContent = `${this.studio ? Number(value).toFixed(1) : value}×`; // QuickEdit has 0.25 too
+            };
             syncSpeed();
             label.innerHTML = '<span class="analysis-control-label">Speed:</span> ';
             label.append(val);
@@ -218,10 +221,20 @@ class AnalysisUI {
                 });
                 return btn;
             };
-            speedRow.append(stepBtn('−', -0.1, 'Slower (−)'), label, stepBtn('+', 0.1, 'Faster (+)'));
-            ContextMenu.open([
+            speedRow.append(stepBtn('−', -0.1, 'Slower'), label, stepBtn('+', 0.1, 'Faster'));
+            // QuickEdit: these have no button of their own
+            const actions = this.studio ? [] : [['format_list_bulleted', 'Jump to…', 'editorJumpTo'], ['photo_camera', 'Export frame', 'editorExportFrame'], ['movie', 'Export video', 'editorExport']]
+                .map(([icon, text, id]) => ({ icon, text, run: () => document.getElementById(id).click() }));
+            // No room for them in the row
+            const compact = document.querySelector('.editor-controls').classList.contains('rate-compact');
+            const toggles = [
                 { icon: 'pause_presentation', text: `Freeze moments: ${freezesOn ? 'On' : 'Off'}`, run: () => document.getElementById('editorFreezes').click() },
-                { icon: 'repeat', text: `Loop: ${loopOn ? 'On' : 'Off'}`, run: () => document.getElementById('editorLoop').click() },
+                { icon: 'repeat', text: `Loop: ${loopOn ? 'On' : 'Off'}`, run: () => document.getElementById('editorLoop').click() }
+            ];
+            ContextMenu.open([
+                ...actions,
+                ...(compact ? toggles : []),
+                { icon: document.querySelector('#editorSettingsBtn svg').outerHTML, text: 'Court setting', run: () => document.getElementById('editorSettingsBtn').click() },
                 speedRow
             ], box.left, box.bottom + 4);
         });
@@ -398,7 +411,7 @@ class AnalysisUI {
         this.joinBtn.classList.add('hidden');
         if (clipId) this.findParts(clipId);
         this.refresh();
-        this.updateRateOverflow?.();
+        this.updateRateOverflow();
     }
 
     /** Save and show the changes. */
@@ -671,8 +684,14 @@ class AnalysisUI {
         this.editor.seek(Math.min(player.duration, Math.max(0, player.time + seconds)), true);
     }
 
-    /** Speed in 0.1 steps, 0.5x to 3x. */
+    /** Speed in 0.1 steps, 0.5x to 3x. QuickEdit: the next one of its speeds. */
     changeSpeed(step) {
+        if (!this.studio) {
+            const { options, selectedIndex } = this.editor.speed;
+            const next = Math.min(options.length - 1, Math.max(0, selectedIndex + Math.sign(step)));
+            this.editor.setSpeed(Number(options[next].value));
+            return;
+        }
         const speed = Math.round((Number(this.editor.speed.value) + step) * 10) / 10;
         this.editor.setSpeed(Math.min(3, Math.max(0.5, speed)));
     }
@@ -938,27 +957,26 @@ class AnalysisUI {
         [stage, stage.parentElement, panel].forEach(element => observer.observe(element));
     }
 
-    /** Show "..." in `.editor-rate` when the gap between player controls and Jump to is less than 2× icon width. */
+    /**
+     * No room at the right of the player buttons: the buttons there go into the menu of "…".
+     * Studio: when the gap to "Jump to" is less than 2 icons. QuickEdit: when they (almost) touch.
+     */
     watchRateOverflow() {
         const controls = document.querySelector('.editor-controls');
-        const transport = controls?.querySelector('.editor-transport');
-        const rate = controls?.querySelector('.editor-rate');
+        const transport = controls.querySelector('.editor-transport');
         const jump = document.getElementById('editorJumpTo');
-        if (!controls || !transport || !rate || !jump) return;
-        const update = () => {
-            if (!this.studio || controls.offsetParent === null || jump.parentElement !== rate) {
-                controls.classList.remove('rate-compact');
-                return;
-            }
+        const freezes = document.getElementById('editorFreezes');
+        this.updateRateOverflow = () => {
             controls.classList.remove('rate-compact');
-            const iconWidth = jump.getBoundingClientRect().width || 28;
-            const distance = jump.getBoundingClientRect().left - transport.getBoundingClientRect().right;
-            controls.classList.toggle('rate-compact', distance < 2 * iconWidth);
+            if (controls.offsetParent === null) return; // not on the screen
+            const right = transport.getBoundingClientRect().right;
+            // The first button at the right
+            const first = (this.studio ? jump : freezes).getBoundingClientRect();
+            controls.classList.toggle('rate-compact', first.left - right < (this.studio ? 2 * first.width : 6));
         };
-        const observer = new ResizeObserver(update);
+        const observer = new ResizeObserver(this.updateRateOverflow);
         observer.observe(controls);
         observer.observe(transport);
-        this.updateRateOverflow = update;
     }
 
     /** Switch between Basic Filter (chips in the List tab) and Extended Filter (modal). */

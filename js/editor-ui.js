@@ -139,13 +139,15 @@ class EditorUI {
         this.placeButtons(studio);
         this.fillSpeeds(studio);
         this.analysis.refresh();
+        requestAnimationFrame(() => this.analysis.updateRateOverflow()); // the tab is not visible yet
+        this.updateControls(); // the freeze moments are on this bar only in QuickEdit
         this.updateUndoButtons();
     }
 
     /**
      * Studio: the drawing tools are in the panel, "Export frame" left of undo,
      * "Jump to" is left of the loop button. Editor: the tools are above the
-     * video, the other buttons in the row below it.
+     * video. The other buttons are hidden, the menu of "…" presses them.
      */
     placeButtons(studio) {
         const [jump, frame, video] = ['editorJumpTo', 'editorExportFrame', 'editorExport'].map(id => document.getElementById(id));
@@ -165,6 +167,10 @@ class EditorUI {
             button.classList.toggle('btn-small', !studio);
             button.classList.toggle('icon-button', studio);
         }
+        // The arrow keys jump only in the Studio
+        document.querySelectorAll('.editor-transport [data-jump]').forEach(button => {
+            button.title = button.title.replace(/ \(.*/, '') + (studio ? ` (${button.dataset.key})` : '');
+        });
         video.classList.toggle('hidden', studio); // the Studio exports by "Export …" in the List
     }
 
@@ -325,12 +331,7 @@ class EditorUI {
         if (e.target.matches && e.target.matches(typing) && !e.target.closest('.dialog-overlay:not(.active)')) return;
         // Studio: its own keys (play, jump, speed, events, players, undo, ...)
         if (this.main.classList.contains('studio')) {
-            if (this.analysis.handleKey(e)) {
-                e.preventDefault();
-                // Space must not also "click" the button that has the focus
-                // (not for other keys: they may have opened a dialog with a field)
-                if (e.key === ' ') document.activeElement.blur();
-            }
+            if (this.analysis.handleKey(e)) e.preventDefault();
             return;
         }
         const key = e.key.toLowerCase();
@@ -346,24 +347,14 @@ class EditorUI {
             return;
         }
         if (e.altKey) return;
-        // Only the video in fullscreen: Space plays or pauses, other keys do nothing
-        if (this.drawing.viewOnly) {
-            if (key === ' ') {
-                e.preventDefault();
-                this.togglePlay();
-            }
-            return;
-        }
+        // Only the video in fullscreen: no tools (Space: see PlayKey)
+        if (this.drawing.viewOnly) return;
         if (key === 'f') {
             e.preventDefault();
             this.drawing.addFreeze(this.player.time);
             return;
         }
-        if (this.drawing.handleKey(e)) {
-            e.preventDefault();
-            // Space must not also "click" the button that has the focus
-            if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
-        }
+        if (this.drawing.handleKey(e)) e.preventDefault();
     }
 
     /**

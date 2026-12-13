@@ -1,5 +1,18 @@
 const { test, expect } = require('./test-config');
 
+// QuickEdit: press an entry of the "…" menu
+async function menu(page, text) {
+    await page.locator('#analysisRateMore').click();
+    await page.locator('.context-menu-item', { hasText: text }).click();
+}
+
+// The play speed (QuickEdit: the list is hidden, the "…" menu steps through it)
+const setSpeed = (page, speed) => page.evaluate((speed) => {
+    const list = document.getElementById('editorSpeed');
+    list.value = speed;
+    list.dispatchEvent(new Event('change'));
+}, speed);
+
 // Paths the other tests do not reach: error handling, fallbacks and rare cases.
 // One group per file. Fakes stand in for recorders, storage and the network.
 
@@ -466,10 +479,10 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
     test('editor export: without the length step the file is still saved; a failed export shows a message', async ({ page }) => {
         await openInEditor(page, 3);
         await page.evaluate(() => { WebmJoin.join = async () => { throw new Error('cannot join'); }; });
-        const [download] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.locator('#editorExport').click()]);
+        const [download] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), menu(page, 'Export video')]);
         expect(download.suggestedFilename()).toMatch(/\.webm$/);
         await page.evaluate(() => { EditorExport.prototype.run = async () => { throw new Error('no export'); }; });
-        await page.locator('#editorExport').click();
+        await menu(page, 'Export video');
         await expect(page.locator('.toast')).toContainText('Export failed: no export');
     });
 
@@ -489,7 +502,7 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
 
     test('field dialog: typed size, an invalid field is drawn red and not saved', async ({ page }) => {
         await openInEditor(page);
-        await page.locator('#editorSettingsBtn').click();
+        await menu(page, 'Court setting');
         await page.locator('.choice-btn[data-type="soccer"]').click();
         await page.locator('#fieldLength').fill('40');
         await page.locator('#fieldWidth').fill('20');
@@ -689,7 +702,7 @@ test.describe('Last gaps: storage errors, small callbacks', () => {
             const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Sp', clipId: 'sp', label: 'A', duration: 6 });
             await app.editorUI.open(tag);
         });
-        await page.locator('#editorSpeed').selectOption('0.5');
+        await setSpeed(page, '0.5');
         expect(await page.locator('#editorVideo').evaluate(v => v.playbackRate)).toBe(0.5);
     });
 

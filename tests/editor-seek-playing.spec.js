@@ -1,5 +1,18 @@
 const { test, expect } = require('./test-config');
 
+// QuickEdit: press an entry of the "…" menu
+async function menu(page, text) {
+    await page.locator('#analysisRateMore').click();
+    await page.locator('.context-menu-item', { hasText: text }).click();
+}
+
+// The play speed (QuickEdit: the list is hidden, the "…" menu steps through it)
+const setSpeed = (page, speed) => page.evaluate((speed) => {
+    const list = document.getElementById('editorSpeed');
+    list.value = speed;
+    list.dispatchEvent(new Event('change'));
+}, speed);
+
 // Editor: moving the progress bar while the video plays keeps it playing.
 // Paused, it stays paused.
 
@@ -107,7 +120,7 @@ test.describe('Editor: jump while playing', () => {
     test('Editor fullscreen: the settings button opens the Field dialog in it; it goes back after', async ({ page }) => {
         await page.locator('#editorFullscreen').click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id)).toBe('editorMain');
-        await page.locator('#editorSettingsBtn').click();
+        await menu(page, 'Court setting');
         const dialog = page.locator('#editorFieldDialog');
         await expect(dialog).toHaveClass(/active/);
         await expect(dialog).toBeVisible();
@@ -121,7 +134,7 @@ test.describe('Editor: jump while playing', () => {
         await expect(dialog).not.toHaveClass(/active/);
         await expect.poll(() => page.evaluate(() => document.getElementById('editorFieldDialog').parentNode === document.body)).toBe(true);
         // Still in fullscreen; open again, then leave fullscreen while it is open: back to its place
-        await page.locator('#editorSettingsBtn').click();
+        await menu(page, 'Court setting');
         await expect(dialog).toBeVisible();
         await page.evaluate(() => document.exitFullscreen());
         await expect.poll(() => page.evaluate(() => document.getElementById('editorFieldDialog').parentNode === document.body)).toBe(true);
@@ -394,7 +407,7 @@ test.describe('Editor: jump while playing', () => {
         // A second freeze at 7: its list time matches the video clock, while the bar includes the first freeze
         await page.evaluate(`${ui}.drawing.addFreeze(7)`);
         const first = await page.evaluate(`${ui}.drawing.freezeDuration(${ui}.drawing.freezes[0])`);
-        await page.locator('#editorJumpTo').click();
+        await menu(page, 'Jump to');
         const times = page.locator('#editorJumpDialog .editor-freeze-time');
         await expect(times).toHaveText(['0:06.00', '0:07.00']);
         // Click: the time label matches the list time, and the bar sits after the first freeze
@@ -536,7 +549,7 @@ test.describe('Editor: jump while playing', () => {
             ui.drawing.setFreezeDuration(ui.drawing.freezes[0], 2);
             ui.seek(6);
         });
-        await page.locator('#editorSpeed').selectOption('2');
+        await setSpeed(page, '2');
         const t0 = Date.now();
         await page.locator('#editorPlay').click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.holding !== null)).toBe(true);
@@ -547,13 +560,13 @@ test.describe('Editor: jump while playing', () => {
 
         // Speed changed during a freeze: the rest goes at the new speed
         await page.locator('#editorPlay').click(); // pause
-        await page.locator('#editorSpeed').selectOption('1');
+        await setSpeed(page, '1');
         await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(6));
         const t1 = Date.now();
         await page.locator('#editorPlay').click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.holding !== null)).toBe(true);
         await page.waitForTimeout(500); // 0.5 s at 1x done
-        await page.locator('#editorSpeed').selectOption('0.5'); // 1.5 s left: 3 s now
+        await setSpeed(page, '0.5'); // 1.5 s left: 3 s now
         await page.waitForTimeout(1000);
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.runner.holding)).not.toBeNull();
         const held = await page.evaluate(() => window.sportsDashcamApp.editorUI.runner.held());

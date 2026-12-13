@@ -1,7 +1,7 @@
 /**
  * ContextMenu - a small menu at the mouse or finger.
  *
- *   ContextMenu.open([{ icon, text, run }], x, y);
+ *   ContextMenu.open([{ icon, text, run }], x, y); // icon: a name or an <svg>
  *   ContextMenu.attach(element, (x, y) => ...); // right click or long press
  *
  * A click beside it, Escape, scrolling or a new window size closes it.
@@ -50,7 +50,7 @@ const ContextMenu = {
             button.type = 'button';
             button.className = 'context-menu-item';
             button.setAttribute('role', 'menuitem');
-            button.innerHTML = `<span class="material-icons">${icon}</span>`;
+            button.innerHTML = icon.startsWith('<svg') ? icon : `<span class="material-icons">${icon}</span>`;
             button.append(text);
             button.addEventListener('click', () => {
                 this.close();

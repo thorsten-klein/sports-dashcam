@@ -105,7 +105,7 @@ async function pick(page, ...numbers) {
 test.describe('Studio', () => {
     test.beforeEach(async ({ page }) => { await ready(page); });
 
-    for (const [name, viewport] of [['wide', { width: 1500, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+    for (const [name, viewport] of [['wide', { width: 1700, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
         test(`the player buttons are centered, directly below the video (${name})`, async ({ page }) => {
             await page.setViewportSize(viewport);
             await openStudio(page, await addMjpegVideo(page));
@@ -118,6 +118,7 @@ test.describe('Studio', () => {
                 const play = box('#editorPlay');
                 const loop = box('#editorLoop');
                 const freezes = box('#editorFreezes');
+                const court = box('#editorSettingsBtn');
                 const slower = box('#analysisSlower');
                 const center = stage.left + stage.width / 2;
                 return {
@@ -128,11 +129,11 @@ test.describe('Studio', () => {
                     timeLeft: box('#editorTime').right <= buttons.left + 1,
                     off: Math.abs((buttons.left + buttons.right) / 2 - center),
                     playOff: Math.abs((play.left + play.right) / 2 - center),
-                    // Freeze moments, loop, then speed, at the right end
+                    // Freeze moments, loop, court, then speed, at the right end
                     rateRight: controls.right - box('#analysisFaster').right,
                     moreRight: controls.right - box('#analysisRateMore').right,
                     jumpLeftOfMore: box('#editorJumpTo').right <= box('#analysisRateMore').left + 1,
-                    loopFirst: freezes.right <= loop.left && loop.right <= slower.left,
+                    loopFirst: freezes.right <= loop.left && loop.right <= court.left && court.right <= slower.left,
                     sameRow: Math.abs((loop.top + loop.bottom) - (buttons.top + buttons.bottom)) < 4,
                     sizes: [...document.querySelectorAll('.editor-transport [data-jump], #editorBack, #editorForward')]
                         .map(b => `${b.offsetWidth}x${b.offsetHeight}`),
@@ -170,7 +171,8 @@ test.describe('Studio', () => {
                 await expect(page.locator('#editorLoop')).toBeHidden();
                 await more.click();
                 await expect(page.locator('.context-menu')).toBeVisible();
-                await expect(page.locator('.context-menu-item')).toHaveCount(2);
+                await expect(page.locator('.context-menu-item')).toContainText(['Freeze moments: On', 'Loop: Off', 'Court setting']);
+                await expect(page.locator('#editorSettingsBtn')).toBeHidden();
                 const speedRow = page.locator('.context-menu-speed');
                 await expect(speedRow).toBeVisible();
                 await expect(speedRow.locator('.context-menu-speed-value')).toHaveText('1.0×');
@@ -197,13 +199,13 @@ test.describe('Studio', () => {
             // "Export frame" is left of undo and redo. No "Export video" in the Studio.
             await expect(page.locator('#editorExport')).toBeHidden();
             expect(await page.locator('.editor-tools-actions button').evaluateAll(list => list.map(b => b.id)))
-                .toEqual(['editorExportFrame', 'editorUndo', 'editorRedo', 'editorSettingsBtn', 'editorFullscreen']);
-            // In the Editor the export buttons are below the video again
+                .toEqual(['editorExportFrame', 'editorUndo', 'editorRedo', 'editorFullscreen']);
+            // In the Editor they are only in the menu of "…"
             await page.locator('#editorTab').click();
-            expect(await page.locator('.editor-control-actions button').evaluateAll(list => list.map(b => b.id)))
-                .toEqual(['editorJumpTo', 'editorExportFrame', 'editorExport']);
-            await expect(page.locator('.editor-control-actions #editorExport')).toBeVisible();
-            await expect(page.locator('.editor-control-actions #editorExportFrame')).toHaveClass(/btn-small/);
+            await expect(page.locator('#editorExport')).toBeHidden();
+            await page.locator('#analysisRateMore').click();
+            await expect(page.locator('.context-menu-item', { hasText: 'Export video' })).toBeVisible();
+            await page.keyboard.press('Escape');
             await expect(page.locator('#analysisZoomIn')).toBeHidden();
         });
     }
@@ -551,7 +553,7 @@ test.describe('Studio', () => {
         const selected = () => page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.selected);
         const row = page.locator('#analysisAtCursor .editor-freeze');
         const text = row.locator('.editor-freeze-drawings');
-        await tab('tag').click();
+        await expect(tab('tag')).toHaveClass(/active/); // open at first
         await expect(row).toHaveCount(1);
         await expect(row.locator('.analysis-list-title')).toHaveText('Freeze');
         // The drawings are next to the title
@@ -626,7 +628,6 @@ test.describe('Studio', () => {
             await page.locator('#analysisAtCursor .analysis-list-menu').click();
             await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         };
-        await page.locator('#analysisOpeners [data-panel-tab="tag"]').click();
         await seek(page, 8);
         await menu();
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Freeze moment');
@@ -872,9 +873,10 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisSelected .analysis-select-type')).toHaveValue('foul');
         // The Editor: no events in its Jump to
         await page.locator('#editorTab').click();
-        // The jump, speed and zoom buttons of the Studio: not in the Editor
-        for (const id of ['#analysisZoomIn', '#analysisFaster', '.analysis-time-tools [data-jump="1"]']) await expect(page.locator(id)).toBeHidden();
-        await page.locator('#editorJumpTo').click();
+        // The speed and zoom buttons of the Studio: not in the Editor
+        for (const id of ['#analysisZoomIn', '#analysisFaster']) await expect(page.locator(id)).toBeHidden();
+        await page.locator('#analysisRateMore').click();
+        await page.locator('.context-menu-item', { hasText: 'Jump to' }).click();
         await expect(page.locator('#analysisJump')).toBeHidden();
         await expect(page.locator('#analysisJumpTabs')).toBeHidden();
         await expect(freezes).toBeVisible();
