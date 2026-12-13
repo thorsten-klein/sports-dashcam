@@ -486,10 +486,14 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
     test('editor export: without the length step the file is still saved; a failed export shows a message', async ({ page }) => {
         await openInEditor(page, 3);
         await page.evaluate(() => { WebmJoin.join = async () => { throw new Error('cannot join'); }; });
-        const [download] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), menu(page, 'Export video')]);
+        const exportWebm = async () => {
+            await menu(page, 'Export video ...');
+            await page.locator('#exportDownloads [data-format="webm"]').click();
+        };
+        const [download] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), exportWebm()]);
         expect(download.suggestedFilename()).toMatch(/\.webm$/);
         await page.evaluate(() => { EditorExport.prototype.run = async () => { throw new Error('no export'); }; });
-        await menu(page, 'Export video');
+        await exportWebm();
         await expect(page.locator('.toast')).toContainText('Export failed: no export');
     });
 

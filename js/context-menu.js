@@ -12,6 +12,7 @@ const ContextMenu = {
     SCROLL_MS: 200,
     element: null,
     openedAt: 0,
+    closedBy: null, // the pointerdown beside the menu that closed it
 
     init() {
         if (this.element) return;
@@ -19,7 +20,9 @@ const ContextMenu = {
         this.element.className = 'context-menu hidden';
         this.element.setAttribute('role', 'menu');
         document.addEventListener('pointerdown', (e) => {
-            if (!this.element.contains(e.target)) this.close();
+            if (this.element.contains(e.target) || this.element.classList.contains('hidden')) return;
+            this.close();
+            this.closedBy = e;
         }, true);
         // Open: the keys belong to the menu
         window.addEventListener('keydown', (e) => {

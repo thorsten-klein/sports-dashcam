@@ -43,12 +43,7 @@ class TagUI {
         this.updateTagFilterVisibility();
         this.applyTagFilters();
 
-        // Generate missing thumbnails for tags
-        tags.forEach(tag => {
-            if (!tag.thumbnail) {
-                this.generateMissingThumbnail(tag, 'tag');
-            }
-        });
+        this.fillThumbnails();
     }
 
     /**
@@ -62,7 +57,7 @@ class TagUI {
         const missing = (item) => !item.thumbnail && !tried.has(item.id);
         for (;;) {
             const tag = this.tagManager.getAllTags().find(missing);
-            const item = tag || this.app.fullVideoManager.getAllFullVideos().find(v => missing(v) && !v.isRecording && v.type !== 'lost');
+            const item = tag || this.app.fullVideoManager.getAllFullVideos().find(v => missing(v) && !v.isRecording && v.type !== 'lost' && !this.app.fullVideoUI.saving.has(v.id));
             if (!item) break;
             tried.add(item.id);
             await this.generateMissingThumbnail(item, tag ? 'tag' : 'fullvideo');
@@ -121,12 +116,6 @@ class TagUI {
                         this.app.fullVideoManager.saveToStorage();
                     }
                 }
-
-                // Update cache metadata
-                await this.cacheManager.storeClip(clipIdToUse, item.cameraId, clipRecord.data, {
-                    ...clipRecord.metadata,
-                    thumbnail
-                });
 
                 // Update DOM element
                 const element = document.getElementById(itemType === 'tag' ? `tag-${item.id}` : `fullvideo-${item.id}`);
@@ -289,17 +278,18 @@ class TagUI {
                 </div>
             </div>
             <div class="tag-item-actions">
-                <button class="tag-open-editor" title="Open in QuickEdit, in fullscreen">
-                    <span class="material-icons">video_settings</span>
-                    <span>Open in QuickEdit (Fullscreen)</span>
+                <button class="tag-open-in" title="Open in QuickEdit or Studio" aria-haspopup="menu">
+                    <span class="material-icons">open_in_new</span>
+                    <span>Open in ...</span>
                 </button>
             </div>
         `;
 
-        // Fetch actual duration from clip metadata and update if different
-        if (tag.clipId) {
+        // The real duration is in the clip. Looked up once: loading a clip is slow.
+        if (tag.clipId && !tag.durationKnown) {
             this.cacheManager.getClip(tag.clipId).then(clip => {
                 if (clip && clip.metadata && clip.metadata.duration !== undefined) {
+                    tag.durationKnown = true;
                     const actualDuration = clip.metadata.duration;
                     if (Math.abs(actualDuration - tag.duration) > 0.1) {
                         // Update tag with actual duration
@@ -307,7 +297,6 @@ class TagUI {
                         if (clip.metadata.frameCount) {
                             tag.frameCount = clip.metadata.frameCount;
                         }
-                        this.tagManager.saveToStorage();
 
                         // Update displayed duration
                         const sizeElement = item.querySelector('.tag-info-row:nth-child(3) span:nth-child(2)');
@@ -320,6 +309,7 @@ class TagUI {
                             }
                         }
                     }
+                    this.saveDurations();
                 }
             }).catch(err => {
                 console.error('Error fetching clip metadata for duration:', err);
@@ -338,16 +328,21 @@ class TagUI {
             this.app.itemSettings.open(tag);
         });
 
-        // Open in the Editor (switches to the Editor tab), in fullscreen
-        item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
+        item.querySelector('.tag-open-in').addEventListener('click', (e) => {
             e.stopPropagation();
-            await this.app.editorUI.openFrom(tag, 'tags');
+            this.app.openInMenu(tag, e.currentTarget);
         });
 
-        this.app.watchItemClicks(item, () => this.app.openVideoPlayer(tag), () => this.app.playInFullscreen(tag));
+        this.app.watchItemClicks(item, () => this.app.openVideoPlayer(tag));
 
         Utils.appendItemLabels(item, tag.labels);
         return item;
+    }
+
+    /** Save the durations found, once for many tags. */
+    saveDurations() {
+        clearTimeout(this.durationTimer);
+        this.durationTimer = setTimeout(() => this.tagManager.saveToStorage(), 200);
     }
 
     async removeTag(tagId) {

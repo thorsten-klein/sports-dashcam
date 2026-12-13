@@ -1,6 +1,6 @@
 /**
  * ItemSettingsDialog - settings of one tag or full video:
- * its name, category (tags), labels, field and notes.
+ * its name, category (tags), labels, field and notes. Also its download.
  *
  * The field is the same as in the Editor: set here, the Editor has it.
  */
@@ -24,6 +24,9 @@ class ItemSettingsDialog {
         document.getElementById('cancelItemSettings').addEventListener('click', () => this.close());
         document.getElementById('saveItemSettings').addEventListener('click', () => this.save());
         document.getElementById('itemFieldBtn').addEventListener('click', () => this.placeField());
+        document.getElementById('downloadVideo').addEventListener('click', () => this.app.downloadVideo(this.item));
+        document.getElementById('downloadMjpeg').addEventListener('click', () => this.app.downloadMjpeg(this.item));
+        document.getElementById('abortDownload').addEventListener('click', () => this.app.abortDownload());
         this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.close(); });
     }
 
@@ -49,12 +52,25 @@ class ItemSettingsDialog {
         this.categoryGroup.classList.toggle('hidden', isFullVideo);
         this.label = record.label || 'A';
         if (!isFullVideo) this.renderCategories();
+        this.item = isFullVideo ? app.fullVideoUI.playerItem(record) : record;
+        this.showDownloads(record);
         this.dialog.classList.add('active');
     }
 
     close() {
         this.dialog.classList.remove('active');
         this.record = null;
+    }
+
+    /** The real format: MP4 (H.264, most tablets) or WebM. MJPEG is made into WebM, or kept. */
+    async showDownloads(record) {
+        const isMjpeg = Boolean(this.item.isMjpeg);
+        const type = document.getElementById('downloadVideoType');
+        document.getElementById('downloadMjpeg').classList.toggle('hidden', !isMjpeg);
+        type.textContent = 'webm';
+        if (isMjpeg) return;
+        const clip = await this.app.cacheManager.getClip(this.clipId).catch(() => null);
+        if (clip && this.record === record) type.textContent = SportsDashcamApp.videoExtension(clip.data);
     }
 
     renderCategories() {

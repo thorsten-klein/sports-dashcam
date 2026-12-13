@@ -688,6 +688,9 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 /* Open in Editor and Play in fullscreen: bottom right of a tag item */
 .tag-item {
     position: relative;
+    /* Long lists: only what is on the screen is drawn */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 210px;
 }
 
 .tag-item-actions {
@@ -708,7 +711,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     }
 }
 
-.tag-open-editor {
+.tag-open-in {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -724,11 +727,11 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: pointer;
 }
 
-.tag-open-editor:hover {
+.tag-open-in:hover {
     background: rgba(14, 165, 233, 0.35);
 }
 
-.tag-open-editor .material-icons {
+.tag-open-in .material-icons {
     font-size: 22px;
 }
 
@@ -1325,46 +1328,58 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     50% { opacity: 0.3; }
 }
 
-/* Fullscreen video of a tag or full video: our own bar (pin, stay open) */
+/* Player of tags and full videos: fills the page, and the screen in fullscreen */
 .fsc-wrapper {
-    position: relative;
+    position: fixed;
+    inset: 0;
+    z-index: 2500;
     background: #000000;
+    color: #ffffff;
+    touch-action: none;
 }
 
-.fsc-wrapper video {
-    display: block;
-    width: 100%;
-}
-
-.fsc-wrapper:fullscreen {
-    width: 100%;
-    height: 100%;
-}
-
-/* The dialog gives the video a maximum height: not in fullscreen */
-.fsc-wrapper:fullscreen video {
-    width: 100% !important;
-    height: 100% !important;
-    max-height: none !important;
-    border-radius: 0 !important;
-    object-fit: contain;
-}
-
-.fsc-bar {
+.fsc-wrapper.hidden {
     display: none;
 }
 
-.fsc-wrapper:fullscreen .fsc-bar {
+/* Just opened: the second click of a double click hits nothing */
+.fsc-wrapper.opening > * {
+    pointer-events: none;
+}
+
+.fsc-content {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.fsc-content > :is(video, img) {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+}
+
+.fsc-wrapper .toast {
+    position: absolute;
+    top: 68px;
+    bottom: auto;
+}
+
+/* Progress on top, below it: time at the left, the player buttons in the center, the rest at the right */
+.fsc-bar {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
-    gap: 12px;
-    padding: 24px max(32px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
-    color: #ffffff;
+    gap: 6px 10px;
+    padding: 24px max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.8) 40%);
     transition: opacity 0.2s;
 }
 
@@ -1373,23 +1388,58 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     pointer-events: none;
 }
 
-.fsc-bar button {
+.fsc-left,
+.fsc-transport,
+.fsc-right {
     display: flex;
     align-items: center;
-    padding: 4px;
+    gap: 6px;
+}
+
+.fsc-right {
+    justify-content: flex-end;
+}
+
+.fsc-bar button:not(.player-tag-marker) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
     border: none;
     border-radius: 50%;
     background: none;
     color: #ffffff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
 }
 
-.fsc-bar .material-icons {
-    font-size: 26px;
+.fsc-bar button:not(.player-tag-marker):hover {
+    background: rgba(255, 255, 255, 0.15);
 }
 
-.fsc-pin,
-.fsc-repeat {
+.fsc-bar .material-icons {
+    font-size: 24px;
+}
+
+.fsc-bar .fsc-play .material-icons {
+    font-size: 34px;
+}
+
+.fsc-speed {
+    height: 32px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 6px;
+    background: #1e293b;
+    color: #ffffff;
+    font: inherit;
+    font-size: 13px;
+}
+
+.fsc-bar :is(.fsc-pin, .fsc-repeat):not(.active) {
     opacity: 0.6;
 }
 
@@ -1397,27 +1447,29 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     transform: rotate(45deg);
 }
 
-.fsc-pin.active,
-.fsc-repeat.active,
-#mjpegRepeatBtn.active {
-    opacity: 1;
-    background: rgba(14, 165, 233, 0.35) !important;
+.fsc-bar :is(.fsc-pin, .fsc-repeat).active {
+    background: rgba(14, 165, 233, 0.35);
 }
 
 .fsc-pin.active .material-icons {
     transform: none;
 }
 
-.fsc-leave .material-icons {
-    font-size: 32px;
+/* Phone: the player buttons get their own row */
+@media (max-width: 700px) {
+    .fsc-transport {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        justify-content: center;
+    }
+
+    .fsc-left {
+        grid-column: 1 / 3;
+    }
 }
 
 /* ✕ top right: close the player */
 .fsc-close {
-    display: none;
-}
-
-.fsc-wrapper:fullscreen .fsc-close {
     position: absolute;
     top: 12px;
     right: max(12px, env(safe-area-inset-right));
@@ -1443,12 +1495,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 28px;
 }
 
-/* Top left: open in the Editor */
+/* Top left: open in QuickEdit or Studio */
 .fsc-editor {
-    display: none;
-}
-
-.fsc-wrapper:fullscreen .fsc-editor {
     position: absolute;
     top: 12px;
     left: max(12px, env(safe-area-inset-left));
@@ -1492,13 +1540,14 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 .fsc-time {
-    min-width: 90px;
-    font-size: 14px;
+    font-size: 13px;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .fsc-progress {
     flex: 1;
+    min-width: 0;
     accent-color: #ef4444;
 }
 
@@ -2019,7 +2068,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     z-index: 1000;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.3s ease;
+    transition: opacity 0.15s ease;
 }
 
 .dialog-overlay.active {
@@ -2033,10 +2082,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 /* Confirm and message dialog: above all other dialogs */
 /* Player dialog when a tag plays in fullscreen: only the fullscreen video shows */
-.dialog-overlay.active.fullscreen-only {
-    opacity: 0;
-}
-
 #modalDialog {
     z-index: 3000;
 }
@@ -2047,16 +2092,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .modal-input {
     width: 100%;
-}
-
-/* Player title: click to rename */
-.player-title-name {
-    cursor: pointer;
-    border-bottom: 1px dashed transparent;
-}
-
-.player-title-name:hover {
-    border-bottom-color: var(--on-surface-variant);
 }
 
 .modal-message {
@@ -2081,7 +2116,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     display: flex;
     flex-direction: column;
     transform: scale(0.92) translateY(8px);
-    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .dialog-large {
@@ -2149,98 +2184,52 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     min-height: 0;
 }
 
-.video-player-content {
-    padding: 16px;
+/* Narrow: only the icon of "Open in ...", so the tag buttons have room */
+@media (max-width: 800px) {
+    .fsc-editor span:not(.material-icons) {
+        display: none;
+    }
+
+    .fsc-editor {
+        width: 44px;
+        padding: 0 11px;
+    }
 }
 
-.video-player-content video {
-    border-radius: var(--border-radius-sm);
-    margin-bottom: 16px;
+/* Phone: the tag buttons get their own row below it, two rows if there are many */
+@media (max-width: 600px) {
+    #playerTagButtons {
+        top: 64px;
+        flex-wrap: wrap;
+        justify-content: center;
+        width: max-content;
+        max-width: calc(100% - 24px);
+    }
+
+    .fsc-wrapper .toast {
+        top: 116px;
+    }
 }
 
-/* Full videos: Download below the info */
-.player-downloads {
+.item-downloads {
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
     gap: 8px;
-    margin-top: 12px;
 }
 
-.video-player-info {
-    background: rgba(15, 23, 42, 0.6);
-    border: 1px solid var(--outline);
-    padding: 12px 16px;
-    border-radius: var(--border-radius-sm);
-    font-size: 14px;
-    line-height: 1.6;
+.export-hint {
+    margin: 0 0 16px;
+    color: var(--on-surface-variant);
 }
 
-.video-player-info p {
-    margin: 4px 0;
-}
-
-.video-player-info strong {
-    color: var(--on-surface);
-    margin-right: 8px;
-}
-
-/* Speed Slider Styling */
-input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 0;
-    height: 0;
-    opacity: 0;
-}
-
-input[type="range"]::-moz-range-thumb {
-    width: 0;
-    height: 0;
-    border: none;
-    opacity: 0;
-}
-
-/* MJPEG Player Controls */
-.mjpeg-control-btn {
-    width: 40px;
-    height: 40px;
-    background: rgba(255, 255, 255, 0.1);
-    border: none;
-    border-radius: 50%;
-    color: white;
-    cursor: pointer;
+.export-buttons {
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.export-buttons .btn {
     justify-content: center;
-    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
-}
-
-.mjpeg-control-btn:hover {
-    background: rgba(255, 255, 255, 0.2);
-    transform: scale(1.1);
-}
-
-.mjpeg-control-btn:active {
-    transform: scale(0.95);
-}
-
-.mjpeg-play-btn {
-    width: 48px;
-    height: 48px;
-    background: var(--primary-color);
-}
-
-.mjpeg-play-btn:hover {
-    background: var(--primary-dark);
-}
-
-.mjpeg-control-btn .material-icons {
-    font-size: 24px;
-}
-
-.mjpeg-play-btn .material-icons {
-    font-size: 28px;
 }
 
 .dialog-actions {
@@ -3514,89 +3503,6 @@ input[type="range"]::-moz-range-thumb {
     flex-shrink: 0;
 }
 
-/* Video player: tag buttons for full videos */
-.player-tag-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    flex: 1 1 200px;
-    gap: 6px;
-    margin-right: auto;
-}
-
-/* Short help above the tag buttons, on its own line */
-.player-tag-legend {
-    flex-basis: 100%;
-    font-size: 13px;
-    color: var(--on-surface-variant);
-}
-
-/* Player buttons: never pushed out of the dialog, never stretched */
-#videoPlayerDialog .dialog-actions {
-    flex-wrap: wrap;
-    align-items: center;
-}
-
-/* Narrow (phone in portrait): the buttons in one row, all the same width,
-   icon above the text. The tag buttons get their own row above them. */
-@media (max-width: 600px) {
-    #videoPlayerDialog .dialog-actions {
-        padding: 12px 16px;
-        gap: 8px;
-        align-items: stretch;
-    }
-
-    #videoPlayerDialog .dialog-actions .btn {
-        flex: 1 1 0;
-        min-width: 0;
-        flex-direction: column;
-        justify-content: center;
-        gap: 4px;
-        padding: 8px 4px;
-        font-size: 11px;
-        letter-spacing: 0.3px;
-        text-align: center;
-    }
-
-    #videoPlayerDialog .player-tag-buttons {
-        order: -1;
-        flex-basis: 100%;
-        margin-right: 0;
-        justify-content: center;
-    }
-
-    #videoPlayerDialog .player-tag-legend {
-        text-align: center;
-    }
-}
-
-/* Change Label dialog */
-.tag-label-options {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: center;
-}
-
-.tag-label-options .player-tag-btn {
-    min-width: 48px;
-    height: 48px;
-}
-
-.tag-label-options .player-tag-btn.current {
-    outline: 3px solid #ffffff;
-    outline-offset: 2px;
-}
-
-/* Opens on top of the video player */
-#tagLabelDialog {
-    z-index: 1100;
-}
-
-/* Badge in the player title opens "Change Label" */
-#videoPlayerTitle .tag-category-indicator {
-    cursor: pointer;
-}
-
 .player-tag-btn {
     min-width: 40px;
     height: 40px;
@@ -3702,25 +3608,6 @@ input[type="range"]::-moz-range-thumb {
     font-size: 14px;
     line-height: 1;
     cursor: pointer;
-}
-
-.player-labels {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    margin: 8px 0;
-}
-
-.label-input {
-    width: 140px;
-    padding: 4px 8px;
-    border: 1px solid var(--outline-solid);
-    border-radius: 6px;
-    background: rgba(15, 23, 42, 0.8);
-    color: var(--on-surface);
-    font: inherit;
-    font-size: 13px;
 }
 
 /* Settings: tag letters A to J. Off: grey. On: in colour, with a white ring. */
@@ -4394,9 +4281,18 @@ input[type="range"]::-moz-range-thumb {
     margin: 0 0 6px;
 }
 
-/* The native bar has room for buttons at both ends */
-.player-tag-markers-video {
-    margin: 6px 16px;
+/* Above the progress of the video bar */
+.fsc-track {
+    position: relative;
+    display: flex;
+    grid-column: 1 / -1;
+}
+
+.fsc-track .player-tag-markers {
+    position: absolute;
+    right: 8px;
+    bottom: 100%;
+    left: 8px;
 }
 
 .player-tag-markers.hidden {
@@ -4633,8 +4529,39 @@ input[type="range"]::-moz-range-thumb {
     border-color: var(--primary-color);
 }
 
-.field-zoom-reset {
+.field-zoom-reset,
+.field-zoom-move {
     font-size: 12px;
+}
+
+.field-zoom-move {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.field-zoom-move .material-icons {
+    font-size: 15px;
+}
+
+.field-zoom-move.active {
+    border-color: var(--primary-color);
+    background: var(--primary-color);
+    color: #0b1120;
+    font-weight: 600;
+}
+
+.field-zoom-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.field-canvas.pan-mode {
+    cursor: grab;
+}
+
+.field-canvas.pan-mode.grabbing {
+    cursor: grabbing;
 }
 
 .field-zoom-level {
@@ -7347,14 +7274,22 @@ span.analysis-player {
     pointer-events: auto;
 }
 
-/* Centered below the video */
+/* Centered below the video: Begin, Time, End side by side on wide screens */
+.analysis-adjust-rows {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 24px;
+    margin-bottom: 8px;
+}
+
 .analysis-adjust-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    margin-bottom: 8px;
 }
 
 .analysis-adjust-name {

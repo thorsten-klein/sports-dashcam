@@ -87,6 +87,11 @@ class BaseRecorder {
         clearTimeout(timer);
     }
 
+    /** Store what is still in memory. */
+    flush() {
+        return this.written;
+    }
+
     /** `onProgress` gets how much is done: 0 to 1. */
     async createFullVideo(sessionId, startTime, onProgress) {
         const endTime = Date.now();
@@ -106,7 +111,7 @@ class BaseRecorder {
         const endTime = tagTimestamp + (this.settings.postTagDuration || 2) * 1000;
         try {
             await this.stopped;
-            await this.written;
+            await this.flush();
             const from = await this._clipStart(startTime);
             const chunks = await this.cacheManager.getRecordingChunks(this.cameraId, from, endTime);
             if (chunks.length === 0) return { success: false, error: 'No recording data available for this time range' };
@@ -524,12 +529,15 @@ class VideoRecorder extends BaseRecorder {
  * MjpegRecorder - interval-based JPEG frame capture for MJPEG streams.
  */
 class MjpegRecorder extends BaseRecorder {
+    static BATCH_MS = 500; // frames of this time are stored together
+
     constructor(videoElement, cameraId, settings, cacheManager) {
         super(videoElement, cameraId, settings, cacheManager);
         this.isMjpeg = true;
         this.captureInterval = 67; // ~15 fps
         this._intervalMs = this.captureInterval;
         this.corsErrorLogged = false;
+        this.batch = []; // frames not stored yet
         this.updateMaxSegments();
     }
 
@@ -548,7 +556,9 @@ class MjpegRecorder extends BaseRecorder {
             try {
                 const frameData = await this._captureFrame();
                 if (frameData) {
-                    await this.cacheManager.storeRecordingChunk(this.cameraId, frameData, timestamp, 'mjpeg-frame');
+                    this.batch.push({ data: frameData, timestamp });
+                    // Enough, or the recording stopped meanwhile
+                    if (timestamp - this.batch[0].timestamp >= MjpegRecorder.BATCH_MS || !this.segmentTimer) await this.flush();
                 }
                 this.lastDataAt = timestamp;
                 this.segments.push({ timestamp, duration: this.captureInterval / 1000, mjpeg: true });
@@ -561,6 +571,21 @@ class MjpegRecorder extends BaseRecorder {
                 capturing = false;
             }
         }, this.captureInterval);
+    }
+
+    stop() {
+        super.stop();
+        this.flush();
+    }
+
+    flush() {
+        if (this.batch.length > 0) {
+            const frames = this.batch;
+            this.batch = [];
+            this.written = this.written.then(() => this.cacheManager.storeRecordingFrames(this.cameraId, frames))
+                .catch(error => console.error('Error storing recording:', error));
+        }
+        return this.written;
     }
 
     async _captureFrame() {

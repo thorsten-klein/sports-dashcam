@@ -251,6 +251,7 @@ class TimeshiftPlayer {
         // Start at a key frame (video) or at the frame shown at `time` (MJPEG).
         // Only this recording: older data in the cache is from an earlier one.
         const cache = this.app.cacheManager;
+        await this.app.videoRecorders.get(this.cameraId)?.flush(); // also the newest frames
         const first = await cache.getRecordingStart(this.cameraId, time, this.oldest);
         const from = first && !(first.type === 'mjpeg-frame' && time - first.timestamp > 1000) ? first.timestamp : time;
         const chunks = await cache.getRecordingChunks(this.cameraId, from, time + TimeshiftPlayer.AHEAD);

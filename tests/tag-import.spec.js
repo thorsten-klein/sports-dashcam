@@ -75,8 +75,6 @@ test.describe('Import videos as tags', () => {
         await page.locator('#tagsList .tag-item').filter({ hasText: `Imported-${stamp}-goal-2` }).click({ position: { x: 20, y: 20 } });
         await expect(page.locator('#videoPlayer')).toBeVisible();
         await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
-        // Tags keep their category badge
-        await expect(page.locator('#videoPlayerTitle .tag-category-indicator')).toHaveText('A');
     });
 
     test('the same file can be imported again', async ({ page }) => {
@@ -119,10 +117,7 @@ test.describe('Import videos as tags', () => {
         await page.locator('#fullVideosList .tag-item .tag-title').first().click();
         await expect(page.locator('#videoPlayer')).toBeVisible();
         await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
-        // Full videos have no tag category badge
-        await expect(page.locator('#videoPlayerTitle')).toContainText('Imported-');
-        await expect(page.locator('#videoPlayerTitle .tag-category-indicator')).toHaveCount(0);
-        await page.locator('#closeVideoPlayer').click();
+        await page.evaluate(() => window.sportsDashcamApp.closeVideoPlayer()); // it may be at its end by now
 
         // Date delete removes the imported data
         await page.locator(`#fullVideosList .date-delete-btn[data-date="${today}"]`).click();

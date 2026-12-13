@@ -51,18 +51,15 @@ test.describe('Tag scenes from full videos', () => {
     async function openFullVideo(page) {
         await page.locator('#fullVideosTab').click();
         await page.locator('#fullVideosList .tag-item .tag-title').first().click();
-        await expect(page.locator('#videoPlayerDialog')).toHaveClass(/active/);
+        await expect(page.locator('#videoPlayerFullscreen')).toBeVisible();
+        await page.waitForFunction(() => window.sportsDashcamApp.playerControls);
     }
 
     test('tags a WebM scene at the playback position', async ({ page }) => {
         await addWebmFullVideo(page);
         await openFullVideo(page);
-        const buttons = page.locator('#playerTagButtons .player-tag-btn');
+        const buttons = page.locator('#playerTagButtons .timeshift-tag');
         await expect(buttons).toHaveText(['A', 'B', 'C', 'D']); // default label count
-        // Full video: Download below the info, not in the actions
-        await expect(page.locator('.video-player-content .player-downloads #downloadVideo')).toBeVisible();
-        const info = await page.locator('.video-player-content .video-player-info').boundingBox();
-        expect((await page.locator('#downloadVideo').boundingBox()).y).toBeGreaterThan(info.y);
         await expect(buttons.first()).toBeEnabled();
 
         await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
@@ -95,9 +92,8 @@ test.describe('Tag scenes from full videos', () => {
         await page.locator('#tagsTab').click();
         await page.locator('#tagsList .tag-item .tag-title').first().click();
         await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
-        // Tag clips have no tag buttons; Download is back in the actions
+        // Tag clips have no tag buttons
         await expect(page.locator('#playerTagButtons')).toBeHidden();
-        await expect(page.locator('#videoPlayerDialog .dialog-actions #downloadVideo')).toBeVisible();
     });
 
     test('tags an MJPEG scene by frames', async ({ page }) => {
@@ -119,9 +115,16 @@ test.describe('Tag scenes from full videos', () => {
             app.fullVideoUI.renderFullVideo(video);
             app.fullVideoUI.updateFullVideosEmptyState();
         });
+        // Repeat: it stays open
+        await page.evaluate(() => localStorage.setItem('sportsDashcam_playerRepeat', '1'));
         await openFullVideo(page);
+        await page.evaluate(() => {
+            const { player } = window.sportsDashcamApp.playerControls;
+            player.pause();
+            player.seek(0);
+        });
         // Position 0: no time before it, 1 s after it at 10 fps
-        await page.locator('#playerTagButtons .player-tag-btn').first().click();
+        await page.locator('#playerTagButtons .timeshift-tag').first().click();
         await expect(page.locator('.toast')).toContainText('Tagged A: Corner-20261121-090000-at-0s');
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
@@ -186,7 +189,7 @@ test.describe('Tag scenes from full videos', () => {
             v.currentTime = 3.5;
             await new Promise(r => { v.onseeked = r; });
         });
-        await page.locator('#playerTagButtons .player-tag-btn').nth(1).click();
+        await page.locator('#playerTagButtons .timeshift-tag').nth(1).click();
         await expect(page.locator('.toast')).toContainText('Tagged B: Imported-', { timeout: 2000 });
         const r = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
@@ -229,7 +232,7 @@ test.describe('Tag scenes from full videos', () => {
             app.fullVideoUI.updateFullVideosEmptyState();
         });
         await openFullVideo(page);
-        const buttons = page.locator('#playerTagButtons .player-tag-btn');
+        const buttons = page.locator('#playerTagButtons .timeshift-tag');
         await expect(buttons).toHaveCount(6);
         await expect(buttons.first()).toBeEnabled();
 
@@ -319,91 +322,6 @@ test.describe('Tag scenes from full videos', () => {
     });
 });
 
-test.describe('Change the label of a tag in the player', () => {
-    test.beforeEach(async ({ page }) => {
-        await page.goto('/');
-        await page.evaluate(() => localStorage.clear());
-        await page.reload();
-        await page.waitForFunction(() => window.sportsDashcamApp);
-        await page.evaluate(() => window.sportsDashcamApp.ready);
-    });
-
-    // Adds an MJPEG tag with a few frames.
-    async function addTag(page, label) {
-        return page.evaluate(async (lbl) => {
-            const app = window.sportsDashcamApp;
-            const canvas = document.createElement('canvas');
-            canvas.width = 16;
-            canvas.height = 9;
-            canvas.getContext('2d').fillRect(0, 0, 16, 9);
-            const frame = await new Promise(r => canvas.toBlob(r, 'image/jpeg'));
-            const clipId = `clip_label_${lbl}`;
-            await app.cacheManager.storeClip(clipId, 'cam1', [frame, frame, frame], { type: 'mjpeg-sequence', frameCount: 3, duration: 1 });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: `tag-${lbl}`, clipId, label: lbl, isMjpeg: true, frameCount: 3, duration: 1 });
-            app.tagUI.renderTag(tag);
-            app.tagUI.updateTagsEmptyState();
-            return tag.id;
-        }, label);
-    }
-
-    test('clicking the badge opens a dialog to change the label', async ({ page }) => {
-        const id = await addTag(page, 'A');
-        await page.locator('#tagsTab').click();
-        await page.locator(`#tag-${id} .tag-title`).click();
-        const badge = page.locator('#videoPlayerTitle .tag-category-indicator');
-        await expect(badge).toHaveText('A');
-
-        await badge.click();
-        const dialog = page.locator('#tagLabelDialog');
-        await expect(dialog).toHaveClass(/active/);
-        const options = page.locator('#tagLabelOptions .player-tag-btn');
-        await expect(options).toHaveText(['A', 'B', 'C', 'D']);
-        await expect(options.first()).toHaveClass(/current/);
-
-        // Hide category C in the list, then change to C: the item hides
-        await page.evaluate(() => {
-            const filter = document.querySelector('.tag-filter[data-category="C"]');
-            window.sportsDashcamApp.tagUI.toggleTagFilter(filter);
-        });
-        await options.nth(2).click();
-        await expect(dialog).not.toHaveClass(/active/);
-        await expect(badge).toHaveText('C');
-        await expect(page.locator('.toast')).toContainText('Category changed to C');
-        expect(await page.evaluate((tagId) => window.sportsDashcamApp.tagManager.getTag(tagId).label, id)).toBe('C');
-        await expect(page.locator(`#tag-${id} .tag-category-indicator`)).toHaveText('C');
-        await expect(page.locator(`#tag-${id}`)).toBeHidden();
-
-        // Close with the X and by clicking outside
-        await badge.click();
-        await page.locator('#closeTagLabelDialog').click();
-        await expect(dialog).not.toHaveClass(/active/);
-        await badge.click();
-        await dialog.click({ position: { x: 5, y: 5 } });
-        await expect(dialog).not.toHaveClass(/active/);
-        // Clicking inside the dialog keeps it open
-        await badge.click();
-        await page.locator('#tagLabelDialog .dialog-header h2').click();
-        await expect(dialog).toHaveClass(/active/);
-    });
-
-    test('a label above the label count is still offered', async ({ page }) => {
-        const id = await addTag(page, 'F');
-        await page.locator('#tagsTab').click();
-        await page.evaluate(() => {
-            // Not in the list (filter hidden): open the player directly
-            const app = window.sportsDashcamApp;
-            app.openVideoPlayer(app.tagManager.getAllTags()[0]);
-        });
-        await page.locator('#videoPlayerTitle .tag-category-indicator').click();
-        await expect(page.locator('#tagLabelOptions .player-tag-btn')).toHaveText(['A', 'B', 'C', 'D', 'F']);
-
-        // Tag not shown in the list: label still changes
-        await page.evaluate((tagId) => document.getElementById(`tag-${tagId}`).remove(), id);
-        await page.locator('#tagLabelOptions .player-tag-btn').first().click();
-        expect(await page.evaluate((tagId) => window.sportsDashcamApp.tagManager.getTag(tagId).label, id)).toBe('A');
-    });
-});
-
 test.describe('Record button label', () => {
     test('shows Record, then Stop while recording', async ({ page }) => {
         await page.goto('/');
@@ -454,17 +372,18 @@ test.describe('Full video player: tag markers', () => {
             const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
                 { sessionId: 'fullvideo_cam1_p', type: 'mjpeg-full-video', duration: 10, frameCount: 100 }, start);
             await app.fullVideoUI.openFullVideoPlayer(video);
+            app.playerControls.player.pause(); // the time stays where the marker puts it
             return tag.id;
         });
-        const markers = page.locator('#mjpegTagMarkers .player-tag-marker');
+        const markers = page.locator('#playerTagMarkers .player-tag-marker');
         await expect(markers).toHaveCount(1);
         await expect(markers).toHaveText('B');
         await expect(markers).toHaveAttribute('style', /left: 50%/);
-        await page.locator(`#mjpegTagMarkers [data-tag-id="${id}"]`).click();
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.mjpegTime())).toBeCloseTo(3, 0);
+        await page.locator(`#playerTagMarkers [data-tag-id="${id}"]`).click();
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.playerControls.player.time)).toBeCloseTo(3, 0);
     });
 
-    test('MP4 full video: a marker under the video; a tap jumps to the tag start', async ({ page }) => {
+    test('MP4 full video: a marker on the bar; a tap jumps to the tag start', async ({ page }) => {
         await page.goto('/');
         await page.waitForFunction(() => window.sportsDashcamApp);
         await page.evaluate(() => window.sportsDashcamApp.ready);
@@ -481,10 +400,10 @@ test.describe('Full video player: tag markers', () => {
             const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
                 { sessionId: 'fullvideo_cam1_v', type: 'full-video', duration: 6, mimeType: 'video/mp4' }, start);
             await app.fullVideoUI.openFullVideoPlayer(video);
+            app.playerControls.player.pause(); // the time stays where the marker puts it
             return tag.id;
         });
-        await expect(page.locator('#downloadVideoType')).toHaveText('mp4');
-        const markers = page.locator('#videoTagMarkers .player-tag-marker');
+        const markers = page.locator('#playerTagMarkers .player-tag-marker');
         await expect(markers).toHaveCount(1);
         await expect(markers).toHaveText('C');
         const left = await markers.evaluate(m => parseFloat(m.style.left));
@@ -496,7 +415,7 @@ test.describe('Full video player: tag markers', () => {
             if (v.readyState >= 1) resolve(); else v.addEventListener('loadedmetadata', resolve, { once: true });
         }));
         await player.evaluate(v => v.pause());
-        await page.locator(`#videoTagMarkers [data-tag-id="${id}"]`).click();
+        await page.locator(`#playerTagMarkers [data-tag-id="${id}"]`).click();
         await expect.poll(() => player.evaluate(v => v.currentTime)).toBeCloseTo(3, 0);
     });
 });

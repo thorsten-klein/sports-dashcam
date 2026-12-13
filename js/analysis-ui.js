@@ -223,7 +223,7 @@ class AnalysisUI {
             const entries = [
                 ['editorJumpTo', 'format_list_bulleted', 'Jump to…'],
                 ['editorExportFrame', 'photo_camera', 'Export frame'],
-                ['editorExport', 'movie', 'Export video'],
+                ['editorExport', 'movie', 'Export video ...'],
                 ['editorDrawings', 'pause_presentation', `Drawings: ${drawingsOn ? 'On' : 'Off'}`],
                 ['editorLoop', 'repeat', `Loop: ${loopOn ? 'On' : 'Off'}`],
                 ['editorSettingsBtn', document.querySelector('#editorSettingsBtn svg').outerHTML, 'Court setting']
@@ -661,8 +661,11 @@ class AnalysisUI {
     }
 
     /** Called on each change of the player (often while playing): only what changed. */
-    update() {
+    /** `tick`: on a screen frame while playing. The events are the same as at the last update. */
+    update(tick = false) {
         if (!this.analysis || !this.editor.player || !this.studio) return;
+        if (!tick) this.countChanges();
+        this.updating = true;
         this.watchPlaylist();
         this.watchItem();
         this.renderLanes();
@@ -670,6 +673,25 @@ class AnalysisUI {
         this.renderCollections();
         this.renderState();
         this.showMove();
+        this.updating = false;
+    }
+
+    /** A new number when the events changed since the last look. */
+    countChanges() {
+        const text = JSON.stringify(this.analysis.toJSON());
+        if (text === this.eventsText) return;
+        this.eventsText = text;
+        this.eventsVersion = (this.eventsVersion || 0) + 1;
+    }
+
+    /**
+     * The number of the events as they are now: a new number, a change.
+     * Looking is slow with many events: an update looks once, and not on
+     * each screen frame.
+     */
+    eventsKey() {
+        if (!this.updating) this.countChanges();
+        return this.eventsVersion;
     }
 
     // ── Playing ────────────────────────────────────────────────────────────
@@ -711,7 +733,7 @@ class AnalysisUI {
         const a = this.analysis;
         const { board } = this.editor;
         const drawings = board.drawings.map(f => [f.time, board.drawingDuration(f), Boolean(f.off), f.freeze, board.visible(f.time).length]);
-        const key = JSON.stringify([this.editor.totalTime(), this.editor.drawingsOn, drawings, a.toJSON(), this.selected]);
+        const key = JSON.stringify([this.editor.totalTime(), this.editor.drawingsOn, drawings, this.eventsKey(), this.selected]);
         if (key !== this.lanesKey) {
             this.lanesKey = key;
             this.lanes.innerHTML = '';
@@ -1001,7 +1023,7 @@ class AnalysisUI {
         const extended = this.listFilterMode === 'extended';
         const drawings = tab === 'all' || tab === 'drawing' ? this.editor.shownDrawings() : [];
         const key = JSON.stringify([
-            player.duration, this.analysis.toJSON(), this.selected, this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho,
+            player.duration, this.eventsKey(), this.selected, this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho,
             board.drawings.length, drawings.map(f => [f, board.visible(f.time).length, this.editor.shownStart(f), this.editor.atDrawing(f)])
         ]);
         if (key === this.panelListKey) return;
@@ -1136,7 +1158,7 @@ class AnalysisUI {
     /** The Collections tab: pick one in the dropdown, its scenes are below. */
     renderCollections() {
         const { duration } = this.editor.player;
-        const key = JSON.stringify([duration, this.analysis.toJSON(), this.defaults(), this.selected, this.collectionId]);
+        const key = JSON.stringify([duration, this.eventsKey(), this.defaults(), this.selected, this.collectionId]);
         if (key === this.collectionsKey) return;
         this.collectionsKey = key;
         const current = this.currentCollection();
@@ -1614,7 +1636,7 @@ class AnalysisUI {
         const phases = a.groups.map(g => a.phaseAt(g.id, time)?.id);
         const court = a.teams.map(t => a.onCourt(t.id, time));
         const atCursor = this.tagsAtCursor(time);
-        const key = JSON.stringify([a.toJSON(), this.currentTeam(), phases, court, atCursor.map(i => i.key), this.selected, this.drawingInfo(), this.editor.speed.value, this.order.length, this.redoOrder.length]);
+        const key = JSON.stringify([this.eventsKey(), this.currentTeam(), phases, court, atCursor.map(i => i.key), this.selected, this.drawingInfo(), this.editor.speed.value, this.order.length, this.redoOrder.length]);
         if (key === this.stateKey) return;
         this.stateKey = key;
         this.renderButtons(time);

@@ -374,7 +374,7 @@ test.describe('Camera video fullscreen', () => {
         await page.evaluate((i) => {
             const app = window.sportsDashcamApp;
             window.__recorder = app.videoRecorders.get(i);
-            app.videoRecorders.set(i, { isRecording: true, needsElement: true, stop() {} });
+            app.videoRecorders.set(i, { isRecording: true, needsElement: true, stop() {}, flush() {} });
         }, id);
         await seek(5500);
         expect(await paused()).toBe(false);

@@ -87,6 +87,21 @@ class CacheManager {
     }
 
     /**
+     * Store MJPEG frames [{ data, timestamp }] together in one record:
+     * one write for many frames. They are read as single frames again.
+     */
+    async storeRecordingFrames(cameraId, frames) {
+        const store = this.db.transaction(['recordings'], 'readwrite').objectStore('recordings');
+        return this._req(store.add({ cameraId, frames, timestamp: frames[0].timestamp, end: frames[frames.length - 1].timestamp, type: 'mjpeg-frames' }));
+    }
+
+    /** The chunks in a stored record: each of its frames, or the record itself. */
+    static chunksOf(record) {
+        if (!record.frames) return [record];
+        return record.frames.map(frame => ({ ...frame, cameraId: record.cameraId, type: 'mjpeg-frame' }));
+    }
+
+    /**
      * Recording chunks of a camera from `startTime` to `endTime` (ms), oldest first.
      * `limit`: at most this many.
      */
@@ -98,8 +113,14 @@ class CacheManager {
         if (!(startTime <= endTime)) return [];
         const index = this.db.transaction(['recordings'], 'readonly').objectStore('recordings').index('cameraTime');
         const range = IDBKeyRange.bound([cameraId, startTime], [cameraId, endTime]);
+        // Frames stored together: the first ones may be in a record that began earlier
+        const earlier = IDBKeyRange.bound([cameraId], [cameraId, startTime], false, true);
         try {
-            return await this._req(index.getAll(range, limit));
+            const [cursor, records] = await Promise.all([this._req(index.openCursor(earlier, 'prev')), this._req(index.getAll(range, limit))]);
+            const before = cursor && cursor.value.frames ? [cursor.value] : [];
+            return [...before, ...records].flatMap(CacheManager.chunksOf)
+                .filter(chunk => chunk.timestamp >= startTime && chunk.timestamp <= endTime)
+                .slice(0, limit);
         } catch (error) {
             console.error('Error getting chunks:', error);
             throw error;
@@ -123,7 +144,7 @@ class CacheManager {
                 } else if (cursor.value.key === false) {
                     cursor.continue();
                 } else {
-                    resolve(cursor.value);
+                    resolve(CacheManager.chunksOf(cursor.value).findLast(chunk => chunk.timestamp <= time));
                 }
             };
             request.onerror = () => reject(request.error);
@@ -216,15 +237,16 @@ class CacheManager {
      */
     async deleteRecordings(cameraId, upTo, from = 0) {
         if (from > upTo) return;
-        await this._deleteRecordings('cameraTime', IDBKeyRange.bound([cameraId, from], [cameraId, upTo]));
+        await this._deleteRecordings('cameraTime', IDBKeyRange.bound([cameraId, from], [cameraId, upTo]), upTo);
     }
 
     /** Delete the recording pieces of all cameras older than `time` (ms). */
     async deleteRecordingsBefore(time) {
-        return this._deleteRecordings('timestamp', IDBKeyRange.upperBound(time, true));
+        return this._deleteRecordings('timestamp', IDBKeyRange.upperBound(time, true), time - 1);
     }
 
-    async _deleteRecordings(indexName, range) {
+    /** Frames stored together stay if some of them are newer than `upTo`. */
+    async _deleteRecordings(indexName, range, upTo) {
         if (!this.db) return;
         const index = this.db.transaction(['recordings'], 'readwrite').objectStore('recordings').index(indexName);
         const request = index.openCursor(range);
@@ -232,7 +254,7 @@ class CacheManager {
             request.onsuccess = () => {
                 const cursor = request.result;
                 if (!cursor) return resolve();
-                cursor.delete();
+                if (!cursor.value.frames || cursor.value.end <= upTo) cursor.delete();
                 cursor.continue();
             };
             request.onerror = () => reject(request.error);

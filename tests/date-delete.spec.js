@@ -81,13 +81,13 @@ test.describe('Date Delete Functionality', () => {
     // The same video is open in the Editor (in the background)
     await page.evaluate((t) => window.sportsDashcamApp.editorUI.open(t, { show: false }), tag);
 
-    // Click on the name in the player: rename
-    await page.locator(`#tag-${tag.id} .tag-title`).click();
-    await page.locator('#videoPlayerTitle .player-title-name').click();
-    await expect(page.locator('#modalInput')).toHaveValue('today-1');
-    await page.locator('#modalInput').fill('Corner kick');
-    await page.locator('#modalOk').click();
-    await expect(page.locator('#videoPlayerTitle .player-title-name')).toHaveText('Corner kick');
+    // Rename it in its settings
+    const rename = async (name, button = '#saveItemSettings') => {
+      await page.locator(`#tag-${tag.id} .tag-settings`).click();
+      await page.locator('#itemSettingsName').fill(name);
+      await page.locator(button).click();
+    };
+    await rename('Corner kick');
     await expect(page.locator(`#tag-${tag.id} .tag-title`)).toHaveText('Corner kick');
     await expect(page.locator('#editorTitle')).toHaveText('Corner kick');
     expect(await page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id).filename, tag.id)).toBe('Corner kick');
@@ -96,13 +96,9 @@ test.describe('Date Delete Functionality', () => {
     expect(under).toContain(`tag-${tag.id}`);
 
     // An empty name or Cancel changes nothing
-    await page.locator('#videoPlayerTitle .player-title-name').click();
-    await page.locator('#modalInput').fill('   ');
-    await page.locator('#modalOk').click();
-    await page.locator('#videoPlayerTitle .player-title-name').click();
-    await page.locator('#modalCancel').click();
+    await rename('   ');
+    await rename('Other', '#cancelItemSettings');
     await expect(page.locator(`#tag-${tag.id} .tag-title`)).toHaveText('Corner kick');
-    await page.locator('#closeVideoPlayer').click();
 
     // Delete the date: the renamed tag goes too
     await page.locator('#tagsList .date-delete-btn[data-date="2026-11-29"]').click();
@@ -118,13 +114,11 @@ test.describe('Date Delete Functionality', () => {
     await page.locator('#fullVideosTab').click();
     const older = new Date(2026, 10, 27, 23, 30).getTime();
     const id = `fullvideo_cam1_${older}`;
-    await page.locator(`#fullvideo-${id} .tag-title`).click();
-    await page.locator('#videoPlayerTitle .player-title-name').click();
-    await page.locator('#modalInput').fill('Second half');
-    await page.locator('#modalInput').press('Enter');
+    await page.locator(`#fullvideo-${id} .tag-settings`).click();
+    await page.locator('#itemSettingsName').fill('Second half');
+    await page.locator('#saveItemSettings').click();
     await expect(page.locator(`#fullvideo-${id} .tag-title`)).toHaveText('Second half');
     expect(await page.evaluate((vid) => window.sportsDashcamApp.fullVideoManager.getAllFullVideos().find(v => v.id === vid).filename, id)).toBe('Second half');
-    await page.locator('#closeVideoPlayer').click();
 
     await page.locator('#fullVideosList .date-delete-btn[data-date="2026-11-27"]').click();
     await page.locator('#confirmDeleteDate').click();

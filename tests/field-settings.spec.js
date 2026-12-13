@@ -208,6 +208,30 @@ test.describe('Field settings', () => {
         await page.locator('#fieldUndo').click();
         await type(page, 'soccer').click();
         await expect(page.locator('#fieldRedo')).toBeDisabled();
+
+        // Zoom + Move tool: disabled at 100%, enabled when zoomed, drags pan offset, Reset clears pan
+        const moveBtn = page.locator('#fieldZoomMove');
+        await expect(moveBtn).toBeDisabled();
+        await page.locator('#fieldZoomIn').click();
+        await page.locator('#fieldZoomIn').click();
+        await expect(moveBtn).toBeEnabled();
+        await moveBtn.click();
+        await expect(moveBtn).toHaveClass(/active/);
+        const beforeCorners = await corners(page);
+        const canvasBox = await page.locator('#editorFieldCanvas').boundingBox();
+        const midX = canvasBox.x + canvasBox.width / 2;
+        const midY = canvasBox.y + canvasBox.height / 2;
+        await page.mouse.move(midX, midY);
+        await page.mouse.down();
+        await page.mouse.move(midX + 80, midY + 40);
+        await page.mouse.up();
+        const pan = await page.evaluate(() => ({ ...window.sportsDashcamApp.editorUI.fieldDialog.pan }));
+        expect(pan.x).toBeGreaterThan(20);
+        expect(pan.y).toBeGreaterThan(10);
+        expect(await corners(page)).toEqual(beforeCorners); // corners did not move while panning
+        await page.locator('#fieldZoomReset').click();
+        await expect(moveBtn).toBeDisabled();
+        expect(await page.evaluate(() => ({ ...window.sportsDashcamApp.editorUI.fieldDialog.pan }))).toEqual({ x: 0, y: 0 });
         await page.locator('#cancelEditorField').click();
     });
 
@@ -488,7 +512,7 @@ test.describe('Field settings', () => {
             await app.cacheManager.storeClip('fullvideo_x', 'cam1', frames, { type: 'mjpeg-full-video', frameCount: 30, duration: 3 });
             EditorDrawing.storeCalibration('fullvideo_x', soccer);
             const clip = await app.cacheManager.getClip('fullvideo_x');
-            app.mjpegTime = () => 1;
+            app.playerControls = { player: { time: 1 } };
             const source = { clipId: 'fullvideo_x', cameraName: 'Cam', timestamp: Date.now(), isFullVideo: true };
             const tag = await app.tagFullVideoScene(source, clip, 'A');
             // Without a field: none

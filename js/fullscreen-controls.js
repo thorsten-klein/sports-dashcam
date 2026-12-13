@@ -1,51 +1,65 @@
 /**
- * FullscreenControls - our own control bar for a video in fullscreen
- * (the browser's own bar cannot get more buttons, nor stay):
+ * FullscreenControls - the controls of the player for tags and full videos,
+ * the same for videos and MJPEG. The buttons are like in QuickEdit:
  *
- *   [pin] [play] [time] [progress] [repeat] [leave]
+ *   [progress, with marks for the tags of a full video]
+ *   [pin] [time]   −5s −1s ◀| ▶ |▶ +1s +5s   [speed] [repeat] [leave]
  *
- * Pin: the bar stays. Else it hides after a while; a tap shows it again.
- * Repeat: at the end the video plays again from the start.
- * Both are kept for the next time. ✕ top right: close the player.
- * Top left: open the video in the Editor (`onEditor`).
+ * The bar is over the video. Pinned: it stays. Else it hides after a while;
+ * a tap shows it again.
+ * Repeat: at the end the video plays again from the start. Else it closes.
+ * Both are kept for the next time.
  *
- * On the picture, like on YouTube: tap: play / pause. Double tap left /
- * right: back / forward 5 s, triple tap: 15 s. Swipe: move through the
- * video (the width of the screen is the whole video).
+ * On the picture: tap: play / pause. More taps in the left or right quarter
+ * jump back or forward: double 1 s, triple 5 s, four 15 s. Swipe: move through
+ * the video (the width of the screen is the whole video).
  */
 class FullscreenControls {
     static PIN_KEY = 'sportsDashcam_playerPinned';
     static REPEAT_KEY = 'sportsDashcam_playerRepeat';
     static HIDE_AFTER = 3000;
-    static TAP_WINDOW = 300; // ms to wait for one more tap
+    static TAP_WINDOW = 300; // ms: the next tap this soon belongs to the last one
+    static TAP_SIDE = 0.25;  // the part of the width at each side where more taps jump
+    static TAP_JUMPS = { 2: 1, 3: 5, 4: 15 }; // taps: seconds
     static SWIPE = 15;       // px: a move this far is a swipe, not a tap
+    static SPEEDS = [0.1, 0.25, 0.5, 1, 1.5, 2];
 
-    constructor(wrapper, video, onLeave, onEditor) {
+    /** `createPlayer(onUpdate)` gives a player of the Editor (video or MJPEG). */
+    constructor(wrapper, createPlayer, onLeave) {
         this.wrapper = wrapper;
-        this.video = video;
+        this.onLeave = onLeave;
         this.bar = document.createElement('div');
         this.bar.className = 'fsc-bar';
         this.bar.innerHTML = `
-            <button class="fsc-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
-            <button class="fsc-play" title="Play"><span class="material-icons">play_arrow</span></button>
-            <span class="fsc-time">0:00 / 0:00</span>
-            <input class="fsc-progress" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position">
-            <button class="fsc-repeat" title="Repeat: play again at the end"><span class="material-icons">repeat</span></button>
-            <button class="fsc-leave" title="Leave fullscreen"><span class="material-icons">fullscreen_exit</span></button>`;
-        this.closeBtn = document.createElement('button');
-        this.closeBtn.className = 'fsc-close';
-        this.closeBtn.title = 'Close';
-        this.closeBtn.innerHTML = '<span class="material-icons">close</span>';
-        this.closeBtn.addEventListener('click', onLeave);
-        this.editorBtn = document.createElement('button');
-        this.editorBtn.className = 'fsc-editor';
-        this.editorBtn.title = 'Open in QuickEdit, in fullscreen';
-        this.editorBtn.innerHTML = '<span class="material-icons">video_settings</span><span>Open in QuickEdit (Fullscreen)</span>';
-        this.editorBtn.addEventListener('click', onEditor);
+            <div class="fsc-track">
+                <div class="player-tag-markers hidden" id="playerTagMarkers"></div>
+                <input class="fsc-progress" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position">
+            </div>
+            <div class="fsc-left">
+                <button class="fsc-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
+                <span class="fsc-time"></span>
+            </div>
+            <div class="fsc-transport">
+                <button data-jump="-5" title="5 s back">−5s</button>
+                <button data-jump="-1" title="1 s back">−1s</button>
+                <button data-frame="-1" title="One frame back"><span class="material-icons">skip_previous</span></button>
+                <button class="fsc-play" title="Play"><span class="material-icons">play_arrow</span></button>
+                <button data-frame="1" title="One frame forward"><span class="material-icons">skip_next</span></button>
+                <button data-jump="1" title="1 s forward">+1s</button>
+                <button data-jump="5" title="5 s forward">+5s</button>
+            </div>
+            <div class="fsc-right">
+                <select class="fsc-speed" title="Speed" aria-label="Speed">
+                    ${FullscreenControls.SPEEDS.map(s => `<option value="${s}"${s === 1 ? ' selected' : ''}>${s}×</option>`).join('')}
+                </select>
+                <button class="fsc-repeat" title="Repeat: play again at the end"><span class="material-icons">repeat</span></button>
+                <button class="fsc-leave" title="Leave fullscreen"><span class="material-icons">fullscreen_exit</span></button>
+            </div>`;
         this.flashEl = document.createElement('div');
         this.flashEl.className = 'fsc-flash hidden';
-        wrapper.append(this.bar, this.closeBtn, this.editorBtn, this.flashEl);
-        const $ = (cls) => this.bar.querySelector(cls);
+        wrapper.append(this.bar, this.flashEl);
+        const $ = (selector) => this.bar.querySelector(selector);
+        this.markers = $('.player-tag-markers');
         this.pinBtn = $('.fsc-pin');
         this.playBtn = $('.fsc-play');
         this.timeEl = $('.fsc-time');
@@ -54,26 +68,32 @@ class FullscreenControls {
 
         this.pinBtn.addEventListener('click', () => this.setPinned(!this.pinned));
         this.repeatBtn.addEventListener('click', () => this.setRepeat(!this.repeat));
-        this.playBtn.addEventListener('click', () => (video.paused ? video.play().catch(() => {}) : video.pause()));
-        this.progress.addEventListener('input', () => { video.currentTime = Number(this.progress.value); });
+        this.playBtn.addEventListener('click', () => this.togglePlay());
+        this.progress.addEventListener('input', () => this.moveTo(Number(this.progress.value)));
+        this.bar.querySelectorAll('[data-jump]').forEach(button => {
+            button.addEventListener('click', () => this.jump(Number(button.dataset.jump)));
+        });
+        this.bar.querySelectorAll('[data-frame]').forEach(button => {
+            button.addEventListener('click', () => {
+                this.wasPlaying = false; // near the end: it stops there, it does not close
+                this.player.step(Number(button.dataset.frame));
+            });
+        });
+        $('.fsc-speed').addEventListener('change', (e) => this.player.setSpeed(Number(e.target.value)));
         $('.fsc-leave').addEventListener('click', onLeave);
-        this.taps = 0;
-        this.onDown = (e) => this.down(e);
-        this.onMove = (e) => this.move(e);
-        this.onUp = (e) => this.up(e);
-        wrapper.addEventListener('pointerdown', this.onDown);
-        wrapper.addEventListener('pointermove', this.onMove);
-        wrapper.addEventListener('pointerup', this.onUp);
-        this.onUpdate = () => this.render();
-        for (const event of ['timeupdate', 'play', 'pause', 'durationchange', 'loadedmetadata']) video.addEventListener(event, this.onUpdate);
-        // Played or paused: show the bar for a while
-        this.onPlay = () => this.show();
-        video.addEventListener('pause', this.onPlay);
-        video.addEventListener('play', this.onPlay);
 
+        this.taps = 0;
+        this.end = new AbortController(); // ends the listeners on the wrapper
+        const { signal } = this.end;
+        wrapper.addEventListener('pointerdown', (e) => this.down(e), { signal });
+        wrapper.addEventListener('pointermove', (e) => this.move(e), { signal });
+        wrapper.addEventListener('pointerup', (e) => this.up(e), { signal });
+
+        this.wasPlaying = false;
         this.setPinned(FullscreenControls.stored(FullscreenControls.PIN_KEY));
         this.setRepeat(FullscreenControls.stored(FullscreenControls.REPEAT_KEY));
-        this.render();
+        this.player = createPlayer(() => this.update());
+        this.update();
     }
 
     static stored(key) {
@@ -100,10 +120,8 @@ class FullscreenControls {
         this.show();
     }
 
-    /** Repeat: the video plays again from the start (the browser's loop). */
     setRepeat(on) {
         this.repeat = on;
-        this.video.loop = on;
         this.repeatBtn.classList.toggle('active', on);
         this.repeatBtn.title = on ? 'Repeat is on: tap to close at the end' : 'Repeat: play again at the end';
         FullscreenControls.store(FullscreenControls.REPEAT_KEY, on);
@@ -118,23 +136,46 @@ class FullscreenControls {
         }
     }
 
-    render() {
-        const { video } = this;
-        const duration = Number.isFinite(video.duration) ? video.duration : 0;
-        const format = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-        this.timeEl.textContent = `${format(video.currentTime)} / ${format(duration)}`;
+    togglePlay() {
+        if (this.player.playing) this.player.pause();
+        else this.player.play();
+    }
+
+    /** The player moved, plays or stopped. */
+    update() {
+        const { player } = this;
+        if (!player) return; // it is just being made
+        const { time, duration, playing } = player;
+        this.timeEl.textContent = `${FullscreenControls.format(time)} / ${FullscreenControls.format(duration)}`;
         this.progress.max = duration || 1;
-        this.progress.value = video.currentTime;
-        const playing = !video.paused;
+        this.progress.value = time;
+        if (playing === this.wasPlaying) return;
+
+        // Played or paused: show the bar for a while
+        this.wasPlaying = playing;
         this.playBtn.querySelector('.material-icons').textContent = playing ? 'pause' : 'play_arrow';
         this.playBtn.title = playing ? 'Pause' : 'Play';
+        this.show();
+        if (playing || !player.atEnd) return;
+        // It stopped at the end
+        if (this.repeat) {
+            player.seek(0);
+            player.play();
+        } else {
+            this.onLeave();
+        }
+    }
+
+    /** 75.5 → "1:15.50" */
+    static format(s) {
+        return `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
     }
 
     // ── Gestures on the picture ─────────────────────────────────────────────
 
-    /** On a button: not a gesture. */
+    /** On a button, a menu or a dialog: not a gesture. */
     onControl(e) {
-        return this.bar.contains(e.target) || this.closeBtn.contains(e.target) || this.editorBtn.contains(e.target);
+        return Boolean(e.target.closest('.fsc-bar, button, .context-menu, .dialog-overlay, .toast'));
     }
 
     down(e) {
@@ -142,7 +183,9 @@ class FullscreenControls {
             this.show(); // in use: do not hide now
             return;
         }
-        this.start = { x: e.clientX, y: e.clientY, time: this.video.currentTime, swiping: false };
+        if (e === ContextMenu.closedBy) return; // it only closed the menu
+        if (this.wrapper.classList.contains('opening')) return; // the second click of a double click
+        this.start = { x: e.clientX, y: e.clientY, time: this.player.time, swiping: false };
     }
 
     /** Swipe: move through the video, the screen width is all of it. */
@@ -152,37 +195,61 @@ class FullscreenControls {
         const dx = e.clientX - start.x;
         if (!start.swiping && Math.abs(dx) < FullscreenControls.SWIPE) return;
         start.swiping = true;
-        const duration = Number.isFinite(this.video.duration) ? this.video.duration : 0;
-        const delta = (dx / this.wrapper.clientWidth) * duration;
-        this.video.currentTime = Math.min(duration, Math.max(0, start.time + delta));
+        const delta = (dx / this.wrapper.clientWidth) * this.player.duration;
+        this.moveTo(start.time + delta);
         this.flash(`${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)} s`);
         this.show();
     }
 
-    /** Taps: count them; act when no more comes. */
+    /**
+     * In the center there are no jumps: a tap plays or pauses at once.
+     * At the sides more taps can come (a jump). The first one pauses at once,
+     * but it plays only when no second one came. With the second one it plays
+     * (or stays paused) as before, and jumps from where the first tap was.
+     */
     up(e) {
         const start = this.start;
         this.start = null;
         if (!start || start.swiping) return;
-        this.taps++;
         const box = this.wrapper.getBoundingClientRect();
-        const direction = e.clientX < box.left + box.width / 2 ? -1 : 1;
+        const x = (e.clientX - box.left) / box.width;
+        const side = x < FullscreenControls.TAP_SIDE ? -1 : Number(x > 1 - FullscreenControls.TAP_SIDE);
+        if (side !== this.tapSide) this.endTaps(); // a tap somewhere else is a new one
+        this.tapSide = side;
+        if (side === 0) {
+            this.togglePlay();
+            this.show();
+            return;
+        }
         clearTimeout(this.tapTimer);
-        this.tapTimer = setTimeout(() => {
-            const taps = this.taps;
-            this.taps = 0;
-            if (taps === 1) {
-                this.playBtn.click();
-                this.show();
-            } else {
-                this.seekBy(direction * (taps === 2 ? 5 : 15));
-            }
-        }, FullscreenControls.TAP_WINDOW);
+        this.tapTimer = setTimeout(() => this.endTaps(), FullscreenControls.TAP_WINDOW);
+        this.taps = Math.min(this.taps + 1, 4);
+        if (this.taps === 1) {
+            this.before = { time: start.time, playing: this.player.playing };
+            if (this.before.playing) this.player.pause();
+            this.show();
+            return;
+        }
+        if (this.before.playing && !this.player.playing) this.player.play();
+        this.jump(side * FullscreenControls.TAP_JUMPS[this.taps], this.before.time);
     }
 
-    seekBy(seconds) {
-        const duration = Number.isFinite(this.video.duration) ? this.video.duration : 0;
-        this.video.currentTime = Math.min(duration, Math.max(0, this.video.currentTime + seconds));
+    /** No more taps came. Only one, and the video stood still: play. */
+    endTaps() {
+        clearTimeout(this.tapTimer);
+        if (this.taps === 1 && !this.before.playing) this.player.play();
+        this.taps = 0;
+    }
+
+    /** Go to a time while the finger moves. A video shows pictures on the way (`preview`). */
+    moveTo(time) {
+        const t = Math.min(this.player.duration, Math.max(0, time));
+        if (this.player.preview) this.player.preview(t);
+        else this.player.seek(t);
+    }
+
+    jump(seconds, from = this.player.time) {
+        this.player.seek(Math.min(this.player.duration, Math.max(0, from + seconds)));
         this.flash(`${seconds > 0 ? '+' : '−'}${Math.abs(seconds)} s`);
         this.show();
     }
@@ -195,19 +262,14 @@ class FullscreenControls {
     }
 
     destroy() {
+        this.end.abort();
+        const { player } = this;
+        this.player = null; // its last updates do nothing
+        player.destroy();
         clearTimeout(this.hideTimer);
         clearTimeout(this.tapTimer);
         clearTimeout(this.flashTimer);
-        this.wrapper.removeEventListener('pointerdown', this.onDown);
-        this.wrapper.removeEventListener('pointermove', this.onMove);
-        this.wrapper.removeEventListener('pointerup', this.onUp);
-        this.closeBtn.remove();
-        this.editorBtn.remove();
-        this.video.loop = false;
         this.flashEl.remove();
-        for (const event of ['timeupdate', 'play', 'pause', 'durationchange', 'loadedmetadata']) this.video.removeEventListener(event, this.onUpdate);
-        this.video.removeEventListener('play', this.onPlay);
-        this.video.removeEventListener('pause', this.onPlay);
         this.bar.remove();
         this.wrapper.classList.remove('fsc-hidden');
     }

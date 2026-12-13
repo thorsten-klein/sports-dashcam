@@ -38,48 +38,39 @@ test.describe('Labels', () => {
 
     const tagItem = (page, name) => page.locator('#tagsList .tag-item').filter({ hasText: name });
 
-    async function openTag(page, name) {
+    // Labels are set in the settings of the video
+    async function addLabel(page, item, ...labels) {
+        await item.locator('.tag-settings').click();
+        for (const label of labels) {
+            await page.locator('#itemLabelAdd').click();
+            await page.locator('#modalInput').fill(label);
+            await page.locator('#modalOk').click();
+        }
+        await page.locator('#saveItemSettings').click();
+        await expect(page.locator('#itemSettingsDialog')).not.toHaveClass(/active/);
+    }
+
+    test('add and remove labels of a tag', async ({ page }) => {
         await page.locator('#tagsTab').click();
-        await tagItem(page, name).locator('.tag-title').click();
-        // The click waits a moment: not the player of the tag before
-        await expect(page.locator('#videoPlayerTitle .player-title-name')).toHaveText(name);
-        await expect(page.locator('#playerLabelInput')).toBeVisible();
-    }
-
-    async function addLabel(page, label) {
-        await page.locator('#playerLabelInput').fill(label);
-        await page.locator('#playerLabelInput').press('Enter');
-    }
-
-    test('add and remove labels in the player', async ({ page }) => {
-        await openTag(page, 'first');
-        await expect(page.locator('.player-labels')).toContainText('Labels:');
-
-        await addLabel(page, 'goal');
-        await addLabel(page, ' Player 7 ');
-        await addLabel(page, 'GOAL'); // same label, other case: ignored
-        await addLabel(page, '   '); // empty: ignored
-        await expect(page.locator('.player-labels .label-chip')).toHaveText(['goal×', 'Player 7×']);
-        await expect(page.locator('#playerLabelInput')).toBeFocused();
-
-        // Saved, and shown in the list
-        expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.filename === 'first').labels))
-            .toEqual(['goal', 'Player 7']);
-        await expect(tagItem(page, 'first').locator('.item-labels .label-chip')).toHaveText(['goal', 'Player 7']);
+        const first = tagItem(page, 'first');
+        // The same label in other case, and an empty one: ignored
+        await addLabel(page, first, 'goal', ' Player 7 ', 'GOAL', '   ');
+        const labels = () => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.filename === 'first').labels);
+        expect(await labels()).toEqual(['goal', 'Player 7']);
+        await expect(first.locator('.item-labels .label-chip')).toHaveText(['goal', 'Player 7']);
 
         // Remove one
-        await page.locator('.player-labels .label-remove[data-label="goal"]').click();
-        await expect(page.locator('.player-labels .label-chip')).toHaveText(['Player 7×']);
-        await expect(tagItem(page, 'first').locator('.item-labels .label-chip')).toHaveText(['Player 7']);
+        await first.locator('.tag-settings').click();
+        await page.locator('#itemSettingsLabels .label-filter', { hasText: 'goal' }).click();
+        await page.locator('#saveItemSettings').click();
+        expect(await labels()).toEqual(['Player 7']);
+        await expect(first.locator('.item-labels .label-chip')).toHaveText(['Player 7']);
     });
 
     test('used labels become filters in the tag list', async ({ page }) => {
-        await openTag(page, 'first');
-        await addLabel(page, 'goal');
-        await page.locator('#closeVideoPlayer').click();
-        await openTag(page, 'second');
-        await addLabel(page, 'save');
-        await page.locator('#closeVideoPlayer').click();
+        await page.locator('#tagsTab').click();
+        await addLabel(page, tagItem(page, 'first'), 'goal');
+        await addLabel(page, tagItem(page, 'second'), 'save');
 
         const chips = page.locator('#tagLabelFilters .label-filter');
         await expect(chips).toHaveText(['goal', 'save']);
@@ -106,12 +97,7 @@ test.describe('Labels', () => {
 
     test('full videos get labels and their own filter', async ({ page }) => {
         await page.locator('#fullVideosTab').click();
-        await page.locator('#fullVideosList .tag-item .tag-title').first().click();
-        await addLabel(page, 'match');
-        await expect(page.locator('.player-labels .label-chip')).toHaveText(['match×']);
-        // Suggestions include labels of tags and full videos
-        await expect(page.locator('#playerLabelSuggestions option')).toHaveCount(1);
-        await page.locator('#closeVideoPlayer').click();
+        await addLabel(page, page.locator('#fullVideosList .tag-item').first(), 'match');
 
         const chip = page.locator('#fullVideoLabelFilters .label-filter');
         await expect(chip).toHaveText(['match']);

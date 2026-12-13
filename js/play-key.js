@@ -43,12 +43,9 @@ class PlayKey {
 
     /** What plays or pauses the open video; null: none is open. */
     target() {
-        const { videoPlayerDialog, cameraController, editorUI, settings } = this.app;
-        if (videoPlayerDialog.classList.contains('active')) {
-            const mjpeg = document.getElementById('mjpegPlayPause');
-            if (mjpeg) return () => mjpeg.click();
-            const video = document.getElementById('videoPlayer');
-            return video && (() => (video.paused ? video.play().catch(() => {}) : video.pause()));
+        const { playerLayer, playerControls, cameraController, editorUI, settings } = this.app;
+        if (!playerLayer.classList.contains('hidden')) {
+            return playerControls && (() => playerControls.togglePlay()); // null: still loading
         }
         if (cameraController.timeshift) {
             // Space can be the key of a tag

@@ -22,26 +22,6 @@ const reloads = (page) => page.evaluate(() => window.__reloads);
 const logs = (page) => page.evaluate(() => window.__logs);
 const toast = (page) => page.locator('.toast');
 
-// A tag (or full video) with a stored WebM clip, open in the player
-async function openClip(page, { fullVideo = false } = {}) {
-    return page.evaluate(async (full) => {
-        const app = window.sportsDashcamApp;
-        const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
-        if (full) {
-            await app.cacheManager.storeClip('fv', 'cam1', file, { type: 'imported' });
-            const video = app.fullVideoManager.addFullVideo('cam1', 'Match', { sessionId: 'fv', duration: 6, type: 'imported' }, Date.now());
-            app.fullVideoUI.renderFullVideo(video);
-            await app.fullVideoUI.openFullVideoPlayer(video);
-            return video.id;
-        }
-        await app.cacheManager.storeClip('tc', 'cam1', file, { type: 'video' });
-        const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Scene', clipId: 'tc', label: 'A', duration: 6 });
-        app.tagUI.renderTag(tag);
-        await app.openVideoPlayer(tag);
-        return tag.id;
-    }, fullVideo);
-}
-
 test.describe('App: project, settings and start', () => {
     test.beforeEach(async ({ page }) => { await ready(page); });
 
@@ -145,65 +125,6 @@ test.describe('App: project, settings and start', () => {
 
 test.describe('App: player', () => {
     test.beforeEach(async ({ page }) => { await ready(page); });
-
-    test('Open in Editor from the player; no clip ID; a clip that fails to load', async ({ page }) => {
-        await openClip(page);
-        await page.locator('#openInEditor').click();
-        await expect(page.locator('#editorTab')).toHaveClass(/active/);
-        await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
-
-        await page.evaluate(async () => {
-            const app = window.sportsDashcamApp;
-            await app.openVideoPlayer({ filename: 'none' });
-            app.cacheManager.getClip = async () => { throw new Error('broken'); };
-            await app.openVideoPlayer({ clipId: 'x', filename: 'x', timestamp: new Date().toISOString() });
-        });
-        expect(await logs(page)).toEqual(expect.arrayContaining(['No clip ID available for this tag', 'Error loading clip:']));
-        await expect(page.locator('.video-player-content')).toContainText('Error loading clip: broken');
-    });
-
-    test('labels of a full video; delete a full video from the player', async ({ page }) => {
-        const id = await openClip(page, { fullVideo: true });
-        await page.locator('#playerLabelInput').fill('Final');
-        await page.locator('#playerLabelInput').press('Enter');
-        expect(await page.evaluate((vid) => window.sportsDashcamApp.fullVideoManager.getAllFullVideos().find(v => v.id === vid).labels, id)).toEqual(['Final']);
-
-        await page.locator('#deleteVideoPlayer').click();
-        await page.locator('#modalOk').click();
-        await expect(toast(page)).toContainText('Video deleted');
-        expect(await page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos().length)).toBe(0);
-    });
-
-    test('delete: nothing open does nothing; an error shows a message', async ({ page }) => {
-        await openClip(page);
-        await page.evaluate(() => {
-            window.sportsDashcamApp.tagUI.removeTag = async () => { throw new Error('locked'); };
-        });
-        await page.locator('#deleteVideoPlayer').click();
-        await page.locator('#modalOk').click();
-        await expect(toast(page)).toContainText('Failed to delete video');
-        await page.evaluate(async () => {
-            const app = window.sportsDashcamApp;
-            app.closeVideoPlayer();
-            await app.deleteCurrentVideo();
-        });
-        await expect(page.locator('#modalDialog')).not.toHaveClass(/active/);
-    });
-
-    test('play in fullscreen without fullscreen: the dialog shows', async ({ page }) => {
-        const tag = await page.evaluate(async () => {
-            const app = window.sportsDashcamApp;
-            const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
-            await app.cacheManager.storeClip('pf', 'cam1', file, { type: 'video' });
-            return app.tagManager.addTag('cam1', 'Cam', { filename: 'P', clipId: 'pf', label: 'A', duration: 6 });
-        });
-        await page.evaluate(async (t) => {
-            Element.prototype.requestFullscreen = () => Promise.reject(new Error('no'));
-            await window.sportsDashcamApp.playInFullscreen(t);
-        }, tag);
-        await expect(page.locator('#videoPlayerDialog')).toHaveClass(/active/);
-        await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/fullscreen-only/);
-    });
 
     test('a scene that cannot be recorded shows a message', async ({ page }) => {
         await page.evaluate(async () => {

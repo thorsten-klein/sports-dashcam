@@ -282,7 +282,7 @@ test.describe('Saving a recording', () => {
         await page.waitForFunction(() => window.__go);
         await page.evaluate(() => window.__go());
         await expect.poll(() => types(page), { timeout: 20000 }).toEqual(['full-video']);
-        await expect(item.locator('.tag-open-editor')).toBeVisible();
+        await expect(item.locator('.tag-open-in')).toBeVisible();
         expect(await log(page)).toContain('was cut off');
     });
 
@@ -298,7 +298,7 @@ test.describe('Saving a recording', () => {
         await item.locator('.video-log').click();
         await expect(page.locator('#devLogList')).toBeVisible();
         await expect(page.locator('#devLogList')).toContainText('disk full');
-        await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
+        await expect(page.locator('#videoPlayerFullscreen')).toBeHidden();
         await page.reload();
         await ready(page);
         await expect.poll(() => types(page), { timeout: 20000 }).toEqual(['full-video']);

@@ -87,44 +87,6 @@ test.describe('Modal dialog', () => {
         await expect(page.locator('#modalMessage')).toHaveText('Sure?');
     });
 
-    test('delete in the video player asks in our dialog, on top of the player', async ({ page }) => {
-        let browserDialogs = 0;
-        page.on('dialog', d => { browserDialogs++; d.dismiss(); });
-        await page.evaluate(async () => {
-            const app = window.sportsDashcamApp;
-            const canvas = document.createElement('canvas');
-            canvas.width = 32;
-            canvas.height = 18;
-            canvas.getContext('2d').fillRect(0, 0, 32, 18);
-            const frames = [];
-            for (let i = 0; i < 5; i++) frames.push(await new Promise(r => canvas.toBlob(r, 'image/jpeg')));
-            await app.cacheManager.storeClip('clip_modal', 'cam1', frames, { type: 'mjpeg-sequence', frameCount: 5, duration: 1 });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Scene-1', clipId: 'clip_modal', label: 'A', isMjpeg: true, frameCount: 5, duration: 1 });
-            app.tagUI.renderTag(tag);
-            app.tagUI.updateTagsEmptyState();
-        });
-        await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item .tag-title').first().click();
-        await expect(page.locator('#videoPlayerDialog')).toHaveClass(/active/);
-
-        // Cancel: the tag stays
-        await page.locator('#deleteVideoPlayer').click();
-        await expect(page.locator('#modalMessage')).toHaveText('Delete "Scene-1"?');
-        const ok = await page.locator('#modalOk').boundingBox();
-        const onTop = await page.evaluate(([x, y]) => document.elementFromPoint(x, y).id, [ok.x + ok.width / 2, ok.y + ok.height / 2]);
-        expect(onTop).toBe('modalOk');
-        await page.locator('#modalCancel').click();
-        expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().length)).toBe(1);
-        await expect(page.locator('#videoPlayerDialog')).toHaveClass(/active/);
-
-        // Delete
-        await page.locator('#deleteVideoPlayer').click();
-        await page.locator('#modalOk').click();
-        await expect(page.locator('.toast')).toContainText('Tag deleted');
-        expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().length)).toBe(0);
-        expect(browserDialogs).toBe(0);
-    });
-
     test('delete buttons in the tag and full video lists ask first', async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
@@ -145,7 +107,7 @@ test.describe('Modal dialog', () => {
         await expect(page.locator('#modalMessage')).toHaveText('Delete "Scene-2"?');
         await page.locator('#modalCancel').click();
         expect(await count()).toEqual([1, 1]);
-        await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/); // the click opened no player
+        await expect(page.locator('#videoPlayerFullscreen')).toBeHidden(); // the click opened no player
         await page.locator('#tagsList .tag-delete').click();
         await page.locator('#modalOk').click();
         await expect.poll(count).toEqual([0, 1]);

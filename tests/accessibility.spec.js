@@ -23,8 +23,10 @@ test.describe('Accessibility', () => {
   });
 
   test('should have Material Icons loaded', async ({ page }) => {
-    const materialIcons = page.locator('link[href*="material+icons"]');
-    await expect(materialIcons).toBeDefined();
+    expect(await page.evaluate(async () => {
+      await document.fonts.ready;
+      return document.fonts.check('24px "Material Icons"', 'home');
+    })).toBe(true);
   });
 
   test('should have buttons with titles', async ({ page }) => {
