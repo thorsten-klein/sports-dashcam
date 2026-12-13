@@ -41,6 +41,8 @@ test.describe('Labels', () => {
     async function openTag(page, name) {
         await page.locator('#tagsTab').click();
         await tagItem(page, name).locator('.tag-title').click();
+        // The click waits a moment: not the player of the tag before
+        await expect(page.locator('#videoPlayerTitle .player-title-name')).toHaveText(name);
         await expect(page.locator('#playerLabelInput')).toBeVisible();
     }
 

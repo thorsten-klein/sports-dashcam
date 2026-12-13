@@ -1051,23 +1051,13 @@ class AnalysisUI {
         document.getElementById('analysisListToCurrent').disabled = count === 0;
     }
 
-    /** Scroll the List tab so the first item at (or nearest before) the current video position is the first visible item. */
+    /** Scroll the List tab: at the top is the first item at the video position, else the nearest one before it. */
     scrollListToCurrent() {
         const items = [...this.listRows.querySelectorAll('[data-time]')];
-        if (!items.length) return;
-        const now = this.time;
-        const tol = Math.max(Analysis.SAME_TIME, (this.editor.player?.frame || 0) / 2 + 0.001);
-        // Prefer the first item directly at `now`; else the first item sharing the nearest earlier timestamp
-        let target = items.find(el => Math.abs(Number(el.dataset.time) - now) <= tol);
-        if (!target) {
-            const before = items.filter(el => Number(el.dataset.time) <= now + tol);
-            if (before.length) {
-                const latest = Number(before[before.length - 1].dataset.time);
-                target = before.find(el => Math.abs(Number(el.dataset.time) - latest) <= tol) || before[before.length - 1];
-            } else {
-                target = items[0];
-            }
-        }
+        const time = (el) => Number(el.dataset.time);
+        const near = Math.max(Analysis.SAME_TIME, this.editor.player.frame / 2 + 0.001);
+        const latest = Math.max(...items.map(time).filter(t => t <= this.time + near));
+        const target = items.find(el => Math.abs(time(el) - latest) <= near) || items[0]; // all are later: the first
         this.listRows.scrollTop += target.getBoundingClientRect().top - this.listRows.getBoundingClientRect().top;
     }
 
@@ -2478,11 +2468,6 @@ class AnalysisUI {
                 const type = a.type(phase.typeId);
                 return { text: phase.name || type.name, color: type.color, team: a.team(phase.teamId) };
             });
-    }
-
-    /** Labels of the phases running at `time`, with each team shown once as its own tag. */
-    phasesAt(time) {
-        return this.buildTags(this.phaseEntriesAt(time));
     }
 
     /** Tags (phases and nearby events) that apply to a freeze moment at `time`, each tag and team shown at most once. */

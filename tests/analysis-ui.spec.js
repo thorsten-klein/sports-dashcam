@@ -590,10 +590,52 @@ test.describe('Studio', () => {
             ui.analysis.select({ eventId: event.id });
             return event.id;
         });
-        await page.locator('#analysisAtCursor .analysis-list-item', { has: row }).locator('.analysis-list-menu').click();
+        await page.locator('#analysisAtCursor .analysis-list-item', { has: page.locator('.editor-freeze') }).locator('.analysis-list-menu').click();
         await items.filter({ hasText: 'Delete' }).click();
         await expect(row).toHaveCount(0);
         expect(await selected()).toEqual({ eventId: id });
+    });
+
+    test('At current position: delete the end of a phase', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            ui.change(a => a.addEvent('offense', 'team-a', 1));
+            ui.endPhase(ui.analysis.type('offense').groupId, 3);
+            ui.select({ eventId: ui.analysis.events.find(e => e.typeId === Analysis.END).id }, true);
+        });
+        const rows = page.locator('#analysisAtCursor .analysis-list-item');
+        await expect(rows).toHaveCount(1);
+        await rows.locator('.analysis-list-menu').click();
+        await page.locator('.context-menu-item', { hasText: 'Delete' }).click();
+        await expect(rows).toHaveCount(0);
+        await expect(page.locator('.analysis-end')).toHaveCount(0);
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.selected)).toBeNull();
+    });
+
+    test('List: "Jump to current position" scrolls to the item there', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => {
+            const { analysis } = window.sportsDashcamApp.editorUI;
+            analysis.change(a => {
+                for (let t = 4; t <= 36; t += 2) a.addEvent('goal', 'team-a', t);
+            });
+        });
+        await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
+        // The time of the first item in view
+        const first = () => page.evaluate(() => {
+            const box = document.getElementById('analysisListRows');
+            const top = box.getBoundingClientRect().top;
+            return [...box.querySelectorAll('[data-time]')].find(el => el.getBoundingClientRect().top >= top - 1).dataset.time;
+        });
+        const jump = page.locator('#analysisListToCurrent');
+        for (const [at, shown] of [[10, '10'], [13, '12'], [0, '4']]) { // at it, after it, before all
+            await seek(page, at);
+            await jump.click();
+            await expect.poll(first).toBe(shown);
+        }
     });
 
     test('Adjust a freeze moment: its time; the drawings move along; one undo', async ({ page }) => {
