@@ -1,6 +1,6 @@
 /**
  * EditorExport - record the Editor video with its drawings
- * into a new WebM file.
+ * into a new file (WebM, or MP4 where the browser can).
  *
  * Plays a hidden copy of the video in real time. Each frame is drawn on a
  * canvas with the shapes of that moment. At a drawing the picture
@@ -10,9 +10,10 @@
 class EditorExport {
     static MAX_WIDTH = 1920;
 
-    constructor(editor, onProgress) {
+    constructor(editor, onProgress, format = 'webm') {
         this.editor = editor;
         this.onProgress = onProgress;
+        this.format = format;
         this.cancelled = false;
         this.finish = null;
     }
@@ -52,7 +53,7 @@ class EditorExport {
             destination.stream.getAudioTracks().forEach(track => stream.addTrack(track));
         }
 
-        const recorder = new MediaRecorder(stream, { mimeType: EditorExport.mimeType(stream) });
+        const recorder = new MediaRecorder(stream, { mimeType: EditorExport.mimeType(stream, this.format) });
         const chunks = [];
         recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
 
@@ -87,7 +88,7 @@ class EditorExport {
         const blob = new Blob(chunks, { type: recorder.mimeType });
         // Add the length to the file, so players can show it and seek
         try {
-            return await WebmJoin.join([blob], blob.type);
+            return await (this.format === 'mp4' ? Mp4Frag : WebmJoin).join([blob], blob.type);
         } catch (error) {
             return blob;
         }
@@ -102,8 +103,15 @@ class EditorExport {
         });
     }
 
-    static mimeType(stream) {
-        const types = stream.getAudioTracks().length
+    /** What this browser can record: 'mp4' (most apps can play it), 'webm'. */
+    static formats() {
+        const mp4 = VideoRecorder.codecs(true)[0][1].some(t => MediaRecorder.isTypeSupported(t));
+        return mp4 ? ['mp4', 'webm'] : ['webm'];
+    }
+
+    static mimeType(stream, format = 'webm') {
+        const hasAudio = stream.getAudioTracks().length > 0;
+        const types = format === 'mp4' ? VideoRecorder.codecs(hasAudio)[0][1] : hasAudio
             ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm']
             : ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'];
         return types.find(t => MediaRecorder.isTypeSupported(t)) || '';

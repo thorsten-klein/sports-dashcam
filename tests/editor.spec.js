@@ -104,16 +104,15 @@ test.describe('Editor', () => {
         await ready(page);
     });
 
-    test('Editor tab is empty at first, "Open in Editor" opens a video', async ({ page }) => {
+    test('Editor tab is empty at first, "Open in ..." opens a video', async ({ page }) => {
         await page.locator('#editorTab').click();
         await expect(page.locator('#editorEmpty')).toBeVisible();
         await expect(page.locator('#editorMain')).toBeHidden();
 
         await addWebmTag(page, { sound: false });
         await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item .tag-title').first().click();
-        await page.locator('#openInEditor').click();
-        await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
+        await page.locator('#tagsList .tag-open-in').first().click();
+        await page.getByRole('menuitem', { name: /QuickEdit$/ }).click();
         await expect(page.locator('#editorTab')).toHaveClass(/active/);
         await expect(page.locator('#editorTitle')).toHaveText('Webm-tag');
         await expect(page.locator('#editorVideo')).toBeVisible();
@@ -370,7 +369,7 @@ test.describe('Editor', () => {
         const value = menu.locator('output');
         const marks = page.locator('#editorMarkers .editor-marker');
         const on = () => page.evaluate(() => window.sportsDashcamApp.editorUI.board.effectiveFreezes().map(f => f.time));
-        // Nothing here: only Player Detection in the menu
+        // Nothing here: Player Detection and the export in the menu
         await expect(button).toBeDisabled();
         await more.click();
         await expect(menu).toContainText('Player Detection');
@@ -509,6 +508,12 @@ test.describe('Editor', () => {
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active)).toBe(false);
     });
 
+    // "Export video ..." and then Download WebM
+    const exportWebm = async (page) => {
+        await menu(page, 'Export video ...');
+        await page.locator('#exportDownloads [data-format="webm"]').click();
+    };
+
     test('export makes a video with the drawing time added', async ({ page }) => {
         await addMjpegTag(page, { frames: 10, duration: 1 });
         await openInEditor(page, 'clip_ed_m');
@@ -518,7 +523,7 @@ test.describe('Editor', () => {
         });
         const [download] = await Promise.all([
             page.waitForEvent('download', { timeout: 20000 }),
-            menu(page, 'Export video')
+            exportWebm(page)
         ]);
         expect(download.suggestedFilename()).toBe('Mjpeg-tag-analysis.webm');
         await expect(page.locator('#editorExportOverlay')).toBeHidden();
@@ -536,9 +541,11 @@ test.describe('Editor', () => {
         await addWebmTag(page);
         await openInEditor(page, 'clip_ed_w');
         await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.duration > 1);
+        // Without a drawing it would be the stored file
+        await page.evaluate(() => { const { board } = window.sportsDashcamApp.editorUI; board.setDrawingDuration(board.addDrawing(0.5), 0.2); });
         const [download] = await Promise.all([
             page.waitForEvent('download', { timeout: 20000 }),
-            menu(page, 'Export video')
+            exportWebm(page)
         ]);
         const bytes = require('fs').readFileSync(await download.path());
         const info = await page.evaluate(async (data) => {
@@ -552,7 +559,7 @@ test.describe('Editor', () => {
         // Cancel: no download
         let downloads = 0;
         page.on('download', () => downloads++);
-        await menu(page, 'Export video');
+        await exportWebm(page);
         await expect(page.locator('#editorExportOverlay')).toBeVisible();
         await page.locator('#editorExportCancel').click();
         await expect(page.locator('#editorExportOverlay')).toBeHidden();
@@ -801,7 +808,7 @@ test.describe('Editor tools and keys', () => {
             for (const id of ['#editorDrawings', '#editorLoop']) await expect(page.locator(id)).toBeVisible({ visible: width > 390 });
         }
         await page.locator('#analysisRateMore').click();
-        await expect(page.locator('.context-menu-item')).toContainText(['Jump to…', 'Export frame', 'Export video', 'Drawings: On', 'Loop: Off', 'Court setting']);
+        await expect(page.locator('.context-menu-item')).toContainText(['Jump to…', 'Export frame', 'Export video ...', 'Drawings: On', 'Loop: Off', 'Court setting']);
         await page.keyboard.press('Escape');
         await page.setViewportSize({ width: 1280, height: 844 });
         await expect(page.locator('#editorLoop')).toBeVisible();
@@ -1132,6 +1139,22 @@ test.describe('Editor tools and keys', () => {
         await page.locator('#editorFullscreen').click();
         await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
         await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('open_in_full'); // maximize
+    });
+
+    test('openFrom clears returnTab and returnThen if fullscreen is not allowed', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const ed = app.editorUI;
+            const orig = ed.main.requestFullscreen;
+            ed.main.requestFullscreen = () => Promise.reject(new Error('not allowed'));
+            try {
+                await ed.openFrom(ed.item, 'tags', () => {});
+                return { returnTab: ed.returnTab, returnThen: ed.returnThen };
+            } finally {
+                ed.main.requestFullscreen = orig;
+            }
+        });
+        expect(result).toEqual({ returnTab: null, returnThen: null });
     });
 
     test('fullscreen button on the picture: only the video; a tap or Space plays and pauses, no drawing', async ({ page }) => {

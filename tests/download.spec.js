@@ -1,8 +1,8 @@
 const { test, expect } = require('./test-config');
 
-// Downloads from the video player: the video file, MJPEG made into WebM, and raw MJPEG.
+// Downloads from the settings of a video: the video file, MJPEG made into WebM, and raw MJPEG.
 
-test.describe('Download from the player', () => {
+test.describe('Download from the settings', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto('/');
         await page.evaluate(() => localStorage.clear());
@@ -11,7 +11,7 @@ test.describe('Download from the player', () => {
         await page.evaluate(() => window.sportsDashcamApp.ready);
     });
 
-    // A tag with this clip, open in the player. `frames`: MJPEG frames (JPEG blobs).
+    // A tag with this clip, its settings open. `frames`: MJPEG frames (JPEG blobs).
     const openTag = (page, { clipId, data = null, frames = 0, type, filename = 'Scene', isMjpeg = false }) => page.evaluate(async (o) => {
         const app = window.sportsDashcamApp;
         let clipData = o.data === null ? null : new Blob([o.data], { type: o.type });
@@ -31,7 +31,7 @@ test.describe('Download from the player', () => {
             await app.cacheManager.storeClip(o.clipId, 'cam1', clipData, o.isMjpeg ? { type: 'mjpeg-sequence', frameCount: o.frames, duration: 1 } : { type: 'video' });
         }
         const tag = app.tagManager.addTag('cam1', 'Cam', { filename: o.filename, clipId: o.clipId, label: 'A', isMjpeg: o.isMjpeg, duration: 1 });
-        await app.openVideoPlayer(tag);
+        app.itemSettings.open(tag);
         return tag;
     }, { clipId, data, frames, type, filename, isMjpeg });
 
@@ -45,7 +45,7 @@ test.describe('Download from the player', () => {
         await expect(page.locator('#downloadProgress')).toBeHidden();
         await expect(page.locator('#downloadVideo')).toBeEnabled();
 
-        await page.evaluate(() => window.sportsDashcamApp.closeVideoPlayer());
+        await page.evaluate(() => window.sportsDashcamApp.itemSettings.close());
         await openTag(page, { clipId: 'm', data: 'mp4-bytes', type: 'video/mp4', filename: 'Save' });
         await expect(page.locator('#downloadVideo')).toContainText('Download (mp4)'); // the label says the real format
         [download] = await Promise.all([page.waitForEvent('download'), page.locator('#downloadVideo').click()]);
@@ -60,13 +60,21 @@ test.describe('Download from the player', () => {
         await page.locator('#downloadMjpeg').evaluate(el => el.click());
         await expect(toast(page)).toContainText('No frames available for download');
 
-        // Nothing open in the player
-        const result = await page.evaluate(async () => {
-            const app = window.sportsDashcamApp;
-            app.closeVideoPlayer();
-            return [await app.downloadCurrentVideo(), await app.downloadCurrentMjpeg()];
+        // The clip cannot be read: the label stays at webm. Another tag opened meanwhile: not its label
+        const labels = await page.evaluate(async () => {
+            const { itemSettings, cacheManager, tagManager } = window.sportsDashcamApp;
+            const type = () => document.getElementById('downloadVideoType').textContent;
+            const tag = tagManager.getAllTags()[0];
+            cacheManager.getClip = async () => { throw new Error('broken'); };
+            await itemSettings.showDownloads(tag);
+            const list = [type()];
+            cacheManager.getClip = async () => ({ data: new Blob(['x'], { type: 'video/mp4' }) });
+            await itemSettings.showDownloads({ other: true });
+            list.push(type());
+            await itemSettings.showDownloads(tag);
+            return [...list, type()];
         });
-        expect(result).toEqual([undefined, undefined]);
+        expect(labels).toEqual(['webm', 'webm', 'mp4']);
     });
 
     test('an MJPEG tag is made into a WebM video, with progress', async ({ page }) => {
@@ -116,13 +124,12 @@ test.describe('Download from the player', () => {
         expect(result).toEqual(['error', 'Download aborted']);
         await expect(toast(page)).toContainText('Failed to create video from frames');
 
-        // In the player: the failed conversion shows the download error
+        // In the settings: the failed conversion shows the download error
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             await app.cacheManager.storeClip('bad', 'cam1', [new Blob(['x'], { type: 'image/jpeg' })], { type: 'mjpeg-sequence', frameCount: 1, duration: 1 });
             const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Bad', clipId: 'bad', label: 'A', isMjpeg: true, duration: 1 });
-            app.currentVideoBlob = tag;
-            await app.downloadCurrentVideo();
+            await app.downloadVideo(tag);
         });
         await expect(toast(page)).toContainText('Failed to download video');
     });

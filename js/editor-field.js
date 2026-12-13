@@ -160,6 +160,10 @@ class EditorFieldDialog {
         this.widthInput = document.getElementById('fieldWidth');
         this.info = document.getElementById('fieldInfo');
         this.zoomLabel = document.getElementById('fieldZoomLevel');
+        this.moveBtn = document.getElementById('fieldZoomMove');
+        this.pan = { x: 0, y: 0 };
+        this.panMode = false;
+        this.panning = null;
 
         this.title = document.getElementById('editorFieldTitle');
         this.stage = document.getElementById('fieldStage');
@@ -181,6 +185,7 @@ class EditorFieldDialog {
         document.getElementById('fieldZoomIn').addEventListener('click', () => this.setZoom(this.zoom + step));
         document.getElementById('fieldZoomOut').addEventListener('click', () => this.setZoom(this.zoom - step));
         document.getElementById('fieldZoomReset').addEventListener('click', () => this.setZoom(1));
+        this.moveBtn.addEventListener('click', () => this.setPanMode(!this.panMode));
         for (const input of [this.lengthInput, this.widthInput]) {
             input.addEventListener('input', () => this.onSizeInput());
             // Typing a size is one step for Undo
@@ -242,6 +247,9 @@ class EditorFieldDialog {
         this.aspect = this.frame.width / this.frame.height;
 
         this.zoom = 1;
+        this.pan = { x: 0, y: 0 };
+        this.panning = null;
+        this.setPanMode(false);
         this.dragging = -1;
         this.undoStack = [];
         this.redoStack = [];
@@ -298,6 +306,8 @@ class EditorFieldDialog {
     finish(result) {
         this.dialog.classList.remove('active');
         this.dragging = -1;
+        this.panning = null;
+        this.setPanMode(false);
         cancelAnimationFrame(this.frameRequest);
         const resolve = this.resolve;
         this.resolve = null;
@@ -332,7 +342,34 @@ class EditorFieldDialog {
         const { min, max } = EditorFieldDialog.ZOOM;
         this.zoom = Math.min(max, Math.max(min, Math.round(value * 10) / 10));
         this.zoomLabel.textContent = `${Math.round(this.zoom * 100)}%`;
+        if (this.zoom <= 1) {
+            this.pan = { x: 0, y: 0 };
+            this.setPanMode(false);
+        } else {
+            this.clampPan();
+        }
+        this.moveBtn.disabled = this.zoom <= 1;
         this.render();
+    }
+
+    /** Toggle pan/move mode for dragging the zoomed view. */
+    setPanMode(on) {
+        this.panMode = Boolean(on && this.zoom > 1);
+        this.moveBtn.classList.toggle('active', this.panMode);
+        this.moveBtn.setAttribute('aria-pressed', String(this.panMode));
+        this.canvas.classList.toggle('pan-mode', this.panMode);
+        if (!this.panMode) {
+            this.panning = null;
+            this.canvas.classList.remove('grabbing');
+        }
+    }
+
+    /** Keep pan offset within the zoomed canvas bounds. */
+    clampPan() {
+        const maxX = Math.max(0, (this.canvas.width * (this.zoom - 1)) / 2);
+        const maxY = Math.max(0, (this.canvas.height * (this.zoom - 1)) / 2);
+        this.pan.x = Math.min(maxX, Math.max(-maxX, this.pan.x));
+        this.pan.y = Math.min(maxY, Math.max(-maxY, this.pan.y));
     }
 
     size() {
@@ -381,11 +418,11 @@ class EditorFieldDialog {
         return [this.video.x + x * this.video.w, this.video.y + y * this.video.h];
     }
 
-    /** Canvas px without zoom to canvas px with zoom (around the middle). */
+    /** Canvas px without zoom to canvas px with zoom and pan (around the middle). */
     zoomed([x, y]) {
         const cx = this.canvas.width / 2;
         const cy = this.canvas.height / 2;
-        return [cx + (x - cx) * this.zoom, cy + (y - cy) * this.zoom];
+        return [cx + (x - cx) * this.zoom + this.pan.x, cy + (y - cy) * this.zoom + this.pan.y];
     }
 
     /** Pointer in canvas px with zoom. */
@@ -399,8 +436,8 @@ class EditorFieldDialog {
         const [zx, zy] = this.pointerCanvas(e);
         const cx = this.canvas.width / 2;
         const cy = this.canvas.height / 2;
-        const x = cx + (zx - cx) / this.zoom;
-        const y = cy + (zy - cy) / this.zoom;
+        const x = cx + (zx - cx - this.pan.x) / this.zoom;
+        const y = cy + (zy - cy - this.pan.y) / this.zoom;
         return [(x - this.video.x) / this.video.w, (y - this.video.y) / this.video.h];
     }
 
@@ -428,6 +465,13 @@ class EditorFieldDialog {
     }
 
     start(e) {
+        if (this.panMode && this.zoom > 1) {
+            const at = this.pointerCanvas(e);
+            this.panning = { startX: at[0], startY: at[1], panX: this.pan.x, panY: this.pan.y };
+            this.canvas.classList.add('grabbing');
+            this.canvas.setPointerCapture(e.pointerId);
+            return;
+        }
         if (this.type === 'none') return;
         const at = this.pointerCanvas(e);
         const box = this.canvas.getBoundingClientRect();
@@ -449,6 +493,14 @@ class EditorFieldDialog {
     }
 
     move(e) {
+        if (this.panning) {
+            const at = this.pointerCanvas(e);
+            this.pan.x = this.panning.panX + (at[0] - this.panning.startX);
+            this.pan.y = this.panning.panY + (at[1] - this.panning.startY);
+            this.clampPan();
+            this.render();
+            return;
+        }
         if (this.dragging < 0) return;
         const pad = EditorFieldDialog.PAD;
         const [x, y] = this.pointer(e);
@@ -464,6 +516,11 @@ class EditorFieldDialog {
     }
 
     stop() {
+        if (this.panning) {
+            this.panning = null;
+            this.canvas.classList.remove('grabbing');
+            return;
+        }
         if (this.dragging >= 0) this.rememberChange();
         this.dragging = -1;
         this.render();

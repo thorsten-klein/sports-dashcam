@@ -9,8 +9,62 @@
     <title>Sports-Dashcam</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%234CAF50'%3E%3Cpath d='M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4zM14 13h-3v3H9v-3H6v-2h3V8h2v3h3v2z'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="css/styles.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <link rel="stylesheet" href="css/fonts.css">
+    <link rel="preload" href="css/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="css/fonts/material-icons.woff2" as="font" type="font/woff2" crossorigin>
+    <!-- "defer": they load while the page is read, and run after it, in this order -->
+    <script defer src="js/dev-log.js"></script>
+    <script defer src="js/utils.js"></script>
+    <script defer src="js/modal.js"></script>
+    <script defer src="js/context-menu.js"></script>
+    <script defer src="js/local-storage-repository.js"></script>
+    <script defer src="js/cache-manager.js"></script>
+    <script defer src="js/save-folder.js"></script>
+    <script defer src="js/camera-manager.js"></script>
+    <script defer src="js/tag-manager.js"></script>
+    <script defer src="js/fullvideo-manager.js"></script>
+    <script defer src="js/webm-join.js"></script>
+    <script defer src="js/mp4-frag.js"></script>
+    <script defer src="js/media-jobs.js"></script>
+    <script defer src="js/worker-pool.js"></script>
+    <script defer src="js/mp4-cut.js"></script>
+    <script defer src="js/scene-recorder.js"></script>
+    <script defer src="js/zip.js"></script>
+    <script defer src="js/project-file.js"></script>
+    <script defer src="js/video-recorder.js"></script>
+    <script defer src="js/stream-mux.js"></script>
+    <script defer src="js/phone-tap.js"></script>
+    <script defer src="js/phone-camera.js"></script>
+    <script defer src="js/local-camera.js"></script>
+    <script defer src="js/phone-remote.js"></script>
+    <script defer src="js/gamepad-controller.js"></script>
+    <script defer src="js/remote-control.js"></script>
+    <script defer src="js/toast-controller.js"></script>
+    <script defer src="js/settings-controller.js"></script>
+    <script defer src="js/tag-ui.js"></script>
+    <script defer src="js/fullvideo-ui.js"></script>
+    <script defer src="js/timeshift-player.js"></script>
+    <script defer src="js/live-stats.js"></script>
+    <script defer src="js/fullscreen-controls.js"></script>
+    <script defer src="js/item-settings.js"></script>
+    <script defer src="js/camera-controller.js"></script>
+    <script defer src="js/hotkey-controller.js"></script>
+    <script defer src="js/recording-controller.js"></script>
+    <script defer src="js/editor-field.js"></script>
+    <script defer src="js/player-finder.js"></script>
+    <script defer src="js/player-detection.js"></script>
+    <script defer src="js/editor-drawing.js"></script>
+    <script defer src="js/editor-ui.js"></script>
+    <script defer src="js/editor-export.js"></script>
+    <script defer src="js/export-dialog.js"></script>
+    <script defer src="js/analysis.js"></script>
+    <script defer src="js/analysis-export.js"></script>
+    <script defer src="js/analysis-picker.js"></script>
+    <script defer src="js/analysis-adjust.js"></script>
+    <script defer src="js/analysis-ui.js"></script>
+    <script defer src="js/play-key.js"></script>
+    <script defer src="js/camera-watch.js"></script>
+    <script defer src="js/app.js"></script>
 </head>
 <body>
     <!-- App Container -->
@@ -264,7 +318,7 @@
                                             Color: <span id="editorColorNow"></span>
                                         </button>
                                         <!-- QuickEdit: a menu with Player Detection, and the duration of the drawing here -->
-                                        <button type="button" class="icon-button" id="editorDrawingMore" title="More: Player Detection, duration" aria-haspopup="menu">
+                                        <button type="button" class="icon-button" id="editorDrawingMore" title="More: Player Detection, duration, export" aria-haspopup="menu">
                                             <span class="material-icons">more_horiz</span>
                                         </button>
                                         <!-- QuickEdit: the player tools come here (EditorUI.placeButtons) -->
@@ -432,9 +486,9 @@
                                                 <span class="material-icons">photo_camera</span>
                                                 Export frame
                                             </button>
-                                            <button class="btn btn-primary btn-small" id="editorExport" title="Make a video with the drawings">
+                                            <button class="btn btn-primary btn-small" id="editorExport" title="Download or share the video with its drawings">
                                                 <span class="material-icons">movie</span>
-                                                Export video
+                                                Export video ...
                                             </button>
                                         </div>
                                         <label class="editor-speed">
@@ -1032,6 +1086,7 @@
                             <span class="field-zoom-level" id="fieldZoomLevel">100%</span>
                             <button type="button" class="field-zoom-btn" id="fieldZoomIn" title="Zoom in">+</button>
                             <button type="button" class="field-zoom-btn field-zoom-reset" id="fieldZoomReset" title="Zoom back to 100%">Reset</button>
+                            <button type="button" class="field-zoom-btn field-zoom-move" id="fieldZoomMove" title="Move zoomed area" aria-pressed="false" disabled><span class="material-icons">pan_tool</span>Move</button>
                         </div>
                     </div>
                     <div class="field-stage" id="fieldStage">
@@ -1086,25 +1141,54 @@
                     <label for="itemSettingsNotes">Notes</label>
                     <textarea id="itemSettingsNotes" rows="3" placeholder="e.g. opponent, score, what to look at"></textarea>
                 </div>
+                <div class="form-group">
+                    <label>Download</label>
+                    <div class="item-downloads">
+                        <button type="button" class="btn btn-secondary" id="downloadVideo">
+                            <span class="material-icons">download</span>
+                            <span>Download (<span id="downloadVideoType">webm</span>)</span>
+                        </button>
+                        <button type="button" class="btn btn-secondary hidden" id="downloadMjpeg">
+                            <span class="material-icons">download</span>
+                            Download (mjpeg)
+                        </button>
+                    </div>
+                </div>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="cancelItemSettings">Cancel</button>
                 <button class="btn btn-primary" id="saveItemSettings">Save</button>
             </div>
+            <div class="download-progress hidden" id="downloadProgress">
+                <button class="icon-button download-abort-btn" id="abortDownload" title="Cancel Download">
+                    <span class="material-icons">close</span>
+                </button>
+                <div class="progress-bar-container">
+                    <div class="progress-bar" id="progressBar"></div>
+                </div>
+                <div class="progress-text" id="progressText">Preparing download...</div>
+            </div>
         </div>
     </div>
 
-    <!-- Change the label of a tag (opened from the video player) -->
-    <div class="dialog-overlay" id="tagLabelDialog">
+    <!-- QuickEdit: "Export video ..." -->
+    <div class="dialog-overlay" id="exportDialog">
         <div class="dialog dialog-small">
             <div class="dialog-header">
-                <h2>Change Category</h2>
-                <button class="icon-button" id="closeTagLabelDialog">
+                <h2>Export video</h2>
+                <button class="icon-button" id="closeExportDialog" type="button" title="Close">
                     <span class="material-icons">close</span>
                 </button>
             </div>
             <div class="dialog-content">
-                <div class="tag-label-options" id="tagLabelOptions"></div>
+                <p class="export-hint" id="exportHint"></p>
+                <div class="export-buttons">
+                    <div class="export-buttons" id="exportDownloads"></div>
+                    <button type="button" class="btn btn-primary" id="exportShare">
+                        <span class="material-icons">share</span>
+                        Share
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -1716,56 +1800,18 @@
         </div>
     </div>
 
-    <!-- Video Player Dialog -->
-    <div class="dialog-overlay" id="videoPlayerDialog">
-        <div class="dialog dialog-large">
-            <div class="dialog-header">
-                <h2 id="videoPlayerTitle">Video Playback</h2>
-                <button class="icon-button" id="closeVideoPlayer">
-                    <span class="material-icons">close</span>
-                </button>
-            </div>
-            <div class="dialog-content video-player-content">
-                <video id="videoPlayer" controls autoplay style="width: 100%; max-height: 70vh; background: #000;">
-                    Your browser does not support video playback.
-                </video>
-                <div class="video-player-info" id="videoPlayerInfo"></div>
-            </div>
-            <div class="dialog-actions">
-                <!-- Tag a scene of a full video (filled by JS) -->
-                <div class="player-tag-buttons hidden" id="playerTagButtons"></div>
-                <button class="btn btn-secondary" id="downloadVideo">
-                    <span class="material-icons">download</span>
-                    Download (<span id="downloadVideoType">webm</span>)
-                </button>
-                <button class="btn btn-secondary hidden" id="downloadMjpeg">
-                    <span class="material-icons">download</span>
-                    Download (mjpeg)
-                </button>
-                <button class="btn btn-secondary" id="openInEditor">
-                    <span class="material-icons">video_settings</span>
-                    Open in QuickEdit
-                </button>
-                <button class="btn btn-secondary" id="openInStudio">
-                    <span class="material-icons">analytics</span>
-                    Open in Studio
-                </button>
-                <button class="btn btn-secondary" id="deleteVideoPlayer">
-                    <span class="material-icons">delete</span>
-                    Delete
-                </button>
-                <button class="btn btn-primary" id="closeVideoPlayerBtn">Close</button>
-            </div>
-            <div class="download-progress hidden" id="downloadProgress">
-                <button class="icon-button download-abort-btn" id="abortDownload" title="Cancel Download">
-                    <span class="material-icons">close</span>
-                </button>
-                <div class="progress-bar-container">
-                    <div class="progress-bar" id="progressBar"></div>
-                </div>
-                <div class="progress-text" id="progressText">Preparing download...</div>
-            </div>
-        </div>
+    <!-- Video player: fills the screen -->
+    <div class="fsc-wrapper hidden" id="videoPlayerFullscreen">
+        <div class="fsc-content" id="playerContent"></div>
+        <!-- Tag a scene of a full video (filled by JS) -->
+        <div class="timeshift-tags hidden" id="playerTagButtons"></div>
+        <button class="fsc-editor" id="playerOpenIn" title="Open in QuickEdit or Studio" aria-haspopup="menu">
+            <span class="material-icons">open_in_new</span>
+            <span>Open in ...</span>
+        </button>
+        <button class="fsc-close" id="closeVideoPlayer" title="Close">
+            <span class="material-icons">close</span>
+        </button>
     </div>
 
     <!-- Toast Notification -->
@@ -1837,57 +1883,5 @@
         </div>
     </div>
 
-    <!-- Scripts -->
-    <script src="js/dev-log.js"></script>
-    <script src="js/utils.js"></script>
-    <script src="js/modal.js"></script>
-    <script src="js/context-menu.js"></script>
-    <script src="js/local-storage-repository.js"></script>
-    <script src="js/cache-manager.js"></script>
-    <script src="js/save-folder.js"></script>
-    <script src="js/camera-manager.js"></script>
-    <script src="js/tag-manager.js"></script>
-    <script src="js/fullvideo-manager.js"></script>
-    <script src="js/webm-join.js"></script>
-    <script src="js/mp4-frag.js"></script>
-    <script src="js/media-jobs.js"></script>
-    <script src="js/worker-pool.js"></script>
-    <script src="js/mp4-cut.js"></script>
-    <script src="js/scene-recorder.js"></script>
-    <script src="js/zip.js"></script>
-    <script src="js/project-file.js"></script>
-    <script src="js/video-recorder.js"></script>
-    <script src="js/stream-mux.js"></script>
-    <script src="js/phone-tap.js"></script>
-    <script src="js/phone-camera.js"></script>
-    <script src="js/local-camera.js"></script>
-    <script src="js/phone-remote.js"></script>
-    <script src="js/gamepad-controller.js"></script>
-    <script src="js/remote-control.js"></script>
-    <script src="js/toast-controller.js"></script>
-    <script src="js/settings-controller.js"></script>
-    <script src="js/tag-ui.js"></script>
-    <script src="js/fullvideo-ui.js"></script>
-    <script src="js/timeshift-player.js"></script>
-    <script src="js/live-stats.js"></script>
-    <script src="js/fullscreen-controls.js"></script>
-    <script src="js/item-settings.js"></script>
-    <script src="js/camera-controller.js"></script>
-    <script src="js/hotkey-controller.js"></script>
-    <script src="js/recording-controller.js"></script>
-    <script src="js/editor-field.js"></script>
-    <script src="js/player-finder.js"></script>
-    <script src="js/player-detection.js"></script>
-    <script src="js/editor-drawing.js"></script>
-    <script src="js/editor-ui.js"></script>
-    <script src="js/editor-export.js"></script>
-    <script src="js/analysis.js"></script>
-    <script src="js/analysis-export.js"></script>
-    <script src="js/analysis-picker.js"></script>
-    <script src="js/analysis-adjust.js"></script>
-    <script src="js/analysis-ui.js"></script>
-    <script src="js/play-key.js"></script>
-    <script src="js/camera-watch.js"></script>
-    <script src="js/app.js"></script>
 </body>
 </html>

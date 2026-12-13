@@ -290,6 +290,14 @@ class EditorDrawing {
 
     // ── Undo / redo ─────────────────────────────────────────────────────────
 
+    static MAX_UNDO = 50; // steps to go back
+
+    /** Keep how it is now, for Undo. */
+    remember() {
+        this.undoStack.push(this.snapshot());
+        if (this.undoStack.length > EditorDrawing.MAX_UNDO) this.undoStack.shift();
+    }
+
     snapshot() {
         return JSON.stringify({ drawings: this.drawings, shapes: this.shapes });
     }
@@ -306,7 +314,7 @@ class EditorDrawing {
     /** Make a change that can be undone. Nested changes count as one step. */
     change(fn) {
         if (this.changing) return fn();
-        this.undoStack.push(this.snapshot());
+        this.remember();
         this.redoStack = [];
         this.onStep();
         this.changing = true;
@@ -897,7 +905,7 @@ class EditorDrawing {
         const d = this.selected;
         const fixed = d && d.players && (end < 0 || EditorDrawing.placed(d, this.time()) !== d);
         if (d && !fixed) {
-            this.undoStack.push(this.snapshot()); // moving is one undo step
+            this.remember(); // moving is one undo step
             this.dragging = { from: point, points: this.selected.points.map(p => [...p]), moved: false };
             if (end >= 0) this.dragging.end = end;
         }

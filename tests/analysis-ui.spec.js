@@ -182,7 +182,7 @@ test.describe('Studio', () => {
             const zoom = await page.locator('.analysis-lanes-head #analysisZoomIn').boundingBox();
             expect(Math.abs(zoom.y + zoom.height / 2 - line.y - line.height / 2)).toBeLessThan(3);
             expect(zoom.x).toBeGreaterThan(line.x + line.width);
-            // "Export frame" is left of undo and redo. No "Export video" in the Studio.
+            // "Export frame" is left of undo and redo. No "Export video ..." in the Studio.
             await expect(page.locator('#editorExport')).toBeHidden();
             expect(await page.locator('.editor-tools-actions button').evaluateAll(list => list.map(b => b.id)))
                 .toEqual(['editorExportFrame', 'editorUndo', 'editorRedo', 'editorFullscreen']);
@@ -190,7 +190,7 @@ test.describe('Studio', () => {
             await page.locator('#editorTab').click();
             await expect(page.locator('#editorExport')).toBeHidden();
             await page.locator('#analysisRateMore').click();
-            await expect(page.locator('.context-menu-item', { hasText: 'Export video' })).toBeVisible();
+            await expect(page.locator('.context-menu-item', { hasText: 'Export video ...' })).toBeVisible();
             await page.keyboard.press('Escape');
             await expect(page.locator('#analysisZoomIn')).toBeHidden();
         });
@@ -199,12 +199,11 @@ test.describe('Studio', () => {
     test('keyboard only: lineup, phases, goal with scorer, note, change, undo, keys', async ({ page }) => {
         test.setTimeout(60000);
         await addMjpegVideo(page);
-        // From the details of a full video (the list has no Studio button)
+        // From the list of full videos
         await page.locator('#fullVideosTab').click();
         const item = page.locator('#fullVideosList .tag-item').first();
-        await expect(item).not.toContainText('Studio');
-        await item.locator('.tag-title').click();
-        await page.locator('#openInStudio').click();
+        await item.locator('.tag-open-in').click();
+        await page.getByRole('menuitem', { name: /Studio$/ }).click();
         await expect(page.locator('#studioTab')).toHaveClass(/active/);
         await expect(page.locator('#analysisPanel')).toBeVisible();
         // The Studio speeds: 0.5x to 3x
@@ -3657,11 +3656,11 @@ test.describe('Studio', () => {
         await page.evaluate(() => window.sportsDashcamApp.ready);
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.exportOptions.mode)).toBe('package');
         await expect(page.locator('#studioTab')).toHaveClass(/active/);
-        // Open in Studio from the video player
+        // Open in Studio from the list
         await addMjpegVideo(page);
         await page.locator('#fullVideosTab').click();
-        await page.locator('#fullVideosList .tag-title').first().click();
-        await page.locator('#openInStudio').click();
+        await page.locator('#fullVideosList .tag-open-in').first().click();
+        await page.getByRole('menuitem', { name: /Studio$/ }).click();
         await expect(page.locator('#analysisPanel')).toBeVisible();
         // Settings: seconds before and after
         await page.locator('#settingsBtn').click();

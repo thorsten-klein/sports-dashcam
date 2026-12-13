@@ -42,12 +42,7 @@ class FullVideoUI {
         this.updateFullVideosEmptyState();
         this.markLostVideos(fullVideos.filter(v => !this.saving.has(v.id)));
 
-        // Generate missing thumbnails for full videos
-        fullVideos.forEach(video => {
-            if (!video.thumbnail && video.type !== 'lost' && !this.saving.has(video.id)) {
-                this.app.tagUI.generateMissingThumbnail(video, 'fullvideo');
-            }
-        });
+        this.app.tagUI.fillThumbnails();
     }
 
     /** Show the videos whose file is missing as lost: they cannot play. */
@@ -226,17 +221,16 @@ class FullVideoUI {
                     </div>
                 </div>
                 <div class="tag-item-actions">
-                    <button class="tag-open-editor" title="Open in QuickEdit, in fullscreen">
-                        <span class="material-icons">video_settings</span>
-                        <span>Open in QuickEdit (Fullscreen)</span>
+                    <button class="tag-open-in" title="Open in QuickEdit or Studio" aria-haspopup="menu">
+                        <span class="material-icons">open_in_new</span>
+                        <span>Open in ...</span>
                     </button>
                 </div>
             `;
 
-            // Open in the Editor (switches to the Editor tab), in fullscreen. The Studio: see its details.
-            item.querySelector('.tag-open-editor').addEventListener('click', async (e) => {
+            item.querySelector('.tag-open-in').addEventListener('click', (e) => {
                 e.stopPropagation();
-                await this.app.editorUI.openFrom(this.playerItem(video), 'fullVideos');
+                this.app.openInMenu(this.playerItem(video), e.currentTarget);
             });
 
             // Attach delete event listener
@@ -252,7 +246,7 @@ class FullVideoUI {
                 this.app.itemSettings.open(video, true);
             });
 
-            this.app.watchItemClicks(item, () => this.openFullVideoPlayer(video), () => this.app.playInFullscreen(this.playerItem(video)));
+            this.app.watchItemClicks(item, () => this.openFullVideoPlayer(video));
         }
 
         return item;

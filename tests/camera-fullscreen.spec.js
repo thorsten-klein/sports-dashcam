@@ -374,7 +374,7 @@ test.describe('Camera video fullscreen', () => {
         await page.evaluate((i) => {
             const app = window.sportsDashcamApp;
             window.__recorder = app.videoRecorders.get(i);
-            app.videoRecorders.set(i, { isRecording: true, needsElement: true, stop() {} });
+            app.videoRecorders.set(i, { isRecording: true, needsElement: true, stop() {}, flush() {} });
         }, id);
         await seek(5500);
         expect(await paused()).toBe(false);
@@ -612,7 +612,7 @@ test.describe('Camera video fullscreen', () => {
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().map(t => t.label))).toEqual(['B']);
         await expect(page.locator('#tagsTabContent')).toBeHidden();
         await expect(page.locator(`#video-container-${id}`)).toHaveClass(/camera-fullscreen/);
-        await expect(page.locator('.timeshift-tags')).toBeVisible();
+        await expect(page.locator(`#video-container-${id} .timeshift-tags`)).toBeVisible();
 
         // Rewound: a tag is for the moment shown, not the live one. Its marker
         // on the bar jumps to the start of the tag. Firefox records too few
@@ -659,7 +659,7 @@ test.describe('Camera video fullscreen', () => {
         await record.click();
         await expect(record).toContainText('Record');
         await expect(title.locator('.timeshift-rec-text')).toBeHidden();
-        await expect(page.locator('.timeshift-tags')).toBeHidden();
+        await expect(page.locator(`#video-container-${id} .timeshift-tags`)).toBeHidden();
 
         // Hidden with the controls; the name stays
         await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls());

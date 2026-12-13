@@ -54,7 +54,8 @@ class EditorUI {
         this.playBtn.addEventListener('click', () => this.togglePlay());
         document.getElementById('editorBack').addEventListener('click', () => this.step(-1));
         document.getElementById('editorForward').addEventListener('click', () => this.step(1));
-        document.getElementById('editorExport').addEventListener('click', () => this.exportVideo());
+        this.exportDialog = new ExportDialog(this);
+        document.getElementById('editorExport').addEventListener('click', () => this.exportDialog.open());
         document.getElementById('editorExportFrame').addEventListener('click', () => this.exportFrame());
         document.getElementById('editorExportCancel').addEventListener('click', () => this.exporter.cancel());
         // Jump to a drawing
@@ -384,9 +385,10 @@ class EditorUI {
     /**
      * Open a video in the Editor, in fullscreen, from a list (`tab`, e.g.
      * 'tags'). When the Editor's fullscreen ends, the app goes back there.
+     * `view`: 'editor' (QuickEdit) or 'studio'.
      */
-    async openFrom(item, tab, then = null) {
-        await this.open(item);
+    async openFrom(item, tab, then = null, view = 'editor') {
+        await this.open(item, { tab: view });
         this.returnTab = tab;
         this.returnThen = then; // after going back, e.g. into the camera fullscreen
         await this.toggleFullscreen();
@@ -784,7 +786,8 @@ class EditorUI {
         if (playing) this.togglePlay();
     }
 
-    updateControls() {
+    /** `tick`: called on a screen frame while playing. Only the time moved on. */
+    updateControls(tick = false) {
         if (!this.player) return; // e.g. a late event from a closed video
         const active = this.runner ? this.runner.active : false;
         const duration = this.totalTime();
@@ -825,14 +828,14 @@ class EditorUI {
         if (active && !this.tickFrame) {
             const tick = () => {
                 this.tickFrame = null;
-                if (this.runner && this.runner.active) this.updateControls();
+                if (this.runner && this.runner.active) this.updateControls(true);
             };
             this.tickFrame = requestAnimationFrame(tick);
         }
         this.renderDrawingOff();
         this.renderMarkers();
         this.board.render();
-        this.analysis.update();
+        this.analysis.update(tick);
     }
 
     /** QuickEdit: "Disable" is for the drawing where the video stands. */
@@ -844,7 +847,7 @@ class EditorUI {
         this.drawingOffBtn.title = drawing ? 'This drawing off or on' : 'No drawing here: go to one first';
     }
 
-    /** QuickEdit, the menu of the "…" button: Player Detection, and the duration of the drawing here. */
+    /** QuickEdit, the menu of the "…" button: Player Detection, the duration of the drawing here, and the export. */
     openDrawingMenu() {
         const { detection, board } = this;
         const players = document.createElement('label');
@@ -856,7 +859,12 @@ class EditorUI {
         toggle.before(detection.progress);
         const drawing = board.drawingAt(this.player.time);
         const { left, bottom } = this.drawingMoreBtn.getBoundingClientRect();
-        ContextMenu.open([players, detection.info, ...(drawing ? [this.durationRow(drawing)] : [])], left, bottom + 4);
+        ContextMenu.open([
+            players,
+            detection.info,
+            ...(drawing ? [this.durationRow(drawing)] : []),
+            { icon: 'movie', text: 'Export video ...', run: () => this.exportDialog.open() }
+        ], left, bottom + 4);
     }
 
     /** − duration + */
@@ -1063,30 +1071,22 @@ class EditorUI {
         return a.download;
     }
 
-    /** Record the video with its drawings, then download it. */
-    async exportVideo() {
+    /** Record the video with its drawings. Returns the new video, or null (cancelled, failed). */
+    async exportVideo(format) {
         this.pause();
         const overlay = document.getElementById('editorExportOverlay');
         const progress = document.getElementById('editorExportProgress');
+        progress.textContent = '0%';
         overlay.classList.remove('hidden');
         this.exporter = new EditorExport(this, (part) => {
             progress.textContent = `${Math.round(part * 100)}%`;
-        });
+        }, format);
         try {
-            const blob = await this.exporter.run();
-            if (blob) {
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
-                a.download = `${this.item.filename}-analysis.webm`;
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-                this.app.showToast(`Exported ${a.download}`);
-            }
+            return await this.exporter.run();
         } catch (error) {
             console.error('Export failed:', error);
             this.app.showToast(`Export failed: ${error.message}`);
+            return null;
         } finally {
             overlay.classList.add('hidden');
             this.exporter = null;
@@ -1266,7 +1266,7 @@ class VideoEditorPlayer {
 
     play() {
         this.pendingSeek = null;
-        this.video.play();
+        this.video.play().catch(() => {}); // not allowed, or closed while it starts
     }
     pause() {
         this.pendingSeek = null;

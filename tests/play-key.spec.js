@@ -106,36 +106,23 @@ test.describe('Space: play / pause', () => {
         await expect.poll(() => active(page)).toBe(true);
     });
 
-    test('video player: MJPEG', async ({ page }) => {
+    test('video player: plays and pauses; nothing while it loads', async ({ page }) => {
         await open(page, null);
-        const button = page.locator('#mjpegPlayPause');
-        const before = await button.getAttribute('title');
+        const button = page.locator('.fsc-play');
+        await expect(button).toHaveAttribute('title', 'Pause');
         await page.keyboard.press('Space');
-        await expect(button).not.toHaveAttribute('title', before);
+        await expect(button).toHaveAttribute('title', 'Play');
         await page.keyboard.press('Space');
-        await expect(button).toHaveAttribute('title', before);
-    });
-
-    test('video player: video, and none while it loads', async ({ page }) => {
-        const calls = await page.evaluate(async () => {
+        await expect(button).toHaveAttribute('title', 'Pause');
+        const unused = await page.evaluate(() => {
             const app = window.sportsDashcamApp;
-            const space = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
-            const content = document.querySelector('.video-player-content');
-            content.innerHTML = '<video id="videoPlayer"></video>';
-            app.videoPlayerDialog.classList.add('active');
-            const video = document.getElementById('videoPlayer');
-            const list = [];
-            let paused = true;
-            Object.defineProperty(video, 'paused', { get: () => paused });
-            video.play = () => { list.push('play'); paused = false; return Promise.reject(new Error('stopped')); };
-            video.pause = () => { list.push('pause'); paused = true; };
-            space();
-            space();
-            content.innerHTML = '';
-            list.push(space()); // not used: true
-            return list;
+            const controls = app.playerControls;
+            app.playerControls = null; // still loading
+            const result = document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+            app.playerControls = controls;
+            return result;
         });
-        expect(calls).toEqual(['play', 'pause', true]);
+        expect(unused).toBe(true);
     });
 
     test('camera in fullscreen: not when Space is the key of a tag; not while locked or while a key is picked', async ({ page }) => {

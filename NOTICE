@@ -6,3 +6,7 @@ This project is under the MIT License (see the LICENSE file).
 The license says: every copy, and every larger part of the code, must
 include the copyright notice above and the text of the license.
 So the name of the author must stay, also in changed versions.
+
+Fonts in css/fonts, each with its license text next to it:
+- Inter, Copyright (c) The Inter Project Authors, SIL Open Font License 1.1
+- Material Icons, Copyright Google LLC, Apache License 2.0
