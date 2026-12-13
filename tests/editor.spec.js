@@ -1141,6 +1141,22 @@ test.describe('Editor tools and keys', () => {
         await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('open_in_full'); // maximize
     });
 
+    test('openFrom clears returnTab and returnThen if fullscreen is not allowed', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const ed = app.editorUI;
+            const orig = ed.main.requestFullscreen;
+            ed.main.requestFullscreen = () => Promise.reject(new Error('not allowed'));
+            try {
+                await ed.openFrom(ed.item, 'tags', () => {});
+                return { returnTab: ed.returnTab, returnThen: ed.returnThen };
+            } finally {
+                ed.main.requestFullscreen = orig;
+            }
+        });
+        expect(result).toEqual({ returnTab: null, returnThen: null });
+    });
+
     test('fullscreen button on the picture: only the video; a tap or Space plays and pauses, no drawing', async ({ page }) => {
         // A drawing to keep, and the Line tool: a tap must not draw
         await page.keyboard.press('l');
