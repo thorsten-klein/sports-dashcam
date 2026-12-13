@@ -38,6 +38,15 @@ async function addMjpeg(page) {
 const toggle = (page, id) => page.evaluate((i) => window.sportsDashcamApp.recordingController.toggleRecording(i), id);
 const join = (page, id) => page.evaluate((i) => window.sportsDashcamApp.recordingController.joinSoFar(i), id);
 const video = (page) => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()[0]);
+// Join until something new is joined: it needs a new key frame, and a busy machine is slow.
+// Returns how far it is joined.
+const joinMore = async (page, id, after = 0) => {
+    await expect.poll(async () => {
+        await join(page, id);
+        return (await video(page)).joinedUpTo || 0;
+    }, { timeout: 10000 }).toBeGreaterThan(after);
+    return (await video(page)).joinedUpTo;
+};
 const stored = (page) => page.evaluate(async () => {
     const v = window.sportsDashcamApp.fullVideoManager.getAllFullVideos()[0];
     const clip = await window.sportsDashcamApp.cacheManager.getClip(v.sessionId);
@@ -82,16 +91,12 @@ test.describe('Join the full video while recording', () => {
         expect((await video(page)).joinedUpTo).toBeUndefined();
 
         await page.waitForTimeout(2500);
-        await join(page, id);
-        const first = (await video(page)).joinedUpTo;
-        expect(first).toBeGreaterThan(0);
+        const first = await joinMore(page, id);
         const part = await stored(page);
         expect(part.duration).toBeGreaterThan(0.8);
 
         await page.waitForTimeout(2000);
-        await join(page, id);
-        const second = (await video(page)).joinedUpTo;
-        expect(second).toBeGreaterThan(first);
+        await joinMore(page, id, first);
         expect((await stored(page)).duration).toBeGreaterThan(part.duration);
 
         await page.waitForTimeout(1500);
@@ -128,7 +133,7 @@ test.describe('Join the full video while recording', () => {
         const id = await addDemo(page);
         await toggle(page, id);
         await page.waitForTimeout(2500);
-        await join(page, id);
+        await joinMore(page, id);
         const part = await stored(page);
         await page.waitForTimeout(2000);
         // The page dies while recording: open it again
@@ -144,7 +149,7 @@ test.describe('Join the full video while recording', () => {
         const again = await addDemo(page);
         await toggle(page, again);
         await page.waitForTimeout(2500);
-        await join(page, again);
+        await joinMore(page, again);
         const kept = await stored(page);
         await page.evaluate(async (i) => {
             const app = window.sportsDashcamApp;

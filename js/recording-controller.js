@@ -119,6 +119,7 @@ class RecordingController {
             const info = recorder && recorder.videoInfo ? recorder.videoInfo() : {};
             const saved = manager.updateInProgressToCompleted(video.id, { ...info, ...result });
             ui.updateFullVideoItem(saved);
+            if (!saved.thumbnail) this.app.tagUI.fillThumbnails(); // the app may be back from the background by now
             await this.saveToFolder(saved);
         } else {
             ui.updateFullVideoItem(manager.markLost(video.id));
