@@ -1,7 +1,7 @@
 /**
  * AnalysisAdjust - the "Adjust" dialog of the Studio, with the picture.
  * A phase: its begin and end. An event: its time (the mark), and the begin and
- * end of the scene around it. A freeze moment: its time. A change of players or the end of a phase: its time.
+ * end of the scene around it. A drawing: its time. A change of players or the end of a phase: its time.
  *
  * The picture is a copy of the Studio's player, so there is only one video.
  * Nothing is changed before Save (then it is one step for Undo).
@@ -56,9 +56,11 @@ class AnalysisAdjust {
     get isOpen() { return this.dialog.classList.contains('active'); }
     get player() { return this.ui.editor.player; }
 
-    /** `item`: { eventId }, { teamId, time } or { freeze: time }, like AnalysisUI.selected. */
-    open(item) {
+    /** `item`: { eventId }, { teamId, time } or { drawing: time }, like AnalysisUI.selected. */
+    async open(item) {
         const { editor, analysis } = this.ui;
+        const drawing = item.drawing !== undefined && editor.board.drawings.find(f => f.time === item.drawing);
+        if (drawing && !(await editor.mayMove(drawing, { title: 'Adjust drawing', action: 'Changing its time', ok: 'Continue' }))) return;
         const { duration } = this.player;
         this.item = item;
         this.back = this.player.time; // Cancel goes back there
@@ -81,11 +83,11 @@ class AnalysisAdjust {
             Object.assign(this, analysis.secondsAround(scene.event, this.ui.defaults()));
             this.mark = scene.start;
             hint = 'The scene moves along with the time of the event.';
-        } else if (item.freeze !== undefined) {
-            this.point = editor.drawing.freezes.find(f => f.time === item.freeze);
-            this.mark = item.freeze;
-            title = 'Freeze moment';
-            hint = 'Its drawings move along. It stays between the freeze moments before and after it.';
+        } else if (item.drawing !== undefined) {
+            this.point = drawing;
+            this.mark = item.drawing;
+            title = 'Drawing';
+            hint = 'Its shapes move along. It stays between the drawings before and after it.';
         } else {
             this.point = item.eventId ? analysis.event(item.eventId) : analysis.lineupAt(item.teamId, item.time);
             this.mark = this.point.time;
@@ -122,7 +124,7 @@ class AnalysisAdjust {
     limits(side) {
         const { analysis } = this.ui;
         const { duration } = this.player;
-        if (this.item.freeze !== undefined) return this.ui.editor.drawing.freezeLimits(this.point, duration - this.player.frame); // the last picture
+        if (this.item.drawing !== undefined) return this.ui.editor.board.drawingLimits(this.point, duration - this.player.frame); // the last picture
         if (this.kind === 'point') return analysis.pointLimits(this.point, duration);
         if (side === 'mark') return { min: 0, max: duration };
         const limits = analysis.sceneLimits(this.item.eventId, duration, this.mark)[side];
@@ -226,9 +228,9 @@ class AnalysisAdjust {
         this.close();
         const { item, begin, end, mark } = this;
         const changed = !AnalysisAdjust.SIDES[this.kind].every(side => this.unchanged(side));
-        if (item.freeze !== undefined) {
-            if (changed) this.ui.editor.drawing.moveFreeze(this.point, mark);
-            this.ui.editor.openFreeze(this.point);
+        if (item.drawing !== undefined) {
+            if (changed) this.ui.editor.board.moveDrawing(this.point, mark); // open() has asked
+            this.ui.editor.openDrawing(this.point);
             return;
         }
         if (changed) {

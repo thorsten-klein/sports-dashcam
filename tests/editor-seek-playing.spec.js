@@ -37,7 +37,7 @@ test.describe('Editor: jump while playing', () => {
             await app.cacheManager.storeClip('clip_sk', 'cam1', frames, { type: 'mjpeg-sequence', frameCount: 40, duration: 8 });
             const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Seek', clipId: 'clip_sk', label: 'A', isMjpeg: true, frameCount: 40, duration: 8 });
             await app.editorUI.open(tag);
-            app.editorUI.drawing.addFreeze(6);
+            app.editorUI.board.addDrawing(6);
             app.editorUI.renderMarkers();
         });
         await page.locator('#editorTab').click();
@@ -62,8 +62,8 @@ test.describe('Editor: jump while playing', () => {
         expect(await state(page)).toEqual({ playing: false, time: 3 });
     });
 
-    test('Play starts where the video stands, also with a freeze shortly before', async ({ page }) => {
-        await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.addFreeze(3));
+    test('Play starts where the video stands, also with a drawing shortly before', async ({ page }) => {
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.board.addDrawing(3));
         const play = (time) => page.evaluate((time) => {
             const ui = window.sportsDashcamApp.editorUI;
             ui.seek(time);
@@ -81,11 +81,11 @@ test.describe('Editor: jump while playing', () => {
         await page.locator('#editorPlay').click();
     });
 
-    test('a freeze on the first frame is held on Play, also when Play starts over at the end', async ({ page }) => {
+    test('a drawing on the first frame is held on Play, also when Play starts over at the end', async ({ page }) => {
         await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI;
-            const freeze = ui.drawing.addFreeze(0);
-            ui.drawing.setFreezeDuration(freeze || ui.drawing.freezes[0], 1);
+            const drawing = ui.board.addDrawing(0);
+            ui.board.setDrawingDuration(drawing || ui.board.drawings[0], 1);
         });
         const holding = () => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.holding !== null);
         await page.locator('#editorSeek').fill('0');
@@ -106,7 +106,7 @@ test.describe('Editor: jump while playing', () => {
         await page.locator('#editorPlay').click();
     });
 
-    test('progress bar while playing: at a freeze end it is not held again; at its start it is', async ({ page }) => {
+    test('progress bar while playing: at a drawing end it is not held again; at its start it is', async ({ page }) => {
         await page.locator('#editorPlay').click();
         await expect.poll(async () => (await state(page)).playing).toBe(true);
         await page.locator('#editorSeek').fill('6'); // the freeze at 6 starts here on the bar
@@ -142,50 +142,79 @@ test.describe('Editor: jump while playing', () => {
         await page.locator('#closeEditorField').click();
     });
 
-    test('a freeze moment is a bar over its time; easy to touch; at least 14 px wide', async ({ page }) => {
+    test('a drawing is a circle and a bar over its time; easy to touch, also a short one', async ({ page }) => {
         const mark = page.locator('#editorMarkers .editor-marker');
         const bar = await page.locator('#editorSeek').boundingBox();
         let box = await mark.boundingBox();
         // 8 s video + a freeze at 6 (default time): from 6 to 6 + its time on the bar
-        const hold = await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.freezeDuration(window.sportsDashcamApp.editorUI.drawing.freezes[0]));
+        const hold = await page.evaluate(() => window.sportsDashcamApp.editorUI.board.drawingDuration(window.sportsDashcamApp.editorUI.board.drawings[0]));
         expect(Math.abs(box.x - (bar.x + bar.width * 6 / (8 + hold)))).toBeLessThan(12);
         expect(Math.abs(box.width - bar.width * hold / (8 + hold))).toBeLessThan(12);
         expect(box.height).toBeGreaterThanOrEqual(8);
         // Right on the track (12 px, after 20 px of clear touch area): no gap, no overlap
         expect(bar.height).toBe(46);
         expect(Math.abs(box.y + box.height - (bar.y + 20))).toBeLessThanOrEqual(1);
-        // A small diamond above its start
-        const diamond = await mark.evaluate(el => { const s = getComputedStyle(el, '::before'); return { content: s.content, transform: s.transform, left: s.left }; });
-        expect(diamond.content).not.toBe('none');
-        expect(diamond.transform).not.toBe('none'); // turned 45°
-        expect(diamond.left).toBe('-7px');
+        // Half transparent, with a full circle at its start
+        await expect(mark).toHaveCSS('background-color', 'rgba(255, 235, 59, 0.5)');
+        expect(await mark.evaluate(el => {
+            const s = getComputedStyle(el, '::before');
+            return [s.borderRadius, s.backgroundColor, s.left, s.width];
+        })).toEqual(['50%', 'rgb(255, 235, 59)', '-6px', '12px']);
         // 10 px above it: still the marker (its touch area)
         const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
         expect(await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y).closest('.editor-marker')), { x: center.x, y: center.y - 10 })).toBe(true);
         await page.mouse.click(center.x, center.y - 10);
         await expect.poll(async () => (await state(page)).time).toBe(6);
 
-        // A short freeze in a long video: still 14 px
+        // A short freeze in a long video: a thin bar, and the circle to touch
         await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI;
-            ui.drawing.setFreezeDuration(ui.drawing.freezes[0], 0.5);
+            ui.board.setDrawingDuration(ui.board.drawings[0], 0.5);
             ui.player.knownDuration = 900; // as if 15 min
             Object.defineProperty(ui.player, 'duration', { get: () => 900, configurable: true });
             ui.renderMarkers();
         });
         box = await mark.boundingBox();
-        expect(box.width).toBeGreaterThanOrEqual(14);
-        expect(box.width).toBeLessThan(16);
+        expect(box.width).toBeLessThan(2);
+        expect(await mark.evaluate(el => {
+            const b = el.getBoundingClientRect();
+            return document.elementFromPoint(b.left - 4, b.bottom - 5) === el;
+        })).toBe(true);
     });
 
-    test('the time runs on during a freeze; the total includes the freezes', async ({ page }) => {
+    test('drawings overlap: the circles are above all bars; Freeze off goes on through the freeze of another one', async ({ page }) => {
+        const spans = await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI;
+            const { board } = ui;
+            const add = (time, seconds, freeze) => {
+                const drawing = board.addDrawing(time);
+                board.setDrawingDuration(drawing, seconds);
+                board.setFreeze(drawing, freeze);
+            };
+            board.removeDrawing(board.drawings[0]);
+            add(1, 4, false);
+            add(2, 2, true);
+            add(3, 20, false); // longer than the video
+            ui.seek(0);
+            // 8 s and a freeze of 2 s
+            return board.drawings.map(d => Object.values(ui.drawingSpan(d)).map(v => Math.round(parseFloat(v))));
+        });
+        expect(spans).toEqual([[10, 60], [20, 20], [50, 50]]);
+        // Each circle can be clicked
+        expect(await page.locator('#editorMarkers .editor-marker').evaluateAll(marks => marks.map(el => {
+            const b = el.getBoundingClientRect();
+            return [-3, 3].every(x => document.elementFromPoint(b.left + x, b.bottom - 6) === el);
+        }))).toEqual([true, true, true]);
+    });
+
+    test('the time runs on during a drawing; the total includes the drawings', async ({ page }) => {
         const label = page.locator('#editorTime');
         const seekMax = () => page.evaluate(() => Number(document.getElementById('editorSeek').max));
         await expect(label).toContainText('/ 0:08.00'); // video duration (matches list times)
         expect(await seekMax()).toBe(10); // 8 s + 2 s freeze on the timeline bar
         await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI;
-            ui.drawing.setFreezeDuration(ui.drawing.freezes[0], 3); // 3 s from here on
+            ui.board.setDrawingDuration(ui.board.drawings[0], 3); // 3 s from here on
         });
         expect(await seekMax()).toBe(11);
         const shown = () => page.evaluate(() => window.sportsDashcamApp.editorUI.shownTime());
@@ -216,11 +245,11 @@ test.describe('Editor: jump while playing', () => {
         expect(await at(9)).toEqual({ time: 6, inFreeze: true, into: 3 }); // its end: done
     });
 
-    test('dragging the bar: the picture follows, the slider stays inside a freeze, then only the rest is held', async ({ page }) => {
+    test('dragging the bar: the picture follows, the slider stays inside a drawing, then only the rest is held', async ({ page }) => {
         const ui = 'window.sportsDashcamApp.editorUI';
         const bar = page.locator('#editorSeek');
         await page.locator('#editorPlay').click();
-        await page.evaluate(`${ui}.drawing.setFreezeDuration(${ui}.drawing.freezes[0], 3)`); // 8 s + 3 s
+        await page.evaluate(`${ui}.board.setDrawingDuration(${ui}.board.drawings[0], 3)`); // 8 s + 3 s
         const box = await bar.boundingBox();
         const x = (s) => box.x + box.width * s / 11; // 11 s on the bar
         const y = box.y + box.height / 2;
@@ -230,7 +259,7 @@ test.describe('Editor: jump while playing', () => {
         // Before the freeze: the picture shows that moment
         await page.mouse.move(x(4), y, { steps: 4 });
         await expect.poll(() => page.evaluate(`${ui}.player.time`)).toBeCloseTo(4, 0);
-        // Inside the freeze (6..9 on the bar): the slider stays there, the picture is the freeze moment
+        // Inside the freeze (6..9 on the bar): the slider stays there, the picture is the drawing
         await page.mouse.move(x(7.5), y, { steps: 4 });
         await expect.poll(() => page.evaluate(`${ui}.player.time`)).toBe(6);
         const inside = Number(await bar.inputValue());
@@ -257,10 +286,10 @@ test.describe('Editor: jump while playing', () => {
         await page.locator('#editorPlay').click();
     });
 
-    test('after a freeze the bar runs on evenly, also before the video moves again', async ({ page }) => {
+    test('after a drawing the bar runs on evenly, also before the video moves again', async ({ page }) => {
         await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI;
-            ui.drawing.setFreezeDuration(ui.drawing.freezes[0], 0.5);
+            ui.board.setDrawingDuration(ui.board.drawings[0], 0.5);
             ui.seek(6);
         });
         await page.locator('#editorPlay').click();
@@ -402,13 +431,13 @@ test.describe('Editor: jump while playing', () => {
         expect(await page.evaluate(() => getSelection().toString())).toBe('');
     });
 
-    test('Jump to shows each freeze at its time on the progress bar', async ({ page }) => {
+    test('Jump to shows each drawing at its time on the progress bar', async ({ page }) => {
         const ui = 'window.sportsDashcamApp.editorUI';
         // A second freeze at 7: its list time matches the video clock, while the bar includes the first freeze
-        await page.evaluate(`${ui}.drawing.addFreeze(7)`);
-        const first = await page.evaluate(`${ui}.drawing.freezeDuration(${ui}.drawing.freezes[0])`);
+        await page.evaluate(`${ui}.board.addDrawing(7)`);
+        const first = await page.evaluate(`${ui}.board.drawingDuration(${ui}.board.drawings[0])`);
         await menu(page, 'Jump to');
-        const times = page.locator('#editorJumpDialog .editor-freeze-time');
+        const times = page.locator('#editorJumpDialog .editor-drawing-time');
         await expect(times).toHaveText(['0:06.00', '0:07.00']);
         // Click: the time label matches the list time, and the bar sits after the first freeze
         await times.nth(1).click();
@@ -418,7 +447,7 @@ test.describe('Editor: jump while playing', () => {
         expect(await page.locator('#editorMarkers .editor-marker').nth(1).getAttribute('title')).toContain('0:07.00');
     });
 
-    test('pause in a freeze: the time stays; Play holds only the rest', async ({ page }) => {
+    test('pause in a drawing: the time stays; Play holds only the rest', async ({ page }) => {
         const ui = 'window.sportsDashcamApp.editorUI';
         await page.evaluate(`${ui}.seek(6)`);
         await page.locator('#editorPlay').click();
@@ -460,17 +489,17 @@ test.describe('Editor: jump while playing', () => {
         expect(await page.evaluate(`${ui}.player.time`)).toBeGreaterThan(7);
     });
 
-    test('freeze moments off: it plays through; kept after a reload', async ({ page }) => {
+    test('drawings off: it plays through; kept after a reload', async ({ page }) => {
         const ui = 'window.sportsDashcamApp.editorUI';
-        const button = page.locator('#editorFreezes');
+        const button = page.locator('#editorDrawings');
         const marker = page.locator('#editorMarkers .editor-marker');
         const picture = () => page.evaluate(() => {
             const c = document.getElementById('editorCanvas');
             return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v > 0);
         });
         await page.evaluate(() => {
-            const d = window.sportsDashcamApp.editorUI.drawing;
-            d.change(() => d.drawings.push({ id: 'x', tool: 'line', time: 6, color: '#FFFFFF', width: 4, points: [[0.2, 0.2], [0.8, 0.8]] }));
+            const d = window.sportsDashcamApp.editorUI.board;
+            d.change(() => d.shapes.push({ id: 'x', tool: 'line', time: 6, color: '#FFFFFF', width: 4, points: [[0.2, 0.2], [0.8, 0.8]] }));
         });
         // Left of the loop button, on at first
         expect(await button.evaluate(b => b.nextElementSibling.id)).toBe('editorLoop');
@@ -479,14 +508,14 @@ test.describe('Editor: jump while playing', () => {
         expect(total).toBeGreaterThan(8);
         await button.click();
         await expect(button).not.toHaveClass(/active/);
-        await expect(button).toHaveAttribute('title', /^Freeze moments off/);
+        await expect(button).toHaveAttribute('title', /^Drawings off/);
         // Its time does not count. It is kept: a faint mark, and in the export
         expect(await page.evaluate(`${ui}.totalTime()`)).toBe(8);
         await expect(page.locator('#editorTime')).toContainText('0:08.00');
         await expect(marker).toHaveCount(1);
         await expect(marker).toHaveClass(/off/);
-        await expect(marker).toHaveCSS('opacity', '0.4');
-        expect(await page.evaluate(`${ui}.drawing.effectiveFreezes().length`)).toBe(1);
+        expect(await marker.evaluate(el => getComputedStyle(el, '::before').opacity)).toBe('0.4');
+        expect(await page.evaluate(`${ui}.board.effectiveFreezes().length`)).toBe(1);
         // It plays through, and the drawing does not flash
         await page.evaluate(`${ui}.seek(6)`);
         await expect.poll(picture).toBe(true);
@@ -509,18 +538,18 @@ test.describe('Editor: jump while playing', () => {
         await page.waitForFunction(() => window.sportsDashcamApp);
         await page.evaluate(() => window.sportsDashcamApp.ready);
         await expect(button).toHaveAttribute('aria-pressed', 'false');
-        await page.evaluate(`${ui}.close(); ${ui}.setFreezes(true)`);
+        await page.evaluate(`${ui}.close(); ${ui}.setDrawingsOn(true)`);
         await expect(button).toHaveAttribute('aria-pressed', 'true');
     });
 
-    test('one freeze moment off: no stop there; held now: it plays on', async ({ page }) => {
+    test('one drawing off: no stop there; held now: it plays on', async ({ page }) => {
         const ui = 'window.sportsDashcamApp.editorUI';
-        await page.evaluate(`${ui}.drawing.addFreeze(2)`);
+        await page.evaluate(`${ui}.board.addDrawing(2)`);
         const both = await page.evaluate(`${ui}.totalTime()`);
         await page.evaluate(`${ui}.seek(6)`);
         await page.locator('#editorPlay').click();
         await expect.poll(() => page.evaluate(`${ui}.runner.holding !== null`)).toBe(true);
-        await page.evaluate(`${ui}.setFreezeOff(${ui}.drawing.freezes[1], true)`);
+        await page.evaluate(`${ui}.setDrawingOff(${ui}.board.drawings[1], true)`);
         await expect.poll(() => page.evaluate(`${ui}.player.time`), { timeout: 1500 }).toBeGreaterThan(6.3);
         await page.locator('#editorPlay').click();
         expect(await page.evaluate(`${ui}.totalTime()`)).toBe(both - 2);
@@ -538,15 +567,15 @@ test.describe('Editor: jump while playing', () => {
         await expect.poll(() => page.evaluate(`${ui}.runner.holding !== null`)).toBe(true);
         await page.locator('#editorPlay').click();
         // Saved; on again
-        expect(await page.evaluate(`JSON.parse(${ui}.drawing.snapshot()).freezes.map(f => Boolean(f.off))`)).toEqual([false, true]);
-        await page.evaluate(`${ui}.setFreezeOff(${ui}.drawing.freezes[1], false)`);
+        expect(await page.evaluate(`JSON.parse(${ui}.board.snapshot()).drawings.map(f => Boolean(f.off))`)).toEqual([false, true]);
+        await page.evaluate(`${ui}.setDrawingOff(${ui}.board.drawings[1], false)`);
         expect(await page.evaluate(`${ui}.totalTime()`)).toBe(both);
     });
 
-    test('speed 2x: a freeze also stands still only half as long', async ({ page }) => {
+    test('speed 2x: a drawing also stands still only half as long', async ({ page }) => {
         await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI;
-            ui.drawing.setFreezeDuration(ui.drawing.freezes[0], 2);
+            ui.board.setDrawingDuration(ui.board.drawings[0], 2);
             ui.seek(6);
         });
         await setSpeed(page, '2');

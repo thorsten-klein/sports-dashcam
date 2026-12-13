@@ -33,15 +33,25 @@ const DevLog = {
         window.addEventListener('unhandledrejection', (e) => this.add('error', ['Unhandled:', e.reason]));
     },
 
-    /** One line: time, level, the text of each argument. */
+    /** One line: date, time, level, the text of each argument. */
     add(level, args) {
-        const time = new Date().toTimeString().slice(0, 8);
-        const text = args.map(a => DevLog.describe(a)).filter(Boolean).join(' ');
-        this.lines.push(`${time} ${level === 'error' ? 'ERROR' : 'WARN'} ${text}`);
+        const text = `${level === 'error' ? 'ERROR' : 'WARN'} ${args.map(a => DevLog.describe(a)).filter(Boolean).join(' ')}`;
+        // The same again (e.g. each try to connect): one line, with a number
+        if (text === this.lastText) this.lines.pop();
+        this.repeats = text === this.lastText ? this.repeats + 1 : 1;
+        this.lastText = text;
+        this.lines.push(`${this.stamp()} ${text}${this.repeats > 1 ? ` (×${this.repeats})` : ''}`);
         if (this.lines.length > this.MAX) this.lines.shift();
         this.save();
         this.render();
         this.listeners.forEach(fn => fn());
+    },
+
+    /** Date and time now, like "2026-12-13 17:53:22". */
+    stamp() {
+        const now = new Date();
+        const two = (n) => String(n).padStart(2, '0');
+        return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${now.toTimeString().slice(0, 8)}`;
     },
 
     describe(value) {
@@ -64,6 +74,7 @@ const DevLog = {
 
     clear() {
         this.lines = [];
+        this.lastText = null;
         this.save();
         this.render();
         this.listeners.forEach(fn => fn());
@@ -78,8 +89,7 @@ const DevLog = {
             this.lines = [];
         }
         if (this.lines.length) {
-            const now = new Date();
-            this.lines.push(`--- Page loaded ${now.toDateString()} ${now.toTimeString().slice(0, 8)} ---`);
+            this.lines.push(`--- Page loaded ${this.stamp()} ---`);
         }
     },
 

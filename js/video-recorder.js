@@ -7,6 +7,9 @@
  *   _storeClip(chunks, clipId, startTime, endTime)          — assemble + store clip
  */
 class BaseRecorder {
+    static NO_DATA = 'No recording data available';
+    static FLUSH_MS = 15000; // wait this long for the last data
+
     constructor(videoElement, cameraId, settings, cacheManager) {
         this.videoElement = videoElement;
         this.cameraId = cameraId;
@@ -23,6 +26,7 @@ class BaseRecorder {
         this.written = Promise.resolve(); // all stores so far are done
         this.stopped = Promise.resolve(); // the recorder gave its last data
         this.startedAt = null;
+        this.lastDataAt = null; // when the last video was stored
     }
 
     /** ms between key frames (Settings → Developer), default 1 s. */
@@ -71,14 +75,26 @@ class BaseRecorder {
         ctx.drawImage(this.videoElement, -sourceWidth / 2, -sourceHeight / 2, sourceWidth, sourceHeight);
     }
 
-    async createFullVideo(sessionId, startTime) {
+    /**
+     * Wait until all video of a stopped recorder is stored. Not for ever:
+     * without a connection the last data may never come.
+     */
+    static async flushed(recorder) {
+        let timer;
+        const late = new Promise(resolve => { timer = setTimeout(() => resolve('late'), BaseRecorder.FLUSH_MS); });
+        const done = Promise.resolve(recorder.stopped).then(() => recorder.written);
+        if (await Promise.race([done, late]) === 'late') console.warn('The recorder did not finish; its last moment may be missing');
+        clearTimeout(timer);
+    }
+
+    /** `onProgress` gets how much is done: 0 to 1. */
+    async createFullVideo(sessionId, startTime, onProgress) {
         const endTime = Date.now();
         try {
-            await this.stopped;
-            await this.written;
+            await BaseRecorder.flushed(this);
             const chunks = await this.cacheManager.getRecordingChunks(this.cameraId, startTime, endTime);
-            if (chunks.length === 0) return { success: false, error: 'No recording data available' };
-            return await this._storeFullVideo(chunks, sessionId, startTime, endTime);
+            if (chunks.length === 0) return { success: false, error: BaseRecorder.NO_DATA };
+            return await this._storeFullVideo(chunks, sessionId, startTime, endTime, onProgress);
         } catch (error) {
             console.error('Error creating full video:', error);
             return { success: false, error: error.message };
@@ -229,6 +245,7 @@ class VideoRecorder extends BaseRecorder {
 
     /** Store the next part of the recording as pieces. */
     async _write(take, blob) {
+        this.lastDataAt = Date.now();
         const store = (data, timestamp, extra) => this.cacheManager.storeRecordingChunk(this.cameraId, data, Math.round(timestamp), 'video-piece', {
             stream: take.id, t0: take.start, mimeType: take.mimeType, ...extra
         });
@@ -442,7 +459,7 @@ class VideoRecorder extends BaseRecorder {
      * Each recording starts at a piece with a key frame and the file start.
      * The joining runs in a worker.
      */
-    static async buildVideo(pieces) {
+    static async buildVideo(pieces, onProgress) {
         const files = [];
         let file = null;
         for (const piece of pieces) {
@@ -453,9 +470,9 @@ class VideoRecorder extends BaseRecorder {
             }
             file.parts.push(piece.data);
         }
-        if (files.length === 0) throw new Error('No recording data available');
+        if (files.length === 0) throw new Error(BaseRecorder.NO_DATA);
         const type = pieces[0].mimeType;
-        return MediaWorkers.run('join', { blobs: files.map(f => new Blob(f.parts, { type })), type });
+        return MediaWorkers.run('join', { blobs: files.map(f => new Blob(f.parts, { type })), type }, { onProgress });
     }
 
     /** Clips start at the last key frame before `time`, but not before this recording. */
@@ -477,8 +494,8 @@ class VideoRecorder extends BaseRecorder {
         return { width: width || null, height: height || null, frameRate: frameRate && Math.round(frameRate) };
     }
 
-    async _storeFullVideo(chunks, sessionId, startTime, endTime) {
-        const combinedBlob = await VideoRecorder.buildVideo(chunks);
+    async _storeFullVideo(chunks, sessionId, startTime, endTime, onProgress) {
+        const combinedBlob = await VideoRecorder.buildVideo(chunks, onProgress);
         const duration = (endTime - startTime) / 1000;
         const thumbnail = await this.generateThumbnail(combinedBlob);
         await this.cacheManager.storeClip(sessionId, this.cameraId, combinedBlob, {
@@ -533,6 +550,7 @@ class MjpegRecorder extends BaseRecorder {
                 if (frameData) {
                     await this.cacheManager.storeRecordingChunk(this.cameraId, frameData, timestamp, 'mjpeg-frame');
                 }
+                this.lastDataAt = timestamp;
                 this.segments.push({ timestamp, duration: this.captureInterval / 1000, mjpeg: true });
                 if (this.segments.length > this.maxSegments) this.segments.shift();
             } catch (error) {

@@ -87,6 +87,7 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
       // 1. EditorDrawing.save and readAll error handling
       const container = document.createElement('div');
       const canvas = document.createElement('canvas');
+      container.detection = { follow() {} };
       const mockDrawing = new EditorDrawing(container, canvas, 'video1', () => {});
       const origSetItem = localStorage.setItem.bind(localStorage);
       localStorage.setItem = (k, v) => {
@@ -102,23 +103,23 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
       results.corruptReadAllEmpty = (Object.keys(corruptData).length === 0);
 
       // 2. EditorDrawing.commitText unchanged text & empty text
-      const drawing = app.editorUI.drawing;
+      const board = app.editorUI.board;
       const existingText = { id: 1, type: 'text', time: 5, text: 'hello', point: [0.5, 0.5] };
-      drawing.drawings = [existingText];
+      board.shapes = [existingText];
       let rendered = false;
-      drawing.render = () => { rendered = true; };
+      board.render = () => { rendered = true; };
       // editing text with unchanged text -> triggers else { this.render(); }
-      drawing.textAt = { point: [0.5, 0.5], time: 5, edit: existingText };
-      drawing.textInput.value = 'hello';
-      drawing.commitText();
+      board.textAt = { point: [0.5, 0.5], time: 5, edit: existingText };
+      board.textInput.value = 'hello';
+      board.commitText();
       results.sameTextRendered = rendered;
 
       // new text with empty string -> triggers if (!text) return;
-      drawing.textAt = { point: [0.5, 0.5], time: 5, edit: null };
-      drawing.textInput.value = '';
-      const beforeCount = drawing.drawings.length;
-      drawing.commitText();
-      results.emptyTextIgnored = (drawing.drawings.length === beforeCount);
+      board.textAt = { point: [0.5, 0.5], time: 5, edit: null };
+      board.textInput.value = '';
+      const beforeCount = board.shapes.length;
+      board.commitText();
+      results.emptyTextIgnored = (board.shapes.length === beforeCount);
 
       // 3. EditorExport: ready() media
       const ee = new EditorExport(app.editorUI, () => {});

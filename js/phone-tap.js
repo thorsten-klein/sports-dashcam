@@ -119,6 +119,7 @@ class TapRecorder extends VideoRecorder {
 
     /** Store a piece from the tap, like the pieces of VideoRecorder. */
     async _storeTapped(take, { index, t0, mimeType, header, piece }) {
+        this.lastDataAt = Date.now();
         const stream = `${take}_${index}`;
         if (header) this.tapHeaders = { ...this.tapHeaders, [stream]: new Blob([header], { type: mimeType }) };
         await this.cacheManager.storeRecordingChunk(this.cameraId, new Blob([piece.data], { type: mimeType }), Math.round(t0 + piece.start), 'video-piece', {

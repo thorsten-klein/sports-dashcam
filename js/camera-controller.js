@@ -12,6 +12,7 @@ class CameraController {
         this.pendingStream = null;
         this.handover = new Map(); // peerId -> { receiver, stream } from the dialog to the new card
         this.phoneReceivers = new Map(); // cameraId -> PhoneReceiver
+        this.worked = new Set(); // cameraIds that had a picture on this page
         this.recordAfterReload = new Set(); // cameraIds that start recording when ready again
     }
 
@@ -712,6 +713,9 @@ class CameraController {
         if (!camera) return;
 
         if (await Modal.confirm(`Remove camera "${camera.name}"?`, { ok: 'Remove', danger: true })) {
+            // Recording: stop it and save the full video
+            if (this.app.recordingStartTimes.has(cameraId)) this.app.recordingController.toggleRecording(cameraId);
+
             // Stop and cleanup recorder
             const recorder = this.app.videoRecorders.get(cameraId);
             if (recorder) {
@@ -1006,6 +1010,9 @@ class CameraController {
                 // Guard: may be called from multiple paths (onload, naturalWidth poll,
                 // serverConfirmed fast-path, or probe below).
                 if (this.app.cameraReady.get(camera.id)) return;
+                // Connection lost: Firefox also says "loaded" when the stream
+                // breaks. CameraWatch waits for a new picture.
+                if (this.app.cameraWatch.lost.has(camera.id)) return;
 
                 this.app.cameraErrors.set(camera.id, false);
                 this.app.cameraReady.set(camera.id, true);
@@ -1356,7 +1363,8 @@ class CameraController {
     /** The camera is ready (again): start the recording a reload stopped. */
     onCameraReady(cameraId) {
         this.showCodec(cameraId);
-        if (this.recordAfterReload.delete(cameraId)) this.app.recordingController.toggleRecording(cameraId);
+        this.worked.add(cameraId);
+        if (this.recordAfterReload.delete(cameraId) && this.app.cameraWatch.mayResume(cameraId)) this.app.recordingController.toggleRecording(cameraId);
     }
 
     /** Show how the camera is (or will be) recorded, e.g. "H.264 (GPU)". */
@@ -1441,6 +1449,9 @@ class CameraController {
         const videoContainer = document.getElementById(`video-container-${camera.id}`);
         const controlsContainer = document.getElementById(`controls-${camera.id}`);
         const streamStatus = document.getElementById(`stream-status-${camera.id}`);
+
+        // Recording: stop it and save the full video
+        if (this.app.recordingStartTimes.has(cameraId)) this.app.recordingController.toggleRecording(cameraId);
 
         // Mark as disconnected first (important for error handlers)
         this.app.cameraConnections.set(cameraId, false);
@@ -1743,7 +1754,6 @@ class CameraController {
         // A new stream after a reconnect needs a new recorder.
         // Keep recording if it was on.
         const oldRecorder = this.app.videoRecorders.get(cameraId);
-        const wasRecording = Boolean(oldRecorder && oldRecorder.isRecording);
         if (oldRecorder) oldRecorder.stop();
 
         // Record the phone's own frames (no second encoding), if this browser can tap the call
@@ -1760,7 +1770,8 @@ class CameraController {
             const status = document.getElementById(`stream-status-${cameraId}`);
             status.textContent = 'Connected';
             this.applyRotation(cameraId, camera.rotation || 0);
-            if (wasRecording) {
+            // Also when the link broke again before this recorder could start
+            if (this.app.recordingStartTimes.has(cameraId)) {
                 await recorder.start();
                 status.textContent = 'Recording';
             }
@@ -1794,6 +1805,7 @@ class CameraController {
         // The old video may still load: that must not show "Connected" again
         document.getElementById(`video-${cameraId}`).onloadedmetadata = null;
         this.app.cameraReady.set(cameraId, false);
+        console.warn(`Camera "${camera.name}": phone disconnected${this.app.recordingStartTimes.has(cameraId) ? ' while recording' : ''}`);
         this.showPhoneWaiting(camera, 'Phone disconnected. Waiting...');
         this.app.updateTagButtonVisibility();
     }

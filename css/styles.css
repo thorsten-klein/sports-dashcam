@@ -667,6 +667,24 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     color: var(--error);
 }
 
+.video-log {
+    padding: 4px 8px;
+    border: 1px solid var(--outline);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--on-surface);
+    font: inherit;
+    cursor: pointer;
+}
+
+/* A recording is being saved: how much is done */
+.video-saving {
+    flex: 1;
+    max-width: 200px;
+    height: 6px;
+    accent-color: var(--primary-color);
+}
+
 /* Open in Editor and Play in fullscreen: bottom right of a tag item */
 .tag-item {
     position: relative;
@@ -3929,7 +3947,7 @@ input[type="range"]::-moz-range-thumb {
     flex: 1;
 }
 
-/* Video fullscreen: the freeze markers on the progress bar, a bit bigger */
+/* Video fullscreen: the drawing markers on the progress bar, a bit bigger */
 .editor-stage-timeline .editor-markers {
     top: 6px; /* the track's top: 30 px padding, 24 px of it above the row */
 }
@@ -4006,25 +4024,14 @@ input[type="range"]::-moz-range-thumb {
     display: none;
 }
 
-/* "Disable" right of the colors: only in QuickEdit */
-.editor-freeze-off {
-    height: 40px;
-    padding: 0 12px;
-    font-size: 13px;
-}
-
-.editor-freeze-off:disabled {
-    opacity: 0.4;
-    cursor: default;
-}
-
-.editor-main.studio .editor-freeze-off {
+/* Only in QuickEdit */
+.editor-main.studio #editorDrawingMore {
     display: none;
 }
 
-/* Loop or freeze moments on: the icon in the main color */
+/* Loop or drawings on: the icon in the main color */
 .editor-loop.active,
-.editor-freezes.active {
+.editor-drawings.active {
     color: var(--primary-color);
 }
 
@@ -4080,11 +4087,31 @@ input[type="range"]::-moz-range-thumb {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
 }
 
 .editor-tools-actions {
     margin-left: auto;
+}
+
+/* Small buttons, so the tools fit in one row on a tablet across (iPad mini) */
+.editor-main :is(.editor-tools, .analysis-panel-draw, .editor-rate) .icon-button {
+    width: 34px;
+    height: 34px;
+}
+
+.editor-main .editor-transport .icon-button {
+    width: 36px;
+    height: 36px;
+}
+
+.editor-main .editor-transport .editor-play {
+    width: 42px;
+    height: 42px;
+}
+
+.editor-main :is(.editor-tools, .analysis-panel-draw, .editor-rate, .editor-transport) .icon-button .material-icons {
+    font-size: 20px;
 }
 
 .editor-tool.active {
@@ -4094,18 +4121,64 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* 50% light background: dark and white dots both stand out */
+/* A button with text beside the round ones: "Color: ●", "Disable" */
+.editor-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 8px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 17px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--on-surface-variant);
+    font: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.editor-pill:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.editor-drawing-off {
+    justify-content: center;
+    min-width: 66px; /* "Enable" is as wide as "Disable" */
+}
+
+.editor-drawing-off:not(.enable) {
+    border-color: var(--error);
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+}
+
+.editor-main.studio .editor-drawing-off {
+    display: none;
+}
+
+/* The current color */
+#editorColorNow {
+    width: 18px;
+    height: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.6); /* so black can be seen */
+    border-radius: 50%;
+}
+
+/* In the menu of that button */
 .editor-colors {
     display: flex;
-    gap: 6px;
-    margin: 0 6px;
-    padding: 4px 6px;
-    border-radius: var(--border-radius-sm);
+    gap: 8px;
+    padding: 6px;
+    border-radius: 4px;
     background: rgba(148, 163, 184, 0.5);
 }
 
 .editor-color {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
     border: 2px solid transparent;
     border-radius: 50%;
     cursor: pointer;
@@ -4127,8 +4200,8 @@ input[type="range"]::-moz-range-thumb {
     accent-color: var(--primary-color);
 }
 
-/* Editor: freeze moments and export */
-/* Export buttons below the list of freeze moments */
+/* Editor: drawings and export */
+/* Export buttons below the list of drawings */
 .editor-jump-empty {
     color: var(--on-surface-variant);
 }
@@ -4173,34 +4246,34 @@ input[type="range"]::-moz-range-thumb {
     right: 0;
     top: 20px; /* the track's top: the bar's top padding */
     height: 0;
+    isolation: isolate;
 }
 
-/* A freeze moment: a bar over the time it stands still. At least 14 px wide
-   (a short freeze in a long video), with a bigger area around it to touch. */
+/* A drawing: a half transparent bar for its duration, with a circle where it
+   starts and a bigger area around it to touch. No z-index or opacity on the
+   button itself: then all circles are above all bars. */
 .editor-marker {
     position: absolute;
     bottom: 0; /* sits right on the progress bar, no gap */
-    min-width: 14px;
     height: 8px;
     padding: 0;
-    border: 1px solid #000000;
-    border-bottom: none;
+    border: none;
     border-radius: 0 3px 0 0;
-    background: #FFEB3B;
+    background: rgba(255, 235, 59, 0.5);
     cursor: pointer;
 }
 
-/* A freeze moment that is off: a faint mark */
-.editor-marker.off {
+/* A drawing that is off: a faint mark */
+.editor-marker.off::before {
     opacity: 0.4;
 }
 
-.editor-freeze.off .editor-freeze-time {
+.editor-drawing.off .editor-drawing-time {
     opacity: 0.5;
 }
 
 /* In a list item with a menu: the item has the line around it */
-.editor-freeze.analysis-freeze-item {
+.editor-drawing.analysis-drawing-item {
     flex: 1;
     min-width: 0;
     gap: 6px 12px;
@@ -4211,26 +4284,55 @@ input[type="range"]::-moz-range-thumb {
     cursor: pointer;
 }
 
-.editor-freeze.analysis-freeze-item.current {
+.editor-drawing.analysis-drawing-item.current {
     border-left-color: #FFEB3B;
 }
 
 /* The selected one: white lines, like a selected event */
 .editor-marker.selected,
 .editor-marker.selected::before {
-    border-color: #ffffff;
     outline: 1px solid #ffffff;
 }
 
-/* Info: the duration of the selected freeze moment */
-.analysis-freeze-duration {
-    display: flex;
-    flex: 1 0 100%;
-    align-items: center;
-    gap: 6px;
+.editor-marker.selected::before {
+    border-color: #ffffff;
+    z-index: 2;
 }
 
-.analysis-freeze-duration input {
+/* Info: the duration of the selected drawing */
+.toggle-switch:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+/* Label, −, value, +. The toggle is above the middle of the value. */
+.analysis-drawing-fields {
+    display: grid;
+    flex: 1 0 100%;
+    grid-template-columns: auto auto 100px auto;
+    justify-content: start;
+    align-items: center;
+    gap: 8px 6px;
+}
+
+.analysis-freeze-stop {
+    display: contents;
+    cursor: pointer;
+}
+
+/* Each label starts its own row */
+.analysis-freeze-stop span,
+.analysis-drawing-fields > label[for] {
+    grid-column: 1;
+}
+
+
+.analysis-freeze-stop .toggle-switch {
+    grid-column: 3;
+    justify-self: center;
+}
+
+.analysis-drawing-fields input[type="number"] {
     width: 100px;
     padding: 5px 8px;
     border: 1px solid var(--outline-solid);
@@ -4241,25 +4343,26 @@ input[type="range"]::-moz-range-thumb {
     text-align: center;
 }
 
-/* A small diamond above its start, like the old marker */
+/* The circle where it starts */
 .editor-marker::before {
     content: '';
     position: absolute;
-    left: -7px; /* its middle on the start (the 1 px border included) */
-    bottom: calc(100% + 3px);
-    width: 10px;
-    height: 10px;
+    left: -6px; /* its middle on the start */
+    bottom: 0;
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
     border: 1px solid #000000;
-    border-radius: 2px;
+    border-radius: 50%;
     background: #FFEB3B;
-    transform: rotate(45deg);
+    z-index: 1;
 }
 
-/* The touch area, invisible: around the bar and its diamond */
+/* The touch area, invisible: around the bar and its circle */
 .editor-marker::after {
     content: '';
     position: absolute;
-    inset: -18px -6px 0 -12px; /* the diamond too */
+    inset: -14px -6px 0 -12px; /* the circle too */
 }
 
 /* A tag of a full video: a pin in its colour above the bar. A tap jumps to its start. */
@@ -4318,13 +4421,13 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* In the Jump to dialog */
-.editor-freeze-list {
+.editor-drawing-list {
     display: flex;
     flex-direction: column;
     gap: 6px;
 }
 
-.editor-freeze {
+.editor-drawing {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -4336,11 +4439,11 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* Where the video stands now */
-.editor-freeze.current {
+.editor-drawing.current {
     border-color: var(--primary-color);
 }
 
-.editor-freeze-time {
+.editor-drawing-time {
     padding: 3px 8px;
     border: none;
     border-radius: 6px;
@@ -4353,17 +4456,17 @@ input[type="range"]::-moz-range-thumb {
     cursor: pointer;
 }
 
-.editor-freeze-drawings {
+.editor-drawing-shapes {
     color: var(--on-surface-variant);
     font-size: 13px;
 }
 
-.editor-freeze-tags {
+.editor-drawing-tags {
     flex-basis: 100%;
     margin-top: 0;
 }
 
-.editor-freeze-duration {
+.editor-drawing-duration {
     margin-left: auto;
     display: flex;
     align-items: center;
@@ -4372,7 +4475,7 @@ input[type="range"]::-moz-range-thumb {
     font-size: 13px;
 }
 
-.editor-freeze-step {
+.editor-drawing-step {
     width: 26px;
     height: 26px;
     padding: 0;
@@ -4386,7 +4489,7 @@ input[type="range"]::-moz-range-thumb {
     cursor: pointer;
 }
 
-.editor-freeze-value {
+.editor-drawing-value {
     min-width: 52px;
     text-align: center;
     color: var(--on-surface);
@@ -4715,11 +4818,11 @@ input[type="range"]::-moz-range-thumb {
     }
 
     .editor-color {
-        width: 34px;
-        height: 34px;
+        width: 36px;
+        height: 36px;
     }
 
-    .editor-freeze-step {
+    .editor-drawing-step {
         width: 36px;
         height: 36px;
     }
@@ -4973,24 +5076,50 @@ input[type="range"]::-moz-range-thumb {
     cursor: pointer;
 }
 
-/* A freeze moment / drawing in the Drawings bar */
-.analysis-drawing {
-    top: 3px;
-    bottom: 3px;
-    min-width: 10px;
-    border: 1px solid #0f172a;
-    border-radius: 3px;
-    background: #FFEB3B;
-    z-index: 1;
+/* A drawing in the Drawings bar: a circle where it starts, and a half
+   transparent bar for its duration, so others can be seen below it.
+   No z-index or opacity on the button itself: then all circles are above all bars. */
+.analysis-drawings .analysis-lane-track {
+    isolation: isolate;
 }
 
-.analysis-drawing.off {
+.analysis-drawing {
+    background: none;
+}
+
+.analysis-drawing::before {
+    content: '';
+    position: absolute;
+    inset: 5px 0;
+    border-radius: 0 3px 3px 0;
+    background: rgba(255, 235, 59, 0.5);
+}
+
+.analysis-drawing::after {
+    content: '';
+    position: absolute;
+    left: -7px; /* its middle on the start */
+    top: 4px;
+    width: 14px;
+    height: 14px;
+    box-sizing: border-box;
+    border: 1px solid #0f172a;
+    border-radius: 50%;
+    background: #FFEB3B;
+    z-index: 2;
+}
+
+.analysis-drawing.off::after {
     opacity: 0.4;
 }
 
-.analysis-drawing.selected {
-    border-color: #ffffff;
+.analysis-drawing.selected::before {
     outline: 1px solid #ffffff;
+}
+
+.analysis-drawing.selected::after {
+    border: 2px solid #ffffff;
+    z-index: 3;
 }
 
 /* A phase: a block in its color, the team as a line below */
@@ -5325,6 +5454,7 @@ input[type="range"]::-moz-range-thumb {
 /* Move, Adjust, Edit and Delete: small, same height, only as wide as their text */
 .analysis-selected .btn.analysis-move,
 .analysis-selected .btn.analysis-adjust-btn,
+.analysis-selected .btn.analysis-drawing-off,
 .analysis-selected .btn.analysis-edit,
 .analysis-selected .btn.analysis-delete {
     flex: 0 0 auto;
@@ -5336,6 +5466,7 @@ input[type="range"]::-moz-range-thumb {
 
 .analysis-selected .btn.analysis-move .material-icons,
 .analysis-selected .btn.analysis-adjust-btn .material-icons,
+.analysis-selected .btn.analysis-drawing-off .material-icons,
 .analysis-selected .btn.analysis-edit .material-icons,
 .analysis-selected .btn.analysis-delete .material-icons {
     font-size: 16px;
@@ -5345,10 +5476,19 @@ input[type="range"]::-moz-range-thumb {
     transform: rotate(90deg);
 }
 
-/* Both at the right end of the row (events have only Delete) */
+/* At the right end of the row: Delete, and Edit left of it */
 .analysis-selected .btn.analysis-edit,
-.analysis-selected :not(.analysis-edit) + .btn.analysis-delete {
+.analysis-selected :not(.analysis-edit, .analysis-drawing-off) + .btn.analysis-delete {
     margin-left: auto;
+}
+
+/* Drawings: Disable and Delete, the last row, at the right */
+.analysis-selected-last {
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
 }
 
 /* "Move (to 0:07.00)": blue, grey while the marker is at the event */
@@ -6035,7 +6175,7 @@ span.analysis-player {
 }
 
 /* The controls, directly below the video. Then the bars.
-   Time, the 7 player buttons in the center, then jump, freeze moments and "…" at the right. */
+   Time, the 7 player buttons in the center, then jump, drawings and "…" at the right. */
 .editor-main.studio > .editor-controls {
     margin-top: 6px;
 }
@@ -6077,11 +6217,6 @@ span.analysis-player {
     .editor-main.studio .editor-tools-actions {
         flex-wrap: nowrap;
         gap: 4px;
-    }
-
-    .editor-main.studio .editor-tools-actions .icon-button {
-        width: 36px;
-        height: 36px;
     }
 
     .editor-main.studio > .editor-title {
@@ -6139,7 +6274,7 @@ span.analysis-player {
 
     .editor-main .editor-transport {
         flex-wrap: wrap;
-        max-width: 176px;
+        max-width: 160px;
     }
 
     .editor-main .editor-transport :is(#editorBack, #editorPlay, #editorForward) {
@@ -6407,14 +6542,136 @@ span.analysis-player {
     }
 }
 
-/* Draw: the colors wrap in a narrow sidebar */
-#analysisPanelDraw .editor-colors {
+/* How long a drawing stays */
+.editor-stay {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+.editor-main:not(.studio) .editor-stay {
+    display: none; /* only in the Studio */
+}
+
+.editor-stay .material-icons {
+    font-size: 18px;
+}
+
+.editor-stay input {
+    width: 62px;
+    padding: 5px 6px;
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.35));
+    border-radius: var(--border-radius-sm);
+    background: rgba(148, 163, 184, 0.12);
+    color: inherit;
+    font: inherit;
+}
+
+.editor-polygon-hint,
+.player-detection-info {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+.follow-tools + .editor-polygon-hint {
+    margin-top: 8px;
+}
+
+.dynamic-drawings-text {
+    margin: 0 0 10px;
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+.player-detection {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--outline);
+    font-weight: 600;
+}
+
+/* Right beside the toggle */
+.player-detection-progress {
+    margin-left: auto;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+}
+
+.player-detection-info {
+    margin-top: 8px;
+}
+
+/* The tools that work on players */
+.follow-tools {
+    display: flex;
     flex-wrap: wrap;
-    flex-shrink: 1;
+    align-items: center;
+    gap: 4px;
+    margin-top: 10px;
+}
+
+/* QuickEdit: the player tools in a small box */
+.quick-players {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px 2px 10px;
+    border: 1px solid var(--outline);
+    border-radius: 20px;
+    font-size: 13px;
+    color: var(--on-surface-variant);
+}
+
+.quick-players .follow-tools {
+    flex-wrap: nowrap;
     margin: 0;
 }
 
+.editor-main.studio .quick-players,
+.quick-players:has(> .follow-tools.hidden) {
+    display: none;
+}
+
+/* The tools wrap, undo and redo stay in the first row */
+@media (min-width: 701px) {
+    .editor-main:not(.studio) .editor-tools-drawing {
+        flex: 1 1 0;
+    }
+
+    .editor-main:not(.studio) .editor-tools-actions {
+        align-self: flex-start;
+    }
+}
+
+/* Below them: one line for the hint. It is there while the detection is on, so the video does not move. */
+.quick-detection {
+    flex-basis: 100%;
+    min-height: 20px;
+}
+
+.quick-detection > p {
+    margin: 0;
+    line-height: 20px;
+}
+
+.editor-main.studio .quick-detection,
+.quick-detection:not(:has(> p:not(.hidden))) {
+    display: none;
+}
+
+@media (max-width: 700px) {
+    .quick-detection {
+        min-height: 40px; /* the longest hint has 2 lines */
+    }
+}
+
 /* No box of its own: the event buttons stay at the bottom of the whole panel */
+.analysis-panel-draw,
 .analysis-panel-tag,
 .analysis-panel-jump {
     display: contents;
@@ -6522,7 +6779,7 @@ span.analysis-player {
     font-size: 12px;
 }
 
-.analysis-panel-list .editor-freeze {
+.analysis-panel-list .editor-drawing {
     flex-shrink: 0;
     gap: 6px;
     margin-bottom: 0;
@@ -6612,7 +6869,7 @@ span.analysis-player {
     margin-top: 2px;
 }
 
-.analysis-list-item:has(.analysis-result.current, .analysis-freeze-item.current) {
+.analysis-list-item:has(.analysis-result.current, .analysis-drawing-item.current) {
     border-color: rgba(14, 165, 233, 0.55);
     background: rgba(14, 165, 233, 0.16);
 }
@@ -6632,7 +6889,7 @@ span.analysis-player {
 }
 
 .analysis-list-item:hover .analysis-list-menu,
-.analysis-list-item:has(.analysis-result.current, .analysis-freeze-item.current) .analysis-list-menu,
+.analysis-list-item:has(.analysis-result.current, .analysis-drawing-item.current) .analysis-list-menu,
 .analysis-list-menu:focus-visible,
 .analysis-list-menu:hover {
     opacity: 1;
@@ -6895,6 +7152,34 @@ span.analysis-player {
     min-width: 30px;
     height: 30px;
     padding: 0 6px;
+}
+
+.context-menu-switch {
+    justify-content: space-between;
+    white-space: nowrap;
+}
+
+.context-menu .player-detection-info {
+    max-width: 220px;
+    margin: 0;
+    padding: 0 12px 8px;
+}
+
+/* − duration +, the label above the value */
+.context-menu-duration {
+    margin: 0;
+    border-top: none;
+    text-align: center;
+}
+
+.context-menu-duration small,
+.context-menu-duration output {
+    display: block;
+}
+
+.context-menu-duration small {
+    color: var(--on-surface-variant);
+    font-size: 11px;
 }
 
 .context-menu-item .material-icons {

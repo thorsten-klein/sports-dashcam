@@ -46,8 +46,8 @@ class AnalysisUI {
         ['substitution', 's', 'Substitution: players out and in'],
         ['involved', 'p', 'Players involved in the selected event'],
         ['note', 'n', 'Note on the selected event'],
-        ['move', 'm', 'Move the selected event to the current time'],
-        ['jump', 'j', 'Jump to: events, phases, freeze moments'],
+        ['move', 'm', 'Move the selected event or drawing to the current time'],
+        ['jump', 'j', 'Jump to: events, phases, drawings'],
         ['zoom', 'z', 'Zoom the bars in (with Shift: out). Also Ctrl + mouse wheel.'],
         ['filter', 'e', 'Filter & Export'],
         ['playlist', 'l', 'Play the scenes of the filter'],
@@ -64,7 +64,7 @@ class AnalysisUI {
         this.app = editor.app;
         this.analysis = null;
         this.clipId = null;
-        this.selected = null; // { eventId }, { teamId, time } (a lineup change) or { freeze } (its time)
+        this.selected = null; // { eventId }, { teamId, time } (a lineup change) or { drawing } (its time)
         this.undoStack = []; // earlier states of the analysis
         this.redoStack = [];
         // One history for events and drawings: which kind each step was
@@ -75,7 +75,7 @@ class AnalysisUI {
         this.parts = [];
         this.lanesKey = '';
         this.stateKey = '';
-        this.jumpTab = 'all'; // Jump to: 'all', the id of a bar, or 'freeze'. See shownTab()
+        this.jumpTab = 'all'; // Jump to: 'all', the id of a bar, or 'drawing'. See shownTab()
         this.jumpTypes = new Set(); // Jump to: the types picked (none: all). See jumpTypesIn()
         this.jumpTeams = new Set(); // Jump to: the teams picked (none: all)
         this.jumpWho = null; // Jump to: { players, where: 'involved' or 'court', match: 'one' or 'all' }, null: no player filter
@@ -145,13 +145,13 @@ class AnalysisUI {
             }
             openTab(button.dataset.panelTab, onVideo);
         }));
-        // A double click on an item of the bars, or on a freeze moment: the Info tab
+        // A double click on an item of the bars, or on a drawing: the Info tab
         [$('analysisLanesScroll'), $('editorMarkers').parentElement].forEach(box => {
             this.watchDoubleClick(box, '[data-event], .analysis-substitution, .analysis-drawing, .editor-marker', () => openTab('info', true));
         });
         // The same for "At current position" and the List
         [$('analysisAtCursor'), this.listRows].forEach(box => {
-            this.watchDoubleClick(box, '.analysis-result, .analysis-freeze-item', () => openTab('info', true));
+            this.watchDoubleClick(box, '.analysis-result, .analysis-drawing-item', () => openTab('info', true));
         });
         // Zoom: buttons, Z / Shift+Z, Ctrl + wheel (also a pinch on a trackpad)
         $('analysisZoomIn').addEventListener('click', () => this.setZoom(this.zoom * 2));
@@ -183,7 +183,7 @@ class AnalysisUI {
         this.jumpTabs = $('analysisJumpTabs');
         this.jumpFilters = $('analysisJumpFilters');
         // A drawing changed: a step in the one history of the Studio
-        this.editor.drawing.onStep = () => this.step('drawing');
+        this.editor.board.onStep = () => this.step('drawing');
         this.picker = new AnalysisPicker();
 
         document.querySelectorAll('.analysis-time-tools [data-jump]').forEach(button => {
@@ -191,7 +191,7 @@ class AnalysisUI {
         });
         $('analysisRateMore').addEventListener('click', (e) => {
             const box = e.currentTarget.getBoundingClientRect();
-            const freezesOn = this.editor.freezesOn;
+            const drawingsOn = this.editor.drawingsOn;
             const loopOn = document.getElementById('editorLoop').getAttribute('aria-pressed') === 'true';
             const speedRow = document.createElement('div');
             speedRow.className = 'context-menu-speed';
@@ -224,7 +224,7 @@ class AnalysisUI {
                 ['editorJumpTo', 'format_list_bulleted', 'Jump to…'],
                 ['editorExportFrame', 'photo_camera', 'Export frame'],
                 ['editorExport', 'movie', 'Export video'],
-                ['editorFreezes', 'pause_presentation', `Freeze moments: ${freezesOn ? 'On' : 'Off'}`],
+                ['editorDrawings', 'pause_presentation', `Drawings: ${drawingsOn ? 'On' : 'Off'}`],
                 ['editorLoop', 'repeat', `Loop: ${loopOn ? 'On' : 'Off'}`],
                 ['editorSettingsBtn', document.querySelector('#editorSettingsBtn svg').outerHTML, 'Court setting']
             ].map(([id, icon, text]) => ({ button: $(id), icon, text, run: () => $(id).click() }))
@@ -447,10 +447,10 @@ class AnalysisUI {
     }
 
     travel(from, to, back) {
-        const drawing = this.editor.drawing;
+        const board = this.editor.board;
         // A step that cannot go (e.g. undone in the Editor tab meanwhile): skip it
         const can = (kind) => (kind === 'drawing'
-            ? (back ? drawing.undoStack : drawing.redoStack)
+            ? (back ? board.undoStack : board.redoStack)
             : (back ? this.undoStack : this.redoStack)).length > 0;
         let kind = from.pop();
         while (kind && !can(kind)) kind = from.pop();
@@ -460,8 +460,8 @@ class AnalysisUI {
         }
         to.push(kind);
         if (kind === 'drawing') {
-            if (back) drawing.undo();
-            else drawing.redo();
+            if (back) board.undo();
+            else board.redo();
             this.refresh();
         } else {
             const [older, newer] = back ? [this.undoStack, this.redoStack] : [this.redoStack, this.undoStack];
@@ -701,7 +701,7 @@ class AnalysisUI {
 
     /**
      * Where the playhead is, in %: the time of the seek bar. It runs on
-     * smoothly, also while a freeze moment stands still.
+     * smoothly, also while a drawing stands still.
      */
     headPercent() {
         return (Number(this.editor.seekBar.value) / this.editor.totalTime()) * 100;
@@ -709,14 +709,14 @@ class AnalysisUI {
 
     renderLanes() {
         const a = this.analysis;
-        const { drawing } = this.editor;
-        const freezes = drawing.freezes.map(f => [f.time, drawing.freezeDuration(f), Boolean(f.off), drawing.visible(f.time).length]);
-        const key = JSON.stringify([this.editor.totalTime(), this.editor.freezesOn, freezes, a.toJSON(), this.selected]);
+        const { board } = this.editor;
+        const drawings = board.drawings.map(f => [f.time, board.drawingDuration(f), Boolean(f.off), f.freeze, board.visible(f.time).length]);
+        const key = JSON.stringify([this.editor.totalTime(), this.editor.drawingsOn, drawings, a.toJSON(), this.selected]);
         if (key !== this.lanesKey) {
             this.lanesKey = key;
             this.lanes.innerHTML = '';
             const scenes = a.scenes(this.editor.player.duration);
-            if (drawing.freezes.length) this.lanes.appendChild(this.renderDrawingsLane());
+            if (board.drawings.length) this.lanes.appendChild(this.renderDrawingsLane());
             a.groups.forEach(group => this.lanes.appendChild(this.renderLane(group, scenes)));
             if (a.lineups.length) this.lanes.appendChild(this.renderSubstitutionsLane());
             const total = this.editor.totalTime();
@@ -960,13 +960,13 @@ class AnalysisUI {
         const controls = document.querySelector('.editor-controls');
         const transport = controls.querySelector('.editor-transport');
         const jump = document.getElementById('editorJumpTo');
-        const freezes = document.getElementById('editorFreezes');
+        const onOff = document.getElementById('editorDrawings');
         this.updateRateOverflow = () => {
             controls.classList.remove('rate-compact');
             if (controls.offsetParent === null) return; // not on the screen
             const right = transport.getBoundingClientRect().right;
             // The first button at the right
-            const first = (this.studio ? jump : freezes).getBoundingClientRect();
+            const first = (this.studio ? jump : onOff).getBoundingClientRect();
             controls.classList.toggle('rate-compact', first.left - right < 6);
         };
         const observer = new ResizeObserver(this.updateRateOverflow);
@@ -996,13 +996,13 @@ class AnalysisUI {
     renderPanelList() {
         if (this.panelList.classList.contains('hidden')) return;
         this.checkJumpPlayers();
-        const { player, drawing } = this.editor;
+        const { player, board } = this.editor;
         const tab = this.shownTab();
         const extended = this.listFilterMode === 'extended';
-        const freezes = tab === 'all' || tab === 'freeze' ? this.editor.shownFreezes() : [];
+        const drawings = tab === 'all' || tab === 'drawing' ? this.editor.shownDrawings() : [];
         const key = JSON.stringify([
             player.duration, this.analysis.toJSON(), this.selected, this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho,
-            drawing.freezes.length, freezes.map(f => [f, drawing.visible(f.time).length, this.editor.shownStart(f), this.editor.atFreeze(f)])
+            board.drawings.length, drawings.map(f => [f, board.visible(f.time).length, this.editor.shownStart(f), this.editor.atDrawing(f)])
         ]);
         if (key === this.panelListKey) return;
         this.panelListKey = key;
@@ -1018,7 +1018,7 @@ class AnalysisUI {
         this.listFilters.classList.toggle('hidden', !showBasic);
         if (showBasic) this.listFilters.replaceChildren(...this.jumpLines(tab));
         const rows = [];
-        if (tab !== 'freeze') {
+        if (tab !== 'drawing') {
             if (extended) {
                 const scenes = this.listScenes(tab);
                 rows.push(...(scenes.length ? scenes.map(scene => {
@@ -1034,15 +1034,15 @@ class AnalysisUI {
                 }, lineup => this.substitutionItem(lineup)));
             }
         }
-        if (tab === 'all') rows.push(this.freezeTitle());
-        if (tab === 'all' || tab === 'freeze') {
-            rows.push(...freezes.map(f => this.freezeItem(f)));
-            if (freezes.length === 0) rows.push(this.hint(this.editor.freezeHint()));
+        if (tab === 'all') rows.push(this.drawingsTitle());
+        if (tab === 'all' || tab === 'drawing') {
+            rows.push(...drawings.map(f => this.drawingItem(f)));
+            if (drawings.length === 0) rows.push(this.hint(this.editor.drawingsHint()));
         }
         const scroll = this.listRows.scrollTop;
         this.listRows.replaceChildren(...rows);
         this.listRows.scrollTop = scroll;
-        const noScenes = this.listScenes(tab).length === 0; // e.g. only freeze moments
+        const noScenes = this.listScenes(tab).length === 0; // e.g. only drawings
         document.getElementById('analysisListExport').disabled = noScenes;
         document.getElementById('analysisPlayBtn').disabled = noScenes;
         // Without titles and hints
@@ -1082,32 +1082,32 @@ class AnalysisUI {
         return item;
     }
 
-    /** A freeze moment with its menu, for the List and "At current position". */
-    freezeItem(freeze) {
+    /** A drawing with its menu, for the List and "At current position". */
+    drawingItem(drawing) {
         const { editor } = this;
-        const row = editor.freezeRow(freeze);
-        row.classList.add('analysis-freeze-item');
-        row.classList.toggle('current', this.selectedFreeze() === freeze);
+        const row = editor.drawingRow(drawing);
+        row.classList.add('analysis-drawing-item');
+        row.classList.toggle('current', this.selectedDrawing() === drawing);
         // A click anywhere selects it. Its buttons do their own work.
         row.addEventListener('click', (e) => {
-            if (!e.target.closest('button')) editor.openFreeze(freeze);
+            if (!e.target.closest('button')) editor.openDrawing(drawing);
         });
         // Delete is in the menu, the duration is in Info
-        row.querySelectorAll('.editor-freeze-remove, .editor-freeze-duration').forEach(part => part.remove());
+        row.querySelectorAll('.editor-drawing-remove, .editor-drawing-duration').forEach(part => part.remove());
         const title = document.createElement('span');
         title.className = 'analysis-list-title';
-        title.textContent = 'Freeze';
-        row.querySelector('.editor-freeze-time').after(title);
-        const { off } = freeze;
+        title.textContent = 'Drawing';
+        row.querySelector('.editor-drawing-time').after(title);
+        const { off } = drawing;
         const item = this.withMenu(row, [
-            { icon: 'tune', text: 'Adjust', run: () => this.adjust.open({ freeze: freeze.time }) },
-            { icon: off ? 'play_circle' : 'pause_circle', text: off ? 'Enable' : 'Disable', run: () => editor.setFreezeOff(freeze, !off) },
+            { icon: 'tune', text: 'Adjust', run: () => this.adjust.open({ drawing: drawing.time }) },
+            { icon: off ? 'play_circle' : 'pause_circle', text: off ? 'Enable' : 'Disable', run: () => editor.setDrawingOff(drawing, !off) },
             { icon: 'delete', text: 'Delete', run: () => {
-                if (this.selectedFreeze() === freeze) this.selected = null;
-                editor.drawing.removeFreeze(freeze);
+                if (this.selectedDrawing() === drawing) this.selected = null;
+                editor.board.removeDrawing(drawing);
             } }
         ]);
-        item.dataset.time = String(freeze.time);
+        item.dataset.time = String(drawing.time);
         return item;
     }
 
@@ -1474,30 +1474,28 @@ class AnalysisUI {
         return lane;
     }
 
-    /** A bar with a mark for each freeze moment / drawing. */
+    /** A bar with all drawings: a circle where one starts, and a bar for its duration. They can overlap. */
     renderDrawingsLane() {
-        const { drawing } = this.editor;
-        const duration = this.editor.totalTime();
+        const { board } = this.editor;
         const lane = document.createElement('div');
         lane.className = 'analysis-lane analysis-drawings';
         lane.innerHTML = '<span class="analysis-lane-label">Drawings</span><div class="analysis-lane-track"></div>';
         const track = lane.querySelector('.analysis-lane-track');
-        if (!duration) return lane;
-        drawing.freezes.forEach(freeze => {
-            const off = !this.editor.freezesOn || Boolean(freeze.off);
-            const dur = drawing.freezeDuration(freeze);
-            const drawings = drawing.visible(freeze.time).length;
+        if (!this.editor.totalTime()) return lane;
+        board.drawings.forEach(drawing => {
+            const off = !this.editor.drawingsOn || Boolean(drawing.off);
+            const dur = board.drawingDuration(drawing);
+            const shapes = board.visible(drawing.time).length;
             const mark = document.createElement('button');
             mark.type = 'button';
             mark.className = 'analysis-drawing';
-            mark.style.left = `${(this.editor.shownStart(freeze) / duration) * 100}%`;
-            mark.style.width = !off ? `${(dur / duration) * 100}%` : '0';
+            Object.assign(mark.style, this.editor.drawingSpan(drawing));
             mark.classList.toggle('off', off);
-            mark.classList.toggle('selected', this.selectedFreeze() === freeze);
-            mark.title = `Freeze at ${EditorUI.clock(freeze.time)} for ${dur}s (${drawings} drawing${drawings === 1 ? '' : 's'})${off ? ' (off)' : ''}`;
+            mark.classList.toggle('selected', this.selectedDrawing() === drawing);
+            mark.title = `Drawing at ${EditorUI.clock(drawing.time)} for ${dur}s (${shapes} shape${shapes === 1 ? '' : 's'})${off ? ' (off)' : ''}`;
             mark.addEventListener('click', (e) => {
                 e.stopPropagation();
-                this.editor.openFreeze(freeze);
+                this.editor.openDrawing(drawing);
             });
             track.appendChild(mark);
         });
@@ -1521,15 +1519,15 @@ class AnalysisUI {
 
     // ── Buttons, team, who is on the court ─────────────────────────────────
 
-    /** What Info shows of the selected freeze moment, or null. */
-    freezeInfo() {
-        const freeze = this.selectedFreeze();
-        if (!freeze) return null;
-        const { drawing } = this.editor;
-        return { start: freeze.time, duration: drawing.freezeDuration(freeze), standard: (freeze.duration ?? null) === null, off: Boolean(freeze.off), drawings: drawing.visible(freeze.time).length };
+    /** What Info shows of the selected drawing, or null. */
+    drawingInfo() {
+        const drawing = this.selectedDrawing();
+        if (!drawing) return null;
+        const { board } = this.editor;
+        return { start: drawing.time, duration: board.drawingDuration(drawing), standard: (drawing.duration ?? null) === null, off: Boolean(drawing.off), freeze: drawing.freeze !== false, shapes: board.visible(drawing.time).length };
     }
 
-    /** All items (phases, events, phase ends, substitutions, freeze moments) directly at `time`. */
+    /** All items (phases, events, phase ends, substitutions, drawings) directly at `time`. */
     tagsAtCursor(time) {
         const a = this.analysis;
         const tol = Math.max(Analysis.SAME_TIME, (this.editor.player?.frame || 0) / 2 + 0.001);
@@ -1592,10 +1590,10 @@ class AnalysisUI {
                 }
             });
         });
-        this.editor.drawing.freezes.filter(f => Math.abs(f.time - time) <= tol).forEach(f => {
+        this.editor.board.drawings.filter(f => Math.abs(f.time - time) <= tol).forEach(f => {
             items.push({
-                key: ['freeze', f.time, f.off],
-                render: () => this.freezeItem(f)
+                key: ['drawing', f.time, f.off],
+                render: () => this.drawingItem(f)
             });
         });
         return items;
@@ -1616,14 +1614,14 @@ class AnalysisUI {
         const phases = a.groups.map(g => a.phaseAt(g.id, time)?.id);
         const court = a.teams.map(t => a.onCourt(t.id, time));
         const atCursor = this.tagsAtCursor(time);
-        const key = JSON.stringify([a.toJSON(), this.currentTeam(), phases, court, atCursor.map(i => i.key), this.selected, this.freezeInfo(), this.editor.speed.value, this.order.length, this.redoOrder.length]);
+        const key = JSON.stringify([a.toJSON(), this.currentTeam(), phases, court, atCursor.map(i => i.key), this.selected, this.drawingInfo(), this.editor.speed.value, this.order.length, this.redoOrder.length]);
         if (key === this.stateKey) return;
         this.stateKey = key;
         this.renderButtons(time);
         this.renderCourt(time);
         this.renderAtCursor(atCursor);
         this.renderSelected();
-        this.editor.renderMarkers(); // the selected freeze moment
+        this.editor.renderMarkers(); // the selected drawing
         this.editor.updateUndoButtons();
     }
 
@@ -1843,15 +1841,21 @@ class AnalysisUI {
         this.change(a => a.updateEvent(event.id, { note }));
     }
 
-    moveSelected() {
+    async moveSelected() {
         const event = this.selectedEvent();
-        if (event) this.change(a => a.updateEvent(event.id, { time: this.markTime }));
+        const drawing = this.selectedDrawing();
+        const time = this.markTime;
+        if (event) this.change(a => a.updateEvent(event.id, { time }));
+        if (drawing && this.editor.board.isFree(drawing, time) && await this.editor.mayMove(drawing)) {
+            this.editor.board.moveDrawing(drawing, time);
+            this.select({ drawing: time });
+        }
     }
 
-    /** Delete key: a drawing selected in the selected freeze moment goes first, not the whole moment. */
+    /** Delete key: a shape selected in the selected drawing goes first, not the whole drawing. */
     deleteKey() {
-        const { drawing } = this.editor;
-        if (this.selectedFreeze() && drawing.selected) drawing.removeSelected();
+        const { board } = this.editor;
+        if (this.selectedDrawing() && board.selected) board.removeSelected();
         else this.deleteSelected();
     }
 
@@ -1860,7 +1864,7 @@ class AnalysisUI {
         const lineup = this.selectedLineup();
         if (event) this.change(a => a.removeEvent(event.id));
         else if (lineup) this.deleteLineup(lineup);
-        else if (this.selectedFreeze()) this.editor.drawing.removeFreeze(this.selectedFreeze());
+        else if (this.selectedDrawing()) this.editor.board.removeDrawing(this.selectedDrawing());
         else return;
         this.selected = null;
         this.refresh();
@@ -1957,12 +1961,12 @@ class AnalysisUI {
         return this.analysis.lineups.find(l => l.teamId === sel.teamId && l.time === sel.time) || null;
     }
 
-    selectedFreeze() {
-        const time = this.selected?.freeze;
-        return time === undefined ? null : this.editor.drawing.freezes.find(f => f.time === time) || null;
+    selectedDrawing() {
+        const time = this.selected?.drawing;
+        return time === undefined ? null : this.editor.board.drawings.find(f => f.time === time) || null;
     }
 
-    /** Select an event, a change or a freeze moment; `go`: jump there (not for a freeze moment: see EditorUI.openFreeze). */
+    /** Select an event, a change or a drawing; `go`: jump there (not for a drawing: see EditorUI.openDrawing). */
     select(selected, go = false) {
         this.selected = selected;
         if (go) this.editor.seek(selected.eventId ? this.analysis.event(selected.eventId).time : selected.time, true);
@@ -2000,32 +2004,41 @@ class AnalysisUI {
         return line;
     }
 
-    /** Info: the selected freeze moment. Change its duration, switch it off, delete it. */
-    renderFreeze(freeze) {
-        const { drawing } = this.editor;
-        const { start, duration, standard, off, drawings } = this.freezeInfo();
+    /** Info: the selected drawing. Stop there or not, change its duration, switch it off, delete it. */
+    renderDrawing(drawing) {
+        const { board } = this.editor;
+        const { start, duration, standard, off, freeze, shapes } = this.drawingInfo();
         const row = this.selectedRow;
         row.innerHTML = `<span class="analysis-selected-time">${EditorUI.clock(start)}</span>
-            <span>Freeze moment · ${drawings} drawing${drawings !== 1 ? 's' : ''}</span>
-            <div class="analysis-freeze-duration">
-                <label for="analysisFreezeSeconds">Duration (s)</label>
-                <button type="button" class="editor-freeze-step" data-step="-0.2" title="0.2 s shorter">−</button>
-                <input type="number" id="analysisFreezeSeconds" min="0.2" max="60" step="0.2" value="${standard ? '' : duration}" placeholder="Default" title="Empty: the default time of the settings">
-                <button type="button" class="editor-freeze-step" data-step="0.2" title="0.2 s longer">+</button>
+            <span>Drawing · ${shapes} shape${shapes !== 1 ? 's' : ''}</span>
+            <div class="analysis-drawing-fields">
+                <label class="analysis-freeze-stop" title="On: the video stops here. Off: it plays on, and the shapes show for their time, or else for the duration.">
+                    <span>Freeze</span>
+                    <input type="checkbox" role="switch" class="toggle-switch" id="analysisFreezeStop"${freeze ? ' checked' : ''}${off ? ' disabled' : ''}>
+                </label>
+                <label for="analysisDrawingSeconds">Duration (s)</label>
+                <button type="button" class="editor-drawing-step" data-step="-0.2" title="0.2 s shorter">−</button>
+                <input type="number" id="analysisDrawingSeconds" min="0.2" max="60" step="0.2" value="${standard ? '' : duration}" placeholder="Default" title="How long the drawing shows. Empty: the default time of the settings.">
+                <button type="button" class="editor-drawing-step" data-step="0.2" title="0.2 s longer">+</button>
             </div>`;
-        const set = (value) => drawing.setFreezeDuration(freeze, value);
-        const input = row.querySelector('input');
+        const set = (value) => board.setDrawingDuration(drawing, value);
+        const stop = row.querySelector('#analysisFreezeStop');
+        stop.addEventListener('change', () => this.editor.setFreeze(drawing, stop.checked));
+        const input = row.querySelector('#analysisDrawingSeconds');
         // Empty: the default time
-        input.addEventListener('change', () => set(Number(input.value) || drawing.settings().freeze));
+        input.addEventListener('change', () => set(Number(input.value) || board.settings().freeze));
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
-        row.querySelectorAll('.editor-freeze-step').forEach(button => {
+        row.querySelectorAll('.editor-drawing-step').forEach(button => {
             button.addEventListener('click', () => set(duration + Number(button.dataset.step)));
         });
-        const toggle = this.smallButton(off ? 'play_circle' : 'pause_circle', off ? 'Enable' : 'Disable', 'analysis-freeze-off', () => this.editor.setFreezeOff(freeze, !off));
-        toggle.title = off ? 'Stop here again' : 'Do not stop here, also not in the export. The drawings are kept.';
-        row.appendChild(toggle);
-        row.appendChild(this.adjustButton());
-        row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
+        const toggle = this.smallButton(off ? 'play_circle' : 'pause_circle', off ? 'Enable' : 'Disable', 'analysis-drawing-off', () => this.editor.setDrawingOff(drawing, !off));
+        toggle.title = off ? 'Show this drawing again' : 'Skip this drawing, also in the export. It is kept.';
+        this.addTimeButtons(row);
+        // The last row: Delete is always in the bottom right corner
+        const last = document.createElement('div');
+        last.className = 'analysis-selected-last';
+        last.append(toggle, this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
+        row.appendChild(last);
     }
 
     renderSelected() {
@@ -2033,14 +2046,14 @@ class AnalysisUI {
         row.innerHTML = '';
         const event = this.selectedEvent();
         const lineup = this.selectedLineup();
-        const freeze = this.selectedFreeze();
+        const drawing = this.selectedDrawing();
         const a = this.analysis;
-        const kind = freeze ? 'Freeze moment' : lineup ? 'Substitution' : event ? a.groupOf(event).name : '';
+        const kind = drawing ? 'Drawing' : lineup ? 'Substitution' : event ? a.groupOf(event).name : '';
         const titleEl = document.getElementById('analysisSelectedTitle');
         if (titleEl) titleEl.textContent = kind ? `Selected (${kind})` : 'Selected';
-        row.classList.toggle('hidden', !event && !lineup && !freeze);
-        document.getElementById('analysisInfoEmpty').classList.toggle('hidden', Boolean(event || lineup || freeze));
-        if (freeze) this.renderFreeze(freeze);
+        row.classList.toggle('hidden', !event && !lineup && !drawing);
+        document.getElementById('analysisInfoEmpty').classList.toggle('hidden', Boolean(event || lineup || drawing));
+        if (drawing) this.renderDrawing(drawing);
         if (lineup) {
             // Who went out and who came in. The first lineup: who is on the court
             const { first, out, into } = this.analysis.substitutionOf(lineup);
@@ -2096,15 +2109,18 @@ class AnalysisUI {
             note.classList.toggle('empty', !event.note);
             row.appendChild(note);
         }
-        const timeHeading = document.createElement('h4');
-        timeHeading.className = 'analysis-selected-heading';
-        timeHeading.textContent = 'Time';
-        row.appendChild(timeHeading);
+        this.addTimeButtons(row);
+        row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
+    }
+
+    /** Info of an event or a drawing: the heading "Time", "Move here" and "Adjust…". */
+    addTimeButtons(row) {
+        const heading = document.createElement('h4');
+        heading.className = 'analysis-selected-heading';
+        heading.textContent = 'Time';
         this.moveBtn = this.smallButton('schedule', 'Move here', 'analysis-move', () => this.moveSelected(), AnalysisUI.keyOf('move'));
         this.moveBtn.title = `Move to the current time (${AnalysisUI.keyOf('move')})`;
-        row.appendChild(this.moveBtn);
-        row.appendChild(this.adjustButton());
-        row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
+        row.append(heading, this.moveBtn, this.adjustButton());
     }
 
     /** "Adjust…": the time of the selected item, in a dialog with the picture. */
@@ -2112,12 +2128,17 @@ class AnalysisUI {
         return this.smallButton('compress', 'Adjust…', 'analysis-adjust-btn', () => this.adjust.open(this.selected));
     }
 
-    /** "Move here (0:07.00)", the time of the marker, of the selected event: grey while the marker is at its frame. */
+    /**
+     * "Move here (0:07.00)", the time of the marker, of the selected event or drawing:
+     * grey while the marker is at its frame, or at another drawing.
+     */
     showMove() {
-        const event = this.selectedEvent();
-        if (!event) return;
+        const drawing = this.selectedDrawing();
+        const item = this.selectedEvent() || drawing;
+        if (!item) return;
         const time = this.markTime;
-        this.moveBtn.disabled = Math.abs(time - event.time) <= this.editor.player.frame / 2 + 0.001;
+        const there = Math.abs(time - item.time) <= this.editor.player.frame / 2 + 0.001;
+        this.moveBtn.disabled = there || (drawing !== null && !this.editor.board.isFree(drawing, time));
         this.moveBtn.querySelector('.analysis-btn-text').textContent = `Move here (${EditorUI.clock(time)})`;
     }
 
@@ -2140,13 +2161,13 @@ class AnalysisUI {
 
     /**
      * The "Jump to" dialog in the Studio: tabs for all, each bar, and the
-     * freeze moments. The Editor has only the freeze moments.
+     * drawings. The Editor has only the drawings.
      */
     renderJump() {
         const box = this.jumpBox;
         const tab = this.shownTab();
         this.jumpTabs.classList.toggle('hidden', !this.studio);
-        document.getElementById('editorJumpFreezes').classList.toggle('hidden', tab !== 'all' && tab !== 'freeze');
+        document.getElementById('editorJumpDrawings').classList.toggle('hidden', tab !== 'all' && tab !== 'drawing');
         box.classList.toggle('hidden', !this.studio);
         box.innerHTML = '';
         this.jumpFilters.classList.toggle('hidden', !this.studio);
@@ -2154,22 +2175,22 @@ class AnalysisUI {
         if (!this.studio) return;
         this.renderJumpTabs(this.jumpTabs, tab);
         this.jumpFilters.replaceChildren(...this.jumpLines(tab));
-        if (tab !== 'freeze') box.appendChild(this.jumpList(tab));
-        if (tab === 'all') box.appendChild(this.freezeTitle());
+        if (tab !== 'drawing') box.appendChild(this.jumpList(tab));
+        if (tab === 'all') box.appendChild(this.drawingsTitle());
         this.renderPanelList();
     }
 
-    /** The open tab. The Editor has only the freeze moments. Its bar is gone: all. */
+    /** The open tab. The Editor has only the drawings. Its bar is gone: all. */
     shownTab() {
-        if (!this.studio) return 'freeze';
+        if (!this.studio) return 'drawing';
         const { jumpTab: tab, analysis: a } = this;
-        return tab === 'freeze' || a.group(tab) ? tab : 'all';
+        return tab === 'drawing' || a.group(tab) ? tab : 'all';
     }
 
-    /** The tabs, for the dialog and the sidebar: all, one for each bar (moments first), freeze moments. */
+    /** The tabs, for the dialog and the sidebar: all, one for each bar (moments first), drawings. */
     renderJumpTabs(box, tab) {
         const bars = (phase) => this.analysis.groups.filter(g => (g.kind === 'phase') === phase).map(g => [g.id, g.name]);
-        const tabs = [['all', 'All'], ...bars(false), ...bars(true), ['freeze', 'Freeze Moments']];
+        const tabs = [['all', 'All'], ...bars(false), ...bars(true), ['drawing', 'Drawings']];
         const key = JSON.stringify(tabs);
         // Only new when the bars change: a tab keeps the focus
         if (box.dataset.tabs !== key) {
@@ -2242,10 +2263,10 @@ class AnalysisUI {
         ];
     }
 
-    freezeTitle() {
+    drawingsTitle() {
         const title = document.createElement('h3');
         title.className = 'analysis-setup-title';
-        title.textContent = 'Freeze moments';
+        title.textContent = 'Drawings';
         return title;
     }
 
@@ -2321,7 +2342,7 @@ class AnalysisUI {
 
     /** The filter of "Jump to" changed: show all lists again. */
     jumpChanged() {
-        this.editor.renderFreezes();
+        this.editor.renderDrawings();
         this.renderJump();
     }
 
@@ -2415,8 +2436,8 @@ class AnalysisUI {
         return (!events || events.some(same)) && (!phases || phases.some(p => within(scene, p)));
     }
 
-    /** Do the filters show a freeze moment at `time`? In a picked phase, in the scene of a picked event, with the picked teams and players on the court. */
-    jumpShowsFreeze(time) {
+    /** Do the filters show a drawing at `time`? In a picked phase, in the scene of a picked event, with the picked teams and players on the court. */
+    jumpShowsDrawing(time) {
         const who = this.jumpWho;
         if (!this.studio || (this.jumpTypes.size === 0 && this.jumpTeams.size === 0 && !who)) return true;
         if (who?.where === 'court') {
@@ -2429,13 +2450,13 @@ class AnalysisUI {
                 .some(s => s.group.kind !== 'phase' && time >= s.from && time <= s.to && s.team && this.jumpTeams.has(s.team.id));
             if (!hasPhaseTeam && !hasEventTeam) return false;
         }
-        const events = this.jumpPicked('event', 'freeze');
-        const phases = this.jumpPicked('phase', 'freeze');
+        const events = this.jumpPicked('event', 'drawing');
+        const phases = this.jumpPicked('phase', 'drawing');
         return (!events || events.some(s => time >= s.from && time <= s.to))
             && (!phases || phases.some(s => time >= s.start && time <= s.end));
     }
 
-    /** Small coloured tag pill for list rows and freeze moments. */
+    /** Small coloured tag pill for list rows and drawings. */
     tagPill(text, color) {
         const label = document.createElement('span');
         label.className = 'analysis-jump-phase';
@@ -2470,8 +2491,8 @@ class AnalysisUI {
             });
     }
 
-    /** Tags (phases and nearby events) that apply to a freeze moment at `time`, each tag and team shown at most once. */
-    freezeTags(time) {
+    /** Tags (phases and nearby events) that apply to a drawing at `time`, each tag and team shown at most once. */
+    drawingTags(time) {
         const a = this.analysis;
         if (!a || !this.editor.player) return [];
         const events = a.scenes(this.editor.player.duration, this.defaults())
@@ -2634,7 +2655,7 @@ class AnalysisUI {
             ['Event key', 'The event now, for the first team (your own, first in Settings)'],
             ['Shift + event key', 'The same event for the other team (e.g. a goal against). Touch: hold the button.'],
             ...AnalysisUI.COMMANDS.slice(6).map(([id, , text]) => [field(keys[id], v => this.setKeys(null, k => { k[id] = v; })), text]),
-            ['Delete', 'Delete the selected event, substitution or freeze moment'],
+            ['Delete', 'Delete the selected event, substitution or drawing'],
             ['Esc', 'Stop playing scenes / unselect'],
             ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
             ['Ctrl+S / Ctrl+O', 'Save to a file / load a file'],
@@ -3253,7 +3274,7 @@ class AnalysisUI {
 
     /** On a recorded frame: the drawings and a text box with the scenes of this moment. */
     overlay(ctx, rect, time, range) {
-        this.editor.drawing.drawAll(ctx, rect, time);
+        this.editor.board.drawAll(ctx, rect, time, true);
         const lines = [];
         range.scenes.filter(s => time >= s.from - 0.01 && time <= s.to + 0.01).forEach(s => {
             const text = this.label(s);

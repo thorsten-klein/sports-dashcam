@@ -465,7 +465,7 @@ test.describe('Field settings', () => {
             const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Open', clipId: 'clip_open', label: 'A', isMjpeg: true });
             await app.editorUI.open(tag, { show: false });
             app.setClipField('clip_open', field);
-            const shown = Boolean(app.editorUI.drawing.field);
+            const shown = Boolean(app.editorUI.board.field);
             // Placing the field of a video that closed meanwhile: nothing changes
             app.itemSettings.open(tag);
             const placing = app.itemSettings.placeField();
@@ -512,7 +512,7 @@ test.describe('Field settings', () => {
         await menu(page, 'Court setting');
         await expect(page.locator('#editorFieldTitle')).toHaveText('Field: Ed');
         await page.locator('#cancelEditorField').click();
-        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.calibration)).toBe(null);
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.board.calibration)).toBe(null);
         // No video open: nothing
         await page.evaluate(() => { window.sportsDashcamApp.editorUI.close(); return window.sportsDashcamApp.editorUI.openField(); });
         await expect(dialog(page)).not.toHaveClass(/active/);

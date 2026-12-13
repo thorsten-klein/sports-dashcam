@@ -74,6 +74,7 @@ class SportsDashcamApp {
         this.remoteControl = new RemoteControlSettings(this);
         this.gamepads = new GamepadController(this);
         this.playKey = new PlayKey(this);
+        this.cameraWatch = new CameraWatch(this);
         this.downloadAbortController = null;
 
         // Store the initialization promise so tests can wait for it
@@ -800,7 +801,7 @@ class SportsDashcamApp {
     /** Set the field of a video (by clip ID). The open Editor shows it at once. */
     setClipField(clipId, calibration) {
         if (this.editorUI.item && this.editorUI.item.clipId === clipId) {
-            this.editorUI.drawing.setCalibration(calibration);
+            this.editorUI.board.setCalibration(calibration);
         } else {
             EditorDrawing.storeCalibration(clipId, calibration);
         }

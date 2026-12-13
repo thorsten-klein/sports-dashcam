@@ -52,13 +52,16 @@ const WebmJoin = {
      * time and the new file refers to their frames (Blob slices): a long
      * recording is never in memory all at once.
      */
-    async join(blobs, type) {
+    async join(blobs, type, onProgress) {
+        const total = blobs.reduce((sum, blob) => sum + blob.size, 0);
+        let before = 0; // bytes of the files already read
         let header = null;
         let offset = 0; // time where the next file starts
         const clusters = [];
 
         for (const blob of blobs) {
-            const file = await this.read(blob);
+            const file = await this.read(blob, (pos) => onProgress?.((before + pos) / total));
+            before += blob.size;
             header = header || file;
             // A piece of a longer recording does not start at 0: start it at `offset`
             const start = file.clusters.reduce((min, c) => Math.min(min, c.time), Infinity);
@@ -103,7 +106,7 @@ const WebmJoin = {
      * with a video key frame. `blocks`: the frames, as slices of the blob
      * (not read into memory).
      */
-    async read(blob) {
+    async read(blob, onProgress) {
         const reader = new BlobReader(blob);
         const size = blob.size;
         let ebml = null;
@@ -126,6 +129,7 @@ const WebmJoin = {
                 file.clusters.push(cluster);
                 file.end = Math.max(file.end, cluster.end);
                 pos = next;
+                onProgress?.(pos);
                 continue;
             }
             const elEnd = el.dataEnd ?? end;
