@@ -12,10 +12,11 @@
  *   (null: the default from the settings). goal: counts as a goal (stats).
  *   ask: after setting it, ask who was involved.
  *   opposite: the type it is for the other team (Offense <-> Defense).
- * Teams: a name, a color and players { number, name, keeper }.
+ * Teams: a name, a color and players { number, name }.
  * Events: { id, typeId, teamId, time, players, note }. players: involved
  *   players as "teamId:number". typeId Analysis.END ends a phase (its group
- *   in `groupId`).
+ *   in `groupId`). Only if set: name (shown instead of the type), and for
+ *   moments pre / post (seconds of the scene before and after).
  * Lineups: { teamId, time, players }: who is on the court from `time` on.
  * Times are in seconds of the video.
  */
@@ -24,9 +25,13 @@ class Analysis {
     static VERSION = 1;
     static STORAGE_KEY = 'sportsDashcam_analysis'; // { clipId: data }
     static SETUP_KEY = 'sportsDashcam_analysisSetup'; // groups, types, teams for the next video
+    static LINEUPS_KEY = 'sportsDashcam_analysisLineups'; // players by team name: { name: [player] }
+    static NAMES_KEY = 'sportsDashcam_analysisNames'; // all player names to pick from
+    static HIGHLIGHT_KEY = 'sportsDashcam_analysisHighlight'; // set: addHighlight() is done
     static FILTERS_KEY = 'sportsDashcam_analysisFilters'; // saved filters: [{ name, filter }]
     static END = 'end';
     static SAME_TIME = 0.05; // s: closer than this counts as the same moment
+    static MAX_SECONDS = 300; // s: at most this much before and after a moment
 
     /** The Futsal setup: a Phases bar and an Events bar, two teams. */
     static futsal() {
@@ -43,7 +48,8 @@ class Analysis {
                 type('transition-defense', 'phases', 'Transition Defense', '#f97316', '4', { opposite: 'transition-offense' }),
                 type('standard', 'events', 'Standard', '#a855f7', '5'),
                 type('foul', 'events', 'Foul', '#f59e0b', '6', { ask: true }),
-                type('goal', 'events', 'Goal', '#facc15', '7', { goal: true, ask: true })
+                type('goal', 'events', 'Goal', '#facc15', '7', { goal: true, ask: true }),
+                type('highlight', 'events', 'Highlight', '#ec4899', '8')
             ],
             teams: [
                 { id: 'team-a', name: 'Team A', color: '#0ea5e9', players: Analysis.numbered(1, 14) },
@@ -52,53 +58,33 @@ class Analysis {
         };
     }
 
+    /**
+     * Once: the event "Highlight" also for what was saved before it existed
+     * (all videos, and the setup for the next one). Not where its bar is
+     * gone. Its key only if it is free; `used`: the Studio keys.
+     */
+    static addHighlight(used) {
+        if (localStorage.getItem(Analysis.HIGHLIGHT_KEY)) return;
+        const highlight = Analysis.futsal().types.find(t => t.id === 'highlight');
+        const add = ({ groups, types }) => {
+            if (!groups.some(g => g.id === highlight.groupId) || types.some(t => t.id === highlight.id)) return;
+            const keys = [...used, ...types.map(t => t.key), ...groups.map(g => g.endKey)];
+            types.push({ ...highlight, key: keys.includes(highlight.key) ? null : highlight.key });
+        };
+        const all = Analysis.readAll();
+        Object.values(all).filter(data => data.groups && data.types).forEach(add);
+        localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(all));
+        const setup = Analysis.loadSetup();
+        add(setup);
+        localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(setup));
+        localStorage.setItem(Analysis.HIGHLIGHT_KEY, '1');
+    }
+
     /** Players with the numbers `from` to `to`, no names. */
     static numbered(from, to) {
         const list = [];
-        for (let n = from; n <= to; n++) list.push({ number: String(n), name: '', keeper: false });
+        for (let n = from; n <= to; n++) list.push({ number: String(n), name: '' });
         return list;
-    }
-
-    /**
-     * Players from text, one or more per line or comma:
-     * "1-5" (numbers), "7 Tom", "1 GK Paul" (goalkeeper).
-     */
-    static parsePlayers(text) {
-        const list = [];
-        String(text || '').split(/[\n,;]+/).map(p => p.trim()).filter(Boolean).forEach(part => {
-            const range = part.match(/^(\d+)\s*-\s*(\d+)$/);
-            if (range && Number(range[2]) >= Number(range[1]) && Number(range[2]) - Number(range[1]) < 100) {
-                list.push(...Analysis.numbered(Number(range[1]), Number(range[2])));
-                return;
-            }
-            const m = part.match(/^(\S+)\s*(.*)$/);
-            let name = m[2];
-            const keeper = /^(GK|TW)\b\s*/i.test(name);
-            if (keeper) name = name.replace(/^(GK|TW)\b\s*/i, '');
-            list.push({ number: m[1], name: name.trim(), keeper });
-        });
-        const seen = new Set();
-        return list.filter(p => !seen.has(p.number) && seen.add(p.number));
-    }
-
-    /** Players to text for the setup: "1 GK Paul, 2, 3, 7 Tom" (plain numbers in ranges). */
-    static formatPlayers(players) {
-        const parts = [];
-        let i = 0;
-        const plain = (p) => p && !p.name && !p.keeper && /^\d+$/.test(p.number);
-        while (i < players.length) {
-            const p = players[i];
-            let j = i;
-            while (plain(players[j]) && plain(players[j + 1]) && Number(players[j + 1].number) === Number(players[j].number) + 1) j++;
-            if (j - i >= 2) {
-                parts.push(`${p.number}-${players[j].number}`);
-                i = j + 1;
-                continue;
-            }
-            parts.push([p.number, p.keeper ? 'GK' : '', p.name].filter(Boolean).join(' '));
-            i++;
-        }
-        return parts.join(', ');
     }
 
     static newId(prefix) {
@@ -112,7 +98,9 @@ class Analysis {
     }
 
     constructor(data = {}) {
-        const setup = (data.groups && data.types && data.teams) ? data : Analysis.loadSetup();
+        const own = data.groups && data.types && data.teams;
+        const setup = own ? data : Analysis.loadSetup();
+        const lineups = own ? {} : Analysis.lineups(); // a new analysis: the saved players
         this.groups = setup.groups.map(g => ({
             id: String(g.id),
             name: String(g.name || ''),
@@ -137,9 +125,9 @@ class Analysis {
             name: String(t.name || ''),
             color: String(t.color || '#94a3b8'),
             // Older data: plain numbers
-            players: (t.players || []).map(p => (typeof p === 'object'
-                ? { number: String(p.number), name: String(p.name || ''), keeper: Boolean(p.keeper) }
-                : { number: String(p), name: '', keeper: false }))
+            players: (lineups[t.name] || t.players || []).map(p => (typeof p === 'object'
+                ? { number: String(p.number), name: String(p.name || '') }
+                : { number: String(p), name: '' }))
         }));
         const typeIds = new Set(this.types.map(t => t.id));
         const teamIds = new Set(this.teams.map(t => t.id));
@@ -155,11 +143,17 @@ class Analysis {
                     note: String(e.note || '')
                 };
                 if (e.typeId === Analysis.END) event.groupId = String(e.groupId);
+                if (e.name) event.name = String(e.name);
+                ['pre', 'post'].forEach(side => {
+                    if (Analysis.seconds(e[side]) !== null) event[side] = Analysis.seconds(e[side]);
+                });
                 return event;
             });
         this.lineups = (data.lineups || [])
             .filter(l => Number.isFinite(Number(l.time)) && teamIds.has(l.teamId))
-            .map(l => ({ teamId: String(l.teamId), time: Number(l.time), players: (l.players || []).map(String) }));
+            .map(l => ({ teamId: String(l.teamId), time: Number(l.time), players: (l.players || []).map(String), ...(l.full && { full: true }), ...(l.wrong && { wrong: { out: l.wrong.out.map(String), into: l.wrong.into.map(String) } }) }));
+        // Only what was filled, created or changed: see allCollections(). hidden: one of a player that was deleted
+        this.collections = (data.collections || []).map(c => ({ id: String(c.id), name: String(c.name || ''), events: (c.events || []).map(String), ...(c.hidden && { hidden: true }) }));
         this.filter = data.filter && data.filter.items ? data.filter : Analysis.emptyFilter();
         this.sort();
     }
@@ -168,7 +162,7 @@ class Analysis {
     static seconds(value) {
         if (value === null || value === undefined || value === '') return null;
         const n = Number(value);
-        return Number.isFinite(n) ? Math.min(300, Math.max(0, n)) : null;
+        return Number.isFinite(n) ? Math.min(Analysis.MAX_SECONDS, Math.max(0, n)) : null;
     }
 
     sort() {
@@ -246,7 +240,67 @@ class Analysis {
         this.events = this.events.filter(e => e.id !== id);
     }
 
-    /** Change an event: typeId (same bar), teamId, time, players, note. */
+    /**
+     * The collections of scenes: your own, then one for each player (its id
+     * is the player's "teamId:number"; not the deleted ones): [{ id, name, events }].
+     * name of a player's: the one you gave it, else the player. events: the ids of
+     * the events and phases.
+     */
+    allCollections() {
+        const players = this.teams.flatMap(team => team.players.map(p => `${team.id}:${p.number}`));
+        return [
+            ...this.collections.filter(c => !Analysis.ofPlayer(c.id)),
+            ...players.map(id => this.collections.find(c => c.id === id) || { id, name: '', events: [] }).filter(c => !c.hidden)
+        ].map(({ id, name, events }) => ({
+            id, name: name || this.playerLabel(id, this.teams.length > 1), events: events.filter(e => this.event(e))
+        }));
+    }
+
+    /** Is it the collection of a player? */
+    static ofPlayer(id) { return id.includes(':'); }
+
+    /** The saved collection. One of a player is saved with its first change. */
+    collection(id) {
+        let collection = this.collections.find(c => c.id === id);
+        if (!collection) {
+            collection = { id, name: '', events: [] };
+            this.collections.push(collection);
+        }
+        return collection;
+    }
+
+    /** A new collection. Returns its id. */
+    addCollection(name) {
+        const id = Analysis.newId('collection');
+        this.collections.push({ id, name, events: [] });
+        return id;
+    }
+
+    renameCollection(id, name) {
+        this.collection(id).name = name;
+    }
+
+    /** One of a player would come back by itself: keep in mind that it is deleted. */
+    removeCollection(id) {
+        this.collections = this.collections.filter(c => c.id !== id);
+        if (Analysis.ofPlayer(id)) this.collections.push({ id, name: '', events: [], hidden: true });
+    }
+
+    /** Put events into a collection (each one only once). */
+    collect(id, eventIds) {
+        const collection = this.collection(id);
+        collection.events = [...new Set([...collection.events, ...eventIds])];
+        // Parts of a match: deleted in one part, but used in another one
+        if (collection.events.length > 0) delete collection.hidden;
+    }
+
+    /** Take an event out of a collection. The event itself stays. */
+    uncollect(id, eventId) {
+        const collection = this.collections.find(c => c.id === id);
+        collection.events = collection.events.filter(e => e !== eventId);
+    }
+
+    /** Change an event: typeId (same bar), teamId, time, players, note, name (empty: the type's). */
     updateEvent(id, patch) {
         const event = this.event(id);
         if (patch.typeId !== undefined && this.type(patch.typeId)?.groupId === this.groupOf(event).id) event.typeId = patch.typeId;
@@ -254,8 +308,58 @@ class Analysis {
         if (patch.time !== undefined) event.time = Math.max(0, patch.time);
         if (patch.players !== undefined) event.players = [...new Set(patch.players)];
         if (patch.note !== undefined) event.note = String(patch.note).trim();
+        if (patch.name !== undefined) {
+            event.name = String(patch.name).trim();
+            if (!event.name) delete event.name;
+        }
         this.sort();
         return event;
+    }
+
+    /** The event of the same phase bar before and after an event (null: none). */
+    neighbors(event) {
+        const list = this.events.filter(e => this.groupOf(e).id === this.groupOf(event).id);
+        return { previous: list.findLast(e => e.time < event.time) || null, next: list.find(e => e.time > event.time) || null };
+    }
+
+    /**
+     * How far the begin and the end of a scene can move: { begin: { min, max }, end: { min, max } }.
+     * A phase stays between its neighbors. A moment has its mark inside the scene.
+     */
+    sceneLimits(id, duration) {
+        const event = this.event(id);
+        if (this.groupOf(event).kind !== 'phase') {
+            return {
+                begin: { min: Math.max(0, event.time - Analysis.MAX_SECONDS), max: event.time },
+                end: { min: event.time, max: Math.min(duration, event.time + Analysis.MAX_SECONDS) }
+            };
+        }
+        const { previous, next } = this.neighbors(event);
+        const after = next && this.neighbors(next).next;
+        return {
+            begin: { min: previous ? previous.time + Analysis.SAME_TIME : 0, max: duration },
+            end: { min: 0, max: after ? after.time - Analysis.SAME_TIME : duration }
+        };
+    }
+
+    /**
+     * Set the begin and the end of a scene. A phase: its time, and the time of
+     * what comes next (nothing yet: the phase ends there). A moment: the
+     * seconds before and after its mark.
+     */
+    setScene(id, begin, end, duration) {
+        const event = this.event(id);
+        const group = this.groupOf(event);
+        if (group.kind !== 'phase') {
+            event.pre = event.time - begin;
+            event.post = end - event.time;
+            return;
+        }
+        const { next } = this.neighbors(event);
+        event.time = begin;
+        if (next) next.time = end;
+        else if (end < duration - Analysis.SAME_TIME) this.endPhase(group.id, end);
+        this.sort();
     }
 
     /** The phase of a bar at `time`: its event, or null. */
@@ -289,21 +393,77 @@ class Analysis {
         return [...players];
     }
 
-    /** Set who is on the court from `time` on (a change at the same moment is replaced). */
-    setOnCourt(teamId, time, players) {
+    /**
+     * Set who is on the court from `time` on (a change at the same moment is replaced).
+     * `full`: a whole new lineup. Edits before it do not change it: see editCourt().
+     */
+    setOnCourt(teamId, time, players, full = false) {
         time = Math.max(0, time);
         this.lineups = this.lineups.filter(l => !(l.teamId === teamId && Math.abs(l.time - time) < Analysis.SAME_TIME));
         const before = this.onCourt(teamId, time);
         const list = [...new Set(players.map(String))];
         const same = before.length === list.length && before.every(p => list.includes(p));
-        if (!same) this.lineups.push({ teamId, time, players: list });
+        if (!same) this.lineups.push({ teamId, time, players: list, ...(full && { full: true }) });
         this.sort();
     }
 
-    /** A substitution at `time`: `out` leave, `into` come on. */
+    /** A substitution at `time`: `out` leave, `into` come on. Another one at the same moment: both count. */
     substitute(teamId, time, out, into) {
-        const on = this.onCourt(teamId, time).filter(p => !out.includes(p));
-        this.setOnCourt(teamId, time, [...on, ...into]);
+        const same = this.lineupAt(teamId, time);
+        const on = same ? same.players : this.onCourt(teamId, time);
+        this.setOnCourt(teamId, time, [...on.filter(p => !out.includes(p)), ...into], same?.full);
+    }
+
+    /** The change of a team at this moment, or null. */
+    lineupAt(teamId, time) {
+        return this.lineups.find(l => l.teamId === teamId && Math.abs(l.time - time) < Analysis.SAME_TIME) || null;
+    }
+
+    /** Who was on the court just before a change. */
+    playersBefore(lineup) {
+        return this.onCourt(lineup.teamId, lineup.time - Analysis.SAME_TIME / 2);
+    }
+
+    /**
+     * Who goes out and who comes in with a change: { first, out, into, wrong }.
+     * The first lineup: all come in. wrong: { out, into }: those of them that
+     * do not fit: out, but not on the court; in, but already on the court.
+     */
+    changeOf(lineup) {
+        const before = this.playersBefore(lineup);
+        const wrong = lineup.wrong || { out: [], into: [] };
+        return {
+            first: before.length === 0,
+            out: [...before.filter(p => !lineup.players.includes(p)), ...wrong.out],
+            into: [...lineup.players.filter(p => !before.includes(p)), ...wrong.into],
+            wrong
+        };
+    }
+
+    /** The changes that do not fit (after an edit of an earlier one). */
+    wrongChanges() {
+        return this.lineups.filter(l => l.wrong);
+    }
+
+    /**
+     * `edit()` sets, changes or removes the change of a team at `time`. A
+     * change is saved as who is on the court after it. So the later ones are
+     * made again here: the same players go out and come in as before. Who does
+     * not fit any more is kept in `wrong`: it is shown, and it fits again when
+     * the earlier change is corrected. A whole new lineup stays as it is.
+     */
+    editCourt(teamId, time, edit) {
+        const later = this.lineups.filter(l => l.teamId === teamId && l.time - time >= Analysis.SAME_TIME).map(lineup => ({ lineup, ...this.changeOf(lineup) }));
+        edit();
+        for (const { lineup, first, out, into } of later) {
+            const before = this.playersBefore(lineup);
+            if (first || lineup.full) return;
+            delete lineup.wrong;
+            if (before.length === 0) return; // the first lineup now
+            const wrong = { out: out.filter(p => !before.includes(p)), into: into.filter(p => before.includes(p)) };
+            if (wrong.out.length || wrong.into.length) lineup.wrong = wrong;
+            lineup.players = [...new Set([...before.filter(p => !out.includes(p)), ...into])];
+        }
     }
 
     /** Players of a team on the court at any time from `from` to `to`. */
@@ -343,8 +503,8 @@ class Analysis {
                 end = next ? next.time : Math.max(start, duration);
             }
             const d = defaults[group.kind] || {};
-            const pre = type.pre ?? d.pre ?? 0;
-            const post = type.post ?? d.post ?? 0;
+            const pre = event.pre ?? type.pre ?? d.pre ?? 0;
+            const post = event.post ?? type.post ?? d.post ?? 0;
             const players = [];
             this.teams.forEach(team => {
                 const on = group.kind === 'phase' ? this.onCourtDuring(team.id, start, end) : this.onCourt(team.id, start);
@@ -509,12 +669,20 @@ class Analysis {
      * order. The setup of the first; events and changes shifted by `offset` (s).
      */
     static merge(parts) {
-        const data = { ...parts[0].analysis.toJSON(), events: [], lineups: [] };
+        const data = { ...parts[0].analysis.toJSON(), events: [], lineups: [], collections: [] };
         parts.forEach(({ analysis, offset }) => {
             analysis.events.forEach(e => data.events.push({ ...e, time: e.time + offset }));
-            analysis.lineups.forEach(l => data.lineups.push({ ...l, time: l.time + offset }));
+            // The first lineup of a part is a whole new one
+            analysis.lineups.forEach(l => data.lineups.push({ ...l, time: l.time + offset, ...(analysis.changeOf(l).first && { full: true }) }));
         });
-        return new Analysis(data);
+        const merged = new Analysis(data);
+        // The same player or the same name: one collection
+        parts.forEach(({ analysis }) => analysis.collections.forEach(c => {
+            const same = merged.collections.find(m => m.id === c.id || (c.name && m.name === c.name));
+            if (same) merged.collect(same.id, c.events);
+            else merged.collections.push({ ...c });
+        }));
+        return merged;
     }
 
     // ── Saving ─────────────────────────────────────────────────────────────
@@ -526,6 +694,7 @@ class Analysis {
             teams: this.teams,
             events: this.events,
             lineups: this.lineups,
+            collections: this.collections,
             filter: this.filter
         };
     }
@@ -541,6 +710,44 @@ class Analysis {
         } catch (error) {
             return {};
         }
+    }
+
+    /** The saved players of each team name, for all videos: { name: [player] }. */
+    static lineups() {
+        try {
+            return JSON.parse(localStorage.getItem(Analysis.LINEUPS_KEY)) || {};
+        } catch (error) {
+            return {};
+        }
+    }
+
+    /**
+     * Save what changed in the players of a team, for the next videos. Only
+     * the changes: an old video without names does not remove the saved ones.
+     */
+    static saveLineup(teamName, before, after) {
+        const all = Analysis.lineups();
+        const find = (list, number) => list.find(p => p.number === number);
+        const players = new Map((all[teamName] || after).map(p => [p.number, p]));
+        before.filter(p => !find(after, p.number)).forEach(p => players.delete(p.number));
+        after.filter(p => JSON.stringify(p) !== JSON.stringify(find(before, p.number))).forEach(p => players.set(p.number, p));
+        all[teamName] = [...players.values()].sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+        localStorage.setItem(Analysis.LINEUPS_KEY, JSON.stringify(all));
+        Analysis.saveNames([...Analysis.names(), ...before.map(p => p.name), ...after.map(p => p.name)]);
+    }
+
+    /** All saved player names, for all teams and videos. */
+    static names() {
+        try {
+            return JSON.parse(localStorage.getItem(Analysis.NAMES_KEY)) || [];
+        } catch (error) {
+            return [];
+        }
+    }
+
+    static saveNames(names) {
+        const list = [...new Set(names.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+        localStorage.setItem(Analysis.NAMES_KEY, JSON.stringify(list));
     }
 
     /** Is there a saved analysis for this video? */

@@ -49,6 +49,25 @@ test.describe('Editor: jump while playing', () => {
         expect(await state(page)).toEqual({ playing: false, time: 3 });
     });
 
+    test('Play starts where the video stands, also with a freeze shortly before', async ({ page }) => {
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.addFreeze(3));
+        const play = (time) => page.evaluate((time) => {
+            const ui = window.sportsDashcamApp.editorUI;
+            ui.seek(time);
+            ui.togglePlay();
+        }, time);
+        const held = () => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.holdTime);
+        await play(3.6);
+        await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.time >= 4);
+        expect(await held()).toBe(null);
+        expect((await state(page)).playing).toBe(true);
+        // A freeze right here is held
+        await play(3);
+        await expect.poll(held).toBe(3);
+        expect((await state(page)).time).toBe(3);
+        await page.locator('#editorPlay').click();
+    });
+
     test('a freeze on the first frame is held on Play, also when Play starts over at the end', async ({ page }) => {
         await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI;
@@ -424,6 +443,58 @@ test.describe('Editor: jump while playing', () => {
         await page.locator('#editorPlay').click();
         await expect.poll(() => page.evaluate(`${ui}.runner.active`), { timeout: 4000 }).toBe(false);
         expect(await page.evaluate(`${ui}.player.time`)).toBeGreaterThan(7);
+    });
+
+    test('freeze moments off: it plays through; kept after a reload', async ({ page }) => {
+        const ui = 'window.sportsDashcamApp.editorUI';
+        const button = page.locator('#editorFreezes');
+        const marker = page.locator('#editorMarkers .editor-marker');
+        const picture = () => page.evaluate(() => {
+            const c = document.getElementById('editorCanvas');
+            return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(v => v > 0);
+        });
+        await page.evaluate(() => {
+            const d = window.sportsDashcamApp.editorUI.drawing;
+            d.change(() => d.drawings.push({ id: 'x', tool: 'line', time: 6, color: '#FFFFFF', width: 4, points: [[0.2, 0.2], [0.8, 0.8]] }));
+        });
+        // Left of the loop button, on at first
+        expect(await button.evaluate(b => b.nextElementSibling.id)).toBe('editorLoop');
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
+        const total = await page.evaluate(`${ui}.totalTime()`);
+        expect(total).toBeGreaterThan(8);
+        await button.click();
+        await expect(button).not.toHaveClass(/active/);
+        await expect(button).toHaveAttribute('title', /^Freeze moments off/);
+        // Its time does not count. It is kept: a faint mark, and in the export
+        expect(await page.evaluate(`${ui}.totalTime()`)).toBe(8);
+        await expect(page.locator('#editorTime')).toContainText('0:08.00');
+        await expect(marker).toHaveCount(1);
+        await expect(marker).toHaveCSS('opacity', '0.4');
+        expect(await page.evaluate(`${ui}.drawing.effectiveFreezes().length`)).toBe(1);
+        // It plays through, and the drawing does not flash
+        await page.evaluate(`${ui}.seek(6)`);
+        await expect.poll(picture).toBe(true);
+        await page.locator('#editorPlay').click();
+        await expect.poll(picture, { intervals: [20] }).toBe(false);
+        await expect.poll(() => page.evaluate(`${ui}.player.time`), { timeout: 1500 }).toBeGreaterThan(6.4);
+        expect(await page.evaluate(`${ui}.runner.holding`)).toBe(null);
+        await page.locator('#editorPlay').click();
+        // On again, held, then off: it plays on from there
+        await button.click();
+        expect(await page.evaluate(`${ui}.totalTime()`)).toBe(total);
+        await page.evaluate(`${ui}.seek(6)`);
+        await page.locator('#editorPlay').click();
+        await expect.poll(() => page.evaluate(`${ui}.runner.holding !== null`)).toBe(true);
+        await button.click();
+        await expect(page.locator('#editorFreezeBadge')).toHaveClass(/hidden/);
+        await expect.poll(() => page.evaluate(`${ui}.player.time`), { timeout: 1500 }).toBeGreaterThan(6.3);
+        // Kept after a reload; also without a video
+        await page.reload();
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        await expect(button).toHaveAttribute('aria-pressed', 'false');
+        await page.evaluate(`${ui}.close(); ${ui}.setFreezes(true)`);
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
     });
 
     test('speed 2x: a freeze also stands still only half as long', async ({ page }) => {

@@ -80,7 +80,7 @@ class EditorDrawing {
             button.addEventListener('click', () => this.moveSide(button.parentElement.dataset.side, Number(button.dataset.move)));
         });
 
-        document.querySelectorAll('#editorTools [data-tool]').forEach(button => {
+        document.querySelectorAll('.editor-tool').forEach(button => {
             button.addEventListener('click', () => this.setTool(button.dataset.tool));
         });
         const colors = document.getElementById('editorColors');
@@ -328,7 +328,7 @@ class EditorDrawing {
     setTool(tool, { toggle = true } = {}) {
         this.tool = !tool || (toggle && this.tool === tool) ? 'select' : tool;
         if (this.tool !== 'select') this.selected = null;
-        document.querySelectorAll('#editorTools [data-tool]').forEach(button => {
+        document.querySelectorAll('.editor-tool').forEach(button => {
             button.classList.toggle('active', button.dataset.tool === this.tool);
         });
         this.canvas.classList.toggle('selecting', this.tool === 'select');
@@ -781,9 +781,10 @@ class EditorDrawing {
         this.ctx.clearRect(0, 0, w, h);
         const r = this.pictureRect();
         const view = this.view();
-        this.drawAll(this.ctx, r, this.time());
+        const through = this.editor.playsThrough; // the drawings would only flash
+        if (!through) this.drawAll(this.ctx, r, this.time());
         if (this.current) EditorDrawing.drawShape(this.ctx, this.current, r, view);
-        const showSelected = !this.viewOnly && this.selected && this.visible().includes(this.selected);
+        const showSelected = !through && !this.viewOnly && this.selected && this.visible().includes(this.selected);
         this.sizeControls.classList.toggle('hidden', !showSelected);
         const showSides = showSelected && this.selected.tool === 'rect';
         this.sideControls.classList.toggle('hidden', !showSides);

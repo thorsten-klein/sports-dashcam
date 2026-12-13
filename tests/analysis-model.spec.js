@@ -10,34 +10,36 @@ test.describe('Analysis model', () => {
         await page.evaluate(() => window.sportsDashcamApp.ready);
     });
 
-    test('players: from text and back; numbers, names, goalkeepers', async ({ page }) => {
-        const r = await page.evaluate(() => ({
-            range: Analysis.parsePlayers('1-3').map(p => p.number),
-            names: Analysis.parsePlayers('7 Tom, 1 GK Paul\n10 tw Max; 7 Again'),
-            backwards: Analysis.parsePlayers('5-3').map(p => p.number),
-            tooMany: Analysis.parsePlayers('1-200').map(p => p.number),
-            empty: Analysis.parsePlayers(''),
-            none: Analysis.parsePlayers(null),
-            format: Analysis.formatPlayers([
-                ...Analysis.numbered(1, 3),
-                { number: '5', name: '', keeper: false },
-                { number: '6', name: '', keeper: false },
-                { number: '7', name: 'Tom', keeper: false },
-                { number: '12', name: 'Paul', keeper: true },
-                { number: 'X', name: '', keeper: false }
-            ])
-        }));
-        expect(r.range).toEqual(['1', '2', '3']);
-        expect(r.names).toEqual([
-            { number: '7', name: 'Tom', keeper: false },
-            { number: '1', name: 'Paul', keeper: true },
-            { number: '10', name: 'Max', keeper: true }
-        ]);
-        expect(r.backwards).toEqual(['5-3']);
-        expect(r.tooMany).toEqual(['1-200']);
-        expect(r.empty).toEqual([]);
-        expect(r.none).toEqual([]);
-        expect(r.format).toBe('1-3, 5, 6, 7 Tom, 12 GK Paul, X');
+    test('Highlight: once also in what was saved before; its key only if it is free', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            const old = (change = () => {}) => {
+                const setup = Analysis.futsal();
+                setup.types = setup.types.filter(t => t.id !== 'highlight');
+                change(setup);
+                return setup;
+            };
+            const run = (used) => {
+                localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify({
+                    plain: old(),
+                    key: old(s => { s.types[0].key = '8'; }),
+                    noBar: old(s => { s.groups.pop(); }),
+                    has: Analysis.futsal(),
+                    empty: {}
+                }));
+                localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(old()));
+                Analysis.addHighlight(used);
+                const keys = (data) => (data.types || []).filter(t => t.id === 'highlight').map(t => t.key);
+                return [...Object.values(Analysis.readAll()).map(keys), keys(Analysis.loadSetup())];
+            };
+            const again = run([]); // done at the start of the page
+            localStorage.removeItem(Analysis.HIGHLIGHT_KEY);
+            const first = run([]);
+            localStorage.removeItem(Analysis.HIGHLIGHT_KEY);
+            return { again, first, used: run(['8']) };
+        });
+        expect(r.again).toEqual([[], [], [], ['8'], [], []]);
+        expect(r.first).toEqual([['8'], [null], [], ['8'], [], ['8']]);
+        expect(r.used).toEqual([[null], [null], [], ['8'], [], [null]]);
     });
 
     test('a new analysis: the last setup, else Futsal; old data is read', async ({ page }) => {
@@ -81,10 +83,10 @@ test.describe('Analysis model', () => {
                 noFilter: new Analysis({ ...Analysis.futsal(), filter: { op: 'all' } }).filter.items
             };
         });
-        expect(r.futsal).toBe('1234567');
+        expect(r.futsal).toBe('12345678');
         expect(r.broken).toBe(2);
         expect(r.half).toBe(2);
-        expect(r.last).toEqual({ endKey: null, players: [{ number: '4', name: '', keeper: false }, { number: '5', name: '', keeper: false }], color: '#94a3b8' });
+        expect(r.last).toEqual({ endKey: null, players: [{ number: '4', name: '' }, { number: '5', name: '' }], color: '#94a3b8' });
         expect(r.groups).toEqual([{ id: 'p', name: '', kind: 'phase', endKey: null }, { id: 'm', name: '', kind: 'moment', endKey: null }]);
         expect(r.types).toEqual([
             ['o', 'o', 3, null, false, false, 'd', '', '#94a3b8'],
@@ -158,6 +160,122 @@ test.describe('Analysis model', () => {
         expect(r.player).toEqual(['7', null, null]);
         expect(r.labels).toEqual(['#1 Paul', '#1 Paul (Team A)', '#99', '#2 (Team B)']);
         expect(r.lookups).toEqual([null, null, null, 3]);
+    });
+
+    // Start: 1, 2, 3. At 10: 2 out, 7 in. At 20: 3 out, 8 in. At 30: 7 out, 2 in.
+    test.describe('mistakes with several substitutions', () => {
+        /**
+         * Run `edit` (code with `a`) as an edit at `time`; `more`: before it, `then`: a second edit there.
+         * Returns the changes after it ("10: -2 +7"), what does not fit, and who is on the court at the end.
+         */
+        const run = (page, time, edit, { more = '', then = null } = {}) => page.evaluate(([time, edit, more, then]) => {
+            const a = new Analysis(Analysis.futsal());
+            a.setOnCourt('team-a', 0, ['1', '2', '3']);
+            a.substitute('team-a', 10, ['2'], ['7']);
+            a.substitute('team-a', 20, ['3'], ['8']);
+            a.substitute('team-a', 30, ['7'], ['2']);
+            a.setOnCourt('team-b', 15, ['1', '2']); // the other team: never changes
+            const run = (code) => new Function('a', code)(a);
+            run(more);
+            a.editCourt('team-a', time, () => run(edit));
+            if (then) a.editCourt('team-a', time, () => run(then));
+            const saved = new Analysis(a.toJSON()); // all is kept in the file
+            const text = (l, { out, into }) => `${l.time}: ${[...out.map(p => `-${p}`), ...into.map(p => `+${p}`)].join(' ')}`;
+            return {
+                changes: saved.lineups.filter(l => l.teamId === 'team-a').map(l => text(l, saved.changeOf(l))),
+                wrong: saved.wrongChanges().map(l => text(l, l.wrong)),
+                end: saved.onCourt('team-a', 99).sort().join(),
+                other: saved.onCourt('team-b', 99).join()
+            };
+        }, [time, edit, more, then]);
+        const START = '0: +1 +2 +3';
+        const LATER = ['20: -3 +8', '30: -7 +2'];
+
+        test('wrong player in, edited: the later ones keep who goes out and comes in', async ({ page }) => {
+            // 9 comes in, not 7. But at 30 it is 7 who goes out
+            const edit = `a.setOnCourt('team-a', 10, ['1', '3', '9'])`;
+            const r = await run(page, 10, edit);
+            expect(r).toEqual({ changes: [START, '10: -2 +9', ...LATER], wrong: ['30: -7'], end: '1,2,8,9', other: '1,2' });
+            // Edited back: all fits again
+            const back = await run(page, 10, edit, { then: `a.setOnCourt('team-a', 10, ['1', '3', '7'])` });
+            expect(back).toEqual({ changes: [START, '10: -2 +7', ...LATER], wrong: [], end: '1,2,8', other: '1,2' });
+        });
+
+        test('a player goes out who goes out again later', async ({ page }) => {
+            const r = await run(page, 10, `a.setOnCourt('team-a', 10, ['1', '2', '7'])`);
+            expect(r.changes).toEqual([START, '10: -3 +7', ...LATER]);
+            expect(r.wrong).toEqual(['20: -3', '30: +2']); // 2 never went out
+        });
+
+        test('a player comes in who comes in again later', async ({ page }) => {
+            const r = await run(page, 10, `a.setOnCourt('team-a', 10, ['1', '3', '8'])`);
+            expect(r.changes).toEqual([START, '10: -2 +8', ...LATER]);
+            expect(r.wrong).toEqual(['20: +8', '30: -7']);
+        });
+
+        test('the same substitution twice', async ({ page }) => {
+            const r = await run(page, 10, `a.setOnCourt('team-a', 10, ['1', '7', '8'])`);
+            expect(r.changes).toEqual([START, '10: -2 -3 +7 +8', ...LATER]);
+            expect(r.wrong).toEqual(['20: -3 +8']);
+            expect(r.end).toBe('1,2,8');
+        });
+
+        test('one forgotten, added later: the ones after it do not undo it', async ({ page }) => {
+            const r = await run(page, 5, `a.substitute('team-a', 5, ['1'], ['4'])`);
+            expect(r.changes).toEqual([START, '5: -1 +4', '10: -2 +7', ...LATER]);
+            expect(r.wrong).toEqual([]);
+            expect(r.end).toBe('2,4,8');
+        });
+
+        test('one too many, deleted', async ({ page }) => {
+            const fits = await run(page, 20, `a.removeLineup(a.lineupAt('team-a', 20))`);
+            expect(fits.changes).toEqual([START, '10: -2 +7', '30: -7 +2']);
+            expect(fits.wrong).toEqual([]);
+            expect(fits.end).toBe('1,2,3');
+            // Deleted, but the player who came in goes out later
+            const r = await run(page, 10, `a.removeLineup(a.lineupAt('team-a', 10))`);
+            expect(r.changes).toEqual([START, ...LATER]);
+            expect(r.wrong).toEqual(['30: -7 +2']);
+            expect(r.end).toBe('1,2,8');
+        });
+
+        test('wrong first lineup, edited or deleted', async ({ page }) => {
+            const fits = await run(page, 0, `a.setOnCourt('team-a', 0, ['5', '2', '3'])`);
+            expect(fits.changes).toEqual(['0: +5 +2 +3', '10: -2 +7', ...LATER]);
+            expect(fits.wrong).toEqual([]);
+            expect(fits.end).toBe('2,5,8');
+            // Deleted: the next one is the first lineup now, the players stay
+            const r = await run(page, 0, `a.removeLineup(a.lineupAt('team-a', 0))`);
+            expect(r.changes).toEqual(['10: +1 +3 +7', ...LATER]);
+            expect(r.wrong).toEqual([]);
+            // A lineup before the first one
+            const early = await run(page, 0, `a.setOnCourt('team-a', 0, ['1', '2', '4'])`, { more: `a.removeLineup(a.lineupAt('team-a', 0))` });
+            expect(early.changes).toEqual(['0: +1 +2 +4', '10: -2 -4 +3 +7', ...LATER]);
+            expect(early.wrong).toEqual([]);
+        });
+
+        test('a whole new lineup later stays as it is', async ({ page }) => {
+            const r = await run(page, 10, `a.setOnCourt('team-a', 10, ['1', '3', '9'])`, {
+                more: `a.removeLineup(a.lineupAt('team-a', 30)); a.setOnCourt('team-a', 25, ['4', '5', '7'], true); a.substitute('team-a', 30, ['7'], ['2'])`
+            });
+            expect(r.changes).toEqual([START, '10: -2 +9', '20: -3 +8', '25: -1 -9 -8 +4 +5 +7', '30: -7 +2']);
+            expect(r.wrong).toEqual([]);
+        });
+
+        test('two at the same moment: both count; a whole new lineup is kept in the file and in parts of a match', async ({ page }) => {
+            const r = await run(page, 10.02, `a.substitute('team-a', 10.02, ['1'], ['4'])`);
+            expect(r.changes[1]).toBe('10.02: -1 -2 +7 +4');
+            expect(r.wrong).toEqual([]);
+            expect(r.end).toBe('2,4,8');
+            expect(await page.evaluate(() => {
+                const a = new Analysis(Analysis.futsal());
+                a.setOnCourt('team-a', 0, ['1']);
+                a.setOnCourt('team-a', 5, ['2'], true);
+                a.substitute('team-a', 8, ['2'], ['3']);
+                const full = (x) => x.lineups.map(l => Boolean(l.full));
+                return [full(new Analysis(a.toJSON())), full(Analysis.merge([{ analysis: a, offset: 0 }, { analysis: a, offset: 10 }]))];
+            })).toEqual([[false, true, false], [true, true, false, true, true, false]]);
+        });
     });
 
     test('who is on the court: lineups, changes, substitutions', async ({ page }) => {
