@@ -56,6 +56,8 @@ class AnalysisUI {
     ];
     static KEYS_KEY = 'sportsDashcam_analysisKeys';
     // Buttons that show a Studio key in their title, e.g. "Stats (I)"
+    static DOUBLE_MS = 500; // a double click: at most this long, and this far apart
+    static DOUBLE_PX = 10;
     static KEY_TITLES = { analysisFilterBtn: 'filter', analysisPlayBtn: 'playlist', analysisStatsBtn: 'stats', analysisSettingsOpener: 'setup', analysisZoomIn: 'zoom' };
 
     constructor(editor) {
@@ -63,7 +65,7 @@ class AnalysisUI {
         this.app = editor.app;
         this.analysis = null;
         this.clipId = null;
-        this.selected = null; // { eventId } or { teamId, time } (a lineup change)
+        this.selected = null; // { eventId }, { teamId, time } (a lineup change) or { freeze } (its time)
         this.undoStack = []; // earlier states of the analysis
         this.redoStack = [];
         // One history for events and drawings: which kind each step was
@@ -127,6 +129,13 @@ class AnalysisUI {
         const savedTab = localStorage.getItem(AnalysisUI.PANEL_TAB_KEY);
         this.showPanelTab(AnalysisUI.PANEL_TABS.includes(savedTab) ? savedTab : 'tag');
         this.keepOpenersVisible();
+        const openTab = (tab, show) => {
+            localStorage.setItem(AnalysisUI.PANEL_TAB_KEY, tab);
+            this.showPanelTab(tab);
+            if (!show) return;
+            setPanel(true);
+            $('analysisPanel').scrollIntoView({ block: 'nearest' }); // phone: it is below the video
+        };
         document.querySelectorAll('[data-panel-tab]').forEach(button => button.addEventListener('click', () => {
             const onVideo = button.classList.contains('analysis-opener');
             // On the video, its tab is open already: hide the sidebar
@@ -134,12 +143,12 @@ class AnalysisUI {
                 setPanel(false);
                 return;
             }
-            localStorage.setItem(AnalysisUI.PANEL_TAB_KEY, button.dataset.panelTab);
-            this.showPanelTab(button.dataset.panelTab);
-            if (!onVideo) return;
-            setPanel(true);
-            $('analysisPanel').scrollIntoView({ block: 'nearest' }); // phone: it is below the video
+            openTab(button.dataset.panelTab, onVideo);
         }));
+        // A double click on an item of the bars, or on a freeze moment: the Info tab
+        [$('analysisLanesScroll'), $('editorMarkers').parentElement].forEach(box => {
+            this.watchDoubleClick(box, () => openTab('info', true));
+        });
         // Zoom: buttons, Z / Shift+Z, Ctrl + wheel (also a pinch on a trackpad)
         $('analysisZoomIn').addEventListener('click', () => this.setZoom(this.zoom * 2));
         $('analysisZoomOut').addEventListener('click', () => this.setZoom(this.zoom / 2));
@@ -181,6 +190,10 @@ class AnalysisUI {
         $('analysisFaster').addEventListener('click', () => this.changeSpeed(0.1));
         $('analysisHelpBtn').addEventListener('click', () => this.openHelp());
         $('analysisFilterBtn').addEventListener('click', () => this.openFilter());
+        this.exportFrom = null; // Filter & Export: null: the filter; else only these: { name, ids }
+        const ids = (scenes) => scenes.map(s => s.event.id);
+        $('analysisListExport').addEventListener('click', () => this.openFilter({ name: 'List', ids: ids(this.jumpScenes(this.shownTab())) }));
+        $('analysisCollectionExport').addEventListener('click', () => this.openFilter({ name: this.currentCollection().name, ids: ids(this.collected()) }));
         $('analysisPlayBtn').addEventListener('click', () => this.togglePlaylist());
         $('analysisStatsBtn').addEventListener('click', () => this.openStats());
         $('analysisSaveBtn').addEventListener('click', () => this.saveFile());
@@ -217,7 +230,7 @@ class AnalysisUI {
         $('analysisFilterCancel').addEventListener('click', () => this.closeDialog(this.filterDialog));
         $('analysisFilterPlay').addEventListener('click', () => {
             this.closeDialog(this.filterDialog);
-            this.startPlaylist();
+            this.startPlaylist(this.toExport());
         });
         $('analysisExportBtn').addEventListener('click', () => this.exportScenes());
         $('analysisSaveFilter').addEventListener('click', () => this.saveFilter());
@@ -261,11 +274,6 @@ class AnalysisUI {
             this.renderCollections();
         });
         $('analysisCollectionPlay').addEventListener('click', () => this.startPlaylist(this.collected()));
-        $('analysisCollectionRename').addEventListener('click', () => this.renameCollection(this.currentCollection()));
-        $('analysisCollectionDelete').addEventListener('click', () => {
-            const { id } = this.currentCollection();
-            this.change(a => a.removeCollection(id));
-        });
         // Dialog: all collections
         this.manageDialog = $('analysisManageDialog');
         this.manageRows = $('analysisManageRows');
@@ -719,6 +727,30 @@ class AnalysisUI {
         });
     }
 
+    /**
+     * A double click on a mark in `box`. Not "dblclick": the first click puts the
+     * playhead over the mark, so the second one does not hit the mark.
+     */
+    watchDoubleClick(box, open) {
+        let first = null; // the click on a mark
+        let second = false;
+        box.addEventListener('pointerdown', (e) => {
+            second = this.studio && first !== null && e.timeStamp - first.at < AnalysisUI.DOUBLE_MS
+                && Math.hypot(e.clientX - first.x, e.clientY - first.y) < AnalysisUI.DOUBLE_PX;
+            first = null;
+            if (second) e.stopPropagation(); // no drag of the playhead
+        }, true);
+        box.addEventListener('click', (e) => {
+            if (second) {
+                second = false;
+                e.stopPropagation(); // the first click selected it
+                open();
+            } else if (e.target.closest('[data-event], .analysis-change, .editor-marker')) {
+                first = { at: e.timeStamp, x: e.clientX, y: e.clientY };
+            }
+        }, true);
+    }
+
     /** Drag the line at the left of the panel: its width. Kept for next time. */
     watchPanelWidth() {
         const handle = document.getElementById('analysisPanelResizer');
@@ -872,6 +904,10 @@ class AnalysisUI {
             if (freezes.length === 0) rows.push(this.hint(this.editor.freezeHint()));
         }
         this.listRows.replaceChildren(...rows);
+        document.getElementById('analysisListExport').disabled = this.jumpScenes(tab).length === 0; // e.g. only freeze moments
+        // Without titles and hints
+        const count = this.listRows.querySelectorAll('.analysis-list-item, .editor-freeze').length;
+        document.getElementById('analysisListCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
     }
 
     /** A row for a scene with its menu; a click: go there, playing pauses at its end; a double click: Adjust. `more`: more entries for the menu. */
@@ -922,10 +958,7 @@ class AnalysisUI {
         this.collectionSelect.replaceChildren(...this.shownCollections()
             .map(c => new Option(`${c.name} · ${c.events.length}`, c.id, false, c.id === current.id)));
         const inside = this.collected();
-        document.getElementById('analysisCollectionPlay').disabled = inside.length === 0;
-        ['analysisCollectionRename', 'analysisCollectionDelete'].forEach(id => {
-            document.getElementById(id).classList.toggle('hidden', !current);
-        });
+        ['analysisCollectionPlay', 'analysisCollectionExport'].forEach(id => { document.getElementById(id).disabled = inside.length === 0; });
         const rows = inside.map(scene => {
             const row = this.sceneRow(scene);
             row.classList.toggle('current', scene.event.id === this.selectedId());
@@ -1202,18 +1235,27 @@ class AnalysisUI {
 
     // ── Buttons, team, who is on the court ─────────────────────────────────
 
+    /** What Info shows of the selected freeze moment, or null. */
+    freezeInfo() {
+        const freeze = this.selectedFreeze();
+        if (!freeze) return null;
+        const { drawing } = this.editor;
+        return { start: this.editor.shownStart(freeze), duration: drawing.freezeDuration(freeze), standard: (freeze.duration ?? null) === null, off: Boolean(freeze.off), drawings: drawing.visible(freeze.time).length };
+    }
+
     renderState() {
         const a = this.analysis;
         const time = this.time;
         const phases = a.groups.map(g => a.phaseAt(g.id, time)?.id);
         const court = a.teams.map(t => a.onCourt(t.id, time));
-        const key = JSON.stringify([a.toJSON(), this.currentTeam(), phases, court, this.selected, this.editor.speed.value, this.order.length, this.redoOrder.length]);
+        const key = JSON.stringify([a.toJSON(), this.currentTeam(), phases, court, this.selected, this.freezeInfo(), this.editor.speed.value, this.order.length, this.redoOrder.length]);
         if (key === this.stateKey) return;
         this.stateKey = key;
         this.speedValue.textContent = `${Number(this.editor.speed.value).toFixed(1)}×`;
         this.renderButtons(time);
         this.renderCourt(time);
         this.renderSelected();
+        this.editor.renderMarkers(); // the selected freeze moment
     }
 
     /** "<kbd>1</kbd>" for a key, or nothing. */
@@ -1451,11 +1493,19 @@ class AnalysisUI {
         if (event) this.change(a => a.updateEvent(event.id, { time: this.markTime }));
     }
 
+    /** Delete key: a drawing selected in the selected freeze moment goes first, not the whole moment. */
+    deleteKey() {
+        const { drawing } = this.editor;
+        if (this.selectedFreeze() && drawing.selected) drawing.removeSelected();
+        else this.deleteSelected();
+    }
+
     deleteSelected() {
         const event = this.selectedEvent();
         const lineup = this.selectedLineup();
         if (event) this.change(a => a.removeEvent(event.id));
         else if (lineup) this.deleteLineup(lineup);
+        else if (this.selectedFreeze()) this.editor.drawing.removeFreeze(this.selectedFreeze());
         else return;
         this.selected = null;
         this.refresh();
@@ -1484,8 +1534,8 @@ class AnalysisUI {
             ArrowUp: () => this.selectNear(-1),
             ArrowDown: () => this.selectNear(1),
             '=': () => this.changeSpeed(0.1),
-            Delete: () => this.deleteSelected(),
-            Backspace: () => this.deleteSelected(),
+            Delete: () => this.deleteKey(),
+            Backspace: () => this.deleteKey(),
             Escape: () => this.escape()
         };
         // The Studio keys (can be changed in the keys dialog)
@@ -1554,7 +1604,12 @@ class AnalysisUI {
         return this.analysis.lineups.find(l => l.teamId === sel.teamId && l.time === sel.time) || null;
     }
 
-    /** Select an event or a change; `go`: jump there. */
+    selectedFreeze() {
+        const time = this.selected?.freeze;
+        return time === undefined ? null : this.editor.drawing.freezes.find(f => f.time === time) || null;
+    }
+
+    /** Select an event, a change or a freeze moment; `go`: jump there (not for a freeze moment: see EditorUI.openFreeze). */
     select(selected, go = false) {
         this.selected = selected;
         if (go) this.editor.seek(selected.eventId ? this.analysis.event(selected.eventId).time : selected.time, true);
@@ -1592,13 +1647,42 @@ class AnalysisUI {
         return line;
     }
 
+    /** Info: the selected freeze moment. Change its duration, switch it off, delete it. */
+    renderFreeze(freeze) {
+        const { drawing } = this.editor;
+        const { start, duration, standard, off, drawings } = this.freezeInfo();
+        const row = this.selectedRow;
+        row.innerHTML = `<span class="analysis-selected-time">${EditorUI.clock(start)}</span>
+            <span>Freeze moment · ${drawings} drawing${drawings !== 1 ? 's' : ''}</span>
+            <div class="analysis-freeze-duration">
+                <label for="analysisFreezeSeconds">Duration (s)</label>
+                <button type="button" class="editor-freeze-step" data-step="-0.2" title="0.2 s shorter">−</button>
+                <input type="number" id="analysisFreezeSeconds" min="0.2" max="60" step="0.2" value="${standard ? '' : duration}" placeholder="Default" title="Empty: the default time of the settings">
+                <button type="button" class="editor-freeze-step" data-step="0.2" title="0.2 s longer">+</button>
+            </div>`;
+        const set = (value) => drawing.setFreezeDuration(freeze, value);
+        const input = row.querySelector('input');
+        // Empty: the default time
+        input.addEventListener('change', () => set(Number(input.value) || drawing.settings().freeze));
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+        row.querySelectorAll('.editor-freeze-step').forEach(button => {
+            button.addEventListener('click', () => set(duration + Number(button.dataset.step)));
+        });
+        const toggle = this.smallButton(off ? 'play_circle' : 'pause_circle', off ? 'Enable' : 'Disable', 'analysis-freeze-off', () => this.editor.setFreezeOff(freeze, !off));
+        toggle.title = off ? 'Stop here again' : 'Do not stop here, also not in the export. The drawings are kept.';
+        row.appendChild(toggle);
+        row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
+    }
+
     renderSelected() {
         const row = this.selectedRow;
         row.innerHTML = '';
         const event = this.selectedEvent();
         const lineup = this.selectedLineup();
-        row.classList.toggle('hidden', !event && !lineup);
-        document.getElementById('analysisInfoEmpty').classList.toggle('hidden', Boolean(event || lineup));
+        const freeze = this.selectedFreeze();
+        row.classList.toggle('hidden', !event && !lineup && !freeze);
+        document.getElementById('analysisInfoEmpty').classList.toggle('hidden', Boolean(event || lineup || freeze));
+        if (freeze) this.renderFreeze(freeze);
         const a = this.analysis;
         if (lineup) {
             // Who went out and who came in. The first lineup: who is on the court
@@ -1646,7 +1730,7 @@ class AnalysisUI {
             [...a.teams, { id: '', name: 'No team' }].forEach(t => team.add(new Option(t.name, t.id, false, (event.teamId || '') === t.id)));
             team.addEventListener('change', () => this.change(an => an.updateEvent(event.id, { teamId: team.value })));
             row.appendChild(team);
-            const who = event.players.length ? event.players.map(k => a.playerLabel(k)).join(', ') : 'Players';
+            const who = ['Involved Player(s)', event.players.map(k => a.playerLabel(k)).join(', ')].filter(Boolean).join(': ');
             row.appendChild(this.smallButton('person', who, 'analysis-involved-btn', () => this.pickInvolved(), AnalysisUI.keyOf('involved')));
             // Looks like a text field with the whole note
             const note = this.smallButton('sticky_note_2', event.note || 'Add a note…', 'analysis-note-btn', () => this.editNote(), AnalysisUI.keyOf('note'));
@@ -2074,7 +2158,7 @@ class AnalysisUI {
             ['Event key', 'The event now, for the first team (your own, first in Settings)'],
             ['Shift + event key', 'The same event for the other team (e.g. a goal against). Touch: hold the button.'],
             ...AnalysisUI.COMMANDS.slice(6).map(([id, , text]) => [field(keys[id], v => this.setKeys(null, k => { k[id] = v; })), text]),
-            ['Delete', 'Delete the selected event or change'],
+            ['Delete', 'Delete the selected event, change or freeze moment'],
             ['Esc', 'Stop playing scenes / unselect'],
             ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
             ['Ctrl+S / Ctrl+O', 'Save to a file / load a file'],
@@ -2385,7 +2469,11 @@ class AnalysisUI {
 
     // ── Filter & Export ────────────────────────────────────────────────────
 
-    openFilter() {
+    /** `from`: no filter, only these scenes: { name, ids } (the List or a collection). */
+    openFilter(from = null) {
+        this.exportFrom = from;
+        document.getElementById('analysisFilterTitle').textContent = from ? `Export: ${from.name}` : 'Filter & Export';
+        ['analysisFilterTree', 'analysisFilterHint', 'analysisFilterSaved'].forEach(id => document.getElementById(id).classList.toggle('hidden', from !== null));
         this.renderFilter();
         this.renderSavedFilters();
         this.setExport({});
@@ -2626,12 +2714,19 @@ class AnalysisUI {
             .filter(scene => (phases || scene.group.kind !== 'phase') && Analysis.matches(filter, scene));
     }
 
+    /** The scenes of the dialog: of the List or a collection, or the ones that match the filter. */
+    toExport() {
+        if (!this.exportFrom) return this.matching();
+        const { ids } = this.exportFrom;
+        return this.analysis.scenes(this.editor.player.duration, this.defaults()).filter(s => ids.includes(s.event.id));
+    }
+
     /** What to export: one job for all scenes, or one per player. */
     jobs() {
-        const scenes = this.matching();
+        const scenes = this.toExport();
         const name = AnalysisExport.safe(this.editor.item.filename);
         const o = this.exportOptions;
-        if (o.for !== 'players') return [{ name: `${name}-scenes`, title: this.editor.item.filename, ranges: Analysis.ranges(scenes) }];
+        if (o.for !== 'players') return [{ name: `${name}-${this.exportFrom ? AnalysisExport.safe(this.exportFrom.name) : 'scenes'}`, title: this.editor.item.filename, ranges: Analysis.ranges(scenes) }];
         const team = this.analysis.team(o.team);
         if (!team) return [];
         return team.players.map(p => {
@@ -2643,13 +2738,13 @@ class AnalysisUI {
     }
 
     renderResults() {
-        const scenes = this.matching();
+        const scenes = this.toExport();
         const jobs = this.jobs();
         const ranges = jobs.reduce((n, j) => n + j.ranges.length, 0);
         const total = jobs.reduce((sum, j) => sum + j.ranges.reduce((s, r) => s + r.to - r.from, 0), 0);
         const files = this.exportOptions.for === 'players' ? ` · ${jobs.length} player${jobs.length === 1 ? '' : 's'}` : '';
         document.getElementById('analysisResultsSummary').textContent =
-            `${scenes.length} event${scenes.length === 1 ? '' : 's'} match · ${ranges} scene${ranges === 1 ? '' : 's'}${files} · ${EditorUI.clock(total)} in all`;
+            `${scenes.length} event${scenes.length === 1 ? '' : 's'}${this.exportFrom ? '' : ' match'} · ${ranges} scene${ranges === 1 ? '' : 's'}${files} · ${EditorUI.clock(total)} in all`;
         const list = document.getElementById('analysisResultsList');
         list.innerHTML = '';
         scenes.slice(0, AnalysisUI.MAX_RESULTS).forEach(scene => {

@@ -27,7 +27,7 @@
  *   chosen angle; far away is smaller (EditorDrawing.defaultField).
  * They also move and resize on the ground, so their real size stays.
  *
- * Saved per video: { freezes: [{ time, duration }], drawings: [...] }.
+ * Saved per video: { freezes: [{ time, duration, off }], drawings: [...] }.
  * Points are stored from 0 to 1 of the picture, so they fit any size.
  */
 class EditorDrawing {
@@ -287,9 +287,9 @@ class EditorDrawing {
         return freeze.duration ?? this.settings().freeze;
     }
 
-    /** Freeze moments with their real duration (for playback and export). */
+    /** Freeze moments with their real duration (for playback and export). Not the ones that are off. */
     effectiveFreezes() {
-        return this.freezes.map(f => ({ time: f.time, duration: this.freezeDuration(f) }));
+        return this.freezes.filter(f => !f.off).map(f => ({ time: f.time, duration: this.freezeDuration(f) }));
     }
 
     /** Add a freeze moment here (or return the one that is already here). */
@@ -304,10 +304,19 @@ class EditorDrawing {
         });
     }
 
-    /** The default time is stored as null, so it follows the setting. */
-    setFreezeDuration(freeze, duration) {
+    /** 0.2 to 60 s. The default time is stored as null, so it follows the setting. */
+    setFreezeDuration(freeze, seconds) {
+        const duration = Math.min(60, Math.max(0.2, Math.round(seconds * 100) / 100));
         this.change(() => {
             freeze.duration = Math.abs(duration - this.settings().freeze) < 0.001 ? null : duration;
+        });
+    }
+
+    /** Switch one freeze moment off (it and its drawings are kept) or on. */
+    setFreezeOff(freeze, off) {
+        this.change(() => {
+            if (off) freeze.off = true;
+            else delete freeze.off;
         });
     }
 

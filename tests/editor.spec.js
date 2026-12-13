@@ -344,7 +344,7 @@ test.describe('Editor', () => {
         expect(r.custom[3][0]).toBeLessThan(r.custom[0][0] * 0.9);
     });
 
-    test('freeze moments: add, change time in 0.5 s steps, remove, jump', async ({ page }) => {
+    test('freeze moments: add, change time in 0.2 s steps, remove, jump', async ({ page }) => {
         await addMjpegTag(page);
         await openInEditor(page, 'clip_ed_m');
         await page.locator('#editorSeek').fill('0.5');
@@ -361,26 +361,26 @@ test.describe('Editor', () => {
         await expect(page.locator('.editor-freeze').nth(1)).toHaveClass(/current/);
         await expect(page.locator('.editor-freeze').first()).not.toHaveClass(/current/);
 
-        // Freeze Duration: − Default +  (default 2 s, 0.5 s steps, at least 0.5 s)
+        // Freeze Duration: − Default +  (default 2 s, 0.2 s steps, at least 0.2 s)
         const first = page.locator('.editor-freeze').first();
         const value = first.locator('.editor-freeze-value');
         await expect(first.locator('.editor-freeze-duration')).toContainText('Freeze Duration:');
         await expect(value).toHaveText('Default');
-        await first.locator('[data-step="-0.5"]').click();
-        await expect(value).toHaveText('1.5s');
-        await first.locator('[data-step="0.5"]').click();
+        await first.locator('[data-step="-0.2"]').click();
+        await expect(value).toHaveText('1.8s');
+        await first.locator('[data-step="0.2"]').click();
         await expect(value).toHaveText('Default'); // back to the default time
-        await first.locator('[data-step="0.5"]').click();
-        await expect(value).toHaveText('2.5s');
-        for (let i = 0; i < 6; i++) await first.locator('[data-step="-0.5"]').click();
-        await expect(value).toHaveText('0.5s');
-        await page.locator('.editor-freeze').nth(1).locator('[data-step="0.5"]').click();
-        await expect(page.locator('.editor-freeze-value').nth(1)).toHaveText('2.5s');
+        await first.locator('[data-step="0.2"]').click();
+        await expect(value).toHaveText('2.2s');
+        for (let i = 0; i < 11; i++) await first.locator('[data-step="-0.2"]').click();
+        await expect(value).toHaveText('0.2s');
+        await page.locator('.editor-freeze').nth(1).locator('[data-step="0.2"]').click();
+        await expect(page.locator('.editor-freeze-value').nth(1)).toHaveText('2.2s');
         // A freeze with "Default" follows the default time
         await page.locator('#editorJumpClose').click(); // keys work again
         await page.keyboard.press('Control+z');
         await page.evaluate(() => { window.sportsDashcamApp.settings.editorFreezeSeconds = 4; });
-        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.effectiveFreezes().map(f => f.duration))).toEqual([0.5, 4]);
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.effectiveFreezes().map(f => f.duration))).toEqual([0.2, 4]);
 
         // Jump by list (closes the dialog) and by timeline marker
         await page.locator('#editorJumpTo').click();

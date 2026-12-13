@@ -402,6 +402,7 @@ class SettingsController {
         this.app.fullVideoUI.refreshLabelFilters();
         this.app.fullVideoUI.applyLabelFilters();
         this.app.editorUI.drawing.render();
+        this.app.editorUI.renderFreezes(); // the ones with the default time
 
         this.app.videoRecorders.forEach(recorder => recorder.updateSettings(this.app.settings));
         this.app.updateTagButtonVisibility();

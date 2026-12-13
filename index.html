@@ -259,6 +259,7 @@
                                         <span class="editor-colors" id="editorColors"></span>
                                     </div>
                                     <div class="editor-tools-actions">
+                                        <!-- Studio: "Export frame" comes here (EditorUI.placeButtons) -->
                                         <button class="icon-button" id="editorUndo" title="Undo (Ctrl+Z)">
                                             <span class="material-icons">undo</span>
                                         </button>
@@ -356,9 +357,17 @@
                                 </div>
                                 <!-- Studio: one bar per group of events, under the seek bar -->
                                 <div class="analysis-lanes studio-only" id="analysisLanes">
-                                    <button type="button" class="analysis-lanes-toggle" id="analysisLanesToggle" aria-controls="analysisLanesScroll" aria-expanded="true" title="Hide or show the bars">
-                                        <span class="material-icons">expand_more</span><span id="analysisLanesToggleText">Hide bars</span>
-                                    </button>
+                                    <!-- Above the bars: hide them, zoom -->
+                                    <div class="analysis-lanes-head">
+                                        <button type="button" class="analysis-lanes-toggle" id="analysisLanesToggle" aria-controls="analysisLanesScroll" aria-expanded="true" title="Hide or show the bars">
+                                            <span class="material-icons">expand_more</span><span id="analysisLanesToggleText">Hide bars</span>
+                                        </button>
+                                        <div class="analysis-tool-group">
+                                            <button type="button" class="analysis-tool" id="analysisZoomOut" title="Bars: zoom out (Shift+Z)"><span class="material-icons">zoom_out</span></button>
+                                            <span id="analysisZoomValue" title="Zoom of the bars">1×</span>
+                                            <button type="button" class="analysis-tool" id="analysisZoomIn" title="Bars: zoom in (Z)"><span class="material-icons">zoom_in</span></button>
+                                        </div>
+                                    </div>
                                     <div class="analysis-lanes-scroll" id="analysisLanesScroll">
                                         <div class="analysis-lanes-content" id="analysisLanesContent"></div>
                                     </div>
@@ -453,26 +462,6 @@
                                     </section>
                                     <div class="analysis-panel-tag" id="analysisPanelTag" role="tabpanel">
                                         <!-- Sections, each with a title -->
-                                        <section class="analysis-section">
-                                            <h3 class="analysis-section-title">Scenes</h3>
-                                            <div class="analysis-tool-group">
-                                                <button type="button" class="analysis-tool analysis-tool-primary" id="analysisFilterBtn" title="Filter &amp; Export: pick scenes by events and players, then export them (E)"><span class="material-icons">filter_alt</span>Filter</button>
-                                                <button type="button" class="analysis-tool" id="analysisPlayBtn" title="Play the scenes of the filter one after another (L)"><span class="material-icons">playlist_play</span>Play scenes</button>
-                                                <button type="button" class="analysis-tool" id="analysisStatsBtn" title="Stats: phases, events, players (I)"><span class="material-icons">bar_chart</span>Stats</button>
-                                            </div>
-                                        </section>
-                                        <section class="analysis-section">
-                                            <h3 class="analysis-section-title">Zoom and export</h3>
-                                            <div class="analysis-tool-group analysis-zoom-export">
-                                                <div class="analysis-tool-group">
-                                                    <button type="button" class="analysis-tool" id="analysisZoomOut" title="Bars: zoom out (Shift+Z)"><span class="material-icons">zoom_out</span></button>
-                                                    <span id="analysisZoomValue" title="Zoom of the bars">1×</span>
-                                                    <button type="button" class="analysis-tool" id="analysisZoomIn" title="Bars: zoom in (Z)"><span class="material-icons">zoom_in</span></button>
-                                                </div>
-                                                <!-- The export buttons move here while the Studio is open (EditorUI.placeButtons) -->
-                                                <div class="analysis-tool-group" id="analysisExport"></div>
-                                            </div>
-                                        </section>
                                         <!-- A section for each bar: Phases, Events, ... -->
                                         <div class="analysis-marking">
                                             <div class="analysis-buttons" id="analysisButtons"></div>
@@ -481,23 +470,39 @@
                                             <h3 class="analysis-section-title">On the court</h3>
                                             <div class="analysis-court" id="analysisCourt"></div>
                                         </section>
+                                        <!-- Always at the bottom: it does not scroll -->
+                                        <div class="analysis-panel-foot">
+                                            <button type="button" class="analysis-tool" id="analysisStatsBtn" title="Statistics: phases, events, players (I)"><span class="material-icons">bar_chart</span>Statistics</button>
+                                        </div>
                                     </div>
                                     <!-- All events and phases in time order -->
                                     <!-- The same tabs and filters as in the "Jump to" dialog. Only the rows scroll. -->
                                     <div class="analysis-panel-jump hidden" id="analysisPanelList" role="tabpanel">
+                                        <!-- Scenes: filter and export, play -->
+                                        <div class="analysis-tool-group analysis-list-tools">
+                                            <button type="button" class="analysis-tool analysis-tool-primary" id="analysisFilterBtn" title="Filter &amp; Export: pick scenes by events and players, then export them (E)"><span class="material-icons">filter_alt</span>Filter</button>
+                                            <button type="button" class="analysis-tool" id="analysisPlayBtn" title="Play the scenes of the filter one after another (L)"><span class="material-icons">playlist_play</span>Play scenes</button>
+                                        </div>
                                         <div class="analysis-jump-tabs" id="analysisListTabs" role="tablist" aria-label="What to list"></div>
                                         <div class="analysis-jump-filters" id="analysisListFilters"></div>
+                                        <div class="analysis-list-count" id="analysisListCount"></div>
                                         <div class="analysis-panel-list analysis-results-list analysis-jump-list" id="analysisListRows"></div>
+                                        <!-- Always at the bottom: it does not scroll -->
+                                        <div class="analysis-panel-foot">
+                                            <button type="button" class="analysis-tool" id="analysisListExport" title="Export the events and phases of this list"><span class="material-icons">movie</span>Export …</button>
+                                        </div>
                                     </div>
-                                    <div class="hidden" id="analysisPanelCollections" role="tabpanel">
+                                    <div class="analysis-panel-collections hidden" id="analysisPanelCollections" role="tabpanel">
                                         <select class="analysis-collection-select" id="analysisCollectionSelect" aria-label="Collection"></select>
                                         <div class="analysis-tool-group">
-                                            <button type="button" class="analysis-tool" id="analysisCollectionPlay" title="Play the scenes of this collection"><span class="material-icons">playlist_play</span>Play</button>
-                                            <button type="button" class="analysis-tool" id="analysisCollectionRename" title="Rename this collection"><span class="material-icons">edit</span>Rename</button>
-                                            <button type="button" class="analysis-tool" id="analysisCollectionDelete" title="Delete this collection (its scenes stay in the list)"><span class="material-icons">delete</span>Delete</button>
                                             <button type="button" class="analysis-tool" id="analysisCollectionManage" title="All collections, also the empty ones"><span class="material-icons">list</span>Manage</button>
                                         </div>
                                         <div class="analysis-results-list analysis-jump-list analysis-collections" id="analysisCollectionsList"></div>
+                                        <!-- Always at the bottom: it does not scroll -->
+                                        <div class="analysis-panel-foot">
+                                            <button type="button" class="analysis-tool analysis-tool-primary" id="analysisCollectionPlay" title="Play the scenes of this collection"><span class="material-icons">playlist_play</span>Play Collection</button>
+                                            <button type="button" class="analysis-tool" id="analysisCollectionExport" title="Export the scenes of this collection"><span class="material-icons">movie</span>Export …</button>
+                                        </div>
                                     </div>
                                     <!-- The selected event, phase or change of players -->
                                     <div class="hidden" id="analysisPanelInfo" role="tabpanel">
@@ -505,7 +510,7 @@
                                             <h3 class="analysis-section-title">Selected</h3>
                                             <div class="analysis-selected hidden" id="analysisSelected"></div>
                                         </section>
-                                        <p class="form-hint" id="analysisInfoEmpty">Nothing selected. Click an event, a phase or a change in the bars or in the list.</p>
+                                        <p class="form-hint" id="analysisInfoEmpty">Nothing selected. Click an event, a phase, a change or a freeze moment in the bars or in the list.</p>
                                     </div>
                                     <div class="analysis-panel-settings hidden" id="analysisPanelSettings" role="tabpanel">
                                         <section class="analysis-section">
@@ -577,12 +582,12 @@
             </div>
             <div class="dialog-content">
                 <div class="analysis-filter" id="analysisFilterTree"></div>
-                <small class="form-hint">Lists the events (goals, fouls, ...). Phases only when the filter asks for one, e.g. "Phase is Defense".</small>
+                <small class="form-hint" id="analysisFilterHint">Lists the events (goals, fouls, ...). Phases only when the filter asks for one, e.g. "Phase is Defense".</small>
                 <div class="analysis-results">
                     <div class="analysis-results-summary" id="analysisResultsSummary"></div>
                     <div class="analysis-results-list" id="analysisResultsList"></div>
                 </div>
-                <div class="analysis-saved-filters">
+                <div class="analysis-saved-filters" id="analysisFilterSaved">
                     <select id="analysisSavedFilters" title="Saved filters">
                         <option value="">Saved filters…</option>
                     </select>

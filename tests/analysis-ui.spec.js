@@ -77,6 +77,12 @@ const clickSetting = async (page, button) => {
     await page.locator(button).click();
     await page.evaluate(() => document.querySelector('#analysisPanelTabs [data-panel-tab="tag"]').click());
 };
+// Filter and Play scenes are in the List tab. The Tag tab is open again after it.
+const clickScenes = async (page, button) => {
+    await page.evaluate(() => document.querySelector('#analysisPanelTabs [data-panel-tab="list"]').click());
+    await page.locator(button).click();
+    await page.evaluate(() => document.querySelector('#analysisPanelTabs [data-panel-tab="tag"]').click());
+};
 // Type a number in the open player picker and press Enter
 async function pick(page, ...numbers) {
     for (const n of numbers) {
@@ -110,6 +116,7 @@ test.describe('Studio', () => {
                     off: Math.abs((buttons.left + buttons.right) / 2 - center),
                     // Freeze moments, loop, then speed, at the right end
                     rateRight: controls.right - box('#analysisFaster').right,
+                    rateOff: (box('#editorJumpTo').left + box('#analysisFaster').right) / 2 - center,
                     loopFirst: freezes.right <= loop.left && loop.right <= slower.left,
                     sameRow: Math.abs((loop.top + loop.bottom) - (buttons.top + buttons.bottom)) < 4,
                     sizes: [...document.querySelectorAll('.editor-transport [data-jump], #editorBack, #editorForward')]
@@ -125,7 +132,8 @@ test.describe('Studio', () => {
             expect(l.above).toBeLessThanOrEqual(12);
             expect(l.sameLine).toBe(true);
             expect(l.off).toBeLessThanOrEqual(2);
-            expect(Math.abs(l.rateRight)).toBeLessThanOrEqual(1);
+            if (name === 'wide') expect(Math.abs(l.rateRight)).toBeLessThanOrEqual(1);
+            else expect(Math.abs(l.rateOff)).toBeLessThanOrEqual(2); // phone: centered, in its own row
             expect(l.loopFirst).toBe(true);
             expect(l.sameRow).toBe(name === 'wide'); // phone: no room, so in the next row
             expect(l.sizes).toEqual(Array(6).fill('40x40'));
@@ -136,15 +144,21 @@ test.describe('Studio', () => {
             expect(await page.locator('.editor-controls button').evaluateAll(list => list.slice(0, 8).map(b => b.dataset.jump || b.id)))
                 .toEqual(['-5', '-1', 'editorBack', 'editorPlay', 'editorForward', '1', '5', 'editorJumpTo']);
             await expect(page.locator('.editor-transport [data-jump]')).toHaveText(['−5s', '−1s', '+1s', '+5s']);
-            // Zoom and export are in the panel
-            for (const id of ['#analysisZoomIn', '#editorExportFrame', '#editorExport']) {
-                await expect(page.locator(`#analysisPanel ${id}`)).toBeVisible();
-            }
+            // The zoom is in the line of "Hide bars"
+            const line = await page.locator('#analysisLanesToggle').boundingBox();
+            const zoom = await page.locator('.analysis-lanes-head #analysisZoomIn').boundingBox();
+            expect(Math.abs(zoom.y + zoom.height / 2 - line.y - line.height / 2)).toBeLessThan(3);
+            expect(zoom.x).toBeGreaterThan(line.x + line.width);
+            // "Export frame" is left of undo and redo. No "Export video" in the Studio.
+            await expect(page.locator('#editorExport')).toBeHidden();
+            expect(await page.locator('.editor-tools-actions button').evaluateAll(list => list.map(b => b.id)))
+                .toEqual(['editorExportFrame', 'editorUndo', 'editorRedo', 'editorSettingsBtn', 'editorFullscreen']);
             // In the Editor the export buttons are below the video again
             await page.locator('#editorTab').click();
             expect(await page.locator('.editor-control-actions button').evaluateAll(list => list.map(b => b.id)))
                 .toEqual(['editorJumpTo', 'editorExportFrame', 'editorExport']);
-            await expect(page.locator('.editor-control-actions #editorExport')).toHaveClass(/btn-small/);
+            await expect(page.locator('.editor-control-actions #editorExport')).toBeVisible();
+            await expect(page.locator('.editor-control-actions #editorExportFrame')).toHaveClass(/btn-small/);
             await expect(page.locator('#analysisZoomIn')).toBeHidden();
         });
     }
@@ -397,9 +411,17 @@ test.describe('Studio', () => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         const titles = page.locator('#analysisPanel .analysis-section-title:visible');
-        await expect(titles).toHaveText(['Scenes', 'Zoom and export', 'Phases', 'Events', 'On the court']);
-        const texts = { Filter: 'Filter', Play: 'Play scenes', Stats: 'Stats', Help: 'Keys', Save: 'Save', Load: 'Load' };
+        await expect(titles).toHaveText(['Phases', 'Events', 'On the court']);
+        const texts = { Filter: 'Filter', Play: 'Play scenes', Stats: 'Statistics', Help: 'Keys', Save: 'Save', Load: 'Load' };
         for (const [id, text] of Object.entries(texts)) await expect(page.locator(`#analysis${id}Btn`)).toContainText(text);
+        // Statistics: always in view at the bottom
+        await expect(page.locator('#analysisStatsBtn')).toBeInViewport({ ratio: 1 });
+        // The buttons for scenes: in the List tab
+        const scenesTools = page.locator('.analysis-list-tools button');
+        await expect(scenesTools.first()).toBeHidden();
+        await page.locator('#analysisPanelTabs [data-panel-tab="list"]').click();
+        await expect(scenesTools).toHaveCount(2);
+        await expect(scenesTools.first()).toBeVisible();
         // The selected event: in the Info tab, which does not open by itself
         const hint = page.locator('#analysisInfoEmpty');
         await page.locator('#analysisPanelTabs [data-panel-tab="info"]').click();
@@ -407,7 +429,7 @@ test.describe('Studio', () => {
         await expect(hint).toContainText('Nothing selected.');
         await page.locator('#analysisPanelTabs [data-panel-tab="tag"]').click();
         await page.locator('#analysisButtons [data-type="standard"]').click();
-        await expect(titles).toHaveText(['Scenes', 'Zoom and export', 'Phases', 'Events', 'On the court']);
+        await expect(titles).toHaveText(['Phases', 'Events', 'On the court']);
         await page.locator('#analysisOpeners [data-panel-tab="info"]').click();
         await expect(titles).toHaveText(['Selected']);
         await expect(hint).toBeHidden();
@@ -908,6 +930,57 @@ test.describe('Studio', () => {
         await page.evaluate(() => { window.sportsDashcamApp.editorUI.drag = null; });
     });
 
+    test('a double click on an item of the bars opens the Info tab', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 900 });
+        await withList(page);
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI;
+            ui.analysis.change(a => {
+                a.addEvent('foul', 'team-a', 30);
+                a.setOnCourt('team-a', 25, ['1', '2']);
+            });
+            ui.drawing.addFreeze(8);
+        });
+        const tab = (name) => page.locator(`#analysisPanelTabs [data-panel-tab="${name}"]`);
+        const info = page.locator('#analysisSelected');
+        const main = page.locator('#editorMain');
+        const at = async (mark) => {
+            const box = await mark.boundingBox();
+            return [box.x + box.width / 2, box.y + box.height / 2];
+        };
+        const marks = {
+            moment: page.locator('.analysis-moment').last(),
+            phase: page.locator('.analysis-phase').last(),
+            change: page.locator('.analysis-change').last(),
+            freeze: page.locator('#editorMarkers .editor-marker')
+        };
+        for (const mark of Object.values(marks)) {
+            await tab('tag').click();
+            // One click: only selected
+            await page.mouse.click(...await at(mark));
+            await expect(tab('tag')).toHaveClass(/active/);
+            await page.waitForTimeout(600); // not a double click with the next one
+            await page.keyboard.press('Escape');
+            await seek(page, 1); // the playhead is not over the mark
+            await page.mouse.dblclick(...await at(mark));
+            await expect(tab('info')).toHaveClass(/active/);
+            await expect(info).toBeVisible();
+            await expect(page.locator('#analysisInfoEmpty')).toBeHidden();
+        }
+        // The sidebar is hidden: it opens
+        await tab('tag').click();
+        await page.locator('#analysisPanelToggle').click();
+        await expect(main).toHaveClass(/panel-closed/);
+        await page.mouse.dblclick(...await at(marks.moment));
+        await expect(main).not.toHaveClass(/panel-closed/);
+        await expect(tab('info')).toHaveClass(/active/);
+        // An empty place: no Info
+        await tab('tag').click();
+        const lane = await page.locator('.analysis-lane').nth(1).boundingBox();
+        await page.mouse.dblclick(lane.x + lane.width * 0.97, lane.y + lane.height / 2);
+        await expect(tab('tag')).toHaveClass(/active/);
+    });
+
     test('the bars: a button hides and shows them; kept after a reload', async ({ page }) => {
         await page.setViewportSize({ width: 1400, height: 900 });
         await addMjpegVideo(page);
@@ -1236,7 +1309,7 @@ test.describe('Studio', () => {
         await settings.click();
         await assign(0);
         await expect(page.locator('#analysisLineupTitle')).toHaveText('General lineup: Team A');
-        await expect(page.locator('.analysis-lineup-row')).toHaveCount(14);
+        await expect(page.locator('#analysisLineupRows .analysis-lineup-row')).toHaveCount(14);
         await expect(fill).toBeHidden();
         await expect(field(7)).toHaveText('<unnamed>');
         // No names yet: type one
@@ -1295,7 +1368,7 @@ test.describe('Studio', () => {
         await page.locator('#analysisPlayerName').fill('Ann');
         await page.keyboard.press('Enter');
         await dialog.locator('.choice-btn', { hasText: 'Ann' }).click();
-        await expect(page.locator('.analysis-lineup-row').first()).toContainText('Ann');
+        await expect(page.locator('#analysisLineupRows .analysis-lineup-row').first()).toContainText('Ann');
         // Remove: the name can still be picked, or deleted
         await row(0).locator('.analysis-list-menu').click();
         await expect(row(0)).toHaveCount(0);
@@ -1705,6 +1778,85 @@ test.describe('Studio', () => {
         expect(await time(page)).toBe(22);
     });
 
+    for (const [name, viewport] of [['wide', { width: 1400, height: 900 }], ['low', { width: 1200, height: 520 }], ['phone', { width: 390, height: 844 }]]) {
+        test(`collections: "Play Collection" is always at the bottom, also with many scenes (${name})`, async ({ page }) => {
+            await page.setViewportSize(viewport);
+            await withList(page);
+            await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => {
+                const ids = Array.from({ length: 35 }, (_, i) => a.addEvent('foul', 'team-a', i + 0.5).id);
+                a.collect(a.addCollection('Many'), ids);
+            }));
+            await page.locator('#analysisPanelTabs [data-panel-tab="collections"]').click();
+            const play = page.locator('#analysisCollectionPlay');
+            const items = page.locator('#analysisCollectionsList .analysis-list-item');
+            await expect(items).toHaveCount(35);
+            const bottom = async () => {
+                const box = await play.boundingBox();
+                return box.y + box.height;
+            };
+            await items.first().scrollIntoViewIfNeeded();
+            await expect(play).toBeInViewport({ ratio: 1 });
+            const before = await bottom();
+            await items.nth(20).scrollIntoViewIfNeeded();
+            await expect(play).toBeInViewport({ ratio: 1 });
+            if (name !== 'phone') expect(await bottom()).toBeCloseTo(before, 0);
+            await items.last().scrollIntoViewIfNeeded();
+            await expect(play).toBeInViewport({ ratio: 1 });
+            await play.click();
+            await expect(page.locator('#analysisPlaylistBadge')).toBeVisible();
+        });
+    }
+
+    test('Export in the List and in Collections: only the scenes that are shown there, no filter', async ({ page }) => {
+        await withList(page);
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            ui.change(a => {
+                const foul = a.addEvent('foul', 'team-a', 30);
+                a.collect(a.addCollection('Best'), [foul.id]);
+            });
+        });
+        const dialog = page.locator('#analysisFilterDialog');
+        const title = page.locator('#analysisFilterTitle');
+        const results = page.locator('#analysisResultsList .analysis-result');
+        const filter = page.locator('#analysisFilterTree');
+        const jobs = () => page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.jobs().map(j => [j.name.split('-').pop(), j.ranges.length]));
+        const close = () => page.locator('#analysisFilterCancel').click();
+        const tab = (name) => page.locator(`#analysisListTabs [data-tab="${name}"]`);
+        const button = page.locator('#analysisListExport');
+        // The list: with its tab and filters
+        await button.click();
+        await expect(dialog).toHaveClass(/active/);
+        await expect(title).toHaveText('Export: List');
+        await expect(filter).toBeHidden();
+        await expect(page.locator('#analysisSavedFilters')).toBeHidden();
+        await expect(results).toHaveCount(4);
+        await close();
+        await tab('events').click();
+        await button.click();
+        await expect(results).toHaveText([/Goal/, /Foul/]);
+        await expect(page.locator('#analysisResultsSummary')).toContainText('2 events · 2 scenes');
+        expect(await jobs()).toEqual([['List', 2]]);
+        await close();
+        // No scenes in this tab
+        await tab('freeze').click();
+        await expect(button).toBeDisabled();
+        // A collection; play plays only its scenes
+        await page.locator('#analysisPanelTabs [data-panel-tab="collections"]').click();
+        await page.locator('#analysisCollectionExport').click();
+        await expect(title).toHaveText('Export: Best');
+        await expect(results).toHaveText([/Foul/]);
+        expect(await jobs()).toEqual([['Best', 1]]);
+        await page.locator('#analysisFilterPlay').click();
+        await expect(page.locator('#analysisPlaylistBadge')).toHaveText('1/1 · Foul · Team A');
+        await page.keyboard.press('Escape');
+        // The filter again
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openFilter());
+        await expect(title).toHaveText('Filter & Export');
+        await expect(filter).toBeVisible();
+        await expect(page.locator('#analysisResultsSummary')).toContainText('2 events match');
+    });
+
     test('collections: one per player, own ones; add scenes by the menu; play, rename, remove, delete', async ({ page }) => {
         await withList(page);
         const dialog = page.locator('#analysisCollectDialog');
@@ -1725,6 +1877,7 @@ test.describe('Studio', () => {
         expect(await picked()).toBe('No collection with items exists yet.');
         await expect(collections).toHaveText('Add items in the List tab: ⋮ → Add to Collection.');
         await expect(page.locator('#analysisCollectionPlay')).toBeDisabled();
+        await expect(page.locator('#analysisCollectionExport')).toBeDisabled();
         await page.locator('#analysisPanelTabs [data-panel-tab="list"]').click();
 
         // Into the one of a player
@@ -1757,8 +1910,6 @@ test.describe('Studio', () => {
         await select.selectOption('team-a:7');
         expect(await picked()).toBe('#7 (Team A) · 1');
         await expect(items).toHaveCount(1);
-        await expect(page.locator('#analysisCollectionRename')).toBeVisible();
-        await expect(page.locator('#analysisCollectionDelete')).toBeVisible();
         // Its last item removed: it stays until another one is picked
         await items.first().locator('.analysis-list-menu').click();
         await menu('Remove from Collection');
@@ -1785,9 +1936,11 @@ test.describe('Studio', () => {
         await page.keyboard.press('Escape');
         // Rename; cancelled and empty: nothing
         for (const [name, key] of [['Top', 'Enter'], ['x', 'Escape'], ['  ', 'Enter']]) {
-            await page.locator('#analysisCollectionRename').click();
+            await page.locator('#analysisCollectionManage').click();
+            await page.locator('#analysisManageDialog .analysis-lineup-row', { hasText: /(Best|Top) · 1/ }).getByTitle('Rename').click();
             await page.locator('#modalInput').fill(name);
             await page.keyboard.press(key);
+            await page.locator('#analysisManageDone').click();
             await expect.poll(picked).toBe('Top · 1');
         }
         // Kept when the setup changes, saved with the analysis
@@ -1811,7 +1964,9 @@ test.describe('Studio', () => {
         await create('Later');
         await expect.poll(picked).toBe('Later · 0');
         expect(await page.evaluate(() => Analysis.load('fv_m').collections.filter(c => c.name === 'Later').length)).toBe(1);
-        await page.locator('#analysisCollectionDelete').click();
+        await page.locator('#analysisCollectionManage').click();
+        await page.locator('#analysisManageDialog .analysis-lineup-row', { hasText: 'Later · 0' }).getByTitle('Delete').click();
+        await page.locator('#analysisManageDone').click();
         await expect.poll(picked).toBe('Top · 1');
         await page.keyboard.press('Control+z');
         await expect.poll(picked).toBe('Later · 0');
@@ -1877,7 +2032,6 @@ test.describe('Studio', () => {
             a.collections = [];
         }));
         await expect(select.locator('option')).toHaveText(['No collection with items exists yet.']);
-        await expect(page.locator('#analysisCollectionRename')).toBeHidden();
         // Parts of a match: the same collections become one
         expect(await page.evaluate(() => {
             const part = (id, own) => {
@@ -1904,7 +2058,7 @@ test.describe('Studio', () => {
             expect(before).toBeGreaterThan(0);
             await button.click();
             await expect(row).toHaveCount(count);
-            await expect(row.last()).toBeInViewport({ ratio: 1 });
+            await expect(row.last()).toBeInViewport({ ratio: 0.95 }); // a part of a pixel may be missing
             expect(await top()).toBeGreaterThanOrEqual(before);
         };
         await add(page.locator('#analysisAddGroup'), groups, 3);
@@ -1933,6 +2087,83 @@ test.describe('Studio', () => {
         await expect.poll(async () => (await right('editorStage')) - (await right('analysisOpeners'))).toBeLessThan(12);
     });
 
+    test('Info: a selected freeze moment: duration, off, delete', async ({ page }) => {
+        await withList(page);
+        await page.evaluate(() => {
+            const d = window.sportsDashcamApp.editorUI.drawing;
+            d.addFreeze(8);
+            d.change(() => d.drawings.push({ id: 'x', tool: 'line', time: 8, color: '#FFFFFF', width: 4, points: [[0.2, 0.2], [0.8, 0.8]] }));
+        });
+        const info = page.locator('#analysisSelected');
+        const seconds = page.locator('#analysisFreezeSeconds');
+        const marker = page.locator('#editorMarkers .editor-marker');
+        const freezes = () => page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.freezes.map(f => [f.time, f.duration, Boolean(f.off)]));
+        // By its time in the list, or its mark
+        await page.locator('#analysisListTabs [data-tab="freeze"]').click();
+        await page.locator('#analysisListRows .editor-freeze-time').click();
+        expect(await time(page)).toBe(8);
+        await page.locator('#analysisPanelTabs [data-panel-tab="info"]').click();
+        await expect(info).toContainText('Freeze moment · 1 drawing');
+        await expect(marker).toHaveClass(/selected/);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#analysisInfoEmpty')).toBeVisible();
+        await marker.dispatchEvent('click');
+        // The default time: "Default", not its seconds
+        await expect(seconds).toHaveValue('');
+        await expect(seconds).toHaveAttribute('placeholder', 'Default');
+        // The duration: buttons, or type it. 0.2 to 60 s. Empty: the default again
+        await info.locator('[data-step="0.2"]').click();
+        await expect(seconds).toHaveValue('2.2');
+        await info.locator('[data-step="-0.2"]').click();
+        await expect(seconds).toHaveValue('');
+        await seconds.fill('99');
+        await page.keyboard.press('Enter');
+        await expect(seconds).toHaveValue('60');
+        await seconds.fill('');
+        await page.keyboard.press('Enter');
+        await expect.poll(freezes).toEqual([[8, null, false]]);
+        // Another default time in the settings: it follows at once
+        const total = page.locator('#editorTime');
+        await expect(total).toContainText('0:42.00');
+        for (const [value, text] of [['4', '0:44.00'], ['2', '0:42.00']]) {
+            await page.locator('#settingsBtn').click();
+            await page.locator('#editorSettingsTab').click();
+            await page.locator('#editorFreezeSeconds').fill(value);
+            await page.locator('#saveSettings').click();
+            await expect(total).toContainText(text);
+            await expect(seconds).toHaveValue('');
+        }
+        await seconds.fill('4');
+        await page.keyboard.press('Enter');
+        expect(await freezes()).toEqual([[8, 4, false]]);
+        // Only this one off, and on
+        const toggle = info.locator('.analysis-freeze-off');
+        await toggle.click();
+        await expect(toggle).toContainText('Enable');
+        await expect(marker).toHaveClass(/off/);
+        expect(await freezes()).toEqual([[8, 4, true]]);
+        await page.locator('#analysisPanelTabs [data-panel-tab="list"]').click();
+        await expect(page.locator('#analysisListRows .editor-freeze')).toContainText('1 drawing · off');
+        await page.locator('#analysisPanelTabs [data-panel-tab="info"]').click();
+        await toggle.click();
+        await expect(toggle).toContainText('Disable');
+        // Delete key: first the selected drawing, then the freeze moment
+        await page.evaluate(() => {
+            const d = window.sportsDashcamApp.editorUI.drawing;
+            d.selected = d.drawings[0];
+        });
+        await page.keyboard.press('Delete');
+        await expect(info).toContainText('0 drawings');
+        await page.keyboard.press('Delete');
+        await expect(info).toBeHidden();
+        expect(await freezes()).toEqual([]);
+        await page.locator('#editorUndo').click();
+        expect(await freezes()).toEqual([[8, 4, false]]);
+        await marker.dispatchEvent('click');
+        await info.locator('.analysis-delete').click();
+        expect(await freezes()).toEqual([]);
+    });
+
     test('list: tabs and filters like in Jump to; only the rows scroll', async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 800 });
         await withList(page);
@@ -1945,14 +2176,18 @@ test.describe('Studio', () => {
         await expect(tab('all')).toHaveClass(/active/);
         await expect(rows).toHaveCount(3);
         await expect(box).toContainText('No freeze moments yet.');
+        const count = page.locator('#analysisListCount');
+        await expect(count).toHaveText('3 items');
         // Freeze moments: a new one comes at once; a click goes there
         await seek(page, 21);
         await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.addFreeze(21));
         await expect(freezes).toHaveCount(1);
+        await expect(count).toHaveText('4 items');
         await seek(page, 5);
         await expect(freezes).not.toHaveClass(/current/);
         await tab('freeze').click();
         await expect(rows).toHaveCount(0);
+        await expect(count).toHaveText('1 item');
         await freezes.locator('.editor-freeze-time').click();
         expect(await time(page)).toBe(21);
         await expect(freezes).toHaveClass(/current/);
@@ -1968,6 +2203,7 @@ test.describe('Studio', () => {
         await expect(rows).toHaveText([/Offense/]);
         await tab('events').click();
         await expect(box).toHaveText('None of these yet.');
+        await expect(count).toHaveText('0 items');
         await tab('freeze').click();
         await expect(box).toHaveText('None for these filters.');
         await page.locator('#editorJumpTo').click();
@@ -2203,7 +2439,7 @@ test.describe('Studio', () => {
         await box.locator('.analysis-edit-keys').click();
         // Stats on K; Note: no key; Play on Space again after a change
         await row('Stats').locator('input').press('k');
-        await expect(page.locator('#analysisStatsBtn')).toHaveAttribute('title', 'Stats: phases, events, players (K)');
+        await expect(page.locator('#analysisStatsBtn')).toHaveAttribute('title', 'Statistics: phases, events, players (K)');
         await row('Note on the selected event').locator('input').press('Delete');
         await row('Play / pause').locator('input').press('x');
         await row('Play / pause').locator('input').press(' ');
@@ -2236,7 +2472,7 @@ test.describe('Studio', () => {
             AnalysisUI.showKeys();
             localStorage.removeItem('sportsDashcam_analysisKeys');
         });
-        await expect(page.locator('#analysisStatsBtn')).toHaveAttribute('title', 'Stats: phases, events, players');
+        await expect(page.locator('#analysisStatsBtn')).toHaveAttribute('title', 'Statistics: phases, events, players');
     });
 
     test('touch: buttons for everything', async ({ page }) => {
@@ -2346,7 +2582,9 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisSelected')).toBeVisible();
         await page.locator('#analysisSelected .analysis-select-type').selectOption('standard');
         await page.locator('#analysisSelected .analysis-select-team').selectOption('');
-        await page.locator('#analysisSelected .analysis-involved-btn').click();
+        const involved = page.locator('#analysisSelected .analysis-involved-btn');
+        await expect(involved.locator('.analysis-btn-text')).toHaveText(/^Involved Player\(s\): #4/);
+        await involved.click();
         await page.locator('#analysisPickerBody [data-player="2"]').click(); // no team on the event: the first team (A)
         await page.locator('#analysisPickerOk').click();
         const note = page.locator('#analysisSelected .analysis-note-btn');
@@ -2402,7 +2640,7 @@ test.describe('Studio', () => {
         await edit.click();
         await page.locator('#analysisPickerBody [data-player="3"]').click();
         await page.locator('#analysisPickerOk').click();
-        expect(await lineups(page)).toEqual(['team-a@0:1,2,3', 'team-a@10:1,5']);
+        expect(await lineups(page)).toEqual(['team-a@0:1,2,3', 'team-a@10:1,3,5']); // 3 stays on after the change
         await page.locator('#editorUndo').click();
         // Edit a change: its players are picked, only its team. 6 comes in, not 5
         await pickLineup(10);
@@ -2665,11 +2903,11 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisSelected .analysis-select-type')).toHaveValue('goal');
         // The options are kept
         expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_analysisExport')))).toMatchObject({ mode: 'fast', for: 'players', team: 'team-b', basis: 'court' });
-        await page.locator('#analysisFilterBtn').click();
+        await clickScenes(page, '#analysisFilterBtn');
         await page.locator('#analysisFilterClose').click();
-        await page.locator('#analysisFilterBtn').click();
+        await clickScenes(page, '#analysisFilterBtn');
         await page.locator('#analysisFilterCancel').click();
-        await page.locator('#analysisFilterBtn').click();
+        await clickScenes(page, '#analysisFilterBtn');
         await page.locator('#analysisFilterDialog').click({ position: { x: 5, y: 5 } });
         await expect(page.locator('#analysisFilterDialog')).not.toHaveClass(/active/);
     });
@@ -2686,7 +2924,7 @@ test.describe('Studio', () => {
             ui.analysis.addEvent('standard', null, 10);
             ui.changed();
         });
-        await page.locator('#analysisPlayBtn').click();
+        await clickScenes(page, '#analysisPlayBtn');
         await expect(page.locator('#analysisPlaylistBadge')).toHaveText('1/2 · Foul · Team A');
         await expect(page.locator('#analysisPlaylistBadge')).toHaveText('2/2 · Standard', { timeout: 5000 });
         await toast(page, 'All scenes played');

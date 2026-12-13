@@ -469,6 +469,7 @@ test.describe('Editor: jump while playing', () => {
         expect(await page.evaluate(`${ui}.totalTime()`)).toBe(8);
         await expect(page.locator('#editorTime')).toContainText('0:08.00');
         await expect(marker).toHaveCount(1);
+        await expect(marker).toHaveClass(/off/);
         await expect(marker).toHaveCSS('opacity', '0.4');
         expect(await page.evaluate(`${ui}.drawing.effectiveFreezes().length`)).toBe(1);
         // It plays through, and the drawing does not flash
@@ -495,6 +496,36 @@ test.describe('Editor: jump while playing', () => {
         await expect(button).toHaveAttribute('aria-pressed', 'false');
         await page.evaluate(`${ui}.close(); ${ui}.setFreezes(true)`);
         await expect(button).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    test('one freeze moment off: no stop there; held now: it plays on', async ({ page }) => {
+        const ui = 'window.sportsDashcamApp.editorUI';
+        await page.evaluate(`${ui}.drawing.addFreeze(2)`);
+        const both = await page.evaluate(`${ui}.totalTime()`);
+        await page.evaluate(`${ui}.seek(6)`);
+        await page.locator('#editorPlay').click();
+        await expect.poll(() => page.evaluate(`${ui}.runner.holding !== null`)).toBe(true);
+        await page.evaluate(`${ui}.setFreezeOff(${ui}.drawing.freezes[1], true)`);
+        await expect.poll(() => page.evaluate(`${ui}.player.time`), { timeout: 1500 }).toBeGreaterThan(6.3);
+        await page.locator('#editorPlay').click();
+        expect(await page.evaluate(`${ui}.totalTime()`)).toBe(both - 2);
+        const markers = page.locator('#editorMarkers .editor-marker');
+        await expect(markers.nth(0)).not.toHaveClass(/off/);
+        await expect(markers.nth(1)).toHaveClass(/off/);
+        await expect(markers.nth(1)).toHaveAttribute('title', /\(off\)$/);
+        // It plays over it, no drawings there. The other one still stops
+        await page.evaluate(`${ui}.seek(5.6)`);
+        await page.locator('#editorPlay').click();
+        await expect.poll(() => page.evaluate(`${ui}.player.time`), { timeout: 2500 }).toBeGreaterThan(6.4);
+        expect(await page.evaluate(`${ui}.runner.holding`)).toBe(null);
+        await page.evaluate(`${ui}.seek(2)`);
+        await page.locator('#editorPlay').click();
+        await expect.poll(() => page.evaluate(`${ui}.runner.holding !== null`)).toBe(true);
+        await page.locator('#editorPlay').click();
+        // Saved; on again
+        expect(await page.evaluate(`JSON.parse(${ui}.drawing.snapshot()).freezes.map(f => Boolean(f.off))`)).toEqual([false, true]);
+        await page.evaluate(`${ui}.setFreezeOff(${ui}.drawing.freezes[1], false)`);
+        expect(await page.evaluate(`${ui}.totalTime()`)).toBe(both);
     });
 
     test('speed 2x: a freeze also stands still only half as long', async ({ page }) => {

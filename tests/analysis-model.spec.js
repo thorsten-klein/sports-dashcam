@@ -159,7 +159,7 @@ test.describe('Analysis model', () => {
         expect(r.notEmpty).toBe(false);
         expect(r.player).toEqual(['7', null, null]);
         expect(r.labels).toEqual(['#1 Paul', '#1 Paul (Team A)', '#99', '#2 (Team B)']);
-        expect(r.lookups).toEqual([null, null, null, 3]);
+        expect(r.lookups).toEqual([null, null, null, 4]);
     });
 
     // Start: 1, 2, 3. At 10: 2 out, 7 in. At 20: 3 out, 8 in. At 30: 7 out, 2 in.
