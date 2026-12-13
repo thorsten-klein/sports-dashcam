@@ -56,13 +56,14 @@ test.describe('Performance', () => {
             // It is just being saved: not now
             fullVideoUI.saving.set(items[1].id, 0);
             await tagUI.fillThumbnails();
-            const waited = items[1].thumbnail;
+            const waited = fullVideoManager.getAllFullVideos()[0].thumbnail;
             fullVideoUI.saving.delete(items[1].id);
-            items[0].thumbnail = null;
+            tagManager.getAllTags()[0].thumbnail = null;
             tagUI.loadTags();
             fullVideoUI.loadFullVideos();
             while (tagUI.filling) await new Promise(r => setTimeout(r, 10));
-            return { waited, writes, most, made: items.every(item => item.thumbnail.startsWith('data:image')) };
+            const latest = [tagManager.getAllTags()[0], fullVideoManager.getAllFullVideos()[0]];
+            return { waited, writes, most, made: latest.every(item => item.thumbnail && item.thumbnail.startsWith('data:image')) };
         });
         expect(result).toEqual({ waited: null, writes: 0, most: 1, made: true });
     });

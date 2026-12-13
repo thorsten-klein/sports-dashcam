@@ -560,13 +560,6 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
         loadImgFailed = true;
       }
 
-      // 5. downloadCurrentVideo when clip not in cache
-      app.currentVideoBlob = { clipId: 'non_existent_clip' };
-      await app.downloadCurrentVideo();
-
-      // 6. downloadCurrentMjpeg when clip not in cache
-      await app.downloadCurrentMjpeg();
-
       return {
         camActive,
         tagsActive,

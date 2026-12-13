@@ -246,7 +246,11 @@ test.describe('Player on small screens', () => {
 
     test('full video on a phone: all buttons are on the screen and not over each other', async ({ page }) => {
         await ready(page);
-        await page.evaluate(() => localStorage.setItem('sportsDashcam_playerPinned', '1'));
+        await page.evaluate(() => {
+            localStorage.setItem('sportsDashcam_playerPinned', '1');
+            // Headless Firefox's real fullscreen resizes the window away from the 390×844 phone viewport
+            Element.prototype.requestFullscreen = () => Promise.reject(new Error('phone viewport'));
+        });
         await addTag(page, 'mjpeg', { seconds: 8, full: true });
         await page.evaluate(() => {
             const app = window.sportsDashcamApp;

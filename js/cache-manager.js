@@ -135,16 +135,23 @@ class CacheManager {
     async getRecordingStart(cameraId, time, oldest = 0) {
         if (!this.db || !(oldest <= time)) return null;
         const index = this.db.transaction(['recordings'], 'readonly').objectStore('recordings').index('cameraTime');
-        const request = index.openCursor(IDBKeyRange.bound([cameraId, oldest], [cameraId, time]), 'prev');
+        const request = index.openCursor(IDBKeyRange.bound([cameraId, 0], [cameraId, time]), 'prev');
         return new Promise((resolve, reject) => {
             request.onsuccess = () => {
                 const cursor = request.result;
                 if (!cursor) {
                     resolve(null);
+                } else if (cursor.value.frames) {
+                    const found = cursor.value.end >= oldest
+                        ? CacheManager.chunksOf(cursor.value).findLast(chunk => chunk.timestamp <= time && chunk.timestamp >= oldest)
+                        : null;
+                    resolve(found || null);
+                } else if (cursor.value.timestamp < oldest) {
+                    resolve(null);
                 } else if (cursor.value.key === false) {
                     cursor.continue();
                 } else {
-                    resolve(CacheManager.chunksOf(cursor.value).findLast(chunk => chunk.timestamp <= time));
+                    resolve(cursor.value);
                 }
             };
             request.onerror = () => reject(request.error);

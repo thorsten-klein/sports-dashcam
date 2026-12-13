@@ -100,7 +100,10 @@ test.describe('Export video ...', () => {
         await page.evaluate(() => {
             const type = EditorExport.mimeType;
             EditorExport.mimeType = (stream) => type.call(EditorExport, stream, 'webm');
-            Mp4Frag.join = async ([blob]) => { window.__joined = blob.size > 0; return blob; };
+            Mp4Frag.join = async ([blob]) => {
+                window.__joined = blob.size > 0;
+                return new Blob(['mp4'], { type: 'video/mp4' });
+            };
         });
         await openDialog(page);
         await expect(page.locator('#exportDownloads button')).toHaveText([/Download MP4/, /Download WebM/]);

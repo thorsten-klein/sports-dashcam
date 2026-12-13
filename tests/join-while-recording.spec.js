@@ -207,7 +207,13 @@ test.describe('Join the full video while recording', () => {
     test('rare paths: during a split, nothing joined, an error, an unknown video', async ({ page }) => {
         const id = await addMjpeg(page);
         await toggle(page, id);
-        await page.waitForTimeout(800);
+        await expect.poll(async () => page.evaluate(async (i) => {
+            const app = window.sportsDashcamApp;
+            const rec = app.videoRecorders.get(i);
+            if (rec && rec.batch?.length) await rec.flush();
+            const start = app.recordingStartTimes.get(i);
+            return Boolean(start && await app.cacheManager.getRecordingStart(i, Date.now(), start + 1));
+        }, id), { timeout: 8000 }).toBe(true);
         const result = await page.evaluate(async (i) => {
             const app = window.sportsDashcamApp;
             const rc = app.recordingController;
