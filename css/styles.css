@@ -4029,9 +4029,21 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .editor-time {
+    position: relative;
     margin-left: 8px;
     font-variant-numeric: tabular-nums;
     color: var(--on-surface-variant);
+}
+
+.editor-freeze-elapsed {
+    position: absolute;
+    left: 0;
+    top: 100%;
+    white-space: nowrap;
+    color: #FFEB3B;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
 }
 
 .editor-speed {
@@ -4205,6 +4217,22 @@ input[type="range"]::-moz-range-thumb {
     opacity: 0.5;
 }
 
+/* In a list item with a menu: the item has the line around it */
+.editor-freeze.analysis-freeze-item {
+    flex: 1;
+    min-width: 0;
+    gap: 6px 12px;
+    border: none;
+    border-left: 4px solid #FFEB3B; /* yellow, like its mark in the bars */
+    border-radius: 0;
+    background: none;
+    cursor: pointer;
+}
+
+.editor-freeze.analysis-freeze-item.current {
+    border-left-color: #FFEB3B;
+}
+
 /* The selected one: white lines, like a selected event */
 .editor-marker.selected,
 .editor-marker.selected::before {
@@ -4331,13 +4359,14 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .editor-freeze-time {
-    min-height: 36px; /* easy to touch */
-    padding: 4px 12px;
+    padding: 3px 8px;
     border: none;
     border-radius: 6px;
-    background: rgba(255, 235, 59, 0.15);
-    color: #FFEB3B;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--on-surface);
     font: inherit;
+    font-size: 12px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
 }
@@ -5066,9 +5095,28 @@ input[type="range"]::-moz-range-thumb {
     line-height: 1;
 }
 
-.analysis-lane-label:has(.analysis-warn) {
-    z-index: 2;
-    opacity: 1;
+.analysis-lane-warn {
+    position: absolute;
+    left: calc(3px + var(--scroll, 0px));
+    top: 50%;
+    transform: translateY(-50%);
+    margin-left: 0;
+    padding: 0;
+    border: none;
+    cursor: pointer;
+    z-index: 3;
+}
+
+.analysis-lane-warn:hover {
+    filter: brightness(1.1);
+}
+
+.analysis-lane:has(.analysis-lane-warn) .analysis-lane-label {
+    left: calc(24px + var(--scroll, 0px));
+}
+
+.analysis-lane:has(.analysis-lane-warn) .analysis-phase {
+    text-indent: max(22px, calc(var(--scroll, 0px) - var(--start, 0) * var(--lanes-width, 0px) + 22px));
 }
 
 .analysis-warning {
@@ -5082,6 +5130,12 @@ input[type="range"]::-moz-range-thumb {
     white-space: normal;
 }
 
+.analysis-result .analysis-warning {
+    flex: 0 0 auto;
+    align-items: flex-start;
+    text-align: left;
+}
+
 .analysis-warning .analysis-warn {
     margin-left: 0;
 }
@@ -5093,6 +5147,15 @@ input[type="range"]::-moz-range-thumb {
     outline: 2px solid #ffffff;
     outline-offset: 1px;
     opacity: 1;
+    z-index: 3;
+}
+
+.analysis-freeze-band {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(255, 235, 59, 0.1);
+    pointer-events: none;
     z-index: 3;
 }
 
@@ -5145,7 +5208,13 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .analysis-team-btn {
+    border: 1px solid var(--outline);
     border-bottom: 3px solid var(--team-color);
+}
+
+.analysis-team-btn.btn-primary {
+    border-color: transparent;
+    border-bottom-color: var(--team-color);
 }
 
 .analysis-type-btn {
@@ -5159,6 +5228,7 @@ input[type="range"]::-moz-range-thumb {
     background: var(--surface-variant);
     color: var(--on-surface);
     font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
 }
 
@@ -5169,7 +5239,6 @@ input[type="range"]::-moz-range-thumb {
 .analysis-type-btn.active {
     background: var(--type-color);
     color: #0b1120;
-    font-weight: 600;
 }
 
 .analysis-type-btn:disabled {
@@ -5261,8 +5330,19 @@ input[type="range"]::-moz-range-thumb {
     white-space: pre-wrap;
 }
 
-/* Move, Edit and Delete: small, only as wide as their text */
+.analysis-selected-heading {
+    flex: 1 0 100%;
+    margin: 6px 0 0;
+    color: var(--on-surface-variant);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+}
+
+/* Move, Adjust, Edit and Delete: small, same height, only as wide as their text */
 .analysis-selected .btn.analysis-move,
+.analysis-selected .btn.analysis-adjust-btn,
 .analysis-selected .btn.analysis-edit,
 .analysis-selected .btn.analysis-delete {
     flex: 0 0 auto;
@@ -5273,9 +5353,14 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .analysis-selected .btn.analysis-move .material-icons,
+.analysis-selected .btn.analysis-adjust-btn .material-icons,
 .analysis-selected .btn.analysis-edit .material-icons,
 .analysis-selected .btn.analysis-delete .material-icons {
     font-size: 16px;
+}
+
+.analysis-selected .btn.analysis-adjust-btn .material-icons {
+    transform: rotate(90deg);
 }
 
 /* Both at the right end of the row (events have only Delete) */
@@ -5857,7 +5942,7 @@ span.analysis-player {
     display: none;
 }
 
-/* Stats and key tables */
+/* The table of keys */
 .analysis-table {
     width: 100%;
     border-collapse: collapse;
@@ -6079,7 +6164,16 @@ span.analysis-player {
     display: none;
 }
 
-/* No room for all in one row: keep equal side columns so Play stays centered; show only Jump to + "..." at the right */
+/* Collapse extra rate controls into "..." when space between player controls and Jump to is < 2x icon width */
+.editor-main.studio > .editor-controls.rate-compact .editor-rate > :not(#editorJumpTo):not(.analysis-rate-more) {
+    display: none;
+}
+
+.editor-main.studio > .editor-controls.rate-compact .analysis-rate-more {
+    display: inline-flex;
+}
+
+/* Narrow width: slightly tighter time font and transport gap; Play stays centered */
 @container (max-width: 760px) {
     .editor-main.studio .editor-controls-rows {
         grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -6093,14 +6187,6 @@ span.analysis-player {
 
     .editor-main.studio .editor-transport {
         gap: 4px;
-    }
-
-    .editor-main.studio .editor-rate > :not(#editorJumpTo):not(.analysis-rate-more) {
-        display: none;
-    }
-
-    .editor-main.studio .analysis-rate-more {
-        display: inline-flex;
     }
 }
 
@@ -6169,7 +6255,9 @@ span.analysis-player {
 
     /* The line at the left of the panel: drag it for a wider or narrower panel */
     .editor-main.studio > .analysis-panel-resizer {
-        display: block;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         grid-area: panel;
         justify-self: start;
         width: 12px;
@@ -6179,19 +6267,41 @@ span.analysis-player {
         z-index: 2;
     }
 
+    .editor-main.studio > .analysis-panel-resizer .analysis-resizer-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 28px;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-radius: 6px;
+        background: var(--surface);
+        color: var(--on-surface);
+        font-size: 14px;
+        pointer-events: none;
+        transition: color 0.15s, border-color 0.15s;
+    }
+
     .editor-main.studio > .analysis-panel-resizer:hover,
     .editor-main.studio > .analysis-panel-resizer.dragging {
         background: linear-gradient(90deg, transparent 4px, var(--primary) 4px, var(--primary) 8px, transparent 8px);
     }
 
+    .editor-main.studio > .analysis-panel-resizer:hover .analysis-resizer-icon,
+    .editor-main.studio > .analysis-panel-resizer.dragging .analysis-resizer-icon {
+        border-color: var(--primary-color);
+        color: var(--primary-color);
+    }
+
     .editor-main.studio > .analysis-panel {
+        position: relative;
         grid-area: panel;
         min-height: 0;
         overflow-y: auto;
         margin-top: 0;
-        padding: 0 0 0 16px;
+        padding: 0 0 0 30px;
         border-top: none;
-        border-left: 1px solid var(--outline);
+        border-left: 1px solid rgba(255, 255, 255, 0.35);
     }
 
     /* The whole panel is in view: no need to keep the buttons at the bottom */
@@ -6306,31 +6416,19 @@ span.analysis-player {
     }
 }
 
-/* The pin of the sidebar (top left) and its tabs: they stay in view */
-.analysis-panel-head {
-    position: sticky;
-    top: 0;
-    z-index: 4;
-    display: flex;
-    align-items: center;
-    flex-shrink: 0;
-    gap: 8px;
-    background: var(--background);
-}
-
-.analysis-panel-head .analysis-jump-tabs {
-    flex: 1;
-    margin-bottom: 0;
-}
-
-.analysis-panel-head .analysis-jump-tab {
-    padding: 10px 6px;
-    font-size: 13px;
-}
-
 /* Pinned: blue. Narrow screens: no pin, the sidebar is below the video. */
 #analysisPanelPin {
     display: none;
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    z-index: 5;
+    width: 26px;
+    height: 26px;
+}
+
+#analysisPanelPin .material-icons {
+    font-size: 16px;
 }
 
 #analysisPanelPin[aria-pressed="true"] {
@@ -6346,6 +6444,10 @@ span.analysis-player {
 @media (min-width: 1000px) and (orientation: landscape) {
     #analysisPanelPin {
         display: flex;
+    }
+
+    .editor-main.studio.panel-unpinned > .analysis-panel {
+        padding-left: 30px;
     }
 
     .editor-main.studio.panel-unpinned {
@@ -6396,11 +6498,36 @@ span.analysis-player {
 }
 
 /* How many rows the list has now */
+.analysis-list-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
 .analysis-list-count {
     flex-shrink: 0;
     color: var(--on-surface-variant);
     font-size: 12px;
     font-weight: 600;
+}
+
+.analysis-list-to-current {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    font-size: 11.5px;
+}
+
+.analysis-list-to-current .material-icons {
+    font-size: 14px;
+}
+
+.analysis-list-to-current:disabled {
+    opacity: 0.4;
+    cursor: default;
 }
 
 .analysis-filter-mode {
@@ -6497,16 +6624,19 @@ span.analysis-player {
 
 .analysis-result-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 6px;
     min-width: 0;
 }
 
 .analysis-list-time {
     flex-shrink: 0;
-    min-width: 46px;
-    color: var(--on-surface-variant);
-    font-size: 11.5px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--on-surface);
+    font-size: 12px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
 
@@ -6514,14 +6644,6 @@ span.analysis-player {
     color: var(--on-surface);
     font-size: 13px;
     font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.analysis-list-team {
-    color: var(--on-surface-variant);
-    font-size: 12px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -6559,7 +6681,7 @@ span.analysis-player {
     margin-top: 2px;
 }
 
-.analysis-list-item:has(.analysis-result.current) {
+.analysis-list-item:has(.analysis-result.current, .analysis-freeze-item.current) {
     border-color: rgba(14, 165, 233, 0.55);
     background: rgba(14, 165, 233, 0.16);
 }
@@ -6579,7 +6701,7 @@ span.analysis-player {
 }
 
 .analysis-list-item:hover .analysis-list-menu,
-.analysis-list-item:has(.analysis-result.current) .analysis-list-menu,
+.analysis-list-item:has(.analysis-result.current, .analysis-freeze-item.current) .analysis-list-menu,
 .analysis-list-menu:focus-visible,
 .analysis-list-menu:hover {
     opacity: 1;
@@ -6613,7 +6735,7 @@ span.analysis-player {
     gap: 8px;
 }
 
-/* The buttons at the bottom of the tabs Tag, List and Collections */
+/* The buttons at the bottom of the tabs List and Collections */
 .analysis-panel-foot {
     position: sticky;
     display: flex;
@@ -7004,10 +7126,12 @@ span.analysis-player {
     pointer-events: auto;
 }
 
+/* Centered below the video */
 .analysis-adjust-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     margin-bottom: 8px;
 }
@@ -7019,6 +7143,10 @@ span.analysis-player {
 .analysis-adjust-row output {
     min-width: 70px;
     font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.analysis-adjust-hint {
     text-align: center;
 }
 
@@ -7142,6 +7270,25 @@ span.analysis-player {
 .analysis-panel .analysis-team-btn {
     padding: 4px 12px;
     font-size: 13px;
+}
+
+/* Tag tab: larger, taller buttons for quick live tagging */
+.analysis-panel-tag .analysis-type-btn {
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 14px;
+}
+
+.analysis-panel-tag .analysis-team-btn {
+    min-height: 42px;
+    padding: 8px 16px;
+    font-size: 14px;
+}
+
+.analysis-panel-tag .analysis-court-actions .analysis-tool {
+    min-height: 42px;
+    padding: 8px 14px;
+    font-size: 14px;
 }
 
 /* Who is on the court: the numbers per team, then one Change and one Lineup */
@@ -7283,20 +7430,19 @@ span.analysis-player {
 .analysis-jump-chip {
     padding: 4px 10px;
     border: 1px solid var(--outline-solid);
-    border-left: 4px solid var(--type-color);
     border-radius: 14px;
     background: transparent;
     color: var(--on-surface-variant);
     font: inherit;
     font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
 }
 
 .analysis-jump-chip.active {
-    border-color: var(--type-color);
-    background: var(--type-color);
+    border-color: var(--primary-color);
+    background: var(--primary-color);
     color: #0b1120;
-    font-weight: 600;
 }
 
 /* Higher and wider than other dialogs. In the Studio the height is fixed,
@@ -7370,25 +7516,16 @@ span.analysis-player {
     z-index: 1001;
 }
 
-/* The phase an event is in, or player changes */
+/* Neutral tag pills for phases, event types, teams, and substitutions */
 .analysis-jump-phase {
     display: inline-block;
     padding: 1px 7px;
-    border: 1px solid var(--phase-color);
+    border: 1px solid var(--outline);
     border-radius: 10px;
-    background: color-mix(in srgb, var(--phase-color) 14%, transparent);
-    color: var(--on-surface);
+    background: rgba(148, 163, 184, 0.12);
+    color: var(--on-surface-variant);
     font-size: 11px;
     line-height: 1.4;
-}
-
-/* A substitution in a list: out red, in green */
-.analysis-jump-phase[data-sub="out"] {
-    --phase-color: #ef4444;
-}
-
-.analysis-jump-phase[data-sub="in"] {
-    --phase-color: #22c55e;
 }
 
 /* Studio: jump and speed sit in the player row, next to play */

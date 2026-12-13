@@ -39,7 +39,10 @@ class EditorUI {
         this.speed = document.getElementById('editorSpeed');
         this.drawing = new EditorDrawing(this);
         this.drawing.init();
-        this.drawing.onChange = () => this.renderFreezes();
+        this.drawing.onChange = () => {
+            this.renderFreezes();
+            this.updateUndoButtons();
+        };
         this.fieldDialog = new EditorFieldDialog(this.app);
         this.fieldDialog.init();
         document.getElementById('editorSettingsBtn').addEventListener('click', () => this.openField());
@@ -136,6 +139,7 @@ class EditorUI {
         this.placeButtons(studio);
         this.fillSpeeds(studio);
         this.analysis.refresh();
+        this.updateUndoButtons();
     }
 
     /**
@@ -188,6 +192,22 @@ class EditorUI {
         } else {
             this.drawing.redo();
         }
+        this.updateUndoButtons();
+    }
+
+    /** Grey out Undo / Redo when their stacks are empty. */
+    updateUndoButtons() {
+        const studio = this.main.classList.contains('studio');
+        const canUndo = studio
+            ? (this.analysis?.order.length || 0) > 0 || this.drawing.undoStack.length > 0
+            : this.drawing.undoStack.length > 0;
+        const canRedo = studio
+            ? (this.analysis?.redoOrder.length || 0) > 0 || this.drawing.redoStack.length > 0
+            : this.drawing.redoStack.length > 0;
+        const undo = document.getElementById('editorUndo');
+        const redo = document.getElementById('editorRedo');
+        if (undo) undo.disabled = !canUndo;
+        if (redo) redo.disabled = !canRedo;
     }
 
     /** Play at this speed (one of the speeds in the list). */
@@ -727,14 +747,30 @@ class EditorUI {
         if (!this.drag || this.drag.bar !== this.seekBar) this.seekBar.value = time;
         EditorUI.fill(this.seekBar);
         const frame = this.player.frameText ? ` · ${this.player.frameText}` : '';
-        this.timeLabel.textContent = `${EditorUI.clock(time)} / ${EditorUI.clock(duration)}${frame}`;
+        const { time: videoTime, inFreeze, into } = this.videoTimeAt(time);
+        const inActiveFreeze = inFreeze && ((active && this.runner?.holding !== null) || Boolean(this.pendingInto));
+        const atFreezeStart = this.timelineFreezes().some(f => Math.abs(f.time - videoTime) < 0.001);
+        const showFreezeTime = inActiveFreeze || atFreezeStart;
+        const freezeElapsed = inActiveFreeze ? into : 0;
+        const videoDuration = this.player.duration || 0;
+        const mainText = `${EditorUI.clock(videoTime)} / ${EditorUI.clock(videoDuration)}${frame}`;
+        if (showFreezeTime) {
+            this.timeLabel.innerHTML = `${mainText}<span class="editor-freeze-elapsed">+${EditorUI.clock(freezeElapsed)}</span>`;
+        } else {
+            this.timeLabel.textContent = mainText;
+        }
         this.playBtn.querySelector('.material-icons').textContent = active ? 'pause' : 'play_arrow';
         this.playBtn.title = active ? 'Pause' : 'Play';
         // The same on the controls of the video fullscreen
         this.stageBar.seek.max = duration || 0;
         if (!this.drag || this.drag.bar !== this.stageBar.seek) this.stageBar.seek.value = time;
         EditorUI.fill(this.stageBar.seek);
-        this.stageBar.time.textContent = `${EditorUI.clock(time)} / ${EditorUI.clock(duration)}`;
+        const stageText = `${EditorUI.clock(videoTime)} / ${EditorUI.clock(videoDuration)}`;
+        if (showFreezeTime) {
+            this.stageBar.time.innerHTML = `${stageText}<span class="editor-freeze-elapsed">+${EditorUI.clock(freezeElapsed)}</span>`;
+        } else {
+            this.stageBar.time.textContent = stageText;
+        }
         this.stageBar.play.querySelector('.material-icons').textContent = active ? 'pause' : 'play_arrow';
         this.stageBar.play.title = active ? 'Pause' : 'Play';
         if (!active) this.stage.classList.remove('idle'); // paused: controls stay
@@ -807,7 +843,7 @@ class EditorUI {
                     mark.classList.toggle('off', off);
                     mark.classList.toggle('selected', this.analysis.selectedFreeze() === freeze);
                     mark.style.width = !off ? `${(this.drawing.freezeDuration(freeze) / duration) * 100}%` : '0';
-                    mark.title = `Freeze at ${EditorUI.clock(this.shownStart(freeze))} for ${this.drawing.freezeDuration(freeze)}s${off ? ' (off)' : ''}`;
+                    mark.title = `Freeze at ${EditorUI.clock(freeze.time)} for ${this.drawing.freezeDuration(freeze)}s${off ? ' (off)' : ''}`;
                     mark.addEventListener('click', () => this.openFreeze(freeze));
                     markers.appendChild(mark);
                 });
@@ -878,10 +914,10 @@ class EditorUI {
         row.classList.toggle('current', this.atFreeze(freeze));
         row.classList.toggle('off', Boolean(freeze.off));
         row.innerHTML = `
-            <button class="editor-freeze-time" title="Go to this moment">${EditorUI.clock(this.player ? this.shownStart(freeze) : freeze.time)}</button>
+            <button class="editor-freeze-time" title="Go to this moment">${EditorUI.clock(freeze.time)}</button>
             <span class="editor-freeze-drawings">${drawings} drawing${drawings !== 1 ? 's' : ''}${freeze.off ? ' · off' : ''}</span>
             <span class="editor-freeze-duration">
-                Freeze Duration:
+                Duration:
                 <button class="editor-freeze-step" data-step="-0.2" title="0.2 s shorter">−</button>
                 <span class="editor-freeze-value">${freeze.duration === null || freeze.duration === undefined ? 'Default' : `${freeze.duration.toFixed(1)}s`}</span>
                 <button class="editor-freeze-step" data-step="0.2" title="0.2 s longer">+</button>
@@ -1140,8 +1176,14 @@ class VideoEditorPlayer {
     get playing() { return !this.video.paused; }
     get atEnd() { return this.video.ended || (this.duration > 0 && this.time >= this.duration - 0.05); }
 
-    play() { this.video.play(); }
-    pause() { this.video.pause(); }
+    play() {
+        this.pendingSeek = null;
+        this.video.play();
+    }
+    pause() {
+        this.pendingSeek = null;
+        this.video.pause();
+    }
     seek(t) {
         this.pendingSeek = null;
         this.video.currentTime = t;

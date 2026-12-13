@@ -1,6 +1,6 @@
 /**
  * Analysis - the event timeline of one video (Studio tab).
- * Data, scenes, filters and stats only: no DOM here.
+ * Data, scenes and filters only: no DOM here.
  *
  * Groups: each is one bar on the timeline.
  *   kind 'phase':  one phase at a time. A phase lasts until the next event
@@ -9,7 +9,7 @@
  *   endKey: the hotkey that ends the phase (phase bars).
  * Event types: belong to a group.
  *   key: hotkey. pre / post: seconds before and after for the export
- *   (null: the default from the settings). goal: counts as a goal (stats).
+ *   (null: the default from the settings). goal: it is a goal (not used now).
  *   ask: after setting it, ask who was involved.
  *   opposite: the type it is for the other team (Offense <-> Defense).
  * Teams: a name, a color and players { number, name }.
@@ -683,59 +683,6 @@ class Analysis {
 
     static storeFilters(list) {
         localStorage.setItem(Analysis.FILTERS_KEY, JSON.stringify(list));
-    }
-
-    // ── Stats ──────────────────────────────────────────────────────────────
-
-    /**
-     * Numbers for the coach:
-     * phases: [{ group, type, team, count, seconds }] (time in each phase, per team)
-     * moments: [{ type, team, count }]
-     * players: [{ team, player, seconds, involved, goalsFor, goalsAgainst }]
-     *   seconds: time on the court; goals while on the court.
-     */
-    stats(duration) {
-        const scenes = this.scenes(duration);
-        const phases = new Map();
-        const moments = new Map();
-        scenes.forEach(s => {
-            const key = `${s.type.id}|${s.team ? s.team.id : ''}`;
-            const map = s.group.kind === 'phase' ? phases : moments;
-            const row = map.get(key) || { group: s.group, type: s.type, team: s.team, count: 0, seconds: 0 };
-            row.count++;
-            row.seconds += s.end - s.start;
-            map.set(key, row);
-        });
-        const goals = scenes.filter(s => s.type.goal && s.team);
-        const players = [];
-        this.teams.forEach(team => {
-            team.players.forEach(player => {
-                let seconds = 0;
-                const substitutions = this.lineups.filter(l => l.teamId === team.id);
-                substitutions.forEach((l, i) => {
-                    const until = i + 1 < substitutions.length ? substitutions[i + 1].time : duration;
-                    if (l.players.includes(player.number)) seconds += Math.max(0, until - l.time);
-                });
-                const key = `${team.id}:${player.number}`;
-                const involved = scenes.filter(s => s.involved.includes(key)).length;
-                const on = goals.filter(g => this.onCourt(team.id, g.start).includes(player.number));
-                const goalsFor = on.filter(g => g.team.id === team.id).length;
-                const goalsAgainst = on.length - goalsFor;
-                if (seconds > 0 || involved > 0) players.push({ team, player, seconds, involved, goalsFor, goalsAgainst });
-            });
-        });
-        return { phases: [...phases.values()], moments: [...moments.values()], players };
-    }
-
-    /** The stats as CSV text (for a spreadsheet). */
-    statsCsv(duration) {
-        const s = this.stats(duration);
-        const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
-        const lines = ['Section,Bar or team,Type or player,Team,Count,Seconds,Involved,Goals for,Goals against'];
-        s.phases.forEach(r => lines.push([q('Phase'), q(r.group.name), q(r.type.name), q(r.team ? r.team.name : ''), r.count, r.seconds.toFixed(1), '', '', ''].join(',')));
-        s.moments.forEach(r => lines.push([q('Event'), q(this.group(r.type.groupId).name), q(r.type.name), q(r.team ? r.team.name : ''), r.count, '', '', '', ''].join(',')));
-        s.players.forEach(r => lines.push([q('Player'), q(r.team.name), q(`#${r.player.number} ${r.player.name}`.trim()), q(r.team.name), '', r.seconds.toFixed(1), r.involved, r.goalsFor, r.goalsAgainst].join(',')));
-        return `${lines.join('\n')}\n`;
     }
 
     // ── Joining ────────────────────────────────────────────────────────────

@@ -361,10 +361,10 @@ test.describe('Editor', () => {
         await expect(page.locator('.editor-freeze').nth(1)).toHaveClass(/current/);
         await expect(page.locator('.editor-freeze').first()).not.toHaveClass(/current/);
 
-        // Freeze Duration: − Default +  (default 2 s, 0.2 s steps, at least 0.2 s)
+        // Duration: − Default +  (default 2 s, 0.2 s steps, at least 0.2 s)
         const first = page.locator('.editor-freeze').first();
         const value = first.locator('.editor-freeze-value');
-        await expect(first.locator('.editor-freeze-duration')).toContainText('Freeze Duration:');
+        await expect(first.locator('.editor-freeze-duration')).toContainText('Duration:');
         await expect(value).toHaveText('Default');
         await first.locator('[data-step="-0.2"]').click();
         await expect(value).toHaveText('1.8s');

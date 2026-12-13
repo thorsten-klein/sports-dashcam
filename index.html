@@ -433,21 +433,11 @@
                                     </div>
                                 </div>
                                 <!-- Studio: set events and who is on the court. Every button has a key (? shows them). -->
-                                <div class="analysis-panel-resizer" id="analysisPanelResizer" title="Drag: width of the panel. Double-click: back to normal."></div>
+                                <div class="analysis-panel-resizer" id="analysisPanelResizer" title="Drag: width of the panel. Double-click: back to normal."><span class="material-icons analysis-resizer-icon" aria-hidden="true">drag_indicator</span></div>
                                 <div class="analysis-panel studio-only" id="analysisPanel">
-                                    <div class="analysis-panel-head">
-                                        <button type="button" class="icon-button" id="analysisPanelPin" aria-pressed="true">
-                                            <span class="material-icons">push_pin</span>
-                                        </button>
-                                        <div class="analysis-jump-tabs" id="analysisPanelTabs" role="tablist" aria-label="Sidebar">
-                                            <button type="button" class="analysis-jump-tab" role="tab" data-panel-tab="info" aria-controls="analysisPanelInfo">Info</button>
-                                            <button type="button" class="analysis-jump-tab" role="tab" data-panel-tab="draw" aria-controls="analysisPanelDraw">Draw</button>
-                                            <button type="button" class="analysis-jump-tab" role="tab" data-panel-tab="tag" aria-controls="analysisPanelTag">Tag</button>
-                                            <button type="button" class="analysis-jump-tab" role="tab" data-panel-tab="list" aria-controls="analysisPanelList">List</button>
-                                            <button type="button" class="analysis-jump-tab" role="tab" data-panel-tab="collections" aria-controls="analysisPanelCollections">Collections</button>
-                                            <button type="button" class="analysis-jump-tab" role="tab" data-panel-tab="settings" aria-controls="analysisPanelSettings">Settings</button>
-                                        </div>
-                                    </div>
+                                    <button type="button" class="icon-button" id="analysisPanelPin" aria-pressed="true">
+                                        <span class="material-icons">push_pin</span>
+                                    </button>
                                     <!-- The drawing tools move here while the Studio is open (EditorUI.placeButtons) -->
                                     <section class="analysis-section hidden" id="analysisPanelDraw" role="tabpanel">
                                         <h3 class="analysis-section-title">Drawing tools</h3>
@@ -462,10 +452,10 @@
                                             <h3 class="analysis-section-title">On the court</h3>
                                             <div class="analysis-court" id="analysisCourt"></div>
                                         </section>
-                                        <!-- Always at the bottom: it does not scroll -->
-                                        <div class="analysis-panel-foot">
-                                            <button type="button" class="analysis-tool" id="analysisStatsBtn" title="Statistics: phases, events, players (I)"><span class="material-icons">bar_chart</span>Statistics</button>
-                                        </div>
+                                        <section class="analysis-section hidden" id="analysisAtCursorSection">
+                                            <h3 class="analysis-section-title">At current position</h3>
+                                            <div class="analysis-panel-list analysis-results-list analysis-jump-list analysis-at-cursor" id="analysisAtCursor"></div>
+                                        </section>
                                     </div>
                                     <!-- All events and phases in time order -->
                                     <!-- The same tabs and filters as in the "Jump to" dialog. Only the rows scroll. -->
@@ -480,7 +470,10 @@
                                             </div>
                                         </div>
                                         <div class="analysis-jump-filters" id="analysisListFilters"></div>
-                                        <div class="analysis-list-count" id="analysisListCount"></div>
+                                        <div class="analysis-list-meta">
+                                            <div class="analysis-list-count" id="analysisListCount"></div>
+                                            <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisListToCurrent" title="Scroll the list to the current video position"><span class="material-icons">my_location</span>Jump to current position</button>
+                                        </div>
                                         <div class="analysis-panel-list analysis-results-list analysis-jump-list" id="analysisListRows"></div>
                                         <!-- Always at the bottom: it does not scroll -->
                                         <div class="analysis-panel-foot">
@@ -503,7 +496,7 @@
                                     <!-- The selected event, phase or substitution -->
                                     <div class="hidden" id="analysisPanelInfo" role="tabpanel">
                                         <section class="analysis-section">
-                                            <h3 class="analysis-section-title">Selected</h3>
+                                            <h3 class="analysis-section-title" id="analysisSelectedTitle">Selected</h3>
                                             <div class="analysis-selected hidden" id="analysisSelected"></div>
                                         </section>
                                         <p class="form-hint" id="analysisInfoEmpty">Nothing selected. Click an event, a phase, a substitution or a freeze moment in the bars or in the list.</p>
@@ -774,15 +767,6 @@
                     <input type="range" id="analysisAdjustMark" step="0.01" aria-label="Time">
                 </div>
                 <div class="analysis-adjust-rows">
-                    <div class="analysis-adjust-row" data-side="mark">
-                        <span class="analysis-adjust-name">Time</span>
-                        <button type="button" class="analysis-tool" data-step="-1" title="Time: 1 s earlier">−1s</button>
-                        <button type="button" class="analysis-tool" data-step="-1f" title="Time: 1 frame earlier"><span class="material-icons">skip_previous</span></button>
-                        <output></output>
-                        <button type="button" class="analysis-tool" data-step="1f" title="Time: 1 frame later"><span class="material-icons">skip_next</span></button>
-                        <button type="button" class="analysis-tool" data-step="1" title="Time: 1 s later">+1s</button>
-                        <button type="button" class="analysis-tool" data-reset title="Time: back to where it was when this window opened">Reset</button>
-                    </div>
                     <div class="analysis-adjust-row" data-side="begin">
                         <span class="analysis-adjust-name">Begin</span>
                         <button type="button" class="analysis-tool" data-step="-1" title="Begin: 1 s earlier">−1s</button>
@@ -791,6 +775,15 @@
                         <button type="button" class="analysis-tool" data-step="1f" title="Begin: 1 frame later"><span class="material-icons">skip_next</span></button>
                         <button type="button" class="analysis-tool" data-step="1" title="Begin: 1 s later">+1s</button>
                         <button type="button" class="analysis-tool" data-reset title="Begin: back to where it was when this window opened">Reset</button>
+                    </div>
+                    <div class="analysis-adjust-row" data-side="mark">
+                        <span class="analysis-adjust-name">Time</span>
+                        <button type="button" class="analysis-tool" data-step="-1" title="Time: 1 s earlier">−1s</button>
+                        <button type="button" class="analysis-tool" data-step="-1f" title="Time: 1 frame earlier"><span class="material-icons">skip_previous</span></button>
+                        <output></output>
+                        <button type="button" class="analysis-tool" data-step="1f" title="Time: 1 frame later"><span class="material-icons">skip_next</span></button>
+                        <button type="button" class="analysis-tool" data-step="1" title="Time: 1 s later">+1s</button>
+                        <button type="button" class="analysis-tool" data-reset title="Time: back to where it was when this window opened">Reset</button>
                     </div>
                     <div class="analysis-adjust-row" data-side="end">
                         <span class="analysis-adjust-name">End</span>
@@ -802,30 +795,11 @@
                         <button type="button" class="analysis-tool" data-reset title="End: back to where it was when this window opened">Reset</button>
                     </div>
                 </div>
-                <p class="form-hint"><span id="analysisAdjustLength"></span> <span id="analysisAdjustHint"></span></p>
+                <p class="form-hint analysis-adjust-hint"><span id="analysisAdjustLength"></span> <span id="analysisAdjustHint"></span></p>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="analysisAdjustCancel">Cancel</button>
                 <button class="btn btn-primary" id="analysisAdjustSave">Save</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Studio: numbers -->
-    <div class="dialog-overlay" id="analysisStatsDialog">
-        <div class="dialog dialog-large" role="dialog" aria-modal="true" aria-labelledby="analysisStatsTitle">
-            <div class="dialog-header">
-                <h2 id="analysisStatsTitle">Stats</h2>
-                <button class="icon-button" id="analysisStatsClose" title="Close">
-                    <span class="material-icons">close</span>
-                </button>
-            </div>
-            <div class="dialog-content" id="analysisStatsContent"></div>
-            <div class="dialog-actions">
-                <button class="btn btn-secondary" id="analysisStatsCsv">
-                    <span class="material-icons">table_view</span>
-                    Save as CSV
-                </button>
             </div>
         </div>
     </div>

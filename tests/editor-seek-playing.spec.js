@@ -167,12 +167,14 @@ test.describe('Editor: jump while playing', () => {
 
     test('the time runs on during a freeze; the total includes the freezes', async ({ page }) => {
         const label = page.locator('#editorTime');
-        await expect(label).toContainText('/ 0:10.00'); // 8 s + 2 s freeze (the default)
+        const seekMax = () => page.evaluate(() => Number(document.getElementById('editorSeek').max));
+        await expect(label).toContainText('/ 0:08.00'); // video duration (matches list times)
+        expect(await seekMax()).toBe(10); // 8 s + 2 s freeze on the timeline bar
         await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI;
             ui.drawing.setFreezeDuration(ui.drawing.freezes[0], 3); // 3 s from here on
         });
-        await expect(label).toContainText('/ 0:11.00');
+        expect(await seekMax()).toBe(11);
         const shown = () => page.evaluate(() => window.sportsDashcamApp.editorUI.shownTime());
         await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(6));
         expect(await shown()).toBe(6);
@@ -184,7 +186,9 @@ test.describe('Editor: jump while playing', () => {
         const later = await shown();
         expect(later - first).toBeGreaterThan(0.4);
         expect((await state(page)).time).toBe(6);
-        await expect(label).not.toContainText('0:06.00 /');
+        // Main time stays at the freeze start; yellow "+0:00.xx" below counts the freeze time
+        await expect(label).toContainText('0:06.00 /');
+        await expect(label.locator('.editor-freeze-elapsed')).toHaveText(/^\+0:00\.[4-9]\d|^\+0:0[1-3]\.\d\d$/);
         expect(Number(await page.locator('#editorSeek').inputValue())).toBeGreaterThan(6.3);
         // After the freeze: the 3 s count, the video goes on from 6
         await expect.poll(async () => (await state(page)).time, { timeout: 5000 }).toBeGreaterThan(6.1);
@@ -387,20 +391,18 @@ test.describe('Editor: jump while playing', () => {
 
     test('Jump to shows each freeze at its time on the progress bar', async ({ page }) => {
         const ui = 'window.sportsDashcamApp.editorUI';
-        // A second freeze at 7: on the bar it starts after the first one's time
+        // A second freeze at 7: its list time matches the video clock, while the bar includes the first freeze
         await page.evaluate(`${ui}.drawing.addFreeze(7)`);
-        const clock = (t) => page.evaluate((t) => EditorUI.clock(t), t);
         const first = await page.evaluate(`${ui}.drawing.freezeDuration(${ui}.drawing.freezes[0])`);
-        const second = await clock(7 + first);
         await page.locator('#editorJumpTo').click();
         const times = page.locator('#editorJumpDialog .editor-freeze-time');
-        await expect(times).toHaveText(['0:06.00', second]);
-        // Click: the bar and the time label show the same time
+        await expect(times).toHaveText(['0:06.00', '0:07.00']);
+        // Click: the time label matches the list time, and the bar sits after the first freeze
         await times.nth(1).click();
-        await expect(page.locator('#editorTime')).toContainText(`${second} /`);
+        await expect(page.locator('#editorTime')).toContainText('0:07.00 /');
         expect(Number(await page.locator('#editorSeek').inputValue())).toBeCloseTo(7 + first, 2);
         // The marker's tip too
-        expect(await page.locator('#editorMarkers .editor-marker').nth(1).getAttribute('title')).toContain(second);
+        expect(await page.locator('#editorMarkers .editor-marker').nth(1).getAttribute('title')).toContain('0:07.00');
     });
 
     test('pause in a freeze: the time stays; Play holds only the rest', async ({ page }) => {

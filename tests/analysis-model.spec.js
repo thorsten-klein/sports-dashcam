@@ -1,7 +1,7 @@
 const { test, expect } = require('./test-config');
 
 // Studio: the data of an analysis (js/analysis.js). Events, phases, who is
-// on the court, scenes, filters, stats, files. No screen here.
+// on the court, scenes, filters, files. No screen here.
 
 test.describe('Analysis model', () => {
     test.beforeEach(async ({ page }) => {
@@ -40,6 +40,53 @@ test.describe('Analysis model', () => {
         expect(r.again).toEqual([[], [], [], ['8'], [], []]);
         expect(r.first).toEqual([['8'], [null], [], ['8'], [], ['8']]);
         expect(r.used).toEqual([[null], [null], [], ['8'], [], [null]]);
+    });
+
+    test('old videos: "Standard" becomes Kick-in, Corner-kick, ...; kept if a video uses it; only once', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            const ids = ['kick-in', 'free-kick', 'corner-kick', 'throw-in', 'kick-off', 'penalty'];
+            // An old setup: "Standard" in place of the six new ones
+            const old = (events = []) => {
+                const { groups, types, teams } = Analysis.futsal();
+                const at = types.findIndex(t => t.id === 'kick-in');
+                const list = types.filter(t => !ids.includes(t.id));
+                list.splice(at, 0, { ...types[at], id: 'standard', name: 'Standard', key: '5' });
+                return { groups, types: list, teams, events };
+            };
+            const run = (used) => {
+                const penalty = old();
+                penalty.types.push({ ...penalty.types[0], id: 'penalty', groupId: 'events', key: null });
+                localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify({
+                    unused: old(),
+                    used: old([{ id: 'e1', typeId: 'standard', time: 3 }]),
+                    penalty,
+                    without: Analysis.futsal(),
+                    noBar: { ...old(), groups: [] },
+                    noTypes: { groups: Analysis.futsal().groups }
+                }));
+                localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(old()));
+                Analysis.replaceStandard(used);
+                const list = (data) => (data.types || []).filter(t => t.id === 'standard' || ids.includes(t.id)).map(t => `${t.id}:${t.key || ''}`).join(' ');
+                return Object.fromEntries([...Object.entries(Analysis.readAll()), ['setup', Analysis.loadSetup()]].map(([id, data]) => [id, list(data)]));
+            };
+            const again = run([]); // done at the start of the page
+            localStorage.removeItem(Analysis.STANDARDS_KEY);
+            const first = run([]);
+            localStorage.removeItem(Analysis.STANDARDS_KEY);
+            return { again, first, keys: run(['5']) };
+        });
+        const all = 'kick-in:5 free-kick:9 corner-kick: throw-in: kick-off: penalty:';
+        expect(r.again).toMatchObject({ unused: 'standard:5', setup: 'standard:5' });
+        expect(r.first).toEqual({
+            unused: all,
+            used: 'standard:5 kick-in: free-kick:9 corner-kick: throw-in: kick-off: penalty:', // the key 5 is taken
+            penalty: all, // the one that is there is kept
+            without: all,
+            noBar: 'standard:5',
+            noTypes: '',
+            setup: all
+        });
+        expect(r.keys.unused).toBe('kick-in: free-kick:9 corner-kick: throw-in: kick-off: penalty:');
     });
 
     test('a new analysis: the last setup, else Futsal; old data is read', async ({ page }) => {
@@ -381,43 +428,6 @@ test.describe('Analysis model', () => {
         expect(r.not).toBe('kick-in,goal,foul');
         expect(r.wants).toEqual([false, false, true, true, false, false]);
         expect(r.notCond).toBe('offense,transition-offense');
-    });
-
-    test('stats and CSV: phases, events, time on the court, goals for and against', async ({ page }) => {
-        const r = await page.evaluate(() => {
-            const a = new Analysis(Analysis.futsal());
-            a.teams[0].players[6].name = 'Tom';
-            a.setOnCourt('team-a', 0, ['1', '7']);
-            a.setOnCourt('team-a', 30, ['1']);
-            a.setOnCourt('team-b', 0, ['2']);
-            a.addEvent('offense', 'team-a', 0);
-            a.addEvent('defense', 'team-a', 20);
-            a.addEvent('offense', 'team-a', 40);
-            const g1 = a.addEvent('goal', 'team-a', 10);
-            a.updateEvent(g1.id, { players: ['team-a:7', 'team-b:5'] });
-            a.addEvent('goal', 'team-b', 35);
-            a.addEvent('goal', null, 36);
-            a.addEvent('foul', 'team-b', 37);
-            const s = a.stats(60);
-            return {
-                phases: s.phases.map(p => [p.type.id, p.team.id, p.count, p.seconds]),
-                moments: s.moments.map(m => [m.type.id, m.team ? m.team.id : null, m.count]),
-                players: s.players.map(p => [p.team.id, p.player.number, p.seconds, p.involved, p.goalsFor, p.goalsAgainst]),
-                csv: a.statsCsv(60)
-            };
-        });
-        expect(r.phases).toEqual([['offense', 'team-a', 2, 40], ['defense', 'team-a', 1, 20]]);
-        expect(r.moments).toEqual([['goal', 'team-a', 1], ['goal', 'team-b', 1], ['goal', null, 1], ['foul', 'team-b', 1]]);
-        expect(r.players).toEqual([
-            ['team-a', '1', 60, 0, 1, 1],
-            ['team-a', '7', 30, 1, 1, 0],
-            ['team-b', '2', 60, 0, 1, 1],
-            ['team-b', '5', 0, 1, 0, 0]
-        ]);
-        expect(r.csv.split('\n')[0]).toBe('Section,Bar or team,Type or player,Team,Count,Seconds,Involved,Goals for,Goals against');
-        expect(r.csv).toContain('"Phase","Phases","Offense","Team A",2,40.0,,,');
-        expect(r.csv).toContain('"Event","Events","Goal","",1,,,,');
-        expect(r.csv).toContain('"Player","Team A","#7 Tom","Team A",,30.0,1,1,0');
     });
 
     test('saving: per video, the last setup, saved filters, files, joining parts', async ({ page }) => {

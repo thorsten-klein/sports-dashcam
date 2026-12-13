@@ -320,6 +320,24 @@ class EditorDrawing {
         });
     }
 
+    /** How far a freeze moment can move: between the ones before and after it. { min, max } */
+    freezeLimits(freeze, last) {
+        const at = this.freezes.indexOf(freeze);
+        const gap = 2 * EditorDrawing.SAME_MOMENT;
+        return {
+            min: at > 0 ? this.freezes[at - 1].time + gap : 0,
+            max: at < this.freezes.length - 1 ? this.freezes[at + 1].time - gap : last
+        };
+    }
+
+    /** Another time for a freeze moment, inside its freezeLimits(). Its drawings move along. */
+    moveFreeze(freeze, time) {
+        this.change(() => {
+            this.visible(freeze.time).forEach(d => { d.time = time; });
+            freeze.time = time;
+        });
+    }
+
     /** Remove a freeze moment and its drawings. */
     removeFreeze(freeze) {
         this.change(() => {
