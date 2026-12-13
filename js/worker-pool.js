@@ -25,13 +25,13 @@ class WorkerPool {
         this.local = typeof Worker === 'undefined';
     }
 
-    /** Run MediaJobs[job](args). `transfer`: objects to move, not copy. */
-    run(job, args, { key, transfer = [] } = {}) {
+    /** Run MediaJobs[job](args). `transfer`: objects to move, not copy. `onProgress`: gets 0 to 1. */
+    run(job, args, { key, transfer = [], onProgress } = {}) {
         const worker = this.local ? null : this.pick(key);
-        if (!worker) return MediaJobs[job](args);
+        if (!worker) return MediaJobs[job](args, onProgress);
         return new Promise((resolve, reject) => {
             const id = ++this.lastId;
-            this.jobs.set(id, { resolve, reject, worker });
+            this.jobs.set(id, { resolve, reject, worker, onProgress });
             worker.busy++;
             worker.postMessage({ id, job, args }, transfer);
         });
@@ -72,8 +72,12 @@ class WorkerPool {
         return worker;
     }
 
-    done({ id, result, error, name }) {
+    done({ id, result, error, name, progress }) {
         const job = this.jobs.get(id);
+        if (progress !== undefined) {
+            job.onProgress?.(progress);
+            return;
+        }
         this.jobs.delete(id);
         job.worker.busy--;
         if (error === undefined) {

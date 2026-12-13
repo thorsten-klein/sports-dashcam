@@ -58,8 +58,8 @@ test.describe('Recording: rare paths', () => {
         expect(result).toEqual({ skipped: true, first: true });
     });
 
-    test('a full video that cannot be made shows as lost', async ({ page }) => {
-        const lost = await page.evaluate(async () => {
+    test('a full video that cannot be made: the pieces are kept for the next start', async ({ page }) => {
+        const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const controller = app.recordingController;
             const video = app.fullVideoManager.addInProgressRecording('cam1', 'Cam', Date.now() - 5000);
@@ -67,9 +67,15 @@ test.describe('Recording: rare paths', () => {
             controller.buildFullVideo = async () => { throw new Error('broken pieces'); };
             await controller.finishFullVideo(video, Date.now());
             controller.buildFullVideo = build;
-            return app.fullVideoManager.getAllFullVideos().find(v => v.id === video.id).type;
+            const cache = app.cacheManager;
+            const pieces = async () => (await cache.getRecordingChunks('cam1', 0, Date.now() + 9e6)).length;
+            await cache.storeRecordingChunk('cam1', new Blob(['x']), Date.now() - 4000, 'video-piece');
+            await controller.dropPieces('cam1', Date.now() - 1000); // older than what is kept: nothing to do
+            await controller.dropPieces('cam1', Date.now() + 1000);
+            await controller.recoverInterrupted(0); // another page start finds no pieces before 0: lost
+            return { type: app.fullVideoManager.getAllFullVideos().find(v => v.id === video.id).type, pieces: await pieces() };
         });
-        expect(lost).toBe('lost');
+        expect(result).toEqual({ type: 'lost', pieces: 1 });
     });
 
     test('a full video from WebM pieces (not MJPEG)', async ({ page }) => {

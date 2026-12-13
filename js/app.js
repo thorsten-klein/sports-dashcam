@@ -74,6 +74,7 @@ class SportsDashcamApp {
         this.remoteControl = new RemoteControlSettings(this);
         this.gamepads = new GamepadController(this);
         this.playKey = new PlayKey(this);
+        this.cameraWatch = new CameraWatch(this);
         this.downloadAbortController = null;
 
         // Store the initialization promise so tests can wait for it

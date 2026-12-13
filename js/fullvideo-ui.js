@@ -9,12 +9,13 @@ class FullVideoUI {
         this.cacheManager = app.cacheManager;
         this.fullVideosList = document.getElementById('fullVideosList');
         this.fullVideosEmpty = document.getElementById('fullVideosEmpty');
-        this.recovering = new Set(); // ids of recordings being made from their pieces
+        this.saving = new Map(); // ids of recordings being made from their pieces -> how much is done (0 to 1)
+        this.failed = new Set(); // ids that could not be saved; the next start tries again
     }
 
     loadFullVideos() {
         // Recordings cut off when the page closed: they are made again from their pieces
-        this.fullVideoManager.getInterrupted().forEach(v => this.recovering.add(v.id));
+        this.fullVideoManager.getInterrupted().forEach(v => this.saving.set(v.id, 0));
 
         // Clear existing content
         this.fullVideosList.innerHTML = '';
@@ -39,11 +40,11 @@ class FullVideoUI {
         });
 
         this.updateFullVideosEmptyState();
-        this.markLostVideos(fullVideos.filter(v => !this.recovering.has(v.id)));
+        this.markLostVideos(fullVideos.filter(v => !this.saving.has(v.id)));
 
         // Generate missing thumbnails for full videos
         fullVideos.forEach(video => {
-            if (!video.thumbnail && video.type !== 'lost') {
+            if (!video.thumbnail && video.type !== 'lost' && !this.saving.has(video.id)) {
                 this.app.tagUI.generateMissingThumbnail(video, 'fullvideo');
             }
         });
@@ -63,21 +64,48 @@ class FullVideoUI {
         }
     }
 
-    /** Mark an item as lost: only Delete works. */
-    static showLost(item) {
+    /** A recording is being saved: show how much is done (0 to 1). */
+    showProgress(video, done) {
+        const first = !this.saving.has(video.id);
+        this.saving.set(video.id, done);
+        if (first) this.updateFullVideoItem(video); // from "Recording..." to "Saving..."
+        const item = document.getElementById(`fullvideo-${video.id}`);
+        if (!item) return;
+        item.querySelector('.video-saving-text').textContent = FullVideoUI.savingText(done);
+        item.querySelector('.video-saving').value = done;
+    }
+
+    static savingText(done) {
+        return `Saving... ${Math.round(done * 100)}%`;
+    }
+
+    /** Settings → Developer, at the log. */
+    openLog() {
+        this.app.openSettingsDialog();
+        this.app.switchSettingsTab('developer');
+        document.getElementById('devLogList').scrollIntoView({ block: 'center' });
+    }
+
+    /** Mark an item as lost: only Delete and "Show log" work. */
+    static showLost(item, text = 'Video lost: it was not saved') {
         if (item.classList.contains('video-lost')) return;
         item.classList.add('video-lost');
         item.querySelectorAll('.tag-settings, .tag-item-actions').forEach(el => el.remove());
         const note = document.createElement('div');
         note.className = 'tag-info-row video-lost-note';
-        note.innerHTML = '<span class="material-icons">error_outline</span><span>Video lost: it was not saved</span>';
+        note.innerHTML = '<span class="material-icons">error_outline</span><span></span><button type="button" class="video-log">Show log</button>';
+        note.children[1].textContent = text;
+        note.querySelector('.video-log').addEventListener('click', (e) => {
+            e.stopPropagation();
+            window.sportsDashcamApp.fullVideoUI.openLog();
+        });
         // In place of the length and size, which are not right
         const sizeRow = [...item.querySelectorAll('.tag-info-row')].find(row => row.textContent.includes('timer'));
         if (sizeRow) sizeRow.replaceWith(note);
         else item.querySelector('.tag-info').prepend(note);
-        // No playing: a click does nothing (except on Delete)
+        // No playing: a click does nothing (except on its buttons)
         item.addEventListener('click', (e) => {
-            if (!e.target.closest('.tag-delete')) e.stopImmediatePropagation();
+            if (!e.target.closest('.tag-delete, .video-log')) e.stopImmediatePropagation();
         }, true);
     }
 
@@ -96,7 +124,9 @@ class FullVideoUI {
     }
 
     createFullVideoItem(video, isInProgress = false) {
-        const item = this.buildFullVideoItem(video, isInProgress);
+        const failed = this.failed.has(video.id);
+        const item = this.buildFullVideoItem(video, !failed && Boolean(isInProgress || video.isRecording));
+        if (failed) FullVideoUI.showLost(item, 'Not saved yet. The next start of the app tries again.');
         Utils.appendItemLabels(item, video.labels);
         return item;
     }
@@ -107,7 +137,7 @@ class FullVideoUI {
         item.id = `fullvideo-${video.id}`;
 
         // Add special styling for in-progress recordings
-        if (isInProgress || video.isRecording) {
+        if (isInProgress) {
             item.style.borderLeft = '4px solid #f44336';
             item.style.backgroundColor = 'rgba(244, 67, 54, 0.05)';
         }
@@ -116,14 +146,17 @@ class FullVideoUI {
         const timeStr = Utils.formatTime(date);
         const dateStr = Utils.formatDate(date);
 
-        let durationText, typeText, sizeText;
-
-        if (isInProgress || video.isRecording) {
-            // In-progress recording
-            const saving = this.recovering.has(video.id);
-            durationText = saving ? 'Saving...' : 'Recording...';
-            typeText = 'Recording';
-            sizeText = saving ? 'Recovered' : 'In Progress';
+        if (isInProgress) {
+            // Recording, or being saved
+            const done = this.saving.get(video.id);
+            const state = done === undefined
+                ? `<span class="material-icons">timer</span>
+                            <span>Recording...</span>
+                            <span class="material-icons tag-info-next">storage</span>
+                            <span>In Progress</span>`
+                : `<span class="material-icons">save</span>
+                            <span class="video-saving-text">${FullVideoUI.savingText(done)}</span>
+                            <progress class="video-saving" max="1" value="${done}"></progress>`;
 
             item.innerHTML = `
                 <div class="tag-thumbnail">
@@ -132,7 +165,7 @@ class FullVideoUI {
                 <div class="tag-content">
                     <div class="tag-header">
                         <div class="tag-title" style="display: flex; align-items: center; gap: 8px;">
-                            <span class="recording-dot-large" style="animation: pulse 1.5s infinite;"></span>
+                            ${done === undefined ? '<span class="recording-dot-large" style="animation: pulse 1.5s infinite;"></span>' : ''}
                             <span title="${Utils.escapeHtml(video.filename || video.cameraName)}">${Utils.escapeHtml(video.filename || video.cameraName)}</span>
                         </div>
                         <button class="tag-delete" data-video-id="${video.id}" title="Delete video" style="opacity: 0.5;" disabled>
@@ -146,10 +179,7 @@ class FullVideoUI {
                         </div>
                         ${FullVideoUI.videoInfoRow(video)}
                         <div class="tag-info-row">
-                            <span class="material-icons">timer</span>
-                            <span>${durationText}</span>
-                            <span class="material-icons tag-info-next">storage</span>
-                            <span>${sizeText}</span>
+                            ${state}
                         </div>
                         ${Utils.notesRow(video.notes)}
                     </div>
@@ -162,10 +192,9 @@ class FullVideoUI {
             // Completed recording
             const durationMin = Math.floor(video.duration / 60);
             const durationSec = Math.floor(video.duration % 60);
-            durationText = `${durationMin}m ${durationSec}s`;
+            const durationText = `${durationMin}m ${durationSec}s`;
 
-            typeText = video.type === 'mjpeg-full-video' ? 'MJPEG' : 'Video';
-            sizeText = video.size ? Utils.formatBytes(video.size) : `${video.frameCount} frames`;
+            const sizeText = video.size ? Utils.formatBytes(video.size) : `${video.frameCount} frames`;
 
             item.innerHTML = `
                 <div class="tag-thumbnail">

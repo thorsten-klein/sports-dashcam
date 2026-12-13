@@ -142,9 +142,14 @@ const Mp4Frag = {
      * starts at 0. The files are read a little at a time and the new file
      * refers to their media data: a long recording is never all in memory.
      */
-    async join(blobs, type) {
+    async join(blobs, type, onProgress) {
+        const total = blobs.reduce((sum, blob) => sum + blob.size, 0);
+        let before = 0; // bytes of the files already read
         const files = [];
-        for (const blob of blobs) files.push(await this.read(blob));
+        for (const blob of blobs) {
+            files.push(await this.read(blob, (pos) => onProgress?.((before + pos) / total)));
+            before += blob.size;
+        }
         return new Blob(this.joinFiles(files), { type });
     },
 
@@ -153,7 +158,7 @@ const Mp4Frag = {
      * { header, tracks, pieces: [{ start, end, key, moof, fragment, mdat }] }.
      * moof: its bytes (small). mdat: a slice of the blob (not read).
      */
-    async read(blob) {
+    async read(blob, onProgress) {
         const reader = new BlobReader(blob);
         const size = blob.size;
         // The box at `pos`, from its first bytes; positions in the blob
@@ -183,6 +188,7 @@ const Mp4Frag = {
             const fragment = this.fragment(moof, this.box(moof, 0, moof.length), file.tracks);
             file.pieces.push({ ...this.timing(fragment), moof, fragment, mdat: blob.slice(mdat.start, mdat.end) });
             pos = mdat.end;
+            onProgress?.(pos);
         }
         if (!file.header) throw new Error('Not a fragmented MP4 file');
         return file;

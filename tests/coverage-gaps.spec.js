@@ -84,18 +84,25 @@ test.describe('Recording: full video when recording stops', () => {
         await expect.poll(() => videos(page)).toEqual([{ recording: false, duration: 3 }]);
     });
 
-    test('failure or an error: the recording item is removed', async ({ page }) => {
-        await page.evaluate(() => { window.__result = () => ({ success: false, error: 'no data' }); });
+    test('no video: the item is removed; an error: it stays, for the next start', async ({ page }) => {
+        await page.evaluate(() => { window.__result = () => ({ success: false, error: BaseRecorder.NO_DATA }); });
         await toggle(page);
         await toggle(page);
         await expect.poll(() => videos(page)).toEqual([]);
         expect(await logs(page)).toContain('Failed to create full video:');
 
+        await page.evaluate(() => { window.__result = () => ({ success: false, error: 'disk full' }); });
+        await toggle(page);
+        await toggle(page);
+        await expect(page.locator('#fullVideosList .video-lost-note')).toContainText('Not saved yet');
+        expect((await videos(page)).map(v => v.recording)).toEqual([true]);
+
+        // An error; the item was deleted meanwhile
         await page.evaluate(() => { window.__result = () => { throw new Error('broken'); }; });
         await toggle(page);
+        await page.evaluate(() => window.sportsDashcamApp.fullVideoManager.clearAll());
         await toggle(page);
-        await expect.poll(() => videos(page)).toEqual([]);
-        expect(await logs(page)).toContain('Error creating full video:');
+        await expect.poll(() => logs(page)).toContain('Error creating full video:');
     });
 
     test('stop without a start time: only stops', async ({ page }) => {

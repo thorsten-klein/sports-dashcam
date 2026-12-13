@@ -7,6 +7,7 @@ class RecordingController {
         this.pendingClips = new Set(); // tags whose clip is still being cut
         this.splits = new Map(); // cameraId -> the split being saved
         this.joins = new Map(); // cameraId -> the join of the video so far, while recording
+        this.kept = new Map(); // cameraId -> keep its pieces up to here: a video could not be saved
     }
 
     /** Check now and then if a recording is long enough to split, or to join what is recorded so far. */
@@ -103,18 +104,21 @@ class RecordingController {
 
     /**
      * Make the full video of `video` from its pieces up to `upTo`, store it
-     * and show it. Without pieces it shows as lost.
+     * and show it, with its progress. Without pieces it shows as lost.
+     * An error: the pieces are kept, the next start tries again.
      */
     async finishFullVideo(video, upTo, recorder = null) {
         const manager = this.app.fullVideoManager;
         const ui = this.app.fullVideoUI;
         let result = null;
+        ui.showProgress(video, 0);
         try {
-            result = await this.buildFullVideo(video, upTo);
+            result = await this.buildFullVideo(video, upTo, (done) => ui.showProgress(video, done));
         } catch (error) {
-            console.error('Could not save the full video:', error);
+            this.keepForLater(video, upTo, error);
+            return;
         }
-        ui.recovering.delete(video.id);
+        ui.saving.delete(video.id);
         if (result) {
             const info = recorder && recorder.videoInfo ? recorder.videoInfo() : {};
             const saved = manager.updateInProgressToCompleted(video.id, { ...info, ...result });
@@ -122,9 +126,20 @@ class RecordingController {
             if (!saved.thumbnail) this.app.tagUI.fillThumbnails(); // the app may be back from the background by now
             await this.saveToFolder(saved);
         } else {
+            console.error(`"${video.filename}" is lost: no video was stored`);
             ui.updateFullVideoItem(manager.markLost(video.id));
             await ui.markLostVideos([video]);
         }
+    }
+
+    /** A full video could not be saved: keep its pieces, so the next start can try again. */
+    keepForLater(video, upTo, error) {
+        console.error(`Could not save "${video.filename}". The next start tries again:`, error);
+        this.kept.set(video.cameraId, Math.max(upTo, this.kept.get(video.cameraId) || 0));
+        const ui = this.app.fullVideoUI;
+        ui.saving.delete(video.id);
+        ui.failed.add(video.id);
+        ui.updateFullVideoItem(video);
     }
 
     /** Keep track of a tag's clip until it is cut. */
@@ -139,7 +154,8 @@ class RecordingController {
      */
     async dropPieces(cameraId, upTo) {
         await Promise.allSettled([...this.pendingClips]);
-        await this.app.cacheManager.deleteRecordings(cameraId, upTo)
+        const from = this.kept.has(cameraId) ? this.kept.get(cameraId) + 1 : 0;
+        await this.app.cacheManager.deleteRecordings(cameraId, upTo, from)
             .catch(error => console.error('Could not delete recording pieces:', error));
     }
 
@@ -154,22 +170,25 @@ class RecordingController {
         for (const video of manager.getInterrupted()) {
             // A part ends where the next part of this camera starts
             const later = all.filter(v => v.cameraId === video.cameraId && v.timestamp > video.timestamp).map(v => v.timestamp);
+            console.warn(`"${video.filename}" was cut off: the page closed while it recorded or saved. Saving it now.`);
             await this.finishFullVideo(video, Math.min(pageStart, ...later) - 1);
         }
-        await this.app.cacheManager.deleteRecordingsBefore(pageStart);
+        if (this.kept.size === 0) await this.app.cacheManager.deleteRecordingsBefore(pageStart);
     }
 
     /**
      * Make and store the full video of `video` from its pieces up to `upTo`.
      * Joined while recording already: only the pieces after that are added.
      * Null: no pieces (and nothing joined before).
+     * `onProgress` gets how much is done: 0 to 1.
      */
-    async buildFullVideo(video, upTo) {
+    async buildFullVideo(video, upTo, onProgress) {
         const cache = this.app.cacheManager;
         const sessionId = video.sessionId || video.id;
         const joined = video.joinedUpTo ? await cache.getClip(sessionId) : null;
         const from = joined ? video.joinedUpTo + 1 : video.timestamp;
-        const chunks = await cache.getRecordingChunks(video.cameraId, from, upTo);
+        let chunks = await cache.getRecordingChunks(video.cameraId, from, upTo);
+        if (chunks.every(c => c.key === false)) chunks = []; // no key frame: nothing can play
         if (chunks.length === 0 && !joined) return null;
         const startTime = video.timestamp;
         const endTime = chunks.reduce((end, c) => Math.max(end, c.end ?? c.timestamp), joined ? joined.metadata.endTime : startTime);
@@ -188,8 +207,14 @@ class RecordingController {
         }
         let blob = joined ? joined.data : null;
         if (chunks.length > 0) {
-            const rest = await VideoRecorder.buildVideo(chunks);
-            blob = blob ? await MediaWorkers.run('join', { blobs: [blob, rest], type: blob.type }) : rest;
+            // The new pieces are read once, then again with what was joined before.
+            // Joining is most of the work; the thumbnail and storing are the last 10%.
+            const size = chunks.reduce((sum, c) => sum + c.data.size, 0);
+            const first = 0.9 * (blob ? size / (2 * size + blob.size) : 1);
+            const rest = await VideoRecorder.buildVideo(chunks, (done) => onProgress?.(done * first));
+            blob = blob ? await MediaWorkers.run('join', { blobs: [blob, rest], type: blob.type },
+                { onProgress: (done) => onProgress?.(first + done * (0.9 - first)) }) : rest;
+            onProgress?.(0.9);
         }
         const thumbnail = joined ? joined.metadata.thumbnail : await Utils.thumbnailFromVideoBlob(blob);
         if (chunks.length > 0) {
@@ -240,7 +265,8 @@ class RecordingController {
             .catch(error => console.warn('Could not ask for persistent storage:', error));
     }
 
-    async toggleRecording(cameraId) {
+    /** Start or stop. `lost`: stop because the camera sends nothing any more. */
+    async toggleRecording(cameraId, { lost = false } = {}) {
         // Started or stopped by hand: no recording waits to start after a reload
         this.app.cameraController.recordAfterReload.delete(cameraId);
         const recorder = this.app.videoRecorders.get(cameraId);
@@ -250,7 +276,8 @@ class RecordingController {
         const recordingIndicator = document.getElementById(`recording-indicator-${cameraId}`);
         const streamStatus = document.getElementById(`stream-status-${cameraId}`);
 
-        if (recorder.isRecording) {
+        // With a start time, but no running recorder: the camera's link broke
+        if (recorder.isRecording || this.app.recordingStartTimes.has(cameraId)) {
             // Stop recording and save full video
             const startTime = this.app.recordingStartTimes.get(cameraId);
 
@@ -258,7 +285,7 @@ class RecordingController {
 
             // Update stream status back to connected
             const isMjpeg = recorder.isMjpeg;
-            streamStatus.textContent = isMjpeg ? 'Connected (MJPEG)' : 'Connected';
+            if (!lost) streamStatus.textContent = isMjpeg ? 'Connected (MJPEG)' : 'Connected';
 
             // Save recording status
             this.app.cameraManager.updateCamera(cameraId, { isRecording: false });
@@ -270,20 +297,23 @@ class RecordingController {
                 // Stop recording
                 const stoppedAt = Date.now();
                 recorder.stop();
+                const ui = this.app.fullVideoUI;
+                const video = this.app.fullVideoManager.getAllFullVideos().find(v => v.id === sessionId);
+                if (video) ui.showProgress(video, 0); // "Saving...", no more "Recording..."
 
                 // Wait a bit for final chunks to be processed
                 setTimeout(async () => {
                     await this.joins.get(cameraId);
-                    const joined = this.app.fullVideoManager.getAllFullVideos().find(v => v.id === sessionId && v.joinedUpTo);
-                    if (joined) {
-                        // Joined while recording: add the rest
-                        await recorder.stopped;
-                        await recorder.written;
-                        await this.finishFullVideo(joined, Date.now(), recorder);
+                    const pieces = this.app.fullVideoManager.getAllFullVideos().find(v => v.id === sessionId && (v.joinedUpTo || lost));
+                    if (pieces) {
+                        // Joined while recording: add the rest. Lost: it ends with its last piece.
+                        await BaseRecorder.flushed(recorder);
+                        await this.finishFullVideo(pieces, Date.now(), recorder);
                     } else {
                         try {
-                            const result = await recorder.createFullVideo(sessionId, startTime);
+                            const result = await recorder.createFullVideo(sessionId, startTime, (done) => video && ui.showProgress(video, done * 0.9));
 
+                            ui.saving.delete(sessionId);
                             if (result.success) {
                                 // Update the in-progress video to completed
                                 const updatedVideo = this.app.fullVideoManager.updateInProgressToCompleted(sessionId, result);
@@ -297,6 +327,8 @@ class RecordingController {
                                     this.app.fullVideoUI.renderFullVideo(fullVideo);
                                 }
                                 this.app.fullVideoUI.updateFullVideosEmptyState();
+                            } else if (video && result.error !== BaseRecorder.NO_DATA) {
+                                this.keepForLater(video, stoppedAt, result.error);
                             } else {
                                 console.error('Failed to create full video:', result.error);
                                 // Remove the in-progress item on failure
@@ -305,11 +337,7 @@ class RecordingController {
                                 this.app.fullVideoUI.updateFullVideosEmptyState();
                             }
                         } catch (error) {
-                            console.error('Error creating full video:', error);
-                            // Remove the in-progress item on error
-                            this.app.fullVideoManager.removeFullVideo(sessionId);
-                            document.getElementById(`fullvideo-${sessionId}`)?.remove();
-                            this.app.fullVideoUI.updateFullVideosEmptyState();
+                            this.keepForLater(video || { id: sessionId, cameraId, filename: camera.name }, stoppedAt, error);
                         }
                     }
                     await this.splits.get(cameraId); // the part before still needs its pieces
@@ -619,7 +647,7 @@ class RecordingController {
         // Find all cameras that are currently recording
         const camerasToStop = [];
         this.app.videoRecorders.forEach((recorder, cameraId) => {
-            if (recorder.isRecording) {
+            if (recorder.isRecording || this.app.recordingStartTimes.has(cameraId)) {
                 camerasToStop.push(cameraId);
             }
         });

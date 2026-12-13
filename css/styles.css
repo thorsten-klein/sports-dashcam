@@ -667,6 +667,24 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     color: var(--error);
 }
 
+.video-log {
+    padding: 4px 8px;
+    border: 1px solid var(--outline);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--on-surface);
+    font: inherit;
+    cursor: pointer;
+}
+
+/* A recording is being saved: how much is done */
+.video-saving {
+    flex: 1;
+    max-width: 200px;
+    height: 6px;
+    accent-color: var(--primary-color);
+}
+
 /* Open in Editor and Play in fullscreen: bottom right of a tag item */
 .tag-item {
     position: relative;

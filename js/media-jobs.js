@@ -7,12 +7,12 @@
 const MediaJobs = {
     splitters: new Map(), // recording id -> WebmSplitter
 
-    /** Join recorded files (WebM, or fragmented MP4) into one. Others, or if that fails: just glue them. */
-    async join({ blobs, type }) {
+    /** Join recorded files (WebM, or fragmented MP4) into one. Others, or if that fails: just glue them. `onProgress`: 0 to 1. */
+    async join({ blobs, type }, onProgress) {
         const joiner = type.includes('webm') ? WebmJoin : type.includes('mp4') ? Mp4Frag : null;
         if (!joiner) return new Blob(blobs, { type });
         try {
-            return await joiner.join(blobs, type);
+            return await joiner.join(blobs, type, onProgress);
         } catch (error) {
             console.warn('Could not join the video files:', error);
             return new Blob(blobs, { type });

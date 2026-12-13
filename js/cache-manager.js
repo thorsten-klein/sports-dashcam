@@ -211,11 +211,12 @@ class CacheManager {
     }
 
     /**
-     * Delete the recording pieces of a camera up to `upTo` (ms).
+     * Delete the recording pieces of a camera from `from` up to `upTo` (ms).
      * Called when a recording is saved: its pieces are not needed any more.
      */
-    async deleteRecordings(cameraId, upTo) {
-        return this._deleteRecordings('cameraTime', IDBKeyRange.bound([cameraId, 0], [cameraId, upTo]));
+    async deleteRecordings(cameraId, upTo, from = 0) {
+        if (from > upTo) return;
+        await this._deleteRecordings('cameraTime', IDBKeyRange.bound([cameraId, from], [cameraId, upTo]));
     }
 
     /** Delete the recording pieces of all cameras older than `time` (ms). */
