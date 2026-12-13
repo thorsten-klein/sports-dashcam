@@ -300,12 +300,13 @@ class Analysis {
         collection.events = collection.events.filter(e => e !== eventId);
     }
 
-    /** Change an event: typeId (same bar), teamId, time, players, note, name (empty: the type's). */
+    /** Change an event: typeId (same bar), teamId, time, pre, post, players, note, name (empty: the type's). */
     updateEvent(id, patch) {
         const event = this.event(id);
         if (patch.typeId !== undefined && this.type(patch.typeId)?.groupId === this.groupOf(event).id) event.typeId = patch.typeId;
         if (patch.teamId !== undefined) event.teamId = this.team(patch.teamId) ? patch.teamId : null;
         if (patch.time !== undefined) event.time = Math.max(0, patch.time);
+        ['pre', 'post'].forEach(side => { if (patch[side] !== undefined) event[side] = patch[side]; });
         if (patch.players !== undefined) event.players = [...new Set(patch.players)];
         if (patch.note !== undefined) event.note = String(patch.note).trim();
         if (patch.name !== undefined) {
@@ -324,14 +325,14 @@ class Analysis {
 
     /**
      * How far the begin and the end of a scene can move: { begin: { min, max }, end: { min, max } }.
-     * A phase stays between its neighbors. A moment has its mark inside the scene.
+     * A phase stays between its neighbors. A moment has its mark (at `mark`) inside the scene.
      */
-    sceneLimits(id, duration) {
+    sceneLimits(id, duration, mark) {
         const event = this.event(id);
         if (this.groupOf(event).kind !== 'phase') {
             return {
-                begin: { min: Math.max(0, event.time - Analysis.MAX_SECONDS), max: event.time },
-                end: { min: event.time, max: Math.min(duration, event.time + Analysis.MAX_SECONDS) }
+                begin: { min: Math.max(0, mark - Analysis.MAX_SECONDS), max: mark },
+                end: { min: mark, max: Math.min(duration, mark + Analysis.MAX_SECONDS) }
             };
         }
         const { previous, next } = this.neighbors(event);
@@ -343,22 +344,44 @@ class Analysis {
     }
 
     /**
-     * Set the begin and the end of a scene. A phase: its time, and the time of
-     * what comes next (nothing yet: the phase ends there). A moment: the
-     * seconds before and after its mark.
+     * Set the begin and the end of a phase: its time, and the time of what
+     * comes next (nothing yet: the phase ends there).
      */
-    setScene(id, begin, end, duration) {
+    setPhase(id, begin, end, duration) {
         const event = this.event(id);
         const group = this.groupOf(event);
-        if (group.kind !== 'phase') {
-            event.pre = event.time - begin;
-            event.post = end - event.time;
-            return;
-        }
         const { next } = this.neighbors(event);
         event.time = begin;
         if (next) next.time = end;
         else if (end < duration - Analysis.SAME_TIME) this.endPhase(group.id, end);
+        this.sort();
+    }
+
+    /** The seconds shown before and after an event: its own, of its type, or the `defaults` (see scenes()). */
+    secondsAround(event, defaults = {}) {
+        const type = this.type(event.typeId);
+        const d = defaults[this.group(type.groupId).kind] || {};
+        return { pre: event.pre ?? type.pre ?? d.pre ?? 0, post: event.post ?? type.post ?? d.post ?? 0 };
+    }
+
+    /**
+     * How far a change of players or the end of a phase can move: { min, max }.
+     * It stays between the ones before and after it (same team, or same bar).
+     */
+    pointLimits(point, duration) {
+        const list = point.typeId
+            ? this.events.filter(e => this.groupOf(e).id === this.groupOf(point).id)
+            : this.lineups.filter(l => l.teamId === point.teamId);
+        const at = list.indexOf(point);
+        return {
+            min: at > 0 ? list[at - 1].time + Analysis.SAME_TIME : 0,
+            max: at < list.length - 1 ? list[at + 1].time - Analysis.SAME_TIME : duration
+        };
+    }
+
+    /** Another time for a change of players, inside its pointLimits(): the same players go out and come in. */
+    moveLineup(lineup, time) {
+        lineup.time = time;
         this.sort();
     }
 
@@ -502,9 +525,7 @@ class Analysis {
                 const next = this.events.slice(i + 1).find(e => this.groupOf(e).id === group.id && e.time > event.time);
                 end = next ? next.time : Math.max(start, duration);
             }
-            const d = defaults[group.kind] || {};
-            const pre = event.pre ?? type.pre ?? d.pre ?? 0;
-            const post = event.post ?? type.post ?? d.post ?? 0;
+            const { pre, post } = this.secondsAround(event, defaults);
             const players = [];
             this.teams.forEach(team => {
                 const on = group.kind === 'phase' ? this.onCourtDuring(team.id, start, end) : this.onCourt(team.id, start);

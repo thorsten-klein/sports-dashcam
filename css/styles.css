@@ -6702,7 +6702,7 @@ span.analysis-player {
     display: block;
     width: 100%;
     /* As high as the window allows, with all buttons in view */
-    max-height: max(150px, calc(90vh - 370px));
+    max-height: max(150px, calc(90vh - 425px));
     object-fit: contain;
     border-radius: var(--border-radius-sm);
     background: #000000;
@@ -6711,7 +6711,7 @@ span.analysis-player {
 .analysis-adjust-track {
     position: relative;
     height: 44px;
-    margin: 12px 20px; /* room for the handles at both ends */
+    margin: 30px 20px 12px; /* room for the handles at both ends, and the one of the mark above */
 }
 
 .analysis-adjust-track::before,
@@ -6751,8 +6751,11 @@ span.analysis-player {
     background: #facc15;
 }
 
+/* From its handle down through the bar */
 .has-mark .analysis-adjust-mark {
     display: block;
+    top: 0;
+    height: 34px;
 }
 
 /* Two sliders on top of each other: only their handles take the finger */
@@ -6806,6 +6809,28 @@ span.analysis-player {
     border-radius: 6px;
     background: var(--primary-dark);
     cursor: ew-resize;
+}
+
+/* The time of an event or a change: a round handle above the others */
+#analysisAdjustMark {
+    top: -24px;
+    left: -12px;
+    width: calc(100% + 24px);
+    height: 24px;
+}
+
+#analysisAdjustMark::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #facc15;
+}
+
+#analysisAdjustMark::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #facc15;
 }
 
 /* Only while the dialog is open: closed, its handles would catch clicks on the video */

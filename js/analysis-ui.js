@@ -917,10 +917,10 @@ class AnalysisUI {
             this.leavePlaylist();
             this.item = { id, inside: false };
         });
-        row.addEventListener('dblclick', () => this.adjust.open(id));
+        row.addEventListener('dblclick', () => this.adjust.open({ eventId: id }));
         return this.withMenu(row, [
             { icon: 'edit', text: 'Rename', run: () => this.rename(id) },
-            { icon: 'tune', text: 'Adjust', run: () => this.adjust.open(id) },
+            { icon: 'tune', text: 'Adjust', run: () => this.adjust.open({ eventId: id }) },
             { icon: 'playlist_add', text: 'Add to Collection', run: () => this.openCollect(id) },
             ...more
         ]);
@@ -1699,6 +1699,7 @@ class AnalysisUI {
             row.appendChild(this.changedPlayers('in', first ? 'On' : 'In', teamId, into));
             if (!first) all('after', 'After:', lineup.players);
             row.appendChild(this.smallButton('edit', 'Edit…', 'analysis-edit', () => this.editLineup()));
+            row.appendChild(this.adjustButton());
             row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
             return;
         }
@@ -1739,7 +1740,13 @@ class AnalysisUI {
         }
         this.moveBtn = this.smallButton('schedule', 'Move to the current time', 'analysis-move', () => this.moveSelected(), AnalysisUI.keyOf('move'));
         row.appendChild(this.moveBtn);
+        row.appendChild(this.adjustButton());
         row.appendChild(this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
+    }
+
+    /** "Adjust…": the time of the selected item, in a dialog with the picture. */
+    adjustButton() {
+        return this.smallButton('tune', 'Adjust…', 'analysis-adjust-btn', () => this.adjust.open(this.selected));
     }
 
     /** "Move (to 0:07.00)", the time of the marker, of the selected event: grey while the marker is at its frame. */
@@ -2099,6 +2106,7 @@ class AnalysisUI {
         row.addEventListener('dblclick', edit);
         return this.withMenu(row, [
             { icon: 'edit', text: 'Edit', run: edit },
+            { icon: 'tune', text: 'Adjust', run: () => this.adjust.open({ teamId, time }) },
             { icon: 'delete', text: 'Delete', run: () => this.deleteLineup(lineup) }
         ]);
     }

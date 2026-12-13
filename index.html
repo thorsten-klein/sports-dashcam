@@ -767,8 +767,18 @@
                     <div class="analysis-adjust-now"></div>
                     <input type="range" id="analysisAdjustBegin" step="0.01" aria-label="Begin">
                     <input type="range" id="analysisAdjustEnd" step="0.01" aria-label="End">
+                    <input type="range" id="analysisAdjustMark" step="0.01" aria-label="Time">
                 </div>
                 <div class="analysis-adjust-rows">
+                    <div class="analysis-adjust-row" data-side="mark">
+                        <span class="analysis-adjust-name">Time</span>
+                        <button type="button" class="analysis-tool" data-step="-1" title="Time: 1 s earlier">−1s</button>
+                        <button type="button" class="analysis-tool" data-step="-1f" title="Time: 1 frame earlier"><span class="material-icons">skip_previous</span></button>
+                        <output></output>
+                        <button type="button" class="analysis-tool" data-step="1f" title="Time: 1 frame later"><span class="material-icons">skip_next</span></button>
+                        <button type="button" class="analysis-tool" data-step="1" title="Time: 1 s later">+1s</button>
+                        <button type="button" class="analysis-tool" data-reset title="Time: back to where it was when this window opened">Reset</button>
+                    </div>
                     <div class="analysis-adjust-row" data-side="begin">
                         <span class="analysis-adjust-name">Begin</span>
                         <button type="button" class="analysis-tool" data-step="-1" title="Begin: 1 s earlier">−1s</button>
@@ -788,7 +798,7 @@
                         <button type="button" class="analysis-tool" data-reset title="End: back to where it was when this window opened">Reset</button>
                     </div>
                 </div>
-                <p class="form-hint"><span id="analysisAdjustLength"></span>. <span id="analysisAdjustHint"></span></p>
+                <p class="form-hint"><span id="analysisAdjustLength"></span> <span id="analysisAdjustHint"></span></p>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="analysisAdjustCancel">Cancel</button>

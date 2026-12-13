@@ -1835,8 +1835,8 @@ test.describe('Studio', () => {
         await tab('events').click();
         await button.click();
         await expect(results).toHaveText([/Goal/, /Foul/]);
-        await expect(page.locator('#analysisResultsSummary')).toContainText('2 events · 2 scenes');
-        expect(await jobs()).toEqual([['List', 2]]);
+        await expect(page.locator('#analysisResultsSummary')).toContainText('2 events · 1 scene'); // they overlap: joined
+        expect(await jobs()).toEqual([['List', 1]]);
         await close();
         // No scenes in this tab
         await tab('freeze').click();
@@ -2368,14 +2368,14 @@ test.describe('Studio', () => {
         expect((await scenes(page)).slice(0, 2)).toEqual([[0, 5], [5, 30]]);
     });
 
-    test('list: Adjust an event: the mark stays, the scene around it changes', async ({ page }) => {
+    test('list: Adjust an event: the scene around it, and its time', async ({ page }) => {
         await withList(page);
         const open = async () => {
             await page.locator('.analysis-list-menu').nth(2).click();
             await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         };
         await open();
-        await expect(page.locator('#analysisAdjustHint')).toHaveText('The mark itself stays at 0:20.00.');
+        await expect(page.locator('#analysisAdjustHint')).toHaveText('The scene moves along with the time of the event.');
         await page.locator('#analysisAdjustBegin').fill('18');
         await page.locator('#analysisAdjustEnd').fill('21');
         await page.locator('#analysisAdjustSave').click();
@@ -2386,7 +2386,63 @@ test.describe('Studio', () => {
         // The begin does not go past the mark
         await open();
         await page.locator('#analysisAdjustBegin').fill('23');
-        await expect(page.locator('#analysisAdjustDialog [data-side="begin"] output')).toHaveText('0:20.00');
+        const value = (side) => page.locator(`#analysisAdjustDialog [data-side="${side}"] output`);
+        const reset = (side) => page.locator(`#analysisAdjustDialog [data-side="${side}"] [data-reset]`);
+        await expect(value('begin')).toHaveText('0:20.00');
+        await page.locator('#analysisAdjustEnd').fill('22');
+        // Reset: as far from the mark as before
+        await reset('begin').click();
+        await reset('end').click();
+        await expect(value('begin')).toHaveText('0:18.00');
+        await expect(value('end')).toHaveText('0:21.00');
+        // Its time: the scene moves along; one undo
+        await page.locator('#analysisAdjustMark').fill('24');
+        await expect(value('begin')).toHaveText('0:22.00');
+        await reset('mark').click();
+        await expect(value('mark')).toHaveText('0:20.00');
+        await page.locator('#analysisAdjustMark').fill('24');
+        await page.locator('#analysisAdjustSave').click();
+        expect((await scenes(page))[2]).toEqual([22, 24, 25]);
+        await page.keyboard.press('Control+z');
+        expect((await scenes(page))[2]).toEqual([18, 20, 21]);
+    });
+
+    test('Adjust: the time of a change of players, and of the end of a phase', async ({ page }) => {
+        await withList(page);
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => {
+            a.setOnCourt('team-a', 5, ['1', '2']);
+            a.setOnCourt('team-a', 15, ['1', '3']);
+            a.setOnCourt('team-a', 25, ['4', '3']);
+            a.endPhase(a.groups.find(g => g.kind === 'phase').id, 30);
+        }));
+        const changes = () => page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.analysis.lineups.map(l => [l.time, l.players.join()]));
+        const mark = page.locator('#analysisAdjustMark');
+        const value = page.locator('#analysisAdjustDialog [data-side="mark"] output');
+        const save = page.locator('#analysisAdjustSave');
+        await page.locator('#analysisListTabs [data-tab="court"]').click();
+        await page.locator('#analysisListRows .analysis-list-menu').nth(1).click();
+        await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Change · Team A');
+        await expect(page.locator('#analysisAdjustBegin')).toBeHidden();
+        await expect(page.locator('#analysisAdjustLength')).toBeHidden();
+        await mark.fill('18');
+        await save.click();
+        expect(await changes()).toEqual([[5, '1,2'], [18, '1,3'], [25, '4,3']]);
+        // From the Info tab: still selected. Not past the next one
+        await page.locator('#analysisPanelTabs [data-panel-tab="info"]').click();
+        const adjust = page.locator('#analysisSelected .analysis-adjust-btn');
+        await adjust.click();
+        for (let i = 0; i < 8; i++) await page.locator('#analysisAdjustDialog [data-side="mark"] [data-step="1"]').click();
+        await expect(value).toHaveText('0:24.95');
+        await page.locator('#analysisAdjustCancel').click();
+        expect((await changes())[1]).toEqual([18, '1,3']);
+        // The end of a phase
+        await page.locator('.analysis-end').click();
+        await adjust.click();
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: End of Phases');
+        await mark.fill('33');
+        await save.click();
+        expect((await scenes(page))[1]).toEqual([10, 33]);
     });
 
     test('the panel: drag its left line for its width; kept; double-click: normal', async ({ page }) => {

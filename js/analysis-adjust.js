@@ -1,6 +1,7 @@
 /**
- * AnalysisAdjust - the "Adjust" dialog of the Studio: the begin and the end
- * of one scene, with its picture.
+ * AnalysisAdjust - the "Adjust" dialog of the Studio, with the picture.
+ * A phase: its begin and end. An event: its time (the mark), and the begin and
+ * end of the scene around it. A change of players or the end of a phase: its time.
  *
  * The picture is a copy of the Studio's player, so there is only one video.
  * Nothing is changed before Save (then it is one step for Undo).
@@ -8,6 +9,7 @@
 class AnalysisAdjust {
     static MARGIN = 5; // s: at least this much is shown before and after the scene
     static DRAG_PX = 3; // less than this is a click on a handle, not a drag
+    static SIDES = { phase: ['begin', 'end'], moment: ['mark', 'begin', 'end'], point: ['mark'] }; // what can be moved
     static WIDTH = 1920; // px: the picture is at most this wide
 
     constructor(ui) {
@@ -18,13 +20,13 @@ class AnalysisAdjust {
         this.picture = $('analysisAdjustPicture');
         this.track = $('analysisAdjustTrack');
         this.hint = $('analysisAdjustHint');
-        this.sliders = { begin: $('analysisAdjustBegin'), end: $('analysisAdjustEnd') };
+        this.sliders = { mark: $('analysisAdjustMark'), begin: $('analysisAdjustBegin'), end: $('analysisAdjustEnd') };
         $('analysisAdjustClose').addEventListener('click', () => this.cancel());
         $('analysisAdjustCancel').addEventListener('click', () => this.cancel());
         $('analysisAdjustSave').addEventListener('click', () => this.save());
         this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.cancel(); });
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.isOpen) this.cancel(); });
-        ['begin', 'end'].forEach(side => {
+        Object.keys(this.sliders).forEach(side => {
             const slider = this.sliders[side];
             // Firefox moves a handle a bit on a click: that does not count
             let pressed = null; // x of the press, null: not pressed or dragged
@@ -45,7 +47,7 @@ class AnalysisAdjust {
                 this.fitView();
             }));
             this.dialog.querySelector(`[data-side="${side}"] [data-reset]`).addEventListener('click', () => {
-                this.set(side, this.before[side]);
+                this.reset(side);
                 this.fitView();
             });
         });
@@ -54,25 +56,74 @@ class AnalysisAdjust {
     get isOpen() { return this.dialog.classList.contains('active'); }
     get player() { return this.ui.editor.player; }
 
-    open(eventId) {
+    /** `item`: { eventId } or { teamId, time }, like AnalysisUI.selected. */
+    open(item) {
         const { editor, analysis } = this.ui;
-        const scene = analysis.scenes(this.player.duration, this.ui.defaults()).find(s => s.event.id === eventId);
-        const phase = scene.group.kind === 'phase';
-        this.eventId = eventId;
+        const { duration } = this.player;
+        this.item = item;
         this.back = this.player.time; // Cancel goes back there
-        this.begin = phase ? scene.start : scene.from;
-        this.end = phase ? scene.end : scene.to;
-        this.before = { begin: this.begin, end: this.end };
-        this.limits = analysis.sceneLimits(eventId, this.player.duration);
-        this.mark = phase ? null : scene.start;
-        this.title.textContent = `Adjust: ${this.ui.label(scene).title}`;
-        this.hint.textContent = phase
-            ? 'Phases follow each other: the phase before ends where this one begins, and the next one begins where it ends.'
-            : `The mark itself stays at ${EditorUI.clock(scene.start)}.`;
+        this.pre = this.post = 0; // an event: the seconds before and after the mark
+        let title;
+        let hint;
+        const scene = item.eventId && analysis.scenes(duration, this.ui.defaults()).find(s => s.event.id === item.eventId);
+        if (scene) {
+            title = this.ui.label(scene).title;
+            this.kind = scene.group.kind === 'phase' ? 'phase' : 'moment';
+        } else {
+            this.kind = 'point';
+        }
+        if (this.kind === 'phase') {
+            this.begin = scene.start;
+            this.end = scene.end;
+            this.mark = null;
+            hint = 'Phases follow each other: the phase before ends where this one begins, and the next one begins where it ends.';
+        } else if (this.kind === 'moment') {
+            Object.assign(this, analysis.secondsAround(scene.event, this.ui.defaults()));
+            this.mark = scene.start;
+            hint = 'The scene moves along with the time of the event.';
+        } else {
+            this.point = item.eventId ? analysis.event(item.eventId) : analysis.lineupAt(item.teamId, item.time);
+            this.mark = this.point.time;
+            title = item.eventId ? `End of ${analysis.groupOf(this.point).name}` : `Change · ${analysis.team(item.teamId).name}`;
+            hint = item.eventId
+                ? 'The phase before it ends here.'
+                : 'It stays between the changes of this team before and after it.';
+        }
+        this.around();
+        const { begin, end, mark, pre, post } = this;
+        this.before = { begin, end, mark, pre, post };
+        this.title.textContent = `Adjust: ${title}`;
+        this.hint.textContent = hint;
+        const sides = AnalysisAdjust.SIDES[this.kind];
+        Object.entries(this.sliders).forEach(([side, slider]) => {
+            slider.classList.toggle('hidden', !sides.includes(side));
+            this.dialog.querySelector(`[data-side="${side}"]`).classList.toggle('hidden', !sides.includes(side));
+        });
+        document.getElementById('analysisAdjustLength').classList.toggle('hidden', this.kind === 'point');
         this.dialog.classList.add('active');
-        editor.seek(this.begin); // also pauses
+        editor.seek(this.kind === 'point' ? this.mark : this.begin); // also pauses
         this.fitView();
         this.draw();
+    }
+
+    /** Not a phase: the begin and the end are around the mark. */
+    around() {
+        if (this.kind === 'phase') return;
+        this.begin = Math.max(0, this.mark - this.pre);
+        this.end = Math.min(this.player.duration, this.mark + this.post);
+    }
+
+    /** How far each side can move now. */
+    limits(side) {
+        const { analysis } = this.ui;
+        const { duration } = this.player;
+        if (this.kind === 'point') return analysis.pointLimits(this.point, duration);
+        if (side === 'mark') return { min: 0, max: duration };
+        const limits = analysis.sceneLimits(this.item.eventId, duration, this.mark)[side];
+        // The scene keeps a length
+        return side === 'begin'
+            ? { min: limits.min, max: Math.min(limits.max, this.end - Analysis.SAME_TIME) }
+            : { min: Math.max(limits.min, this.begin + Analysis.SAME_TIME), max: limits.max };
     }
 
     /** The part of the video the sliders show: the scene and some room around it. */
@@ -87,15 +138,34 @@ class AnalysisAdjust {
         this.render();
     }
 
-    /** Move the begin or the end (as far as it may go) and show that picture. */
+    /** Move the mark, the begin or the end (as far as it may go) and show that picture. */
     set(side, time) {
-        const { min, max } = this.limits[side];
-        // The scene keeps a length
-        const low = side === 'begin' ? min : Math.max(min, this.begin + Analysis.SAME_TIME);
-        const high = side === 'end' ? max : Math.min(max, this.end - Analysis.SAME_TIME);
-        this[side] = Math.max(low, Math.min(high, time));
+        const { min, max } = this.limits(side);
+        this[side] = Math.max(min, Math.min(max, time));
+        if (side === 'begin') this.pre = this.mark - this.begin;
+        else if (side === 'end') this.post = this.end - this.mark;
+        else this.around();
         this.show(this[side]);
         this.render();
+    }
+
+    /** Back to where it was. Begin and end of an event: as far from the mark as before. */
+    reset(side) {
+        if (this.kind !== 'moment' || side === 'mark') {
+            this.set(side, this.before[side]);
+            return;
+        }
+        const seconds = side === 'begin' ? 'pre' : 'post';
+        this[seconds] = this.before[seconds];
+        this.around();
+        this.show(this[side]);
+        this.render();
+    }
+
+    /** Is this side where it was when the dialog opened? */
+    unchanged(side) {
+        if (this.kind !== 'moment' || side === 'mark') return this[side] === this.before[side];
+        return side === 'begin' ? this.pre === this.before.pre : this.post === this.before.post;
     }
 
     /** Show the picture at `time`. */
@@ -109,16 +179,16 @@ class AnalysisAdjust {
     }
 
     render() {
-        ['begin', 'end'].forEach(side => {
+        AnalysisAdjust.SIDES[this.kind].forEach(side => {
             this.sliders[side].value = this[side];
             this.dialog.querySelector(`[data-side="${side}"] output`).textContent = EditorUI.clock(this[side]);
-            this.dialog.querySelector(`[data-side="${side}"] [data-reset]`).disabled = this[side] === this.before[side];
+            this.dialog.querySelector(`[data-side="${side}"] [data-reset]`).disabled = this.unchanged(side);
         });
         this.track.style.setProperty('--begin', this.percent(this.begin));
         this.track.style.setProperty('--end', this.percent(this.end));
         this.track.style.setProperty('--mark', this.percent(this.mark ?? 0));
         this.track.classList.toggle('has-mark', this.mark !== null);
-        document.getElementById('analysisAdjustLength').textContent = `Length: ${(this.end - this.begin).toFixed(1)} s`;
+        document.getElementById('analysisAdjustLength').textContent = `Length: ${(this.end - this.begin).toFixed(1)} s.`;
     }
 
     /** While it is open: copy the picture of the player. */
@@ -148,10 +218,21 @@ class AnalysisAdjust {
 
     save() {
         this.close();
-        const { begin, end, before, eventId } = this;
-        if (begin !== before.begin || end !== before.end) {
-            this.ui.change(a => a.setScene(eventId, begin, end, this.player.duration));
+        const { item, begin, end, mark } = this;
+        const changed = !AnalysisAdjust.SIDES[this.kind].every(side => this.unchanged(side));
+        if (changed) {
+            this.ui.change(a => {
+                if (this.kind === 'phase') a.setPhase(item.eventId, begin, end, this.player.duration);
+                else if (item.teamId) a.moveLineup(a.lineupAt(item.teamId, item.time), mark);
+                else a.updateEvent(item.eventId, this.patch());
+            });
         }
-        this.ui.select({ eventId }, true);
+        this.ui.select(item.teamId ? { teamId: item.teamId, time: mark } : item, true);
+    }
+
+    /** What changed of an event (or the end of a phase). The seconds only if they were changed: else its type has them. */
+    patch() {
+        const { mark, pre, post, before } = this;
+        return { time: mark, ...(pre !== before.pre && { pre }), ...(post !== before.post && { post }) };
     }
 }
