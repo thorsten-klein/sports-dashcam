@@ -5,7 +5,7 @@
  * Freeze moment: the video stops there for some seconds. The drawings
  * of that moment show while it stands still.
  *
- * Tools (key): select (Space), pen (D), text (T), arrow (A), line (L),
+ * Tools (key): select (S), pen (D), text (T), arrow (A), line (L),
  * rectangle (R), circle (C), player (P). Select is the default tool. With Select, the
  * ends of a line or arrow can be dragged. With Text, a click on a text edits it.
  * Selecting a drawing makes its color the active one; a color click recolors it.
@@ -27,14 +27,14 @@
  *   chosen angle; far away is smaller (EditorDrawing.defaultField).
  * They also move and resize on the ground, so their real size stays.
  *
- * Saved per video: { freezes: [{ time, duration }], drawings: [...] }.
+ * Saved per video: { freezes: [{ time, duration, off }], drawings: [...] }.
  * Points are stored from 0 to 1 of the picture, so they fit any size.
  */
 class EditorDrawing {
     static STORAGE_KEY = 'sportsDashcam_editor';
     static COLORS = ['#FFEB3B', '#F44336', '#FFFFFF', '#2196F3', '#FF9800', '#4CAF50', '#000000'];
     static SAME_MOMENT = 0.05; // seconds: closer than this is the same moment
-    static TOOL_KEYS = { ' ': 'select', d: 'pen', t: 'text', a: 'arrow', l: 'line', r: 'rect', c: 'circle', p: 'player' };
+    static TOOL_KEYS = { s: 'select', d: 'pen', t: 'text', a: 'arrow', l: 'line', r: 'rect', c: 'circle', p: 'player' };
     static PLAYER_SIZE = 0.025; // part of the picture width: ring of a Player placed with a click
     static PLAYER_PARTS = 2; // turning parts of the Player ring
     static BASIC_ANGLE = 17; // view angle "Basic"
@@ -80,7 +80,7 @@ class EditorDrawing {
             button.addEventListener('click', () => this.moveSide(button.parentElement.dataset.side, Number(button.dataset.move)));
         });
 
-        document.querySelectorAll('#editorTools [data-tool]').forEach(button => {
+        document.querySelectorAll('.editor-tool').forEach(button => {
             button.addEventListener('click', () => this.setTool(button.dataset.tool));
         });
         const colors = document.getElementById('editorColors');
@@ -287,9 +287,9 @@ class EditorDrawing {
         return freeze.duration ?? this.settings().freeze;
     }
 
-    /** Freeze moments with their real duration (for playback and export). */
+    /** Freeze moments with their real duration (for playback and export). Not the ones that are off. */
     effectiveFreezes() {
-        return this.freezes.map(f => ({ time: f.time, duration: this.freezeDuration(f) }));
+        return this.freezes.filter(f => !f.off).map(f => ({ time: f.time, duration: this.freezeDuration(f) }));
     }
 
     /** Add a freeze moment here (or return the one that is already here). */
@@ -304,10 +304,37 @@ class EditorDrawing {
         });
     }
 
-    /** The default time is stored as null, so it follows the setting. */
-    setFreezeDuration(freeze, duration) {
+    /** 0.2 to 60 s. The default time is stored as null, so it follows the setting. */
+    setFreezeDuration(freeze, seconds) {
+        const duration = Math.min(60, Math.max(0.2, Math.round(seconds * 100) / 100));
         this.change(() => {
             freeze.duration = Math.abs(duration - this.settings().freeze) < 0.001 ? null : duration;
+        });
+    }
+
+    /** Switch one freeze moment off (it and its drawings are kept) or on. */
+    setFreezeOff(freeze, off) {
+        this.change(() => {
+            if (off) freeze.off = true;
+            else delete freeze.off;
+        });
+    }
+
+    /** How far a freeze moment can move: between the ones before and after it. { min, max } */
+    freezeLimits(freeze, last) {
+        const at = this.freezes.indexOf(freeze);
+        const gap = 2 * EditorDrawing.SAME_MOMENT;
+        return {
+            min: at > 0 ? this.freezes[at - 1].time + gap : 0,
+            max: at < this.freezes.length - 1 ? this.freezes[at + 1].time - gap : last
+        };
+    }
+
+    /** Another time for a freeze moment, inside its freezeLimits(). Its drawings move along. */
+    moveFreeze(freeze, time) {
+        this.change(() => {
+            this.visible(freeze.time).forEach(d => { d.time = time; });
+            freeze.time = time;
         });
     }
 
@@ -328,7 +355,7 @@ class EditorDrawing {
     setTool(tool, { toggle = true } = {}) {
         this.tool = !tool || (toggle && this.tool === tool) ? 'select' : tool;
         if (this.tool !== 'select') this.selected = null;
-        document.querySelectorAll('#editorTools [data-tool]').forEach(button => {
+        document.querySelectorAll('.editor-tool').forEach(button => {
             button.classList.toggle('active', button.dataset.tool === this.tool);
         });
         this.canvas.classList.toggle('selecting', this.tool === 'select');
@@ -781,9 +808,10 @@ class EditorDrawing {
         this.ctx.clearRect(0, 0, w, h);
         const r = this.pictureRect();
         const view = this.view();
-        this.drawAll(this.ctx, r, this.time());
+        const through = this.editor.playsThrough; // the drawings would only flash
+        if (!through) this.drawAll(this.ctx, r, this.time());
         if (this.current) EditorDrawing.drawShape(this.ctx, this.current, r, view);
-        const showSelected = !this.viewOnly && this.selected && this.visible().includes(this.selected);
+        const showSelected = !through && !this.viewOnly && this.selected && this.visible().includes(this.selected);
         this.sizeControls.classList.toggle('hidden', !showSelected);
         const showSides = showSelected && this.selected.tool === 'rect';
         this.sideControls.classList.toggle('hidden', !showSides);

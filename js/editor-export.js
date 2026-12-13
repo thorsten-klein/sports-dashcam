@@ -67,7 +67,8 @@ class EditorExport {
             const draw = () => {
                 if (this.cancelled) return resolve();
                 ctx.drawImage(media, 0, 0, canvas.width, canvas.height);
-                this.editor.drawing.drawAll(ctx, rect, player.time);
+                // The drawings of a freeze moment that is off would only flash
+                if (!this.editor.drawing.freezeAt(player.time)?.off) this.editor.drawing.drawAll(ctx, rect, player.time);
                 this.onProgress(Math.min(1, (performance.now() - startedAt) / 1000 / total));
                 if (!runner.active && player.atEnd) return resolve();
                 requestAnimationFrame(draw);

@@ -714,35 +714,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 22px;
 }
 
-/* Details: in the title row, icon and text, no box */
-.tag-details {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    height: 40px;
-    margin: -8px 0;
-    padding: 0 6px;
-    flex-shrink: 0;
-    border: none;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--on-surface-variant);
-    font: inherit;
-    font-size: 13px;
-    cursor: pointer;
-}
-
-.tag-details .material-icons {
-    font-size: 20px;
-}
-
-@media (hover: hover) {
-    .tag-details:hover {
-        background: var(--surface-variant);
-        color: var(--on-surface);
-    }
-}
-
 .tag-item:hover {
     background: rgba(30, 41, 59, 0.8);
     border-color: rgba(14, 165, 233, 0.25);
@@ -2263,6 +2234,21 @@ input[type="range"]::-moz-range-thumb {
     background: rgba(15, 23, 42, 0.8);
     z-index: 10;
     flex-shrink: 0;
+}
+
+/* Narrow: the 3 buttons of Filter & Export wrap, so none is cut off */
+@media (max-width: 600px) {
+    #analysisFilterDialog .dialog-actions {
+        flex-wrap: wrap;
+        padding: 12px;
+        gap: 8px;
+    }
+
+    #analysisFilterDialog .dialog-actions .btn {
+        flex: 1 1 auto;
+        padding: 10px 12px;
+        white-space: nowrap;
+    }
 }
 
 /* Settings Tabs (they scroll: see .scroll-row) */
@@ -3988,14 +3974,57 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .editor-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
+    container-type: inline-size;
 }
 
-/* Loop on: the repeat icon in the main color */
-.editor-loop.active {
+/* Time at the left, the player buttons in the center, the rest at the right */
+.editor-controls-rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: "time transport rate";
+    align-items: center;
+    gap: 6px 10px;
+}
+
+.editor-transport,
+.editor-rate {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.editor-transport { grid-area: transport; }
+.editor-rate { grid-area: rate; justify-self: end; justify-content: flex-end; gap: 4px; }
+.editor-rate > * { flex-shrink: 0; } /* no room: see AnalysisUI.watchRateOverflow */
+
+/* These are in the menu of "…" */
+#editorSettingsBtn,
+.editor-main.studio #editorLoop,
+.editor-control-actions,
+.editor-speed {
+    display: none;
+}
+
+/* "Disable" right of the colors: only in QuickEdit */
+.editor-freeze-off {
+    height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+}
+
+.editor-freeze-off:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.editor-main.studio .editor-freeze-off {
+    display: none;
+}
+
+/* Loop or freeze moments on: the icon in the main color */
+.editor-loop.active,
+.editor-freezes.active {
     color: var(--primary-color);
 }
 
@@ -4006,25 +4035,21 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .editor-time {
-    margin-left: 8px;
+    grid-area: time;
+    position: relative;
     font-variant-numeric: tabular-nums;
     color: var(--on-surface-variant);
 }
 
-.editor-speed {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--on-surface-variant);
-}
-
-.editor-speed select {
-    padding: 6px 10px;
-    border: 1px solid var(--outline-solid);
-    border-radius: var(--border-radius-sm);
-    background: rgba(15, 23, 42, 0.8);
-    color: var(--on-surface);
-    font: inherit;
+.editor-freeze-elapsed {
+    position: absolute;
+    left: 0;
+    top: 100%;
+    white-space: nowrap;
+    color: #FFEB3B;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
 }
 
 /* Editor: drawing */
@@ -4104,14 +4129,6 @@ input[type="range"]::-moz-range-thumb {
 
 /* Editor: freeze moments and export */
 /* Export buttons below the list of freeze moments */
-/* Jump to, Export frame, Export video: right of the time, left of Speed */
-.editor-control-actions {
-    margin-left: auto;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
 .editor-jump-empty {
     color: var(--on-surface-variant);
 }
@@ -4171,6 +4188,57 @@ input[type="range"]::-moz-range-thumb {
     border-radius: 0 3px 0 0;
     background: #FFEB3B;
     cursor: pointer;
+}
+
+/* A freeze moment that is off: a faint mark */
+.editor-marker.off {
+    opacity: 0.4;
+}
+
+.editor-freeze.off .editor-freeze-time {
+    opacity: 0.5;
+}
+
+/* In a list item with a menu: the item has the line around it */
+.editor-freeze.analysis-freeze-item {
+    flex: 1;
+    min-width: 0;
+    gap: 6px 12px;
+    border: none;
+    border-left: 4px solid #FFEB3B; /* yellow, like its mark in the bars */
+    border-radius: 0;
+    background: none;
+    cursor: pointer;
+}
+
+.editor-freeze.analysis-freeze-item.current {
+    border-left-color: #FFEB3B;
+}
+
+/* The selected one: white lines, like a selected event */
+.editor-marker.selected,
+.editor-marker.selected::before {
+    border-color: #ffffff;
+    outline: 1px solid #ffffff;
+}
+
+/* Info: the duration of the selected freeze moment */
+.analysis-freeze-duration {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    gap: 6px;
+}
+
+.analysis-freeze-duration input {
+    width: 100px;
+    padding: 5px 8px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    color: var(--on-surface);
+    font-size: 14px;
+    text-align: center;
 }
 
 /* A small diamond above its start, like the old marker */
@@ -4273,13 +4341,14 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .editor-freeze-time {
-    min-height: 36px; /* easy to touch */
-    padding: 4px 12px;
+    padding: 3px 8px;
     border: none;
     border-radius: 6px;
-    background: rgba(255, 235, 59, 0.15);
-    color: #FFEB3B;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--on-surface);
     font: inherit;
+    font-size: 12px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
 }
@@ -4287,6 +4356,11 @@ input[type="range"]::-moz-range-thumb {
 .editor-freeze-drawings {
     color: var(--on-surface-variant);
     font-size: 13px;
+}
+
+.editor-freeze-tags {
+    flex-basis: 100%;
+    margin-top: 0;
 }
 
 .editor-freeze-duration {
@@ -4832,6 +4906,7 @@ input[type="range"]::-moz-range-thumb {
 
 #studioTabContent .editor {
     padding-top: 8px;
+    container-type: inline-size; /* cqw below: the width of the Studio */
 }
 
 /* The studio's own "No video" text: only while no video is open there */
@@ -4888,13 +4963,34 @@ input[type="range"]::-moz-range-thumb {
 .analysis-phase,
 .analysis-moment,
 .analysis-end,
-.analysis-change {
+.analysis-substitution,
+.analysis-drawing {
     position: absolute;
     top: 0;
     bottom: 0;
     padding: 0;
     border: none;
     cursor: pointer;
+}
+
+/* A freeze moment / drawing in the Drawings bar */
+.analysis-drawing {
+    top: 3px;
+    bottom: 3px;
+    min-width: 10px;
+    border: 1px solid #0f172a;
+    border-radius: 3px;
+    background: #FFEB3B;
+    z-index: 1;
+}
+
+.analysis-drawing.off {
+    opacity: 0.4;
+}
+
+.analysis-drawing.selected {
+    border-color: #ffffff;
+    outline: 1px solid #ffffff;
 }
 
 /* A phase: a block in its color, the team as a line below */
@@ -4935,19 +5031,113 @@ input[type="range"]::-moz-range-thumb {
     background: #ffffff;
 }
 
-.analysis-change {
+.analysis-substitution {
     width: 4px;
     margin-left: -2px;
     background: var(--team-color);
 }
 
+/* A duplicate phase (same as previous): yellow warning frame */
+.analysis-phase.wrong {
+    box-shadow: inset 0 0 0 2px #facc15;
+    z-index: 2;
+}
+
+/* A substitution that does not fit: a yellow circle around it */
+.analysis-substitution.wrong {
+    z-index: 2;
+}
+
+.analysis-substitution.wrong::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 18px;
+    height: 18px;
+    border: 2px solid #facc15;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+}
+
+/* A yellow "!": at the name of the bar, and before the text that tells what is wrong */
+.analysis-warn {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-left: 6px;
+    border-radius: 50%;
+    background: #facc15;
+    color: #0b1120;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.analysis-lane-warn {
+    position: absolute;
+    left: calc(3px + var(--scroll, 0px));
+    top: 50%;
+    transform: translateY(-50%);
+    margin-left: 0;
+    padding: 0;
+    border: none;
+    cursor: pointer;
+    z-index: 3;
+}
+
+.analysis-lane-warn:hover {
+    filter: brightness(1.1);
+}
+
+.analysis-lane:has(.analysis-lane-warn) .analysis-lane-label {
+    left: calc(24px + var(--scroll, 0px));
+}
+
+.analysis-lane:has(.analysis-lane-warn) .analysis-phase {
+    text-indent: max(22px, calc(var(--scroll, 0px) - var(--start, 0) * var(--lanes-width, 0px) + 22px));
+}
+
+.analysis-warning {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    color: #facc15;
+    font-size: 12px;
+    white-space: normal;
+}
+
+.analysis-result .analysis-warning {
+    flex: 0 0 auto;
+    align-items: flex-start;
+    text-align: left;
+}
+
+.analysis-warning .analysis-warn {
+    margin-left: 0;
+}
+
 .analysis-phase.selected,
 .analysis-moment.selected,
 .analysis-end.selected,
-.analysis-change.selected {
+.analysis-substitution.selected {
     outline: 2px solid #ffffff;
     outline-offset: 1px;
     opacity: 1;
+    z-index: 3;
+}
+
+.analysis-freeze-band {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(255, 235, 59, 0.1);
+    pointer-events: none;
     z-index: 3;
 }
 
@@ -5000,7 +5190,13 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .analysis-team-btn {
+    border: 1px solid var(--outline);
     border-bottom: 3px solid var(--team-color);
+}
+
+.analysis-team-btn.btn-primary {
+    border-color: transparent;
+    border-bottom-color: var(--team-color);
 }
 
 .analysis-type-btn {
@@ -5014,6 +5210,7 @@ input[type="range"]::-moz-range-thumb {
     background: var(--surface-variant);
     color: var(--on-surface);
     font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
 }
 
@@ -5024,7 +5221,6 @@ input[type="range"]::-moz-range-thumb {
 .analysis-type-btn.active {
     background: var(--type-color);
     color: #0b1120;
-    font-weight: 600;
 }
 
 .analysis-type-btn:disabled {
@@ -5074,6 +5270,20 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* The note: like a text field, the whole width, with all its text */
+/* With many players: more lines, so all of them are shown */
+.analysis-selected .btn.analysis-involved-btn {
+    max-width: 100%;
+    height: auto;
+}
+
+.analysis-selected .analysis-involved-btn .analysis-btn-text {
+    min-width: 0;
+    max-width: none;
+    overflow: visible;
+    text-align: left;
+    white-space: normal;
+}
+
 .analysis-selected .btn.analysis-note-btn {
     flex: 1 0 100%;
     align-items: flex-start;
@@ -5102,8 +5312,19 @@ input[type="range"]::-moz-range-thumb {
     white-space: pre-wrap;
 }
 
-/* Move, Edit and Delete: small, only as wide as their text */
+.analysis-selected-heading {
+    flex: 1 0 100%;
+    margin: 6px 0 0;
+    color: var(--on-surface-variant);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+}
+
+/* Move, Adjust, Edit and Delete: small, same height, only as wide as their text */
 .analysis-selected .btn.analysis-move,
+.analysis-selected .btn.analysis-adjust-btn,
 .analysis-selected .btn.analysis-edit,
 .analysis-selected .btn.analysis-delete {
     flex: 0 0 auto;
@@ -5114,9 +5335,14 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .analysis-selected .btn.analysis-move .material-icons,
+.analysis-selected .btn.analysis-adjust-btn .material-icons,
 .analysis-selected .btn.analysis-edit .material-icons,
 .analysis-selected .btn.analysis-delete .material-icons {
     font-size: 16px;
+}
+
+.analysis-selected .btn.analysis-adjust-btn .material-icons {
+    transform: rotate(90deg);
 }
 
 /* Both at the right end of the row (events have only Delete) */
@@ -5158,8 +5384,8 @@ input[type="range"]::-moz-range-thumb {
     filter: brightness(1.1);
 }
 
-/* A selected change: who went out (red) and who came in (green) */
-.analysis-changed {
+/* A selected substitution: who went out (red) and who came in (green) */
+.analysis-substituted {
     display: flex;
     flex: 1 0 100%;
     flex-wrap: wrap;
@@ -5167,26 +5393,33 @@ input[type="range"]::-moz-range-thumb {
     gap: 6px;
 }
 
-.analysis-changed[data-kind="out"] {
-    --change-color: #ef4444;
+.analysis-substituted[data-kind="out"] {
+    --sub-color: #ef4444;
 }
 
-.analysis-changed[data-kind="in"] {
-    --change-color: #22c55e;
+.analysis-substituted[data-kind="in"] {
+    --sub-color: #22c55e;
 }
 
-.analysis-changed-name {
-    min-width: 28px;
-    color: var(--change-color);
+.analysis-substituted-name {
+    min-width: 48px;
+    color: var(--sub-color);
     font-weight: 600;
 }
 
-.analysis-changed-player {
-    padding: 2px 10px;
-    border-radius: 12px;
-    background: var(--change-color);
-    color: #0b1120;
+.analysis-substituted-player {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px;
+    border: 2px solid var(--sub-color, var(--outline-solid));
+    border-radius: 18px;
     font-weight: 600;
+}
+
+/* With a name: some room at its right */
+.analysis-substituted-player.named {
+    padding-right: 10px;
 }
 
 .analysis-selected-time {
@@ -5241,12 +5474,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .analysis-setup-row .analysis-name {
-    flex: 1 1 140px;
-    min-width: 0;
-}
-
-.analysis-setup-row .analysis-players {
-    flex: 2 1 180px;
+    flex: 1 1 90px;
     min-width: 0;
 }
 
@@ -5263,7 +5491,7 @@ input[type="range"]::-moz-range-thumb {
     color: var(--on-surface-variant);
 }
 
-.analysis-setup-group {
+.analysis-setup-card {
     margin: 8px 0;
     padding: 8px;
     border: 1px solid var(--outline-solid);
@@ -5271,7 +5499,31 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .analysis-setup-types {
-    padding-left: 12px;
+    margin: 8px 0;
+}
+
+/* The fields of an event type that are not needed often */
+.analysis-type-more {
+    padding: 4px 0 8px 12px;
+    border-bottom: 1px solid var(--outline);
+}
+
+.analysis-type-more.hidden {
+    display: none;
+}
+
+/* How many players a team has */
+.analysis-size {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.analysis-size output {
+    min-width: 72px; /* the + stays in place */
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
 }
 
 /* Filter dialog */
@@ -5386,16 +5638,27 @@ input[type="range"]::-moz-range-thumb {
     font-size: 20px;
 }
 
-.analysis-speed {
+.analysis-control-label {
+    color: var(--on-surface-variant);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.analysis-zoom {
     display: inline-flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 4px;
     font-variant-numeric: tabular-nums;
 }
 
-#analysisSpeedValue {
-    min-width: 40px;
-    text-align: center;
+.analysis-speed-text {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    padding: 0 2px;
+    font-size: 12px;
+    white-space: nowrap;
 }
 
 /* Key hints on buttons */
@@ -5427,11 +5690,6 @@ span.analysis-player {
     align-items: center;
     justify-content: center;
     cursor: default;
-}
-
-.analysis-player.keeper {
-    border-style: dashed;
-    border-width: 2px;
 }
 
 /* A moment with a note: a small dot above */
@@ -5475,20 +5733,120 @@ span.analysis-player {
 }
 
 .analysis-picker-row .analysis-player {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     min-width: 46px;
     height: 46px;
+    padding: 3px;
+    border-width: 3px;
     border-radius: 23px;
+    color: var(--on-surface);
     font-size: 16px;
 }
 
+.analysis-picker-row .analysis-player:has(.analysis-player-name) {
+    max-width: 100%;
+    padding-right: 12px;
+}
+
+/* The number: a dot in the team color */
+.analysis-player-dot {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    background: var(--team-color);
+    color: #0b1120;
+    font-weight: 700;
+}
+
+/* Not a change (lineup, involved, filter): only picked players have the color */
+.analysis-picker-row:not([data-kind="out"], [data-kind="in"]) .analysis-player:not(.on) .analysis-player-dot {
+    background: transparent;
+    color: var(--on-surface-variant);
+}
+
+/* Picked: a thick line around, in red (out), green (in) or the team color */
+.analysis-picker-row .analysis-player.on {
+    --pick-color: var(--team-color);
+    border-color: var(--pick-color);
+    background: color-mix(in srgb, var(--pick-color) 30%, transparent);
+    color: var(--on-surface);
+}
+
+/* "None": as high as a player */
+.analysis-picker-row .analysis-none {
+    justify-content: center;
+    padding: 3px 14px;
+    font-size: 14px;
+}
+
+.analysis-player-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 500;
+}
+
 .analysis-picker-row[data-kind="out"] .analysis-player.on {
-    border-color: #ef4444;
-    background: #ef4444;
+    --pick-color: #ef4444;
 }
 
 .analysis-picker-row[data-kind="in"] .analysis-player.on {
+    --pick-color: #22c55e;
+}
+
+/* Who is picked: bold, in the middle */
+.analysis-picker-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    margin-top: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.analysis-picker-why {
+    flex: 1 0 100%;
+}
+
+.analysis-picker-side-sep {
+    margin-left: 8px;
+}
+
+.analysis-picked {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px;
+    border: 3px solid var(--team-color);
+    border-radius: 20px;
+}
+
+.analysis-picked.named {
+    padding-right: 10px;
+}
+
+.analysis-picked[data-kind="out"] {
+    border-color: #ef4444;
+}
+
+.analysis-picked[data-kind="in"] {
     border-color: #22c55e;
-    background: #22c55e;
+}
+
+.analysis-picked .analysis-player-dot {
+    min-width: 28px;
+    height: 28px;
 }
 
 .analysis-picker-input {
@@ -5510,6 +5868,10 @@ span.analysis-player {
     align-items: center;
     gap: 6px;
     margin: 10px 0;
+}
+
+.analysis-saved-filters {
+    margin: 0 0 12px;
 }
 
 .analysis-saved-filters .btn {
@@ -5552,25 +5914,11 @@ span.analysis-player {
     outline: none;
 }
 
-.analysis-setup-row textarea.analysis-players {
-    flex: 2 1 220px;
-    min-width: 0;
-    min-height: 30px;
-    padding: 5px 8px;
-    border: 1px solid var(--outline-solid);
-    border-radius: var(--border-radius-sm);
-    background: var(--surface-variant);
-    color: var(--on-surface);
-    font: inherit;
-    font-size: 13px;
-    resize: vertical;
-}
-
 .analysis-setup-row label.hidden {
     display: none;
 }
 
-/* Stats and key tables */
+/* The table of keys */
 .analysis-table {
     width: 100%;
     border-collapse: collapse;
@@ -5630,11 +5978,6 @@ span.analysis-player {
     }
 }
 
-/* Studio: one speed control (the Studio's own − 1.0× +) */
-.editor-main.studio .editor-speed {
-    display: none;
-}
-
 /* Studio on a big screen: the team and event buttons stay at the
    bottom of the screen, so a coach can mark without scrolling */
 .analysis-marking {
@@ -5663,37 +6006,179 @@ span.analysis-player {
     flex: 0 0 auto;
 }
 
-.editor-main.studio .editor-stage-area {
-    flex: 0 0 auto;
-    height: min(55vh, 60vw);
+/* The name of the video and the toolbar share a line. All the rest is as wide as the Studio. */
+.editor-main.studio {
+    --main-width: 100cqw;
+    --video-width: var(--main-width);
+    --video-height: calc(var(--video-width) / (var(--ratio, 16 / 9)));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
 }
 
-/* Wide screens (laptop, tablet across): two columns. Left the video with
-   its bars and buttons, as high as the screen allows; right the Studio panel. */
+:where(.editor-main.studio > *) {
+    grid-column: 1 / -1; /* weak: the rules of the parts win */
+}
+
+.editor-main.studio > .editor-title {
+    grid-column: 1;
+    align-self: center;
+}
+
+.editor-main.studio > .editor-tools {
+    grid-column: 2;
+    margin-left: 12px;
+}
+
+/* As high as the video: no empty space above or below it */
+.editor-main.studio .editor-stage-area {
+    height: min(55vh, var(--video-height));
+}
+
+/* The controls, directly below the video. Then the bars.
+   Time, the 7 player buttons in the center, then jump, freeze moments and "…" at the right. */
+.editor-main.studio > .editor-controls {
+    margin-top: 6px;
+}
+
+/* Small buttons at the right */
+.editor-main.studio .editor-rate .icon-button,
+.editor-main.studio .editor-rate .btn {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    padding: 0;
+}
+
+.editor-main.studio .editor-rate .icon-button .material-icons,
+.editor-main.studio .editor-rate .btn .material-icons {
+    font-size: 16px;
+}
+
+@media (pointer: coarse) {
+    .editor-main.studio .editor-rate .icon-button,
+    .editor-main.studio .editor-rate .btn {
+        min-width: 34px;
+        height: 34px;
+    }
+
+    .editor-main.studio .editor-rate .icon-button,
+    .editor-main.studio .editor-rate .btn {
+        width: 34px;
+    }
+}
+
+/* Jump to and "Export frame": only the icon. The title tells what it does. */
+.editor-main.studio :is(#editorJumpTo, #editorExportFrame) {
+    font-size: 0;
+}
+
+/* A phone: 5 small buttons, and the name in one line beside them */
+@container (max-width: 520px) {
+    .editor-main.studio .editor-tools-actions {
+        flex-wrap: nowrap;
+        gap: 4px;
+    }
+
+    .editor-main.studio .editor-tools-actions .icon-button {
+        width: 36px;
+        height: 36px;
+    }
+
+    .editor-main.studio > .editor-title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+/* All 7 buttons are in one row: the groups of the jumps make no boxes */
+.editor-main .editor-transport .analysis-time-tools {
+    display: contents;
+}
+
+.editor-transport [data-jump] {
+    font-size: 13px;
+}
+
+/* No room: these go into the menu of "…" (AnalysisUI.watchRateOverflow) */
+.editor-controls.rate-compact .editor-rate > :not(.analysis-rate-more) {
+    display: none;
+}
+
+/* Narrow width: slightly tighter time font and transport gap; Play stays centered */
+@container (max-width: 760px) {
+    .editor-controls-rows {
+        gap: 6px 8px;
+    }
+
+    .editor-time {
+        font-size: 12px;
+    }
+
+    .editor-main .editor-transport {
+        gap: 4px;
+    }
+}
+
+.editor-main.studio > .editor-timeline,
+.editor-main.studio > .analysis-lanes,
+.editor-main.studio > .analysis-panel {
+    order: 1; /* narrow screens: after the buttons */
+}
+
+/* Narrow phone: wrap transport into 2 symmetric rows (|< ▶ >| above −5s −1s +1s +5s) so Play stays perfectly centered */
+@container (max-width: 480px) {
+    .editor-time {
+        font-size: 11px;
+    }
+
+    /* Room for the freeze time below the time */
+    .editor-main:not(.studio) .editor-controls-rows {
+        padding-bottom: 14px;
+    }
+
+    .editor-main .editor-transport {
+        flex-wrap: wrap;
+        max-width: 176px;
+    }
+
+    .editor-main .editor-transport :is(#editorBack, #editorPlay, #editorForward) {
+        order: 1;
+    }
+
+    .editor-main .editor-transport [data-jump] {
+        order: 2;
+    }
+}
+
+/* Wide screens (laptop, tablet across): video/bars left, sidebar next to it, 6-button rail on the right edge. */
 @media (min-width: 1000px) and (orientation: landscape) {
     .editor-main.studio {
         flex: 1 1 auto;
-        display: grid;
         /* --panel-width: set by dragging the line at the left of the panel */
-        grid-template-columns: minmax(0, 1fr) var(--panel-width, clamp(300px, 30vw, 440px));
-        grid-template-rows: auto auto minmax(160px, 1fr) auto auto auto;
+        --side-width: var(--panel-width, clamp(300px, 30vw, 440px));
+        --rail-width: 64px;
+        --video-width: calc(var(--main-width) - var(--side-width) - var(--rail-width) - 24px);
+        grid-template-columns: minmax(0, 1fr) auto var(--side-width) var(--rail-width);
+        /* The video's row: at most as high as the video. Room that is left is at the bottom. */
+        grid-template-rows: auto minmax(160px, var(--video-height)) auto auto auto minmax(0, 1fr);
         /* Named areas: a hidden part (the title in fullscreen) moves nothing */
         grid-template-areas:
-            "title panel"
-            "tools panel"
-            "stage panel"
-            "timeline panel"
-            "lanes panel"
-            "controls panel";
-        column-gap: 16px;
+            "title tools panel rail"
+            "stage stage panel rail"
+            "controls controls panel rail"
+            "timeline timeline panel rail"
+            "lanes lanes panel rail"
+            ". . panel rail";
+        column-gap: 12px;
     }
 
-    .editor-main.studio > .editor-title { grid-area: title; }
+    .editor-main.studio > .editor-title { grid-area: title; min-width: 0; }
     .editor-main.studio > .editor-tools { grid-area: tools; }
-    .editor-main.studio > .editor-stage-area { grid-area: stage; }
-    .editor-main.studio > .editor-timeline { grid-area: timeline; }
-    .editor-main.studio > .analysis-lanes { grid-area: lanes; }
-    .editor-main.studio > .editor-controls { grid-area: controls; }
+    .editor-main.studio > .editor-stage-area { grid-area: stage; min-width: 0; }
+    .editor-main.studio > .editor-timeline { grid-area: timeline; min-width: 0; }
+    .editor-main.studio > .analysis-lanes { grid-area: lanes; min-width: 0; overflow: hidden; }
+    .editor-main.studio > .editor-controls { grid-area: controls; min-width: 0; }
 
     .editor-main.studio .editor-stage-area {
         height: auto;
@@ -5701,7 +6186,9 @@ span.analysis-player {
 
     /* The line at the left of the panel: drag it for a wider or narrower panel */
     .editor-main.studio > .analysis-panel-resizer {
-        display: block;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         grid-area: panel;
         justify-self: start;
         width: 12px;
@@ -5711,19 +6198,41 @@ span.analysis-player {
         z-index: 2;
     }
 
+    .editor-main.studio > .analysis-panel-resizer .analysis-resizer-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 28px;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-radius: 6px;
+        background: var(--surface);
+        color: var(--on-surface);
+        font-size: 14px;
+        pointer-events: none;
+        transition: color 0.15s, border-color 0.15s;
+    }
+
     .editor-main.studio > .analysis-panel-resizer:hover,
     .editor-main.studio > .analysis-panel-resizer.dragging {
         background: linear-gradient(90deg, transparent 4px, var(--primary) 4px, var(--primary) 8px, transparent 8px);
     }
 
+    .editor-main.studio > .analysis-panel-resizer:hover .analysis-resizer-icon,
+    .editor-main.studio > .analysis-panel-resizer.dragging .analysis-resizer-icon {
+        border-color: var(--primary-color);
+        color: var(--primary-color);
+    }
+
     .editor-main.studio > .analysis-panel {
+        position: relative;
         grid-area: panel;
         min-height: 0;
         overflow-y: auto;
         margin-top: 0;
-        padding: 0 0 0 16px;
+        padding: 0 0 0 30px;
         border-top: none;
-        border-left: 1px solid var(--outline);
+        border-left: 1px solid rgba(255, 255, 255, 0.35);
     }
 
     /* The whole panel is in view: no need to keep the buttons at the bottom */
@@ -5737,23 +6246,884 @@ span.analysis-player {
     }
 }
 
+/* Sidebar hidden, or over the video: the video side gets its room (rail stays on the right edge) */
+.editor-main.studio.panel-unpinned,
+.editor-main.studio.panel-closed {
+    --video-width: calc(var(--main-width) - var(--rail-width, 0px) - 12px);
+}
+
+@media (min-width: 1000px) and (orientation: landscape) {
+    .editor-main.studio.panel-unpinned,
+    .editor-main.studio.panel-closed {
+        grid-template-columns: minmax(0, 1fr) auto 0 var(--rail-width);
+        column-gap: 0;
+    }
+}
+
+.editor-main.studio.panel-closed > .analysis-panel,
+.editor-main.studio.panel-closed > .analysis-panel-resizer {
+    display: none;
+}
+
+/* Studio: a button for each tab of the sidebar, on the right edge of the screen. */
+.analysis-openers {
+    display: none;
+}
+
+.editor-main.studio > .analysis-openers {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    order: 1;
+    margin-top: 6px;
+}
+
+@media (min-width: 1000px) and (orientation: landscape) {
+    #studioTabContent .editor {
+        padding-right: 0;
+    }
+
+    .editor-main.studio > .analysis-openers {
+        grid-area: rail;
+        box-sizing: border-box;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        justify-content: flex-end;
+        align-items: center;
+        order: 0;
+        margin-top: 0;
+        padding: 0 4px 8px 4px;
+        background: var(--background);
+        border-left: 1px solid var(--outline);
+        z-index: 8;
+    }
+
+    .editor-main.studio.panel-unpinned > :is(.editor-stage-area, .editor-controls, .editor-timeline, .analysis-lanes),
+    .editor-main.studio.panel-closed > :is(.editor-stage-area, .editor-controls, .editor-timeline, .analysis-lanes) {
+        padding-right: 10px;
+    }
+}
+
+.analysis-opener {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 44px;
+    border: 1px solid transparent;
+    border-radius: var(--border-radius-sm);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--on-surface-variant);
+    font: inherit;
+    font-size: 10.5px;
+    line-height: 1.1;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.analysis-opener .material-icons {
+    font-size: 20px;
+}
+
+.editor-main.studio .editor-stage:not(:fullscreen) .editor-stage-fullscreen {
+    right: calc(8px + var(--covered, 0px));
+}
+
+/* The tab that is open now */
+.editor-main:not(.panel-closed) .analysis-opener.active {
+    border-color: rgba(14, 165, 233, 0.45);
+    background: rgba(14, 165, 233, 0.16);
+    color: var(--primary-light);
+}
+
+@media (hover: hover) {
+    .analysis-opener:hover,
+    .editor-main:not(.panel-closed) .analysis-opener.active:hover {
+        color: #ffffff;
+        background: rgba(14, 165, 233, 0.35);
+    }
+}
+
+/* Pinned: blue. Narrow screens: no pin, the sidebar is below the video. */
+#analysisPanelPin {
+    display: none;
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    z-index: 5;
+    width: 26px;
+    height: 26px;
+}
+
+#analysisPanelPin .material-icons {
+    font-size: 16px;
+}
+
+#analysisPanelPin[aria-pressed="true"] {
+    color: var(--primary-color);
+}
+
+#analysisPanelPin[aria-pressed="false"] .material-icons {
+    transform: rotate(45deg);
+}
+
+/* Not pinned: the sidebar lies over the right side from the video down to the bottom.
+   The toolbar at the top stays free and the video keeps its size. */
+@media (min-width: 1000px) and (orientation: landscape) {
+    #analysisPanelPin {
+        display: flex;
+    }
+
+    .editor-main.studio.panel-unpinned > .analysis-panel {
+        padding-left: 30px;
+    }
+
+    .editor-main.studio.panel-unpinned {
+        --overlay-width: var(--panel-width, clamp(300px, 30vw, 440px));
+    }
+
+    .editor-main.studio.panel-unpinned > .analysis-panel,
+    .editor-main.studio.panel-unpinned > .analysis-panel-resizer {
+        grid-row: stage-start / -1;
+        grid-column: 1 / 3;
+        justify-self: end;
+    }
+
+    .editor-main.studio.panel-unpinned > .analysis-panel {
+        z-index: 7;
+        box-sizing: border-box;
+        width: var(--overlay-width);
+        padding-right: 12px;
+        background: var(--background);
+        box-shadow: -8px 0 24px rgba(0, 0, 0, 0.5);
+    }
+
+    .editor-main.studio.panel-unpinned > .analysis-panel-resizer {
+        z-index: 8;
+        margin: 0 calc(var(--overlay-width) - 6px) 0 0;
+    }
+}
+
+/* Draw: the colors wrap in a narrow sidebar */
+#analysisPanelDraw .editor-colors {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    margin: 0;
+}
+
+/* No box of its own: the event buttons stay at the bottom of the whole panel */
+.analysis-panel-tag,
+.analysis-panel-jump {
+    display: contents;
+}
+
+/* The list scrolls by itself: "Selected" below it stays in view */
+.analysis-panel-jump .analysis-panel-list.analysis-jump-list {
+    flex: 0 1 auto;
+    min-height: 120px;
+    max-height: 50vh;
+    overflow-y: auto;
+}
+
+/* How many rows the list has now */
+.analysis-list-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.analysis-list-count {
+    flex-shrink: 0;
+    color: var(--on-surface-variant);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.analysis-list-to-current {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    font-size: 11.5px;
+}
+
+.analysis-list-to-current .material-icons {
+    font-size: 14px;
+}
+
+.analysis-list-to-current:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.analysis-filter-mode {
+    flex-shrink: 0;
+    --type-color: var(--primary-color);
+}
+
+.analysis-panel-jump .analysis-filter-mode {
+    margin-bottom: 0;
+}
+
+.analysis-filter-mode-label {
+    flex: 0 0 auto;
+    padding-top: 4px;
+    color: var(--on-surface-variant);
+    font-size: 12px;
+}
+
+.analysis-filter-mode .analysis-jump-chip {
+    border-left-width: 1px;
+}
+
+.analysis-filter-fold {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 3px;
+    flex-shrink: 0;
+}
+
+.analysis-filter-fold .material-icons {
+    font-size: 16px;
+}
+
+/* List tab: only the rows scroll. The tabs and filters need less room than in the dialog. */
+.analysis-panel-jump .analysis-jump-tabs {
+    margin-bottom: 0;
+}
+
+.analysis-panel-jump .analysis-jump-tab {
+    padding: 6px;
+    font-size: 12px;
+}
+
+.analysis-panel-jump .analysis-jump-line {
+    margin-bottom: 6px;
+}
+
+.analysis-panel-jump .analysis-jump-line-name {
+    flex-basis: 48px;
+    padding-top: 4px;
+    font-size: 12px;
+}
+
+.analysis-panel-jump .analysis-jump-chips {
+    gap: 4px;
+}
+
+.analysis-panel-jump .analysis-jump-chip {
+    padding: 3px 8px;
+    font-size: 12px;
+}
+
+.analysis-panel-list .editor-freeze {
+    flex-shrink: 0;
+    gap: 6px;
+    margin-bottom: 0;
+}
+
+.analysis-list-item {
+    display: flex;
+    flex-shrink: 0;
+    align-items: stretch;
+    border: 1px solid var(--outline);
+    border-radius: var(--border-radius-sm);
+    background: rgba(15, 23, 42, 0.55);
+    overflow: hidden;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.analysis-list-item:hover {
+    border-color: rgba(148, 163, 184, 0.35);
+    background: rgba(30, 41, 59, 0.65);
+}
+
+.analysis-list-item .analysis-result {
+    flex: 1;
+    min-width: 0;
+}
+
+.analysis-list-item .analysis-result:hover {
+    background: transparent;
+}
+
+.analysis-result-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.analysis-list-time {
+    flex-shrink: 0;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--on-surface);
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.analysis-list-title {
+    color: var(--on-surface);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.analysis-list-bar {
+    margin-left: auto;
+    flex-shrink: 0;
+    max-width: 64px;
+    overflow: hidden;
+    color: var(--on-surface-variant);
+    opacity: 0.7;
+    font-size: 10.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.analysis-list-players {
+    color: var(--on-surface);
+    opacity: 0.85;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.analysis-list-note {
+    color: var(--on-surface-variant);
+    font-size: 11.5px;
+    line-height: 1.35;
+}
+
+.analysis-list-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+}
+
+.analysis-list-item:has(.analysis-result.current, .analysis-freeze-item.current) {
+    border-color: rgba(14, 165, 233, 0.55);
+    background: rgba(14, 165, 233, 0.16);
+}
+
+.analysis-list-menu {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 32px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--on-surface-variant);
+    opacity: 0.55;
+    cursor: pointer;
+    transition: opacity 0.15s, color 0.15s;
+}
+
+.analysis-list-item:hover .analysis-list-menu,
+.analysis-list-item:has(.analysis-result.current, .analysis-freeze-item.current) .analysis-list-menu,
+.analysis-list-menu:focus-visible,
+.analysis-list-menu:hover {
+    opacity: 1;
+}
+
+.analysis-list-menu:hover {
+    color: var(--primary-light);
+}
+
+.analysis-list-menu .material-icons {
+    font-size: 18px;
+}
+
+@media (pointer: coarse) {
+    .analysis-list-item .analysis-result {
+        min-height: 44px;
+    }
+
+    .analysis-list-menu {
+        flex-basis: 44px;
+        opacity: 0.85;
+    }
+}
+
+/* Collections: the dropdown, its buttons, the scenes below */
+/* Collections tab: only the scenes scroll. The buttons are always at the bottom. */
+.analysis-panel-collections:not(.hidden) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* The buttons at the bottom of the tabs List and Collections */
+.analysis-panel-foot {
+    position: sticky;
+    display: flex;
+    gap: 8px;
+    bottom: 0;
+    z-index: 3;
+    flex-shrink: 0;
+    margin-top: auto;
+    padding: 8px 0;
+    background: var(--background);
+}
+
+.analysis-panel-foot .analysis-tool {
+    flex: 1 1 auto;
+    justify-content: center;
+}
+
+@media (min-width: 1000px) and (orientation: landscape) {
+    .analysis-panel-collections:not(.hidden) {
+        flex: 1 1 0;
+        min-height: 220px; /* a low screen: the sidebar scrolls, the button still sticks */
+    }
+
+    .analysis-panel-collections .analysis-collections {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-y: auto;
+    }
+}
+
+.analysis-collection-select {
+    width: 100%;
+    height: 40px;
+    margin-bottom: 8px;
+    padding: 0 10px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    color: var(--on-surface);
+    font: inherit;
+    font-size: 14px;
+}
+
+.analysis-collections {
+    margin-top: 8px;
+}
+
+/* Dialog "Add to Collection" */
+.analysis-collect-new {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 16px;
+}
+
+.analysis-collect-new .analysis-picker-input {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+}
+
+.analysis-collect-new .btn {
+    white-space: nowrap;
+}
+
+.analysis-collect-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0 14px;
+}
+
+/* Settings tab */
+.analysis-panel-settings {
+    overflow-anchor: none; /* new rows: the script keeps the place */
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* General lineup: a name for each number */
+.analysis-lineup-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+}
+
+.analysis-lineup-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.analysis-lineup-row .analysis-player {
+    flex-shrink: 0;
+}
+
+/* The name looks like a field, but a click opens the dialog */
+.analysis-lineup-name {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    color: var(--on-surface);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.analysis-lineup-name:hover {
+    border-color: var(--primary-color);
+}
+
+.analysis-lineup-name.empty {
+    color: var(--on-surface-variant);
+    opacity: 0.6;
+}
+
+#analysisLineupAdd {
+    margin-top: 8px;
+}
+
+/* Dialog: all collections. Phones: only the icons of the buttons */
+.analysis-manage-row .analysis-tool {
+    flex-shrink: 0;
+    height: 36px;
+}
+
+@media (max-width: 520px) {
+    .analysis-manage-text {
+        display: none;
+    }
+}
+
+/* Dialog: the name of a player */
+.analysis-number-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.analysis-number-row.hidden {
+    display: none;
+}
+
+.analysis-number-row .analysis-picker-input {
+    width: 90px;
+    margin: 0;
+}
+
+.analysis-name-item {
+    display: flex;
+    align-items: center;
+}
+
+.analysis-name-remove {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--on-surface-variant);
+    cursor: pointer;
+}
+
+.analysis-name-remove:hover {
+    color: #ef4444;
+}
+
+.analysis-name-remove .material-icons {
+    font-size: 16px;
+}
+
+/* A small menu at the mouse or finger (js/context-menu.js) */
+.context-menu {
+    position: fixed;
+    z-index: 3500;
+    min-width: 150px;
+    padding: 4px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.context-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--on-surface);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.context-menu-speed {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 40px;
+    padding: 4px 12px;
+    border-top: 1px solid var(--outline);
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+}
+
+.context-menu-speed .analysis-tool {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 6px;
+}
+
+.context-menu-item .material-icons {
+    font-size: 20px;
+}
+
+.context-menu-item svg {
+    width: 20px;
+    height: 20px;
+}
+
+.context-menu-item:hover,
+.context-menu-item:focus {
+    outline: none;
+    background: rgba(14, 165, 233, 0.25);
+}
+
+/* Adjust: the picture, a bar with two handles, and the fine steps */
+#analysisAdjustDialog .dialog {
+    width: 90vw;
+    max-width: 90vw;
+}
+
+.analysis-adjust-picture {
+    display: block;
+    width: 100%;
+    /* As high as the window allows, with all buttons in view */
+    max-height: max(150px, calc(90vh - 425px));
+    object-fit: contain;
+    border-radius: var(--border-radius-sm);
+    background: #000000;
+}
+
+.analysis-adjust-track {
+    position: relative;
+    height: 44px;
+    margin: 30px 20px 12px; /* room for the handles at both ends, and the one of the mark above */
+}
+
+.analysis-adjust-track::before,
+.analysis-adjust-range {
+    content: '';
+    position: absolute;
+    top: 17px;
+    left: 0;
+    right: 0;
+    height: 10px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.15);
+}
+
+.analysis-adjust-range {
+    left: var(--begin);
+    right: calc(100% - var(--end));
+    border-radius: 0;
+    background: var(--primary-color);
+}
+
+.analysis-adjust-mark,
+.analysis-adjust-now {
+    position: absolute;
+    top: 10px;
+    left: var(--now);
+    width: 2px;
+    height: 24px;
+    margin-left: -1px;
+    background: #ffffff;
+    pointer-events: none;
+}
+
+.analysis-adjust-mark {
+    display: none;
+    left: var(--mark);
+    background: #facc15;
+}
+
+/* From its handle down through the bar */
+.has-mark .analysis-adjust-mark {
+    display: block;
+    top: 0;
+    height: 34px;
+}
+
+/* Two sliders on top of each other: only their handles take the finger */
+.analysis-adjust-track input {
+    position: absolute;
+    top: 0;
+    width: calc(100% + 20px);
+    height: 44px;
+    margin: 0;
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    pointer-events: none;
+}
+
+/* One handle ends at its time, the other starts there: they never cover each other */
+#analysisAdjustBegin {
+    left: -20px;
+}
+
+#analysisAdjustEnd {
+    left: 0;
+}
+
+.analysis-adjust-track input::-webkit-slider-runnable-track {
+    background: transparent;
+}
+
+.analysis-adjust-track input::-moz-range-track {
+    background: transparent;
+}
+
+.analysis-adjust-track input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    box-sizing: border-box;
+    width: 20px;
+    height: 40px;
+    opacity: 1; /* other sliders hide theirs */
+    border: 2px solid #ffffff;
+    border-radius: 6px;
+    background: var(--primary-dark);
+    cursor: ew-resize;
+}
+
+.analysis-adjust-track input::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 20px;
+    height: 40px;
+    opacity: 1;
+    border: 2px solid #ffffff;
+    border-radius: 6px;
+    background: var(--primary-dark);
+    cursor: ew-resize;
+}
+
+/* The time of an event or a change: a round handle above the others */
+#analysisAdjustMark {
+    top: -24px;
+    left: -12px;
+    width: calc(100% + 24px);
+    height: 24px;
+}
+
+#analysisAdjustMark::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #facc15;
+}
+
+#analysisAdjustMark::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #facc15;
+}
+
+/* Only while the dialog is open: closed, its handles would catch clicks on the video */
+.dialog-overlay.active .analysis-adjust-track input::-webkit-slider-thumb {
+    pointer-events: auto;
+}
+
+.dialog-overlay.active .analysis-adjust-track input::-moz-range-thumb {
+    pointer-events: auto;
+}
+
+/* Centered below the video */
+.analysis-adjust-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.analysis-adjust-name {
+    width: 44px;
+}
+
+.analysis-adjust-row output {
+    min-width: 70px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.analysis-adjust-hint {
+    text-align: center;
+}
+
+/* Phone: "Begin" and "Reset" in one line, the steps below */
+@media (max-width: 520px) {
+    .analysis-adjust-name {
+        flex: 1 0 calc(100% - 90px);
+    }
+
+    .analysis-adjust-row [data-step],
+    .analysis-adjust-row output {
+        order: 1;
+    }
+
+    .analysis-adjust-row output {
+        flex: 1;
+    }
+
+    #analysisAdjustDialog .dialog-actions {
+        padding: 12px;
+        gap: 8px;
+    }
+
+    #analysisAdjustDialog .dialog-actions .btn {
+        padding: 10px 12px;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+}
+
+@media (min-width: 1000px) and (orientation: landscape) {
+    .analysis-panel-jump .analysis-panel-list.analysis-jump-list {
+        max-height: none;
+    }
+}
+
 /* Studio: the drawing tools and the actions wrap to the next row when
    there is no room, so every button stays in view. */
 .editor-main.studio .editor-tools-drawing > *,
 .editor-main.studio .editor-tools-actions > * {
     flex-shrink: 0;
-}
-
-/* The Editor's buttons (jump, export frame, export video): icons only.
-   Their titles tell what they do. */
-.editor-main.studio .editor-control-actions .btn {
-    gap: 0;
-    padding: 0 10px;
-    font-size: 0;
-}
-
-.editor-main.studio .editor-control-actions .btn .material-icons {
-    font-size: 20px;
 }
 
 /* Studio panel: compact.
@@ -5797,6 +7167,10 @@ span.analysis-player {
     gap: 4px;
 }
 
+.analysis-tool-group.analysis-zoom {
+    flex-wrap: nowrap;
+}
+
 .analysis-panel .analysis-tool {
     min-width: 34px;
     height: 32px;
@@ -5831,6 +7205,25 @@ span.analysis-player {
 .analysis-panel .analysis-team-btn {
     padding: 4px 12px;
     font-size: 13px;
+}
+
+/* Tag tab: larger, taller buttons for quick live tagging */
+.analysis-panel-tag .analysis-type-btn {
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 14px;
+}
+
+.analysis-panel-tag .analysis-team-btn {
+    min-height: 42px;
+    padding: 8px 16px;
+    font-size: 14px;
+}
+
+.analysis-panel-tag .analysis-court-actions .analysis-tool {
+    min-height: 42px;
+    padding: 8px 14px;
+    font-size: 14px;
 }
 
 /* Who is on the court: the numbers per team, then one Change and one Lineup */
@@ -5871,11 +7264,19 @@ span.analysis-player {
 /* Studio in fullscreen, narrow screen: the video gets more room, the
    panel below can be scrolled to */
 .editor-main.studio:fullscreen {
+    --main-width: calc(100vw - 20px - max(32px, env(safe-area-inset-right))); /* without its padding */
     overflow-y: auto;
 }
 
 .editor-main.studio:fullscreen .editor-stage-area {
-    height: min(70vh, 75vw);
+    height: min(70vh, var(--video-height));
+}
+
+/* The shape of the video, like outside of fullscreen: no black bars */
+.editor-main.studio:fullscreen .editor-stage {
+    width: min(100cqw, calc(100cqh * (var(--ratio, 16 / 9))));
+    height: auto;
+    aspect-ratio: var(--ratio, 16 / 9);
 }
 
 @media (min-width: 1000px) and (orientation: landscape) {
@@ -5886,11 +7287,30 @@ span.analysis-player {
 }
 
 /* Jump to, in the Studio: tabs, chips for the types, then the list */
+/* One line: swipe or mouse wheel moves it sideways. A faded end: there is more. */
 .analysis-jump-tabs {
+    --fade-left: 0px;
+    --fade-right: 0px;
     display: flex;
-    flex-wrap: wrap;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
     margin-bottom: 12px;
     border-bottom: 1px solid var(--outline);
+}
+
+.analysis-jump-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.analysis-jump-tabs.more-left {
+    --fade-left: 28px;
+}
+
+.analysis-jump-tabs.more-right {
+    --fade-right: 28px;
 }
 
 .analysis-jump-tab {
@@ -5926,6 +7346,9 @@ span.analysis-player {
 
 .analysis-jump-line-name {
     flex: 0 0 60px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     padding-top: 5px;
     color: var(--on-surface-variant);
     font-size: 13px;
@@ -5942,20 +7365,19 @@ span.analysis-player {
 .analysis-jump-chip {
     padding: 4px 10px;
     border: 1px solid var(--outline-solid);
-    border-left: 4px solid var(--type-color);
     border-radius: 14px;
     background: transparent;
     color: var(--on-surface-variant);
     font: inherit;
     font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
 }
 
 .analysis-jump-chip.active {
-    border-color: var(--type-color);
-    background: var(--type-color);
+    border-color: var(--primary-color);
+    background: var(--primary-color);
     color: #0b1120;
-    font-weight: 600;
 }
 
 /* Higher and wider than other dialogs. In the Studio the height is fixed,
@@ -5971,10 +7393,31 @@ span.analysis-player {
 
 .analysis-results-list.analysis-jump-list {
     max-height: none;
+    gap: 6px;
+    padding: 2px 0;
 }
 
 .analysis-jump-list .analysis-result {
-    white-space: pre-wrap;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border-left-width: 3px;
+    white-space: normal;
+}
+
+.analysis-jump-list > .analysis-result {
+    border: 1px solid var(--outline);
+    border-left: 3px solid var(--type-color);
+    border-radius: var(--border-radius-sm);
+    background: rgba(15, 23, 42, 0.55);
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.analysis-jump-list > .analysis-result:hover {
+    border-color: rgba(148, 163, 184, 0.35);
+    border-left-color: var(--type-color);
+    background: rgba(30, 41, 59, 0.65);
 }
 
 /* Only the lists scroll: the tabs and the filters stay */
@@ -6008,33 +7451,16 @@ span.analysis-player {
     z-index: 1001;
 }
 
-/* The phase an event is in, behind its text */
+/* Neutral tag pills for phases, event types, teams, and substitutions */
 .analysis-jump-phase {
     display: inline-block;
-    margin-left: 10px;
-    padding: 0 8px;
-    border: 1px solid var(--phase-color);
+    padding: 1px 7px;
+    border: 1px solid var(--outline);
     border-radius: 10px;
+    background: rgba(148, 163, 184, 0.12);
     color: var(--on-surface-variant);
-    font-size: 12px;
-}
-
-/* Studio: jump and speed sit in the player row, next to play */
-.editor-main.studio .analysis-time-tools {
-    display: flex;
-}
-
-.editor-controls .analysis-time-tools .analysis-tool {
-    min-width: 34px;
-    height: 32px;
-    padding: 0 6px;
-}
-
-@media (pointer: coarse) {
-    .editor-controls .analysis-time-tools .analysis-tool {
-        min-width: 40px;
-        height: 40px;
-    }
+    font-size: 11px;
+    line-height: 1.4;
 }
 
 /* Studio bars: zoomed in, they scroll sideways */
@@ -6042,6 +7468,81 @@ span.analysis-player {
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: thin;
+}
+
+/* Hidden: no height, but still as wide, so zoom and scroll keep working */
+.analysis-lanes.closed .analysis-lanes-scroll {
+    height: 0;
+    visibility: hidden;
+}
+
+/* The line above the bars: hide them at the left, zoom at the right */
+.analysis-lanes-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 4px 0;
+}
+
+.analysis-lanes-head .analysis-tool-group {
+    flex-wrap: nowrap;
+}
+
+.analysis-lanes-head .analysis-tool {
+    min-width: 32px;
+    height: 28px;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.analysis-lanes-head .analysis-tool .material-icons {
+    font-size: 18px;
+}
+
+@media (pointer: coarse) {
+    .analysis-lanes-head .analysis-tool {
+        min-width: 40px;
+        height: 36px;
+    }
+}
+
+.analysis-lanes-toggle {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    height: 24px;
+    padding: 0 8px 0 2px;
+    border: none;
+    border-radius: var(--border-radius-sm);
+    background: none;
+    color: var(--on-surface-variant);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.analysis-lanes-toggle .material-icons {
+    font-size: 20px;
+}
+
+.analysis-lanes.closed .analysis-lanes-toggle .material-icons {
+    transform: rotate(-90deg);
+}
+
+@media (hover: hover) {
+    .analysis-lanes-toggle:hover {
+        color: var(--primary-light);
+    }
+}
+
+@media (pointer: coarse) {
+    .analysis-lanes-toggle {
+        height: 36px;
+    }
 }
 
 .analysis-lanes-content {
@@ -6102,12 +7603,6 @@ span.analysis-player {
         left: -14px;
         right: -14px;
     }
-}
-
-/* Jump, speed and zoom in the player row: only in the Studio (this rule
-   comes after the toolbar rules, which would show them) */
-.editor-main:not(.studio) .analysis-time-tools {
-    display: none;
 }
 
 /* Only on wide screens, in the Studio (see the media rule above) */

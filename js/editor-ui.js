@@ -11,6 +11,7 @@ class EditorUI {
     static ITEM_KEY = 'sportsDashcam_editorItem';
     static SMOOTH_AHEAD = 0.3;
     static LOOP_KEY = 'sportsDashcam_editorLoop';
+    static FREEZES_KEY = 'sportsDashcam_editorFreezes'; // '0': play without the freeze moments
     static SWIPE_PX = 8; // a touch that moves this far sideways slides; up or down is ignored // s the bar may run before the video's clock
 
     constructor(app) {
@@ -38,7 +39,10 @@ class EditorUI {
         this.speed = document.getElementById('editorSpeed');
         this.drawing = new EditorDrawing(this);
         this.drawing.init();
-        this.drawing.onChange = () => this.renderFreezes();
+        this.drawing.onChange = () => {
+            this.renderFreezes();
+            this.updateUndoButtons();
+        };
         this.fieldDialog = new EditorFieldDialog(this.app);
         this.fieldDialog.init();
         document.getElementById('editorSettingsBtn').addEventListener('click', () => this.openField());
@@ -77,6 +81,16 @@ class EditorUI {
         this.loopBtns = [document.getElementById('editorLoop'), document.getElementById('editorStageLoop')];
         this.loopBtns.forEach(btn => btn.addEventListener('click', () => this.setLoop(!this.loop)));
         this.loop = localStorage.getItem(EditorUI.LOOP_KEY) === '1';
+        // Freeze moments on or off (kept for the next time)
+        this.freezesBtn = document.getElementById('editorFreezes');
+        this.freezesBtn.addEventListener('click', () => this.setFreezes(!this.freezesOn));
+        this.showFreezesOn(localStorage.getItem(EditorUI.FREEZES_KEY) !== '0');
+        // Only the freeze moment here: off or on
+        this.freezeOffBtn = document.getElementById('editorFreezeOff');
+        this.freezeOffBtn.addEventListener('click', () => {
+            const freeze = this.drawing.freezeAt(this.player.time);
+            this.setFreezeOff(freeze, !freeze.off);
+        });
         this.watchSeekBar(this.stageBar.seek);
         document.getElementById('editorStageExit').addEventListener('click', () => document.exitFullscreen().catch(() => {}));
         // Moving or tapping shows the controls; while playing they hide after a while
@@ -128,8 +142,42 @@ class EditorUI {
         const host = studio ? document.getElementById('studioHost') : this.empty.parentElement;
         if (this.main.parentElement !== host) host.appendChild(this.main);
         this.main.classList.toggle('studio', studio);
+        this.placeButtons(studio);
         this.fillSpeeds(studio);
         this.analysis.refresh();
+        requestAnimationFrame(() => this.analysis.updateRateOverflow()); // the tab is not visible yet
+        this.updateControls(); // the freeze moments are on this bar only in QuickEdit
+        this.updateUndoButtons();
+    }
+
+    /**
+     * Studio: the drawing tools are in the panel, "Export frame" left of undo,
+     * "Jump to" is left of the loop button. Editor: the tools are above the
+     * video. The other buttons are hidden, the menu of "…" presses them.
+     */
+    placeButtons(studio) {
+        const [jump, frame, video] = ['editorJumpTo', 'editorExportFrame', 'editorExport'].map(id => document.getElementById(id));
+        const actions = document.querySelector('.editor-control-actions');
+        const tools = document.querySelector('.editor-tools-drawing');
+        if (studio) {
+            document.getElementById('analysisPanelDraw').append(tools);
+            document.querySelector('.editor-rate').prepend(jump);
+            document.querySelector('.editor-tools-actions').prepend(frame);
+        } else {
+            document.getElementById('editorTools').prepend(tools);
+            actions.append(jump, frame, video);
+        }
+        // Each place has its own look
+        for (const button of [jump, frame]) {
+            button.classList.toggle('btn', !studio);
+            button.classList.toggle('btn-small', !studio);
+            button.classList.toggle('icon-button', studio);
+        }
+        // The arrow keys jump only in the Studio
+        document.querySelectorAll('.editor-transport [data-jump]').forEach(button => {
+            button.title = button.title.replace(/ \(.*/, '') + (studio ? ` (${button.dataset.key})` : '');
+        });
+        video.classList.toggle('hidden', studio); // the Studio exports by "Export …" in the List
     }
 
     /**
@@ -156,6 +204,22 @@ class EditorUI {
         } else {
             this.drawing.redo();
         }
+        this.updateUndoButtons();
+    }
+
+    /** Grey out Undo / Redo when their stacks are empty. */
+    updateUndoButtons() {
+        const studio = this.main.classList.contains('studio');
+        const canUndo = studio
+            ? (this.analysis?.order.length || 0) > 0 || this.drawing.undoStack.length > 0
+            : this.drawing.undoStack.length > 0;
+        const canRedo = studio
+            ? (this.analysis?.redoOrder.length || 0) > 0 || this.drawing.redoStack.length > 0
+            : this.drawing.redoStack.length > 0;
+        const undo = document.getElementById('editorUndo');
+        const redo = document.getElementById('editorRedo');
+        if (undo) undo.disabled = !canUndo;
+        if (redo) redo.disabled = !canRedo;
     }
 
     /** Play at this speed (one of the speeds in the list). */
@@ -194,12 +258,13 @@ class EditorUI {
         };
         this.saveItem(this.item);
         this.title.textContent = item.filename;
+        this.title.title = item.filename; // it may be cut off
         this.empty.classList.add('hidden');
         this.main.classList.remove('hidden');
         this.setSpeed(1);
 
         this.player = EditorUI.createPlayer(clip, this.video, this.image, () => this.updateControls());
-        this.runner = new FreezeRunner(this.player, () => this.drawing.effectiveFreezes(), (freeze, holding) => {
+        this.runner = new FreezeRunner(this.player, () => this.timelineFreezes(), (freeze, holding) => {
             this.freezeBadge.classList.toggle('hidden', !holding);
             this.updateControls(); // the ticker moves the time on while it stands still
         });
@@ -272,12 +337,7 @@ class EditorUI {
         if (e.target.matches && e.target.matches(typing) && !e.target.closest('.dialog-overlay:not(.active)')) return;
         // Studio: its own keys (play, jump, speed, events, players, undo, ...)
         if (this.main.classList.contains('studio')) {
-            if (this.analysis.handleKey(e)) {
-                e.preventDefault();
-                // Space must not also "click" the button that has the focus
-                // (not for other keys: they may have opened a dialog with a field)
-                if (e.key === ' ') document.activeElement.blur();
-            }
+            if (this.analysis.handleKey(e)) e.preventDefault();
             return;
         }
         const key = e.key.toLowerCase();
@@ -293,24 +353,14 @@ class EditorUI {
             return;
         }
         if (e.altKey) return;
-        // Only the video in fullscreen: Space plays or pauses, other keys do nothing
-        if (this.drawing.viewOnly) {
-            if (key === ' ') {
-                e.preventDefault();
-                this.togglePlay();
-            }
-            return;
-        }
+        // Only the video in fullscreen: no tools (Space: see PlayKey)
+        if (this.drawing.viewOnly) return;
         if (key === 'f') {
             e.preventDefault();
             this.drawing.addFreeze(this.player.time);
             return;
         }
-        if (this.drawing.handleKey(e)) {
-            e.preventDefault();
-            // Space must not also "click" the button that has the focus
-            if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
-        }
+        if (this.drawing.handleKey(e)) e.preventDefault();
     }
 
     /**
@@ -395,7 +445,9 @@ class EditorUI {
         const media = this.media();
         const width = media && (media.videoWidth || media.naturalWidth);
         const height = media && (media.videoHeight || media.naturalHeight);
-        if (width && height) this.stage.style.setProperty('--ratio', `${width} / ${height}`);
+        if (!width || !height) return;
+        // The Studio's layout needs it too: its row is as high as the video
+        [this.stage, this.main].forEach(el => el.style.setProperty('--ratio', `${width} / ${height}`));
     }
 
     /** Lock to the video's shape. Not loaded yet: landscape, and again once its size is known. */
@@ -413,6 +465,7 @@ class EditorUI {
         if (!this.item || this.item.clipId !== clipId) return;
         this.item.filename = filename;
         this.title.textContent = filename;
+        this.title.title = filename; // it may be cut off
         this.saveItem(this.item);
     }
 
@@ -426,6 +479,48 @@ class EditorUI {
             btn.setAttribute('aria-pressed', String(on));
             btn.title = on ? 'Loop on: click to stop the loop' : 'Play in a loop';
         });
+    }
+
+    /**
+     * Freeze moments on or off. Off: the video plays through, and their time
+     * does not count. They are all kept, and the export still has them.
+     */
+    setFreezes(on) {
+        localStorage.setItem(EditorUI.FREEZES_KEY, on ? '1' : '0');
+        const held = this.runner && this.runner.holding !== null;
+        this.showFreezesOn(on);
+        this.pendingInto = null;
+        if (held) this.runner.play({ holdHere: false }); // off in a freeze: it plays on
+        this.renderFreezes(); // the times change
+        if (this.player) this.updateControls();
+    }
+
+    /** Playing with the freeze moments off, or over one that is off. */
+    get playsThrough() {
+        if (!this.runner || !this.runner.active) return false;
+        return !this.freezesOn || Boolean(this.drawing.freezeAt(this.player.time)?.off);
+    }
+
+    /** Switch only this freeze moment off or on. Off: no stop there, also not in the export. */
+    setFreezeOff(freeze, off) {
+        const held = this.runner.holdTime === freeze.time;
+        this.pendingInto = null;
+        this.drawing.setFreezeOff(freeze, off);
+        if (held) this.runner.play({ holdHere: false }); // it plays on
+        this.updateControls();
+    }
+
+    /** Go to a freeze moment (playing goes on there, with the freeze first). Studio: select it. */
+    openFreeze(freeze) {
+        this.seek(freeze.time, true, true);
+        if (this.analysis.studio) this.analysis.select({ freeze: freeze.time });
+    }
+
+    showFreezesOn(on) {
+        this.freezesOn = on;
+        this.freezesBtn.classList.toggle('active', on);
+        this.freezesBtn.setAttribute('aria-pressed', String(on));
+        this.freezesBtn.title = on ? 'Freeze moments on: click to play without them' : 'Freeze moments off: click to stop at them again';
     }
 
     togglePlay() {
@@ -473,8 +568,9 @@ class EditorUI {
     // Each freeze moment stands still for its time, and the clock runs on.
     // So the shown time and the total include the freeze times.
 
-    /** The freeze moments in time order, with their durations (s). */
+    /** The freeze moments in time order, with their durations (s). None if they are off. */
     timelineFreezes() {
+        if (!this.freezesOn) return [];
         return this.drawing.effectiveFreezes().sort((a, b) => a.time - b.time);
     }
 
@@ -648,14 +744,30 @@ class EditorUI {
         if (!this.drag || this.drag.bar !== this.seekBar) this.seekBar.value = time;
         EditorUI.fill(this.seekBar);
         const frame = this.player.frameText ? ` · ${this.player.frameText}` : '';
-        this.timeLabel.textContent = `${EditorUI.clock(time)} / ${EditorUI.clock(duration)}${frame}`;
+        const { time: videoTime, inFreeze, into } = this.videoTimeAt(time);
+        const inActiveFreeze = inFreeze && ((active && this.runner?.holding !== null) || Boolean(this.pendingInto));
+        const atFreezeStart = this.timelineFreezes().some(f => Math.abs(f.time - videoTime) < 0.001);
+        const showFreezeTime = inActiveFreeze || atFreezeStart;
+        const freezeElapsed = inActiveFreeze ? into : 0;
+        const videoDuration = this.player.duration || 0;
+        const mainText = `${EditorUI.clock(videoTime)} / ${EditorUI.clock(videoDuration)}${frame}`;
+        if (showFreezeTime) {
+            this.timeLabel.innerHTML = `${mainText}<span class="editor-freeze-elapsed">+${EditorUI.clock(freezeElapsed)}</span>`;
+        } else {
+            this.timeLabel.textContent = mainText;
+        }
         this.playBtn.querySelector('.material-icons').textContent = active ? 'pause' : 'play_arrow';
         this.playBtn.title = active ? 'Pause' : 'Play';
         // The same on the controls of the video fullscreen
         this.stageBar.seek.max = duration || 0;
         if (!this.drag || this.drag.bar !== this.stageBar.seek) this.stageBar.seek.value = time;
         EditorUI.fill(this.stageBar.seek);
-        this.stageBar.time.textContent = `${EditorUI.clock(time)} / ${EditorUI.clock(duration)}`;
+        const stageText = `${EditorUI.clock(videoTime)} / ${EditorUI.clock(videoDuration)}`;
+        if (showFreezeTime) {
+            this.stageBar.time.innerHTML = `${stageText}<span class="editor-freeze-elapsed">+${EditorUI.clock(freezeElapsed)}</span>`;
+        } else {
+            this.stageBar.time.textContent = stageText;
+        }
         this.stageBar.play.querySelector('.material-icons').textContent = active ? 'pause' : 'play_arrow';
         this.stageBar.play.title = active ? 'Pause' : 'Play';
         if (!active) this.stage.classList.remove('idle'); // paused: controls stay
@@ -669,8 +781,21 @@ class EditorUI {
             this.tickFrame = requestAnimationFrame(tick);
         }
         this.renderMarkers();
+        this.renderFreezeOff();
         this.drawing.render();
         this.analysis.update();
+    }
+
+    /** The button "Disable" / "Enable" for the freeze moment where the video stands. */
+    renderFreezeOff() {
+        const freeze = this.drawing.freezeAt(this.player.time);
+        const off = Boolean(freeze?.off);
+        const [icon, text] = this.freezeOffBtn.children;
+        this.freezeOffBtn.disabled = !freeze;
+        icon.textContent = off ? 'play_circle' : 'pause_circle';
+        text.textContent = off ? 'Enable' : 'Disable';
+        if (!freeze) this.freezeOffBtn.title = 'No drawing here: go to a freeze moment first';
+        else this.freezeOffBtn.title = off ? 'Show this drawing again when playing' : 'Skip this drawing when playing and in the export. It is kept.';
     }
 
     // ── Freeze moments ──────────────────────────────────────────────────────
@@ -706,26 +831,33 @@ class EditorUI {
     renderMarkers() {
         const duration = this.player ? this.totalTime() : 0;
         const tags = duration ? this.videoTags() : [];
+        const studio = Boolean(this.analysis?.studio);
         // Only when something changed: a marker made new between touch and
         // click would lose the tap (this runs on each frame while playing)
-        const key = JSON.stringify([duration, this.drawing.freezes.map(f => [f.time, this.drawing.freezeDuration(f)]),
+        const key = JSON.stringify([studio, duration, this.drawing.freezes.map(f => [f.time, this.drawing.freezeDuration(f), f.off]), this.player && this.analysis.selectedFreeze()?.time,
             tags.map(({ tag, time }) => [tag.id, tag.label, time])]);
-        const count = duration ? this.drawing.freezes.length + tags.length : 0;
+        const count = duration ? (studio ? 0 : this.drawing.freezes.length) + tags.length : 0;
         if (key === this.markersKey && this.markers.childElementCount === count) return;
         this.markersKey = key;
         for (const markers of [this.markers, this.stageMarkers]) {
             markers.innerHTML = '';
             if (!duration) continue;
-            this.drawing.freezes.forEach(freeze => {
-                const mark = document.createElement('button');
-                mark.className = 'editor-marker';
-                // A bar from where it starts to where it ends (CSS: a minimum width)
-                mark.style.left = `${(this.shownStart(freeze) / duration) * 100}%`;
-                mark.style.width = `${(this.drawing.freezeDuration(freeze) / duration) * 100}%`;
-                mark.title = `Freeze at ${EditorUI.clock(this.shownStart(freeze))} for ${this.drawing.freezeDuration(freeze)}s`;
-                mark.addEventListener('click', () => this.seek(freeze.time, true, true));
-                markers.appendChild(mark);
-            });
+            // In Studio, drawings/freezes live in their own bar in #analysisLanes (stageMarkers still shows them in video fullscreen)
+            if (!studio || markers === this.stageMarkers) {
+                this.drawing.freezes.forEach(freeze => {
+                    const mark = document.createElement('button');
+                    mark.className = 'editor-marker';
+                    // A bar from where it starts to where it ends (CSS: a minimum width)
+                    mark.style.left = `${(this.shownStart(freeze) / duration) * 100}%`;
+                    const off = !this.freezesOn || Boolean(freeze.off);
+                    mark.classList.toggle('off', off);
+                    mark.classList.toggle('selected', this.analysis.selectedFreeze() === freeze);
+                    mark.style.width = !off ? `${(this.drawing.freezeDuration(freeze) / duration) * 100}%` : '0';
+                    mark.title = `Freeze at ${EditorUI.clock(freeze.time)} for ${this.drawing.freezeDuration(freeze)}s${off ? ' (off)' : ''}`;
+                    mark.addEventListener('click', () => this.openFreeze(freeze));
+                    markers.appendChild(mark);
+                });
+            }
             tags.forEach(({ tag, time }) => {
                 const label = tag.label || 'A';
                 const start = Math.max(0, time - (tag.preTagDuration ?? this.app.settings.preTagDuration));
@@ -754,51 +886,78 @@ class EditorUI {
         this.jumpDialog.classList.remove('active');
     }
 
-    /** List of freeze moments: jump there, change the time, remove. */
-    renderFreezes() {
-        this.freezeList.innerHTML = '';
+    /** The freeze moments to list. In the Studio, the filters of "Jump to" count here too. */
+    shownFreezes() {
         const all = this.drawing.freezes;
-        // In the Studio, the filters of "Jump to" count here too
-        const shown = this.player ? all.filter(f => this.analysis.jumpShowsFreeze(f.time)) : all;
+        return this.player ? all.filter(f => this.analysis.jumpShowsFreeze(f.time)) : all;
+    }
+
+    /** The text when no freeze moment is listed. */
+    freezeHint() {
+        if (this.drawing.freezes.length) return 'None for these filters.';
+        // The F key is only for the Editor tab
+        return `No freeze moments yet. Draw on the video${this.analysis.studio ? '' : ', or press F,'} to add one.`;
+    }
+
+    /** Does the video stand at this freeze moment? */
+    atFreeze(freeze) {
+        return Boolean(this.player) && Math.abs(freeze.time - this.player.time) < 0.01;
+    }
+
+    /** List of freeze moments in the "Jump to" dialog. */
+    renderFreezes() {
+        const shown = this.shownFreezes();
         const empty = document.getElementById('editorJumpEmpty');
         empty.classList.toggle('hidden', shown.length > 0);
-        empty.textContent = all.length ? 'None for these filters.' : 'No freeze moments yet. Draw on the video, or press F, to add one.';
-        const now = this.player ? this.player.time : null;
-        shown.forEach(freeze => {
-            const drawings = this.drawing.visible(freeze.time).length;
-            const row = document.createElement('div');
-            row.className = 'editor-freeze';
-            row.classList.toggle('current', now !== null && Math.abs(freeze.time - now) < 0.01);
-            row.innerHTML = `
-                <button class="editor-freeze-time" title="Go to this moment">${EditorUI.clock(this.player ? this.shownStart(freeze) : freeze.time)}</button>
-                <span class="editor-freeze-drawings">${drawings} drawing${drawings !== 1 ? 's' : ''}</span>
-                <span class="editor-freeze-duration">
-                    Freeze Duration:
-                    <button class="editor-freeze-step" data-step="-0.5" title="0.5 s shorter">−</button>
-                    <span class="editor-freeze-value">${freeze.duration === null || freeze.duration === undefined ? 'Default' : `${freeze.duration.toFixed(1)}s`}</span>
-                    <button class="editor-freeze-step" data-step="0.5" title="0.5 s longer">+</button>
-                </span>
-                <button class="icon-button editor-freeze-remove" title="Remove this freeze moment and its drawings">
-                    <span class="material-icons">delete</span>
-                </button>`;
-            // Jump there; playing goes on there, with the freeze first (like a marker)
-            row.querySelector('.editor-freeze-time').addEventListener('click', () => {
-                this.closeJump();
-                this.seek(freeze.time, true, true);
-            });
-            row.querySelectorAll('.editor-freeze-step').forEach(button => {
-                button.addEventListener('click', () => {
-                    // Start from the time it uses now (also "Default"), 0.5 s steps, 0.5 to 60 s
-                    const value = this.drawing.freezeDuration(freeze) + Number(button.dataset.step);
-                    this.drawing.setFreezeDuration(freeze, Math.min(60, Math.max(0.5, value)));
-                });
-            });
-            row.querySelector('.editor-freeze-remove').addEventListener('click', () => this.drawing.removeFreeze(freeze));
-            this.freezeList.appendChild(row);
-        });
+        empty.textContent = this.freezeHint();
+        this.freezeList.replaceChildren(...shown.map(freeze => this.freezeRow(freeze)));
         // The total time and the markers change with the freezes
         if (this.player) this.updateControls();
         else this.renderMarkers();
+    }
+
+    /** A freeze moment: jump there, change the time, remove. */
+    freezeRow(freeze) {
+        const drawings = this.drawing.visible(freeze.time).length;
+        const row = document.createElement('div');
+        row.className = 'editor-freeze';
+        row.classList.toggle('current', this.atFreeze(freeze));
+        row.classList.toggle('off', Boolean(freeze.off));
+        row.innerHTML = `
+            <button class="editor-freeze-time" title="Go to this moment">${EditorUI.clock(freeze.time)}</button>
+            <span class="editor-freeze-drawings">${drawings} drawing${drawings !== 1 ? 's' : ''}${freeze.off ? ' · off' : ''}</span>
+            <span class="editor-freeze-duration">
+                Duration:
+                <button class="editor-freeze-step" data-step="-0.2" title="0.2 s shorter">−</button>
+                <span class="editor-freeze-value">${freeze.duration === null || freeze.duration === undefined ? 'Default' : `${freeze.duration.toFixed(1)}s`}</span>
+                <button class="editor-freeze-step" data-step="0.2" title="0.2 s longer">+</button>
+            </span>
+            <button class="icon-button editor-freeze-remove" title="Remove this freeze moment and its drawings">
+                <span class="material-icons">delete</span>
+            </button>`;
+        // Jump there; playing goes on there, with the freeze first (like a marker)
+        row.querySelector('.editor-freeze-time').addEventListener('click', () => {
+            this.closeJump();
+            this.openFreeze(freeze);
+        });
+        row.querySelectorAll('.editor-freeze-step').forEach(button => {
+            button.addEventListener('click', () => {
+                // Start from the time it uses now (also "Default"), 0.2 s steps
+                const value = this.drawing.freezeDuration(freeze) + Number(button.dataset.step);
+                this.drawing.setFreezeDuration(freeze, value);
+            });
+        });
+        row.querySelector('.editor-freeze-remove').addEventListener('click', () => this.drawing.removeFreeze(freeze));
+        if (this.analysis?.studio) {
+            const tags = this.analysis.freezeTags(freeze.time);
+            if (tags.length) {
+                const box = document.createElement('div');
+                box.className = 'analysis-list-tags editor-freeze-tags';
+                box.append(...tags);
+                row.append(box);
+            }
+        }
+        return row;
     }
 
     // ── Export ──────────────────────────────────────────────────────────────
@@ -940,7 +1099,8 @@ class FreezeRunner {
         if (holdHere) this.doneTime = null;
         // A freeze right here that is partly done already (the slider was in it)
         this.nextHeld = holdHere && heldBefore > 0 ? { time: this.player.time, held: heldBefore } : null;
-        this.lastTime = holdHere ? this.player.time - 1 : this.player.time;
+        // "Right here": at most half a frame before. An earlier freeze would move the video back.
+        this.lastTime = holdHere ? this.player.time - this.player.frame / 2 - 0.001 : this.player.time;
         this.player.play();
         this.watch();
     }
@@ -1026,8 +1186,14 @@ class VideoEditorPlayer {
     get playing() { return !this.video.paused; }
     get atEnd() { return this.video.ended || (this.duration > 0 && this.time >= this.duration - 0.05); }
 
-    play() { this.video.play(); }
-    pause() { this.video.pause(); }
+    play() {
+        this.pendingSeek = null;
+        this.video.play();
+    }
+    pause() {
+        this.pendingSeek = null;
+        this.video.pause();
+    }
     seek(t) {
         this.pendingSeek = null;
         this.video.currentTime = t;

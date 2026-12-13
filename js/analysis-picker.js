@@ -9,6 +9,8 @@
  *
  * Keys: type a number and Enter: that player (of the shown team) is
  * picked or not. Enter with no number: done. T: the other team.
+ * A substitution needs as many players out as in. Or "None" on one side,
+ * e.g. for a 2 min penalty. N: "None" for the side with nobody picked.
  * Escape: cancel. The video goes on playing meanwhile.
  */
 class AnalysisPicker {
@@ -20,7 +22,8 @@ class AnalysisPicker {
         this.input = document.getElementById('analysisPickerInput');
         this.info = document.getElementById('analysisPickerInfo');
         this.resolve = null;
-        document.getElementById('analysisPickerOk').addEventListener('click', () => this.finish(true));
+        this.ok = document.getElementById('analysisPickerOk');
+        this.ok.addEventListener('click', () => this.finish(true));
         document.getElementById('analysisPickerCancel').addEventListener('click', () => this.finish(false));
         document.getElementById('analysisPickerClose').addEventListener('click', () => this.finish(false));
         this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.finish(false); });
@@ -36,7 +39,7 @@ class AnalysisPicker {
                 this.input.focus();
                 return;
             }
-            if (['Enter', 'Escape', 't', 'T'].includes(e.key)) {
+            if (['Enter', 'Escape', 't', 'T'].includes(e.key) || (this.mode === 'sub' && ['n', 'N'].includes(e.key))) {
                 e.stopPropagation();
                 this.onKey(e);
             }
@@ -51,8 +54,8 @@ class AnalysisPicker {
      * Open it. `options`: { mode, title, analysis, teamId, time, players }
      * (players: for 'involved' and 'filter', the picked "teamId:number" keys;
      * for 'filter' also where: 'involved' or 'court', match: 'one' or 'all').
-     * For 'sub' also out, into: the numbers picked at first. onlyTeam: no other team to pick.
-     * Resolves with { teamId, out, into } ('sub'), { teamId, players } ('lineup'),
+     * For 'sub' also out, into: the numbers picked at first; none: 'out' or 'into', the side with "None". onlyTeam: no other team to pick.
+     * Resolves with { teamId, out, into } ('sub'),
      * { players } ('involved'), { players, where, match } ('filter'), or null (cancelled).
      */
     open(options) {
@@ -69,9 +72,12 @@ class AnalysisPicker {
         // What is picked, per team: 'sub' { out, into }, else the numbers
         this.picked = new Map();
         analysis.teams.forEach(team => {
-            if (this.mode === 'sub') this.picked.set(team.id, { out: new Set(options.out), into: new Set(options.into) });
-            else if (this.mode === 'lineup') this.picked.set(team.id, new Set(analysis.onCourt(team.id, time)));
-            else this.picked.set(team.id, new Set((options.players || []).filter(k => k.startsWith(`${team.id}:`)).map(k => k.slice(team.id.length + 1))));
+            if (this.mode === 'sub') {
+                const defaultNone = analysis.onCourt(team.id, time).length === 0 ? 'out' : null;
+                this.picked.set(team.id, { out: new Set(options.out), into: new Set(options.into), none: options.none || defaultNone });
+            } else {
+                this.picked.set(team.id, new Set((options.players || []).filter(k => k.startsWith(`${team.id}:`)).map(k => k.slice(team.id.length + 1))));
+            }
         });
         this.render();
         this.dialog.classList.add('active');
@@ -98,28 +104,93 @@ class AnalysisPicker {
         this.body.innerHTML = '';
         const team = a.team(this.teamId);
         const picked = this.picked.get(team.id);
+        const on = this.mode === 'sub' ? a.onCourt(team.id, this.time) : [];
+        this.ok.disabled = this.mode === 'sub' && on.length > 0 && !picked.none && picked.out.size !== picked.into.size;
         if (this.mode === 'sub') {
-            const on = a.onCourt(team.id, this.time);
-            this.body.appendChild(this.row('Out', team, team.players.filter(p => on.includes(p.number)), picked.out, 'out'));
-            this.body.appendChild(this.row('In', team, team.players.filter(p => !on.includes(p.number)), picked.into, 'in'));
-            this.info.textContent = picked.out.size === picked.into.size
-                ? `${picked.out.size} out, ${picked.into.size} in.`
-                : `${picked.out.size} out, ${picked.into.size} in: not the same number.`;
+            const rows = [
+                this.row('Out', team, team.players.filter(p => on.includes(p.number)), picked.out, 'out'),
+                this.row('In', team, team.players.filter(p => !on.includes(p.number)), picked.into, 'in')
+            ];
+            rows[0].appendChild(this.noneButton('out', 'Nobody goes out'));
+            rows[1].appendChild(this.noneButton('into', 'Nobody comes in'));
+            this.body.append(...rows);
+            const label = (text, cls = '') => {
+                const span = document.createElement('span');
+                if (cls) span.className = cls;
+                span.textContent = text;
+                return span;
+            };
+            const side = (text, kind, key) => {
+                if (picked.none === key) return [label(`${text} None`)];
+                return picked[key].size ? [label(text), ...[...picked[key]].map(n => this.circled(team, n, kind))] : [];
+            };
+            const sides = [side('Out:', 'out', 'out'), side('In:', 'in', 'into')].filter(s => s.length);
+            const all = sides.flatMap((s, i) => {
+                if (i && s[0]) s[0].classList.add('analysis-picker-side-sep');
+                return i ? [' ', ...s] : s;
+            });
+            this.info.replaceChildren(...(all.length ? all : ['Nobody picked yet.']));
+            if (this.ok.disabled) {
+                const why = document.createElement('div');
+                why.className = 'analysis-picker-why';
+                why.textContent = `${picked.out.size} out, ${picked.into.size} in: not the same number.`;
+                this.info.append(why);
+            }
         } else {
             if (this.mode === 'filter') {
                 this.body.appendChild(this.choiceRow('where', [['involved', 'Involved'], ['court', 'On the court']]));
                 this.body.appendChild(this.choiceRow('match', [['one', 'One of'], ['all', 'All of']]));
             }
-            const label = { lineup: 'On court', involved: 'Involved', filter: 'Players' }[this.mode];
+            const label = { involved: 'Involved', filter: 'Players' }[this.mode];
             this.body.appendChild(this.row(label, team, team.players, picked, 'pick'));
-            if (this.mode === 'lineup') {
-                this.info.textContent = `${picked.size} on the court.`;
-            } else {
-                const all = [...this.picked.entries()].flatMap(([id, set]) => [...set].map(n => a.playerLabel(`${id}:${n}`, a.teams.length > 1)));
-                const join = this.mode === 'involved' ? ', ' : { one: ' or ', all: ' and ' }[this.match];
-                this.info.textContent = all.length ? `Picked: ${all.join(join)}` : 'Nobody picked yet.';
-            }
+            const all = [...this.picked.entries()].flatMap(([id, set]) => [...set].map(n => this.circled(a.team(id), n, 'pick')));
+            // Filter: "or" / "and" between the players
+            const join = this.mode === 'filter' ? [{ one: 'or', all: 'and' }[this.match]] : [];
+            this.info.replaceChildren(...(all.length ? all.flatMap((player, i) => (i ? [...join, player] : [player])) : ['Nobody picked yet.']));
         }
+    }
+
+    /** "None" for a side of a substitution ('out' or 'into'). */
+    noneButton(side, title) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'analysis-player analysis-none';
+        button.textContent = 'None';
+        button.title = `${title}, e.g. a 2 min penalty (N)`;
+        button.classList.toggle('on', this.picked.get(this.teamId).none === side);
+        button.addEventListener('click', () => {
+            this.toggleNone(side);
+            this.input.focus();
+        });
+        return button;
+    }
+
+    /** "None" for a side, or not: nobody is picked there. Only one side can have it. */
+    toggleNone(side) {
+        const picked = this.picked.get(this.teamId);
+        picked.none = picked.none === side ? null : side;
+        picked[side].clear();
+        this.render();
+    }
+
+    /** A picked player for the info line: the number in a dot in the team color, a circle around, the name right of it. */
+    circled(team, number, kind) {
+        const player = document.createElement('span');
+        player.className = 'analysis-picked';
+        player.dataset.kind = kind;
+        player.style.setProperty('--team-color', team.color);
+        player.title = this.analysis.playerLabel(`${team.id}:${number}`, this.analysis.teams.length > 1);
+        const name = this.analysis.player(team.id, number)?.name;
+        player.append(this.dot(number), ...(name ? [name] : []));
+        player.classList.toggle('named', Boolean(name));
+        return player;
+    }
+
+    dot(number) {
+        const dot = document.createElement('span');
+        dot.className = 'analysis-player-dot';
+        dot.textContent = number;
+        return dot;
     }
 
     /** Filter: buttons to pick one value of `field` ('where' or 'match'). */
@@ -158,9 +229,15 @@ class AnalysisPicker {
             chip.type = 'button';
             chip.className = 'analysis-player';
             chip.dataset.player = p.number;
-            chip.textContent = p.number;
-            if (p.name) chip.title = p.name;
-            chip.classList.toggle('keeper', p.keeper);
+            // The number in a dot in the team color, the name right of it
+            chip.append(this.dot(p.number));
+            if (p.name) {
+                const name = document.createElement('span');
+                name.className = 'analysis-player-name';
+                name.textContent = p.name;
+                chip.append(' ', name);
+                chip.title = p.name;
+            }
             chip.classList.toggle('on', set.has(p.number));
             chip.addEventListener('click', () => {
                 this.toggle(p.number);
@@ -187,6 +264,7 @@ class AnalysisPicker {
         if (this.mode === 'sub') set = this.analysis.onCourt(team.id, this.time).includes(number) ? picked.out : picked.into;
         if (set.has(number)) set.delete(number);
         else set.add(number);
+        if (this.mode === 'sub' && set === picked[picked.none]) picked.none = null; // somebody after all
         this.render();
         return true;
     }
@@ -200,8 +278,14 @@ class AnalysisPicker {
             e.preventDefault();
             const number = this.input.value.trim();
             this.input.value = '';
-            if (!number) this.finish(true);
-            else if (!this.toggle(number)) this.info.textContent = `No player #${number} in ${this.analysis.team(this.teamId).name}.`;
+            if (!number) {
+                if (!this.ok.disabled) this.finish(true);
+            } else if (!this.toggle(number)) this.info.textContent = `No player #${number} in ${this.analysis.team(this.teamId).name}.`;
+        } else if (this.mode === 'sub' && e.key.toLowerCase() === 'n') {
+            e.preventDefault();
+            const { out, into } = this.picked.get(this.teamId);
+            if (out.size && !into.size) this.toggleNone('into');
+            else if (into.size && !out.size) this.toggleNone('out');
         } else if (e.key.toLowerCase() === 't') {
             e.preventDefault();
             const teams = this.teams;
@@ -220,7 +304,6 @@ class AnalysisPicker {
             const picked = this.picked.get(this.teamId);
             return resolve({ teamId: this.teamId, out: [...picked.out], into: [...picked.into] });
         }
-        if (this.mode === 'lineup') return resolve({ teamId: this.teamId, players: [...this.picked.get(this.teamId)] });
         const players = [...this.picked.entries()].flatMap(([id, set]) => [...set].map(n => `${id}:${n}`));
         return resolve(this.mode === 'filter' ? { players, where: this.where, match: this.match } : { players });
     }
