@@ -83,7 +83,7 @@ test.describe('Analysis model', () => {
                 noFilter: new Analysis({ ...Analysis.futsal(), filter: { op: 'all' } }).filter.items
             };
         });
-        expect(r.futsal).toBe('12345678');
+        expect(r.futsal).toBe('123459678');
         expect(r.broken).toBe(2);
         expect(r.half).toBe(2);
         expect(r.last).toEqual({ endKey: null, players: [{ number: '4', name: '' }, { number: '5', name: '' }], color: '#94a3b8' });
@@ -159,7 +159,7 @@ test.describe('Analysis model', () => {
         expect(r.notEmpty).toBe(false);
         expect(r.player).toEqual(['7', null, null]);
         expect(r.labels).toEqual(['#1 Paul', '#1 Paul (Team A)', '#99', '#2 (Team B)']);
-        expect(r.lookups).toEqual([null, null, null, 4]);
+        expect(r.lookups).toEqual([null, null, null, 9]);
     });
 
     // Start: 1, 2, 3. At 10: 2 out, 7 in. At 20: 3 out, 8 in. At 30: 7 out, 2 in.
@@ -182,8 +182,8 @@ test.describe('Analysis model', () => {
             const saved = new Analysis(a.toJSON()); // all is kept in the file
             const text = (l, { out, into }) => `${l.time}: ${[...out.map(p => `-${p}`), ...into.map(p => `+${p}`)].join(' ')}`;
             return {
-                changes: saved.lineups.filter(l => l.teamId === 'team-a').map(l => text(l, saved.changeOf(l))),
-                wrong: saved.wrongChanges().map(l => text(l, l.wrong)),
+                changes: saved.lineups.filter(l => l.teamId === 'team-a').map(l => text(l, saved.substitutionOf(l))),
+                wrong: saved.wrongSubstitutions().map(l => text(l, l.wrong)),
                 end: saved.onCourt('team-a', 99).sort().join(),
                 other: saved.onCourt('team-b', 99).join()
             };
@@ -315,7 +315,7 @@ test.describe('Analysis model', () => {
             const goal = a.addEvent('goal', 'team-a', 12);
             a.updateEvent(goal.id, { players: ['team-a:7'], note: 'nice' });
             a.addEvent('foul', 'team-b', 50);
-            a.addEvent('standard', null, 0.5);
+            a.addEvent('kick-in', null, 0.5);
             const defaults = { moment: { pre: 10, post: 2 }, phase: { pre: 1, post: 0 } };
             const scenes = a.scenes(60, defaults);
             const s = (id) => scenes.find(x => x.type.id === id);
@@ -327,7 +327,7 @@ test.describe('Analysis model', () => {
                 lastPhase: [s('transition-offense').end, s('transition-offense').views.map(v => `${v.type.id}/${v.team.id}`)],
                 noTeamViews: s('defense').views.length,
                 goal: [s('goal').from, s('goal').to, s('goal').players.join(','), s('goal').involved],
-                standard: [s('standard').from, s('standard').to],
+                kickIn: [s('kick-in').from, s('kick-in').to],
                 noDefaults: a.scenes(60).find(x => x.type.id === 'foul').from,
                 ranges: Analysis.ranges(scenes).map(x => [x.from, x.to, x.scenes.length]),
                 short: Analysis.ranges([{ from: 1, to: 1.01 }]).length,
@@ -361,24 +361,24 @@ test.describe('Analysis model', () => {
         expect(r.lastPhase).toEqual([60, ['transition-offense/team-b', 'transition-defense/team-a']]);
         expect(r.noTeamViews).toBe(1);
         expect(r.goal).toEqual([8, 14, 'team-a:1,team-a:7', ['team-a:7']]);
-        expect(r.standard).toEqual([0, 2.5]);
+        expect(r.kickIn).toEqual([0, 2.5]);
         expect(r.noDefaults).toBe(50);
         expect(r.ranges).toEqual([[0, 2.5, 1], [8, 30, 3], [39, 60, 2]]);
         expect(r.short).toBe(0);
-        expect(r.all).toBe('standard,offense,goal,defense,transition-offense,foul');
+        expect(r.all).toBe('kick-in,offense,goal,defense,transition-offense,foul');
         expect(r.type).toBe('goal');
         expect(r.group).toBe('offense,defense,transition-offense');
         // Offense of team A is Defense of team B: it counts for B too
         expect(r.team).toBe('offense,transition-offense,foul');
-        expect(r.noTeam).toBe('standard,defense');
-        expect(r.noTeam2).toBe('standard,defense');
+        expect(r.noTeam).toBe('kick-in,defense');
+        expect(r.noTeam2).toBe('kick-in,defense');
         expect(r.opposite).toBe('transition-offense');
         expect(r.player).toBe('offense,defense,transition-offense,foul');
         expect(r.involved).toBe('goal');
         expect(r.note).toBe('goal');
         expect(r.any).toBe('goal,foul');
-        expect(r.one).toBe('standard,offense,transition-offense,foul');
-        expect(r.not).toBe('standard,goal,foul');
+        expect(r.one).toBe('kick-in,offense,transition-offense,foul');
+        expect(r.not).toBe('kick-in,goal,foul');
         expect(r.wants).toEqual([false, false, true, true, false, false]);
         expect(r.notCond).toBe('offense,transition-offense');
     });

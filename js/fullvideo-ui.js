@@ -201,9 +201,9 @@ class FullVideoUI {
                     </div>
                 </div>
                 <div class="tag-item-actions">
-                    <button class="tag-open-editor" title="Open in the Editor, in fullscreen">
+                    <button class="tag-open-editor" title="Open in QuickEdit, in fullscreen">
                         <span class="material-icons">video_settings</span>
-                        <span>Open in Editor (Fullscreen)</span>
+                        <span>Open in QuickEdit (Fullscreen)</span>
                     </button>
                 </div>
             `;

@@ -55,7 +55,7 @@ class AnalysisPicker {
      * (players: for 'involved' and 'filter', the picked "teamId:number" keys;
      * for 'filter' also where: 'involved' or 'court', match: 'one' or 'all').
      * For 'sub' also out, into: the numbers picked at first; none: 'out' or 'into', the side with "None". onlyTeam: no other team to pick.
-     * Resolves with { teamId, out, into } ('sub'), { teamId, players } ('lineup'),
+     * Resolves with { teamId, out, into } ('sub'),
      * { players } ('involved'), { players, where, match } ('filter'), or null (cancelled).
      */
     open(options) {
@@ -72,9 +72,12 @@ class AnalysisPicker {
         // What is picked, per team: 'sub' { out, into }, else the numbers
         this.picked = new Map();
         analysis.teams.forEach(team => {
-            if (this.mode === 'sub') this.picked.set(team.id, { out: new Set(options.out), into: new Set(options.into), none: options.none || null });
-            else if (this.mode === 'lineup') this.picked.set(team.id, new Set(analysis.onCourt(team.id, time)));
-            else this.picked.set(team.id, new Set((options.players || []).filter(k => k.startsWith(`${team.id}:`)).map(k => k.slice(team.id.length + 1))));
+            if (this.mode === 'sub') {
+                const defaultNone = analysis.onCourt(team.id, time).length === 0 ? 'out' : null;
+                this.picked.set(team.id, { out: new Set(options.out), into: new Set(options.into), none: options.none || defaultNone });
+            } else {
+                this.picked.set(team.id, new Set((options.players || []).filter(k => k.startsWith(`${team.id}:`)).map(k => k.slice(team.id.length + 1))));
+            }
         });
         this.render();
         this.dialog.classList.add('active');
@@ -101,9 +104,9 @@ class AnalysisPicker {
         this.body.innerHTML = '';
         const team = a.team(this.teamId);
         const picked = this.picked.get(team.id);
-        this.ok.disabled = this.mode === 'sub' && !picked.none && picked.out.size !== picked.into.size;
+        const on = this.mode === 'sub' ? a.onCourt(team.id, this.time) : [];
+        this.ok.disabled = this.mode === 'sub' && on.length > 0 && !picked.none && picked.out.size !== picked.into.size;
         if (this.mode === 'sub') {
-            const on = a.onCourt(team.id, this.time);
             const rows = [
                 this.row('Out', team, team.players.filter(p => on.includes(p.number)), picked.out, 'out'),
                 this.row('In', team, team.players.filter(p => !on.includes(p.number)), picked.into, 'in')
@@ -111,11 +114,21 @@ class AnalysisPicker {
             rows[0].appendChild(this.noneButton('out', 'Nobody goes out'));
             rows[1].appendChild(this.noneButton('into', 'Nobody comes in'));
             this.body.append(...rows);
-            const side = (text, kind, key) => {
-                if (picked.none === key) return [`${text} None`];
-                return picked[key].size ? [text, ...[...picked[key]].map(n => this.circled(team, n, kind))] : [];
+            const label = (text, cls = '') => {
+                const span = document.createElement('span');
+                if (cls) span.className = cls;
+                span.textContent = text;
+                return span;
             };
-            const all = [...side('Out:', 'out', 'out'), ...side('In:', 'in', 'into')];
+            const side = (text, kind, key) => {
+                if (picked.none === key) return [label(`${text} None`)];
+                return picked[key].size ? [label(text), ...[...picked[key]].map(n => this.circled(team, n, kind))] : [];
+            };
+            const sides = [side('Out:', 'out', 'out'), side('In:', 'in', 'into')].filter(s => s.length);
+            const all = sides.flatMap((s, i) => {
+                if (i && s[0]) s[0].classList.add('analysis-picker-side-sep');
+                return i ? [' ', ...s] : s;
+            });
             this.info.replaceChildren(...(all.length ? all : ['Nobody picked yet.']));
             if (this.ok.disabled) {
                 const why = document.createElement('div');
@@ -128,16 +141,12 @@ class AnalysisPicker {
                 this.body.appendChild(this.choiceRow('where', [['involved', 'Involved'], ['court', 'On the court']]));
                 this.body.appendChild(this.choiceRow('match', [['one', 'One of'], ['all', 'All of']]));
             }
-            const label = { lineup: 'On court', involved: 'Involved', filter: 'Players' }[this.mode];
+            const label = { involved: 'Involved', filter: 'Players' }[this.mode];
             this.body.appendChild(this.row(label, team, team.players, picked, 'pick'));
-            if (this.mode === 'lineup') {
-                this.info.textContent = `${picked.size} on the court.`;
-            } else {
-                const all = [...this.picked.entries()].flatMap(([id, set]) => [...set].map(n => this.circled(a.team(id), n, 'pick')));
-                // Filter: "or" / "and" between the players
-                const join = this.mode === 'filter' ? [{ one: 'or', all: 'and' }[this.match]] : [];
-                this.info.replaceChildren(...(all.length ? all.flatMap((player, i) => (i ? [...join, player] : [player])) : ['Nobody picked yet.']));
-            }
+            const all = [...this.picked.entries()].flatMap(([id, set]) => [...set].map(n => this.circled(a.team(id), n, 'pick')));
+            // Filter: "or" / "and" between the players
+            const join = this.mode === 'filter' ? [{ one: 'or', all: 'and' }[this.match]] : [];
+            this.info.replaceChildren(...(all.length ? all.flatMap((player, i) => (i ? [...join, player] : [player])) : ['Nobody picked yet.']));
         }
     }
 
@@ -295,7 +304,6 @@ class AnalysisPicker {
             const picked = this.picked.get(this.teamId);
             return resolve({ teamId: this.teamId, out: [...picked.out], into: [...picked.into] });
         }
-        if (this.mode === 'lineup') return resolve({ teamId: this.teamId, players: [...this.picked.get(this.teamId)] });
         const players = [...this.picked.entries()].flatMap(([id, set]) => [...set].map(n => `${id}:${n}`));
         return resolve(this.mode === 'filter' ? { players, where: this.where, match: this.match } : { players });
     }

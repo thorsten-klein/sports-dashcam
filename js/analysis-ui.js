@@ -42,8 +42,7 @@ class AnalysisUI {
         ['faster', '+', 'Speed 0.1× faster (up to 3×)'],
         ['slower', '-', 'Speed 0.1× slower (down to 0.5×)'],
         ['help', '?', 'All keys (this list)'],
-        ['change', 's', 'Change: players out and in'],
-        ['lineup', 'c', 'Lineup from now (with Shift: from the start)'],
+        ['substitution', 's', 'Substitution: players out and in'],
         ['involved', 'p', 'Players involved in the selected event'],
         ['note', 'n', 'Note on the selected event'],
         ['move', 'm', 'Move the selected event to the current time'],
@@ -85,7 +84,9 @@ class AnalysisUI {
     }
 
     init() {
-        Analysis.addHighlight(Object.values(AnalysisUI.commandKeys()));
+        const commandKeyValues = Object.values(AnalysisUI.commandKeys());
+        Analysis.addHighlight(commandKeyValues);
+        Analysis.replaceStandard(commandKeyValues);
         const $ = (id) => document.getElementById(id);
         this.lanes = $('analysisLanesContent');
         this.lanesScroll = $('analysisLanesScroll');
@@ -100,9 +101,6 @@ class AnalysisUI {
             localStorage.setItem(AnalysisUI.PANEL_HIDDEN_KEY, show ? '0' : '1');
             this.showPanel(show);
         };
-        $('analysisPanelToggle').addEventListener('click', () => {
-            setPanel(this.editor.main.classList.contains('panel-closed'));
-        });
         this.pinPanel(localStorage.getItem(AnalysisUI.PANEL_UNPINNED_KEY) !== '1');
         $('analysisPanelPin').addEventListener('click', () => {
             const pin = this.editor.main.classList.contains('panel-unpinned');
@@ -116,7 +114,7 @@ class AnalysisUI {
         document.addEventListener('pointerdown', (e) => {
             if (!this.editor.main.classList.contains('panel-unpinned') || !$('analysisPanelPin').offsetWidth) return;
             if (!$('analysisPanelDraw').classList.contains('hidden')) return;
-            const inside = '#analysisPanel, #analysisPanelResizer, #analysisPanelToggle, #analysisOpeners, .dialog-overlay, .toast, .context-menu';
+            const inside = '#analysisPanel, #analysisPanelResizer, #analysisOpeners, .dialog-overlay, .toast, .context-menu';
             if (!e.target.closest(inside)) setPanel(false);
         }, true);
         // The tabs of the sidebar, and the buttons on the video that open it
@@ -188,13 +186,55 @@ class AnalysisUI {
         });
         $('analysisSlower').addEventListener('click', () => this.changeSpeed(-0.1));
         $('analysisFaster').addEventListener('click', () => this.changeSpeed(0.1));
+        $('analysisRateMore').addEventListener('click', (e) => {
+            const box = e.currentTarget.getBoundingClientRect();
+            const freezesOn = this.editor.freezesOn;
+            const loopOn = document.getElementById('editorLoop').getAttribute('aria-pressed') === 'true';
+            const speedRow = document.createElement('div');
+            speedRow.className = 'context-menu-speed';
+            const label = document.createElement('span');
+            label.className = 'analysis-speed-text';
+            const val = document.createElement('span');
+            val.className = 'context-menu-speed-value';
+            const syncSpeed = () => { val.textContent = `${Number(this.editor.speed.value).toFixed(1)}×`; };
+            syncSpeed();
+            label.innerHTML = '<span class="analysis-control-label">Speed:</span> ';
+            label.append(val);
+            const stepBtn = (text, delta, title) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'analysis-tool';
+                btn.textContent = text;
+                btn.title = title;
+                btn.addEventListener('click', () => {
+                    this.changeSpeed(delta);
+                    syncSpeed();
+                });
+                return btn;
+            };
+            speedRow.append(stepBtn('−', -0.1, 'Slower (−)'), label, stepBtn('+', 0.1, 'Faster (+)'));
+            ContextMenu.open([
+                { icon: 'pause_presentation', text: `Freeze moments: ${freezesOn ? 'On' : 'Off'}`, run: () => document.getElementById('editorFreezes').click() },
+                { icon: 'repeat', text: `Loop: ${loopOn ? 'On' : 'Off'}`, run: () => document.getElementById('editorLoop').click() },
+                speedRow
+            ], box.left, box.bottom + 4);
+        });
         $('analysisHelpBtn').addEventListener('click', () => this.openHelp());
+        this.listFilterMode = 'basic'; // 'basic': chips in the List tab; 'extended': the Filter modal
+        this.listFiltersFolded = false;
+        this.filterSnapshot = null; // saved before editing in the Filter modal so Close reverts
+        $('analysisFilterBasic').addEventListener('click', () => this.setListFilterMode('basic'));
+        $('analysisFilterFold').addEventListener('click', () => {
+            this.listFiltersFolded = !this.listFiltersFolded;
+            this.panelListKey = null;
+            this.renderPanelList();
+        });
         $('analysisFilterBtn').addEventListener('click', () => this.openFilter());
-        this.exportFrom = null; // Filter & Export: null: the filter; else only these: { name, ids }
+        this.exportFrom = null; // Filter / Export dialog: null: Extended Filter; else export only these: { name, ids }
         const ids = (scenes) => scenes.map(s => s.event.id);
-        $('analysisListExport').addEventListener('click', () => this.openFilter({ name: 'List', ids: ids(this.jumpScenes(this.shownTab())) }));
+        $('analysisListExport').addEventListener('click', () => this.openFilter({ name: 'List', ids: ids(this.listScenes(this.shownTab())) }));
         $('analysisCollectionExport').addEventListener('click', () => this.openFilter({ name: this.currentCollection().name, ids: ids(this.collected()) }));
-        $('analysisPlayBtn').addEventListener('click', () => this.togglePlaylist());
+        $('analysisPlayBtn').addEventListener('click', () => this.togglePlaylist(this.listScenes(this.shownTab())));
         $('analysisStatsBtn').addEventListener('click', () => this.openStats());
         $('analysisSaveBtn').addEventListener('click', () => this.saveFile());
         this.joinBtn.addEventListener('click', () => this.joinParts());
@@ -228,10 +268,7 @@ class AnalysisUI {
         this.savedFilters = $('analysisSavedFilters');
         $('analysisFilterClose').addEventListener('click', () => this.closeDialog(this.filterDialog));
         $('analysisFilterCancel').addEventListener('click', () => this.closeDialog(this.filterDialog));
-        $('analysisFilterPlay').addEventListener('click', () => {
-            this.closeDialog(this.filterDialog);
-            this.startPlaylist(this.toExport());
-        });
+        $('analysisFilterApply').addEventListener('click', () => this.applyFilter());
         $('analysisExportBtn').addEventListener('click', () => this.exportScenes());
         $('analysisSaveFilter').addEventListener('click', () => this.saveFilter());
         $('analysisDeleteFilter').addEventListener('click', () => this.deleteFilter());
@@ -323,6 +360,10 @@ class AnalysisUI {
     }
 
     closeDialog(dialog) {
+        if (dialog === this.filterDialog && this.filterSnapshot) {
+            this.analysis.filter = this.filterSnapshot;
+            this.filterSnapshot = null;
+        }
         dialog.classList.remove('active');
     }
 
@@ -361,12 +402,15 @@ class AnalysisUI {
 
     /** Change the analysis: `fn` changes it; undo can go back. Returns what fn returns. */
     change(fn) {
+        const beforeWrongPhases = this.analysis.wrongPhases().map(e => e.id);
         this.undoStack.push(JSON.stringify(this.analysis.toJSON()));
         if (this.undoStack.length > AnalysisUI.MAX_UNDO) this.undoStack.shift();
         this.redoStack = [];
         const result = fn(this.analysis);
         this.step('events');
         this.changed();
+        const wrong = this.analysis.wrongPhases().filter(e => !beforeWrongPhases.includes(e.id));
+        if (wrong.length) this.app.showToast(`Same phase as the previous one at ${wrong.map(e => EditorUI.clock(e.time)).join(', ')} — can be dropped.`);
         return result;
     }
 
@@ -636,13 +680,16 @@ class AnalysisUI {
 
     renderLanes() {
         const a = this.analysis;
-        const key = JSON.stringify([this.editor.totalTime(), a.toJSON(), this.selected]);
+        const { drawing } = this.editor;
+        const freezes = drawing.freezes.map(f => [f.time, drawing.freezeDuration(f), Boolean(f.off), drawing.visible(f.time).length]);
+        const key = JSON.stringify([this.editor.totalTime(), this.editor.freezesOn, freezes, a.toJSON(), this.selected]);
         if (key !== this.lanesKey) {
             this.lanesKey = key;
             this.lanes.innerHTML = '';
             const scenes = a.scenes(this.editor.player.duration);
+            if (drawing.freezes.length) this.lanes.appendChild(this.renderDrawingsLane());
             a.groups.forEach(group => this.lanes.appendChild(this.renderLane(group, scenes)));
-            if (a.lineups.length) this.lanes.appendChild(this.renderChangesLane());
+            if (a.lineups.length) this.lanes.appendChild(this.renderSubstitutionsLane());
             this.playhead = document.createElement('div');
             this.playhead.className = 'analysis-playhead';
             this.lanes.appendChild(this.playhead);
@@ -745,7 +792,7 @@ class AnalysisUI {
                 second = false;
                 e.stopPropagation(); // the first click selected it
                 open();
-            } else if (e.target.closest('[data-event], .analysis-change, .editor-marker')) {
+            } else if (e.target.closest('[data-event], .analysis-substitution, .analysis-drawing, .editor-marker')) {
                 first = { at: e.timeStamp, x: e.clientX, y: e.clientY };
             }
         }, true);
@@ -771,8 +818,9 @@ class AnalysisUI {
         handle.addEventListener('pointermove', (e) => {
             if (!dragging) return;
             const box = main.getBoundingClientRect();
-            const max = Math.max(AnalysisUI.PANEL_MIN, box.width - AnalysisUI.VIDEO_MIN);
-            const width = Math.round(Math.min(max, Math.max(AnalysisUI.PANEL_MIN, box.right - e.clientX)));
+            const panelRight = document.getElementById('analysisPanel').getBoundingClientRect().right;
+            const max = Math.max(AnalysisUI.PANEL_MIN, panelRight - box.left - AnalysisUI.VIDEO_MIN);
+            const width = Math.round(Math.min(max, Math.max(AnalysisUI.PANEL_MIN, panelRight - e.clientX)));
             set(width);
             localStorage.setItem(AnalysisUI.PANEL_KEY, width);
         });
@@ -798,9 +846,6 @@ class AnalysisUI {
     /** Show or hide the sidebar. Its keys work in both cases. */
     showPanel(show) {
         this.editor.main.classList.toggle('panel-closed', !show);
-        const button = document.getElementById('analysisPanelToggle');
-        button.setAttribute('aria-expanded', String(show));
-        button.title = show ? 'Hide the sidebar' : 'Show the sidebar';
     }
 
     /** Pinned: the sidebar is next to the video. Not pinned: it lies over the video. */
@@ -872,6 +917,21 @@ class AnalysisUI {
         [stage, stage.parentElement, panel].forEach(element => observer.observe(element));
     }
 
+    /** Switch between Basic Filter (chips in the List tab) and Extended Filter (modal). */
+    setListFilterMode(mode) {
+        this.listFilterMode = mode;
+        this.panelListKey = null;
+        this.renderPanelList();
+    }
+
+    /** The scenes shown in the List tab for `tab` (Basic Filter or Extended Filter). */
+    listScenes(tab = this.shownTab()) {
+        if (this.listFilterMode === 'extended') {
+            return this.matching().filter(s => tab === 'all' || s.group.id === tab);
+        }
+        return this.jumpScenes(tab);
+    }
+
     /**
      * The List tab of the sidebar: tabs, filters and rows like "Jump to",
      * each row with a menu. Only when something changed. A click goes there.
@@ -881,30 +941,53 @@ class AnalysisUI {
         this.checkJumpPlayers();
         const { player, drawing } = this.editor;
         const tab = this.shownTab();
+        const extended = this.listFilterMode === 'extended';
         const freezes = tab === 'all' || tab === 'freeze' ? this.editor.shownFreezes() : [];
         const key = JSON.stringify([
-            player.duration, this.analysis.toJSON(), this.selected, this.defaults(), tab, [...this.jumpTypes], this.jumpWho,
+            player.duration, this.analysis.toJSON(), this.selected, this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], this.jumpWho,
             drawing.freezes.length, freezes.map(f => [f, drawing.visible(f.time).length, this.editor.shownStart(f), this.editor.atFreeze(f)])
         ]);
         if (key === this.panelListKey) return;
         this.panelListKey = key;
         this.renderJumpTabs(this.listTabs, tab);
-        this.listFilters.replaceChildren(...this.jumpLines(tab));
+        document.getElementById('analysisFilterBasic').classList.toggle('active', !extended);
+        document.getElementById('analysisFilterBtn').classList.toggle('active', extended);
+        const foldBtn = document.getElementById('analysisFilterFold');
+        foldBtn.classList.toggle('hidden', extended);
+        foldBtn.setAttribute('aria-expanded', String(!this.listFiltersFolded));
+        foldBtn.title = this.listFiltersFolded ? 'Expand basic filters' : 'Fold basic filters';
+        foldBtn.querySelector('.material-icons').textContent = this.listFiltersFolded ? 'expand_more' : 'expand_less';
+        const showBasic = !extended && !this.listFiltersFolded;
+        this.listFilters.classList.toggle('hidden', !showBasic);
+        if (showBasic) this.listFilters.replaceChildren(...this.jumpLines(tab));
         const rows = [];
         if (tab !== 'freeze') {
-            rows.push(...this.jumpRows(tab, scene => {
-                const row = this.jumpRow(scene, tab);
-                row.classList.toggle('current', scene.event.id === this.selectedId());
-                return this.listItem(scene, row);
-            }, lineup => this.changeItem(lineup)));
+            if (extended) {
+                const scenes = this.listScenes(tab);
+                rows.push(...(scenes.length ? scenes.map(scene => {
+                    const row = this.jumpRow(scene, tab);
+                    row.classList.toggle('current', scene.event.id === this.selectedId());
+                    return this.listItem(scene, row);
+                }) : [this.hint('No scene matches the filter.')]));
+            } else {
+                rows.push(...this.jumpRows(tab, scene => {
+                    const row = this.jumpRow(scene, tab);
+                    row.classList.toggle('current', scene.event.id === this.selectedId());
+                    return this.listItem(scene, row);
+                }, lineup => this.substitutionItem(lineup)));
+            }
         }
         if (tab === 'all') rows.push(this.freezeTitle());
         if (tab === 'all' || tab === 'freeze') {
             rows.push(...freezes.map(f => this.editor.freezeRow(f)));
             if (freezes.length === 0) rows.push(this.hint(this.editor.freezeHint()));
         }
+        const scroll = this.listRows.scrollTop;
         this.listRows.replaceChildren(...rows);
-        document.getElementById('analysisListExport').disabled = this.jumpScenes(tab).length === 0; // e.g. only freeze moments
+        this.listRows.scrollTop = scroll;
+        const noScenes = this.listScenes(tab).length === 0; // e.g. only freeze moments
+        document.getElementById('analysisListExport').disabled = noScenes;
+        document.getElementById('analysisPlayBtn').disabled = noScenes;
         // Without titles and hints
         const count = this.listRows.querySelectorAll('.analysis-list-item, .editor-freeze').length;
         document.getElementById('analysisListCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
@@ -922,7 +1005,11 @@ class AnalysisUI {
             { icon: 'edit', text: 'Rename', run: () => this.rename(id) },
             { icon: 'tune', text: 'Adjust', run: () => this.adjust.open({ eventId: id }) },
             { icon: 'playlist_add', text: 'Add to Collection', run: () => this.openCollect(id) },
-            ...more
+            ...more,
+            { icon: 'delete', text: 'Delete', run: () => {
+                if (this.selectedId() === id) this.selected = null;
+                this.change(a => a.removeEvent(id));
+            } }
         ]);
     }
 
@@ -1099,31 +1186,90 @@ class AnalysisUI {
         this.change(a => a.updateEvent(eventId, { name: name.trim() === type.name ? '' : name }));
     }
 
-    /** A row for an event or a phase: the name of its bar, its time and text. A tap goes there. */
+    /** A row for an event or a phase: time, title, team, bar badge, plus optional players and note. A tap goes there. */
     sceneRow(scene) {
-        const { title, note } = this.label(scene);
-        return this.jumpButton(scene.group.name, scene.type.color,
-            `${EditorUI.clock(scene.start)}  ${title}${note ? ` — ${note}` : ''}`, { eventId: scene.event.id });
+        const a = this.analysis;
+        const own = scene.team ? `${scene.team.id}:` : null;
+        const players = scene.involved.map(k => a.playerLabel(k, a.teams.length > 1 && !k.startsWith(own))).join(', ');
+        const row = this.jumpButton({
+            barName: scene.group.name,
+            color: scene.type.color,
+            time: EditorUI.clock(scene.start),
+            title: scene.event.name || scene.type.name,
+            team: scene.team?.name || '',
+            players,
+            note: scene.event.note || '',
+            selected: { eventId: scene.event.id }
+        });
+        if (scene.group.kind !== 'phase') this.appendTags(row, this.phasesAt(scene.start));
+        if (a.isDuplicatePhase(scene.event)) row.append(this.warningBox('Same phase as the previous one — can be dropped.'));
+        return row;
     }
 
-    /** A row: the name of a bar and a text. A tap selects `selected` and goes there. */
-    jumpButton(barName, color, text, selected) {
+    /** A structured row: header (time, title, team, bar) + optional players and note. A tap selects `selected` and goes there. */
+    jumpButton({ barName, color, time, title, team = '', players = '', note = '', selected }) {
         const row = document.createElement('button');
         row.type = 'button';
         row.className = 'analysis-result';
         row.style.setProperty('--type-color', color);
-        row.textContent = text;
+
+        const head = document.createElement('span');
+        head.className = 'analysis-result-head';
+
+        const timeEl = document.createElement('span');
+        timeEl.className = 'analysis-list-time';
+        timeEl.textContent = time;
+
+        const titleEl = document.createElement('span');
+        titleEl.className = 'analysis-list-title';
+        titleEl.textContent = title;
+
+        head.append(timeEl, titleEl);
+
+        if (team) {
+            const teamEl = document.createElement('span');
+            teamEl.className = 'analysis-list-team';
+            teamEl.textContent = team;
+            head.append(teamEl);
+        }
+
         const bar = document.createElement('span');
         bar.className = 'analysis-list-bar';
         bar.textContent = barName;
         bar.title = barName; // a long one is cut
-        row.prepend(bar);
+        head.append(bar);
+
+        row.append(head);
+
+        if (players) {
+            const playersEl = document.createElement('span');
+            playersEl.className = 'analysis-list-players';
+            playersEl.textContent = players;
+            row.append(playersEl);
+        }
+
+        if (note) {
+            const noteEl = document.createElement('span');
+            noteEl.className = 'analysis-list-note';
+            noteEl.textContent = note;
+            row.append(noteEl);
+        }
+
         row.title = 'Go there';
         row.addEventListener('click', () => {
             this.editor.closeJump();
             this.select(selected, true);
         });
         return row;
+    }
+
+    /** Append a row of tags (phases or player changes) to a jumpButton row. */
+    appendTags(row, tags) {
+        if (!tags.length) return;
+        const box = document.createElement('span');
+        box.className = 'analysis-list-tags';
+        box.append(...tags);
+        row.append(box);
     }
 
     /** The bar names stay at the left of the view. */
@@ -1162,18 +1308,26 @@ class AnalysisUI {
         lane.dataset.group = group.id;
         lane.innerHTML = '<span class="analysis-lane-label"></span><div class="analysis-lane-track"></div>';
         lane.querySelector('.analysis-lane-label').textContent = group.name;
+        if (group.kind === 'phase' && a.wrongPhases(group.id).length) {
+            const warn = document.createElement('span');
+            warn.className = 'analysis-warn';
+            warn.textContent = '!';
+            lane.querySelector('.analysis-lane-label').append(warn);
+        }
         const track = lane.querySelector('.analysis-lane-track');
         scenes.filter(s => s.group.id === group.id).forEach(scene => {
             const event = scene.event;
             const phase = group.kind === 'phase';
+            const duplicate = phase && a.isDuplicatePhase(event);
             const when = phase ? `${EditorUI.clock(scene.start)} to ${EditorUI.clock(scene.end)}` : EditorUI.clock(scene.start);
             const mark = this.mark(phase ? 'analysis-phase' : 'analysis-moment', scene.start,
-                `${this.label(scene).title}: ${when}${event.note ? `\n${event.note}` : ''}`,
+                [`${this.label(scene).title}: ${when}`, event.note, duplicate ? 'Same phase as the previous one — can be dropped.' : ''].filter(Boolean).join('\n'),
                 this.selectedId() === event.id, () => this.select({ eventId: event.id }, true));
             mark.dataset.event = event.id;
             mark.style.setProperty('--type-color', scene.type.color);
             mark.style.setProperty('--team-color', scene.team ? scene.team.color : 'transparent');
             mark.classList.toggle('has-note', event.note !== '');
+            mark.classList.toggle('wrong', duplicate);
             if (phase) {
                 mark.style.width = `${this.percent(scene.end) - this.percent(scene.start)}%`;
                 mark.style.setProperty('--start', this.percent(scene.start) / 100); // CSS: keeps the name in view
@@ -1191,14 +1345,14 @@ class AnalysisUI {
         return lane;
     }
 
-    /** A bar with a tick for each change of who is on the court. */
-    renderChangesLane() {
+    /** A bar with a tick for each substitution (who is on the court). */
+    renderSubstitutionsLane() {
         const a = this.analysis;
         const lane = document.createElement('div');
-        lane.className = 'analysis-lane analysis-changes';
+        lane.className = 'analysis-lane analysis-substitutions';
         lane.innerHTML = '<span class="analysis-lane-label">On court</span><div class="analysis-lane-track"></div>';
         // One does not fit: a yellow "!" at the name of the bar
-        if (a.wrongChanges().length) {
+        if (a.wrongSubstitutions().length) {
             const warn = document.createElement('span');
             warn.className = 'analysis-warn';
             warn.textContent = '!';
@@ -1208,11 +1362,41 @@ class AnalysisUI {
         a.lineups.forEach(lineup => {
             const team = a.team(lineup.teamId);
             const isSelected = this.selected !== null && this.selected.teamId === lineup.teamId && this.selected.time === lineup.time;
-            const mark = this.mark('analysis-change', lineup.time,
+            const mark = this.mark('analysis-substitution', lineup.time,
                 [`${team.name} at ${EditorUI.clock(lineup.time)}: ${this.players(team.id, lineup.players)}`, this.wrongText(lineup)].filter(Boolean).join('\n'),
                 isSelected, () => this.select({ teamId: lineup.teamId, time: lineup.time }, true));
             mark.style.setProperty('--team-color', team.color);
             mark.classList.toggle('wrong', Boolean(lineup.wrong));
+            track.appendChild(mark);
+        });
+        return lane;
+    }
+
+    /** A bar with a mark for each freeze moment / drawing. */
+    renderDrawingsLane() {
+        const { drawing } = this.editor;
+        const duration = this.editor.totalTime();
+        const lane = document.createElement('div');
+        lane.className = 'analysis-lane analysis-drawings';
+        lane.innerHTML = '<span class="analysis-lane-label">Drawings</span><div class="analysis-lane-track"></div>';
+        const track = lane.querySelector('.analysis-lane-track');
+        if (!duration) return lane;
+        drawing.freezes.forEach(freeze => {
+            const off = !this.editor.freezesOn || Boolean(freeze.off);
+            const dur = drawing.freezeDuration(freeze);
+            const drawings = drawing.visible(freeze.time).length;
+            const mark = document.createElement('button');
+            mark.type = 'button';
+            mark.className = 'analysis-drawing';
+            mark.style.left = `${(this.editor.shownStart(freeze) / duration) * 100}%`;
+            mark.style.width = !off ? `${(dur / duration) * 100}%` : '0';
+            mark.classList.toggle('off', off);
+            mark.classList.toggle('selected', this.selectedFreeze() === freeze);
+            mark.title = `Freeze at ${EditorUI.clock(this.editor.shownStart(freeze))} for ${dur}s (${drawings} drawing${drawings === 1 ? '' : 's'})${off ? ' (off)' : ''}`;
+            mark.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.editor.openFreeze(freeze);
+            });
             track.appendChild(mark);
         });
         return lane;
@@ -1350,15 +1534,14 @@ class AnalysisUI {
             });
             this.court.appendChild(row);
         });
-        // One Change and one Lineup for all teams: the picker can switch the team
+        // One Substitution button for all teams: the picker can switch the team
         const actions = document.createElement('div');
         actions.className = 'analysis-court-actions';
-        actions.appendChild(this.smallButton('swap_horiz', 'Change', 'analysis-sub-btn', () => this.substitution(), AnalysisUI.keyOf('change')));
-        actions.appendChild(this.smallButton('groups', 'Lineup', 'analysis-lineup-btn', () => this.lineup(), AnalysisUI.keyOf('lineup')));
+        actions.appendChild(this.smallButton('swap_horiz', 'Substitution', 'analysis-sub-btn', () => this.substitution(), AnalysisUI.keyOf('substitution')));
         this.court.appendChild(actions);
     }
 
-    // ── Changes ────────────────────────────────────────────────────────────
+    // ── Substitutions ──────────────────────────────────────────────────────
 
     /** The team that is not the picked one (the first other team), or null. */
     otherTeam() {
@@ -1392,37 +1575,28 @@ class AnalysisUI {
 
     /** A substitution for a team (default: the picked one), at the time the key was pressed. */
     async substitution(teamId = this.currentTeam(), time = this.markTime) {
-        const result = await this.picker.open({ mode: 'sub', title: `Change at ${EditorUI.clock(time)}`, analysis: this.analysis, teamId, time });
+        const result = await this.picker.open({ mode: 'sub', title: `Substitution at ${EditorUI.clock(time)}`, analysis: this.analysis, teamId, time });
         if (!result || (result.out.length === 0 && result.into.length === 0)) return;
         this.changeCourt(result.teamId, time, a => a.substitute(result.teamId, time, result.out, result.into));
         this.selected = { teamId: result.teamId, time };
         this.refresh();
     }
 
-    /** Who is on the court from now (or from the start: `fromStart`). */
-    async lineup(teamId = this.currentTeam(), fromStart = false) {
-        const time = fromStart ? 0 : this.markTime;
-        const title = fromStart ? 'Lineup at the start' : `Lineup from ${EditorUI.clock(time)}`;
-        const result = await this.picker.open({ mode: 'lineup', title, analysis: this.analysis, teamId, time });
-        if (!result) return;
-        this.changeCourt(result.teamId, time, a => a.setOnCourt(result.teamId, time, result.players, true));
-    }
-
     /**
      * Edit who is on the court: `edit(analysis)` changes it at `time`. Later
-     * changes keep who goes out and comes in. One that does not fit any more
+     * substitutions keep who goes out and comes in. One that does not fit any more
      * is marked, and a message tells it. One undo step.
      */
     changeCourt(teamId, time, edit) {
-        const before = this.analysis.wrongChanges().map(l => l.time);
+        const before = this.analysis.wrongSubstitutions().map(l => l.time);
         this.change(a => a.editCourt(teamId, time, () => edit(a)));
-        const wrong = this.analysis.wrongChanges().filter(l => !before.includes(l.time));
-        if (wrong.length) this.app.showToast(`Does not fit any more: the change at ${wrong.map(l => EditorUI.clock(l.time)).join(', ')}`);
+        const wrong = this.analysis.wrongSubstitutions().filter(l => !before.includes(l.time));
+        if (wrong.length) this.app.showToast(`Does not fit any more: the substitution at ${wrong.map(l => EditorUI.clock(l.time)).join(', ')}`);
     }
 
-    /** What does not fit in a change: "#3 goes out, but is not on the court." Empty: all fits. */
+    /** What does not fit in a substitution: "#3 goes out, but is not on the court." Empty: all fits. */
     wrongText(lineup) {
-        const { wrong } = this.analysis.changeOf(lineup);
+        const { wrong } = this.analysis.substitutionOf(lineup);
         const name = (n) => this.players(lineup.teamId, [n]);
         return [
             ...wrong.out.map(n => `${name(n)} goes out, but is not on the court.`),
@@ -1430,36 +1604,31 @@ class AnalysisUI {
         ].join(' ');
     }
 
-    /** Delete a change. */
+    /** Delete a substitution. */
     deleteLineup({ teamId, time }) {
         this.changeCourt(teamId, time, a => a.removeLineup(a.lineupAt(teamId, time)));
     }
 
-    /** Edit the selected change: who goes out and who comes in. The first lineup: who is on the court. */
+    /** Edit the selected substitution: who goes out and who comes in. */
     async editLineup() {
         const { teamId, time, players, full, wrong } = this.selectedLineup();
         const before = this.analysis.playersBefore({ teamId, time });
-        const options = { analysis: this.analysis, teamId, onlyTeam: true };
-        let next;
-        if (before.length) {
-            const out = before.filter(p => !players.includes(p));
-            const into = players.filter(p => !before.includes(p));
-            // Only out or only in: "None" was picked. Not if it does not fit: that is to correct
-            const none = wrong || out.length === into.length ? null : { [out.length]: 'out', [into.length]: 'into' }[0];
-            const result = await this.picker.open({
-                ...options,
-                mode: 'sub',
-                title: `Change at ${EditorUI.clock(time)}`,
-                time: time - Analysis.SAME_TIME / 2,
-                out,
-                into,
-                none
-            });
-            next = result && [...before.filter(p => !result.out.includes(p)), ...result.into];
-        } else {
-            const result = await this.picker.open({ ...options, mode: 'lineup', title: `Lineup from ${EditorUI.clock(time)}`, time });
-            next = result && result.players;
-        }
+        const out = before.filter(p => !players.includes(p));
+        const into = players.filter(p => !before.includes(p));
+        // Only out or only in: "None" was picked. Not if it does not fit: that is to correct
+        const none = !before.length ? 'out' : (wrong || out.length === into.length ? null : { [out.length]: 'out', [into.length]: 'into' }[0]);
+        const result = await this.picker.open({
+            analysis: this.analysis,
+            teamId,
+            onlyTeam: true,
+            mode: 'sub',
+            title: `Substitution at ${EditorUI.clock(time)}`,
+            time: time - Analysis.SAME_TIME / 2,
+            out,
+            into,
+            none
+        });
+        const next = result && [...before.filter(p => !result.out.includes(p)), ...result.into];
         if (next) this.changeCourt(teamId, time, a => a.setOnCourt(teamId, time, next, full));
     }
 
@@ -1546,8 +1715,7 @@ class AnalysisUI {
             faster: () => this.changeSpeed(0.1),
             slower: () => this.changeSpeed(-0.1),
             help: () => this.openHelp(),
-            change: () => this.substitution(),
-            lineup: () => this.lineup(this.currentTeam(), e.shiftKey),
+            substitution: () => this.substitution(),
             involved: () => this.pickInvolved(),
             note: () => this.editNote(),
             move: () => this.moveSelected(),
@@ -1622,19 +1790,19 @@ class AnalysisUI {
         if (event) this.select({ eventId: event.id }, true);
     }
 
-    /** A line of a change: "Out" or "In" (or "Before:" / "After:": all on the court), and its players. Each one: the number in the team color, the name, and a line around it. CSS: out red, in green. */
-    changedPlayers(kind, title, teamId, numbers) {
+    /** A line of a substitution: "Out" or "In" (or "Before:" / "After:": all on the court), and its players. Each one: the number in the team color, the name, and a line around it. CSS: out red, in green. */
+    substitutedPlayers(kind, title, teamId, numbers) {
         const line = document.createElement('div');
-        line.className = 'analysis-changed';
+        line.className = 'analysis-substituted';
         line.dataset.kind = kind;
         const name = document.createElement('span');
-        name.className = 'analysis-changed-name';
+        name.className = 'analysis-substituted-name';
         name.textContent = title;
         line.style.setProperty('--team-color', this.analysis.team(teamId).color);
         line.appendChild(name);
         numbers.forEach(n => {
             const player = document.createElement('span');
-            player.className = 'analysis-changed-player';
+            player.className = 'analysis-substituted-player';
             const chip = document.createElement('span');
             chip.className = 'analysis-player on';
             chip.textContent = n;
@@ -1686,17 +1854,17 @@ class AnalysisUI {
         const a = this.analysis;
         if (lineup) {
             // Who went out and who came in. The first lineup: who is on the court
-            const { first, out, into } = this.analysis.changeOf(lineup);
+            const { first, out, into } = this.analysis.substitutionOf(lineup);
             const { teamId } = lineup;
             if (lineup.wrong) row.appendChild(this.warning(lineup));
             // All on the court, in the order of the team: easy to compare
-            const all = (kind, title, numbers) => row.appendChild(this.changedPlayers(kind, title, teamId,
+            const all = (kind, title, numbers) => row.appendChild(this.substitutedPlayers(kind, title, teamId,
                 a.team(teamId).players.map(p => p.number).filter(n => numbers.includes(n))));
             if (!first) {
                 all('before', 'Before:', this.analysis.playersBefore(lineup));
-                row.appendChild(this.changedPlayers('out', 'Out', teamId, out));
+                row.appendChild(this.substitutedPlayers('out', 'Out', teamId, out));
             }
-            row.appendChild(this.changedPlayers('in', first ? 'On' : 'In', teamId, into));
+            row.appendChild(this.substitutedPlayers('in', first ? 'On' : 'In', teamId, into));
             if (!first) all('after', 'After:', lineup.players);
             row.appendChild(this.smallButton('edit', 'Edit…', 'analysis-edit', () => this.editLineup()));
             row.appendChild(this.adjustButton());
@@ -1705,6 +1873,7 @@ class AnalysisUI {
         }
         if (!event) return;
         const group = a.groupOf(event);
+        if (a.isDuplicatePhase(event)) row.appendChild(this.warningBox('Same phase as the previous one — can be dropped.'));
         const time = document.createElement('span');
         time.className = 'analysis-selected-time';
         time.textContent = EditorUI.clock(event.time);
@@ -1796,17 +1965,17 @@ class AnalysisUI {
         this.renderPanelList();
     }
 
-    /** The open tab. The Editor has only the freeze moments. Its bar (or the last change) is gone: all. */
+    /** The open tab. The Editor has only the freeze moments. Its bar is gone: all. */
     shownTab() {
         if (!this.studio) return 'freeze';
         const { jumpTab: tab, analysis: a } = this;
-        return tab === 'freeze' || (tab === 'court' && a.lineups.length) || a.group(tab) ? tab : 'all';
+        return tab === 'freeze' || a.group(tab) ? tab : 'all';
     }
 
-    /** The tabs, for the dialog and the sidebar: all, one for each bar (moments first), the changes of players if there are some, freeze moments. */
+    /** The tabs, for the dialog and the sidebar: all, one for each bar (moments first), freeze moments. */
     renderJumpTabs(box, tab) {
         const bars = (phase) => this.analysis.groups.filter(g => (g.kind === 'phase') === phase).map(g => [g.id, g.name]);
-        const tabs = [['all', 'All'], ...bars(false), ...bars(true), ...(this.analysis.lineups.length ? [['court', 'Changes']] : []), ['freeze', 'Freeze Moments']];
+        const tabs = [['all', 'All'], ...bars(false), ...bars(true), ['freeze', 'Freeze Moments']];
         const key = JSON.stringify(tabs);
         // Only new when the bars change: a tab keeps the focus
         if (box.dataset.tabs !== key) {
@@ -1836,13 +2005,12 @@ class AnalysisUI {
 
     /**
      * The bars whose filters are in a tab, phases first. A phase bar: only
-     * itself. A moment bar: all phase bars and itself. Changes: all phase bars. Else: all bars.
+     * itself. A moment bar: all phase bars and itself. Else: all bars.
      */
     jumpBars(tab) {
         const { groups } = this.analysis;
         const own = this.analysis.group(tab);
         const phases = groups.filter(g => g.kind === 'phase');
-        if (tab === 'court') return phases;
         if (!own) return [...phases, ...groups.filter(g => g.kind !== 'phase')];
         return own.kind === 'phase' ? [own] : [...phases, own];
     }
@@ -1853,11 +2021,25 @@ class AnalysisUI {
         return this.analysis.types.filter(t => bars.includes(t.groupId) && this.jumpTypes.has(t.id));
     }
 
-    /** The lines of filters of a tab: one for each bar, and the players. All: one for all phase bars, one for all event bars. */
+    /** Virtual event filter type for Substitution (in the All tab's Events filter line). */
+    substitutionFilterType() {
+        const color = this.analysis.teams[0]?.color || '#0ea5e9';
+        return { id: 'substitution', name: 'Substitution', color };
+    }
+
+    /** Whether the Substitution filter chip is active in `tab`. */
+    isSubstitutionPicked(tab) {
+        return tab === 'all' && this.jumpTypes.has('substitution');
+    }
+
+    /** The lines of filters of a tab: one for each bar, and the players. All: one for all phase bars, one for all event bars (with Substitution). */
     jumpLines(tab) {
         const { types } = this.analysis;
         const lines = tab === 'all'
-            ? [['phase', 'Phases'], ['event', 'Events']].map(([id, name]) => ({ id, name, types: types.filter(t => this.kindOf(t.id) === id) }))
+            ? [
+                { id: 'phase', name: 'Phases', types: types.filter(t => this.kindOf(t.id) === 'phase') },
+                { id: 'event', name: 'Events', types: [...types.filter(t => this.kindOf(t.id) === 'event'), this.substitutionFilterType()] }
+            ]
             : this.jumpBars(tab).map(({ id, name }) => ({ id, name, types: types.filter(t => t.groupId === id) }));
         return [...lines.map(line => this.jumpTypeLine(line)), this.jumpPlayerLine()];
     }
@@ -1982,8 +2164,10 @@ class AnalysisUI {
     jumpPicked(kind, tab) {
         const a = this.analysis;
         const ids = this.jumpTypesIn(tab).map(t => t.id).filter(id => this.kindOf(id) === kind);
+        const sub = kind === 'event' && this.isSubstitutionPicked(tab);
         const involved = kind === 'event' && this.jumpWho?.where === 'involved';
-        if (ids.length === 0 && !involved) return null;
+        if (ids.length === 0 && !sub && !involved) return null;
+        if (ids.length === 0 && sub) return [];
         return a.scenes(this.editor.player.duration, this.defaults())
             .filter(s => ids.length === 0 || ids.includes(s.type.id))
             .filter(s => kind === 'phase' || this.jumpFits(s));
@@ -1991,14 +2175,15 @@ class AnalysisUI {
 
     /**
      * Do the filters show this scene? Its own kind: one of the picked types.
-     * The other kind: an event in a picked phase, a phase with a picked event.
+     * The other kind: an event in a picked phase, a phase with a picked event or substitution.
      */
-    jumpShows(scene, events, phases) {
+    jumpShows(scene, events, phases, substitutions = null) {
         if (this.jumpWho?.where === 'court' && !this.jumpFits(scene)) return false;
         const same = (s) => s.event.id === scene.event.id;
         const within = (event, phase) => event.start >= phase.start && event.start < phase.end;
         if (this.kindOf(scene.type.id) === 'phase') {
-            return (!phases || phases.some(same)) && (!events || events.some(e => within(e, scene)));
+            const hasEvent = !events || events.some(e => within(e, scene)) || (substitutions && substitutions.some(l => l.time >= scene.start && l.time < scene.end));
+            return (!phases || phases.some(same)) && hasEvent;
         }
         return (!events || events.some(same)) && (!phases || phases.some(p => within(scene, p)));
     }
@@ -2017,82 +2202,135 @@ class AnalysisUI {
             && (!phases || phases.some(s => time >= s.start && time <= s.end));
     }
 
-    /** The phase of each phase bar at `time`, as small labels: "Defense · Team A". */
-    phasesAt(time) {
+    /** Small coloured tag pill for list rows and freeze moments. */
+    tagPill(text, color) {
+        const label = document.createElement('span');
+        label.className = 'analysis-jump-phase';
+        label.style.setProperty('--phase-color', color);
+        label.textContent = text;
+        return label;
+    }
+
+    /** Unique tag pills for `{ text, color, team }` entries, showing each team at most once as its own tag. */
+    buildTags(entries) {
+        const seen = new Set();
+        const tags = [];
+        const add = (text, color) => {
+            if (!text || seen.has(text)) return;
+            seen.add(text);
+            tags.push(this.tagPill(text, color));
+        };
+        for (const e of entries) add(e.text, e.color);
+        for (const e of entries) if (e.team) add(e.team.name, e.team.color);
+        return tags;
+    }
+
+    /** Active phase entries at `time`. */
+    phaseEntriesAt(time) {
         const a = this.analysis;
-        return a.groups.filter(g => g.kind === 'phase').map(g => a.phaseAt(g.id, time)).filter(Boolean).map(phase => {
-            const type = a.type(phase.typeId);
-            const label = document.createElement('span');
-            label.className = 'analysis-jump-phase';
-            label.style.setProperty('--phase-color', type.color);
-            label.textContent = [phase.name || type.name, a.team(phase.teamId)?.name].filter(Boolean).join(' · ');
-            return label;
-        });
+        if (!a) return [];
+        return a.groups.filter(g => g.kind === 'phase')
+            .map(g => a.phaseAt(g.id, time)).filter(Boolean)
+            .map(phase => {
+                const type = a.type(phase.typeId);
+                return { text: phase.name || type.name, color: type.color, team: a.team(phase.teamId) };
+            });
+    }
+
+    /** Labels of the phases running at `time`, with each team shown once as its own tag. */
+    phasesAt(time) {
+        return this.buildTags(this.phaseEntriesAt(time));
+    }
+
+    /** Tags (phases and nearby events) that apply to a freeze moment at `time`, each tag and team shown at most once. */
+    freezeTags(time) {
+        const a = this.analysis;
+        if (!a || !this.editor.player) return [];
+        const events = a.scenes(this.editor.player.duration, this.defaults())
+            .filter(s => s.group.kind !== 'phase' && time >= s.from && time <= s.to)
+            .map(s => ({ text: s.event.name || s.type.name, color: s.type.color, team: s.team }));
+        return this.buildTags([...this.phaseEntriesAt(time), ...events]);
     }
 
     /** The events and phases of a tab that the filters show. */
     jumpScenes(tab) {
         const events = this.jumpPicked('event', tab);
         const phases = this.jumpPicked('phase', tab);
-        return this.analysis.scenes(this.editor.player.duration)
+        const substitutions = this.isSubstitutionPicked(tab) ? this.jumpSubstitutions(tab) : null;
+        return this.analysis.scenes(this.editor.player.duration, this.defaults())
             .filter(s => tab === 'all' || s.group.id === tab)
-            .filter(s => this.jumpShows(s, events, phases));
+            .filter(s => this.jumpShows(s, events, phases, substitutions));
     }
 
-    /** The row of a scene in a tab. Moments: also the phases they are in. */
-    jumpRow(scene, tab) {
-        const row = this.sceneRow(scene);
-        if (tab !== 'all' && scene.group.kind !== 'phase') row.append(...this.phasesAt(scene.start));
-        return row;
+    /** The row of a scene in a tab. */
+    jumpRow(scene) {
+        return this.sceneRow(scene);
     }
 
     /**
-     * The changes of players of a tab that the filters show: in a picked
+     * The substitutions of a tab that the filters show: in a picked
      * phase, with the picked players (involved: they go out or come in). An
-     * event type is picked: none.
+     * event type is picked (without Substitution): none.
      */
-    jumpChanges(tab) {
-        if (tab !== 'all' && tab !== 'court') return [];
-        if (this.jumpTypesIn(tab).some(t => this.kindOf(t.id) === 'event')) return [];
+    jumpSubstitutions(tab) {
+        if (tab !== 'all') return [];
+        const eventTypes = this.jumpTypesIn(tab).filter(t => this.kindOf(t.id) === 'event');
+        const sub = this.isSubstitutionPicked(tab);
+        if (eventTypes.length > 0 && !sub) return [];
         const phases = this.jumpPicked('phase', tab);
         return this.analysis.lineups.filter(l => {
             if (phases && !phases.some(p => l.time >= p.start && l.time < p.end)) return false;
             if (!this.jumpWho) return true;
-            const { out, into } = this.analysis.changeOf(l);
+            const { out, into } = this.analysis.substitutionOf(l);
             const players = this.jumpWho.where === 'court' ? l.players : [...out, ...into];
             return this.jumpMatch(players.map(p => `${l.teamId}:${p}`));
         });
     }
 
-    /** A row for a change of players: "0:12.00  Change · Team A", who goes out (red) and who comes in (green). */
-    changeRow(lineup) {
+    /** A row for a substitution: time, Substitution, team, and who goes out (red) / comes in (green). */
+    substitutionRow(lineup) {
         const { teamId, time } = lineup;
-        const { first, out, into } = this.analysis.changeOf(lineup);
+        const { first, out, into } = this.analysis.substitutionOf(lineup);
         const team = this.analysis.team(teamId);
-        const row = this.jumpButton('On court', team.color, `${EditorUI.clock(time)}  ${first ? 'Lineup' : 'Change'} · ${team.name}`, { teamId, time });
-        [['out', 'Out', out], ['in', first ? 'On' : 'In', into]].filter(([, , numbers]) => numbers.length).forEach(([kind, title, numbers]) => {
-            const label = document.createElement('span');
-            label.className = 'analysis-jump-phase';
-            label.dataset.change = kind;
-            label.textContent = `${title}: ${this.players(teamId, numbers)}`;
-            row.append(label);
+        const row = this.jumpButton({
+            barName: 'On court',
+            color: team.color,
+            time: EditorUI.clock(time),
+            title: 'Substitution',
+            team: team.name,
+            selected: { teamId, time }
         });
+        const tags = [['out', 'Out', out], ['in', first ? 'On' : 'In', into]]
+            .filter(([, , numbers]) => numbers.length)
+            .map(([kind, title, numbers]) => {
+                const label = document.createElement('span');
+                label.className = 'analysis-jump-phase';
+                label.dataset.sub = kind;
+                label.textContent = `${title}: ${this.players(teamId, numbers)}`;
+                return label;
+            });
+        this.appendTags(row, tags);
         if (lineup.wrong) row.append(this.warning(lineup));
         return row;
     }
 
-    /** "! #3 goes out, but is not on the court." */
-    warning(lineup) {
+    /** Yellow "!" warning box with `text`. */
+    warningBox(text) {
         const box = document.createElement('span');
         box.className = 'analysis-warning';
         box.innerHTML = '<span class="analysis-warn">!</span>';
-        box.append(this.wrongText(lineup));
+        box.append(text);
         return box;
     }
 
-    /** A change in the sidebar's list, with its menu; a double click: Edit. */
-    changeItem(lineup) {
-        const row = this.changeRow(lineup);
+    /** "! #3 goes out, but is not on the court." */
+    warning(lineup) {
+        return this.warningBox(this.wrongText(lineup));
+    }
+
+    /** A substitution in the sidebar's list, with its menu; a double click: Edit. */
+    substitutionItem(lineup) {
+        const row = this.substitutionRow(lineup);
         const { teamId, time } = lineup;
         const edit = () => {
             this.select({ teamId, time }, true);
@@ -2111,18 +2349,18 @@ class AnalysisUI {
         ]);
     }
 
-    /** The rows of a tab in time order. `sceneItem(scene)` and `changeItem(lineup)` make them. */
-    jumpRows(tab, sceneItem, changeItem) {
+    /** The rows of a tab in time order. `sceneItem(scene)` and `substitutionItem(lineup)` make them. */
+    jumpRows(tab, sceneItem, substitutionItem) {
         const rows = [
             ...this.jumpScenes(tab).map(s => ({ time: s.start, make: () => sceneItem(s) })),
-            ...this.jumpChanges(tab).map(l => ({ time: l.time, make: () => changeItem(l) }))
+            ...this.jumpSubstitutions(tab).map(l => ({ time: l.time, make: () => substitutionItem(l) }))
         ].sort((a, b) => a.time - b.time).map(r => r.make());
         return rows.length ? rows : [this.jumpEmpty(tab)];
     }
 
     /** The text of a tab without rows. */
     jumpEmpty(tab) {
-        if (this.jumpTypesIn(tab).length || this.jumpWho) return this.hint('None of these yet.');
+        if (this.jumpTypesIn(tab).length || this.isSubstitutionPicked(tab) || this.jumpWho) return this.hint('None of these yet.');
         if (tab === 'all') return this.hint('No events or phases yet.');
         return this.hint(this.analysis.group(tab).kind === 'phase' ? 'No phases yet.' : 'No events yet.');
     }
@@ -2131,7 +2369,7 @@ class AnalysisUI {
     jumpList(tab) {
         const list = document.createElement('div');
         list.className = 'analysis-results-list analysis-jump-list';
-        list.append(...this.jumpRows(tab, scene => this.jumpRow(scene, tab), lineup => this.changeRow(lineup)));
+        list.append(...this.jumpRows(tab, scene => this.jumpRow(scene, tab), lineup => this.substitutionRow(lineup)));
         return list;
     }
 
@@ -2166,7 +2404,7 @@ class AnalysisUI {
             ['Event key', 'The event now, for the first team (your own, first in Settings)'],
             ['Shift + event key', 'The same event for the other team (e.g. a goal against). Touch: hold the button.'],
             ...AnalysisUI.COMMANDS.slice(6).map(([id, , text]) => [field(keys[id], v => this.setKeys(null, k => { k[id] = v; })), text]),
-            ['Delete', 'Delete the selected event, change or freeze moment'],
+            ['Delete', 'Delete the selected event, substitution or freeze moment'],
             ['Esc', 'Stop playing scenes / unselect'],
             ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
             ['Ctrl+S / Ctrl+O', 'Save to a file / load a file'],
@@ -2379,8 +2617,8 @@ class AnalysisUI {
                 <button type="button" class="analysis-list-menu analysis-more" title="More settings" aria-expanded="${open}"><span class="material-icons">${open ? 'expand_less' : 'expand_more'}</span></button>
             </div>
             <div class="analysis-setup-row analysis-type-more">
-                <label title="Seconds of the scene before. Empty: the default from Settings → Editor">Before <input type="number" class="analysis-pre" min="0" max="300" step="1" placeholder="Default"></label>
-                <label title="Seconds of the scene after. Empty: the default from Settings → Editor">After <input type="number" class="analysis-post" min="0" max="300" step="1" placeholder="Default"></label>
+                <label title="Seconds of the scene before. Empty: the default from Settings → QuickEdit">Before <input type="number" class="analysis-pre" min="0" max="300" step="1" placeholder="Default"></label>
+                <label title="Seconds of the scene after. Empty: the default from Settings → QuickEdit">After <input type="number" class="analysis-post" min="0" max="300" step="1" placeholder="Default"></label>
                 <label title="After the key, pick the players (scorer, fouler)"><input type="checkbox" class="analysis-ask"> Ask who</label>
                 <label class="analysis-goal-label" title="Counts as a goal"><input type="checkbox" class="analysis-goal"> Goal</label>
                 <label class="analysis-opposite-label" title="The same phase seen by the other team (Offense ↔ Defense), for the filter">Opposite <select class="analysis-opposite"></select></label>
@@ -2477,15 +2715,28 @@ class AnalysisUI {
 
     // ── Filter & Export ────────────────────────────────────────────────────
 
-    /** `from`: no filter, only these scenes: { name, ids } (the List or a collection). */
+    /** `from`: null for Extended Filter modal; else Export modal for these scenes: { name, ids }. */
     openFilter(from = null) {
         this.exportFrom = from;
-        document.getElementById('analysisFilterTitle').textContent = from ? `Export: ${from.name}` : 'Filter & Export';
-        ['analysisFilterTree', 'analysisFilterHint', 'analysisFilterSaved'].forEach(id => document.getElementById(id).classList.toggle('hidden', from !== null));
+        const exporting = from !== null;
+        this.filterSnapshot = exporting ? null : JSON.parse(JSON.stringify(this.analysis.filter));
+        document.getElementById('analysisFilterTitle').textContent = exporting ? `Export: ${from.name}` : 'Extended Filter';
+        ['analysisFilterTree', 'analysisFilterHint', 'analysisFilterSaved', 'analysisFilterApply']
+            .forEach(id => document.getElementById(id).classList.toggle('hidden', exporting));
+        ['analysisExportOptions', 'analysisExportBtn']
+            .forEach(id => document.getElementById(id).classList.toggle('hidden', !exporting));
         this.renderFilter();
         this.renderSavedFilters();
         this.setExport({});
         this.filterDialog.classList.add('active');
+    }
+
+    /** Apply the Extended Filter from the modal to the List tab. */
+    applyFilter() {
+        this.filterSnapshot = null;
+        this.analysis.save(this.clipId);
+        this.closeDialog(this.filterDialog);
+        this.setListFilterMode('extended');
     }
 
     /** Change the export options (kept for the next time) and show them. */
@@ -2509,9 +2760,9 @@ class AnalysisUI {
         this.renderResults();
     }
 
-    /** The filter changed: save it, show the matching scenes. */
+    /** The filter changed: save (unless editing in the modal), show the matching scenes. */
     filterChanged(structure = false) {
-        this.analysis.save(this.clipId);
+        if (!this.filterSnapshot) this.analysis.save(this.clipId);
         if (structure) this.renderFilter();
         else this.renderResults();
     }
@@ -2771,7 +3022,6 @@ class AnalysisUI {
             list.appendChild(row);
         });
         document.getElementById('analysisExportBtn').disabled = ranges === 0;
-        document.getElementById('analysisFilterPlay').disabled = scenes.length === 0;
     }
 
     /** On a recorded frame: the drawings and a text box with the scenes of this moment. */
@@ -2833,9 +3083,9 @@ class AnalysisUI {
 
     // ── Play the scenes one after another ──────────────────────────────────
 
-    togglePlaylist() {
+    togglePlaylist(scenes = this.listScenes(this.shownTab())) {
         if (this.playlist) this.stopPlaylist();
-        else this.startPlaylist();
+        else this.startPlaylist(scenes);
     }
 
     /** Play scenes one after another: those of the filter, or of a collection. */

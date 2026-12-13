@@ -84,10 +84,10 @@ class AnalysisAdjust {
         } else {
             this.point = item.eventId ? analysis.event(item.eventId) : analysis.lineupAt(item.teamId, item.time);
             this.mark = this.point.time;
-            title = item.eventId ? `End of ${analysis.groupOf(this.point).name}` : `Change · ${analysis.team(item.teamId).name}`;
+            title = item.eventId ? `End of ${analysis.groupOf(this.point).name}` : `Substitution · ${analysis.team(item.teamId).name}`;
             hint = item.eventId
                 ? 'The phase before it ends here.'
-                : 'It stays between the changes of this team before and after it.';
+                : 'It stays between the substitutions of this team before and after it.';
         }
         this.around();
         const { begin, end, mark, pre, post } = this;

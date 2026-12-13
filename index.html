@@ -104,7 +104,7 @@
                         </button>
                         <button class="main-tab" id="editorTab">
                             <span class="material-icons">video_settings</span>
-                            <span>Editor</span>
+                            <span>QuickEdit</span>
                         </button>
                         <button class="main-tab" id="studioTab">
                             <span class="material-icons">analytics</span>
@@ -225,7 +225,7 @@
                             <div class="tags-empty" id="editorEmpty">
                                 <span class="material-icons">video_settings</span>
                                 <p>No video open</p>
-                                <small id="editorEmptyText">Open a video and click "Open in Editor".</small>
+                                <small id="editorEmptyText">Open a video and click "Open in QuickEdit".</small>
                             </div>
                             <div class="editor-main hidden" id="editorMain">
                                 <div class="editor-title" id="editorTitle"></div>
@@ -287,15 +287,6 @@
                                         <button class="editor-stage-fullscreen" id="editorStageFullscreen" title="Play only the video in fullscreen">
                                             <span class="material-icons">fullscreen</span>
                                         </button>
-                                        <!-- Studio: a button for each tab of the sidebar, on the video -->
-                                        <div class="analysis-openers" id="analysisOpeners">
-                                            <button type="button" class="analysis-opener" data-panel-tab="info" title="Sidebar: Info"><span class="material-icons">info</span>Info</button>
-                                            <button type="button" class="analysis-opener" data-panel-tab="draw" title="Sidebar: Draw"><span class="material-icons">gesture</span>Draw</button>
-                                            <button type="button" class="analysis-opener" data-panel-tab="tag" title="Sidebar: Tag"><span class="material-icons">label</span>Tag</button>
-                                            <button type="button" class="analysis-opener" data-panel-tab="list" title="Sidebar: List"><span class="material-icons">view_list</span>List</button>
-                                            <button type="button" class="analysis-opener" data-panel-tab="collections" title="Sidebar: Collections"><span class="material-icons">video_library</span>Collections</button>
-                                            <button type="button" class="analysis-opener" id="analysisSettingsOpener" data-panel-tab="settings" title="Sidebar: Settings"><span class="material-icons">settings</span>Settings</button>
-                                        </div>
                                         <!-- Player controls, only when the video alone is fullscreen -->
                                         <div class="editor-stage-bar" id="editorStageBar">
                                             <button class="editor-stage-btn" id="editorStagePlay" title="Play">
@@ -362,7 +353,8 @@
                                         <button type="button" class="analysis-lanes-toggle" id="analysisLanesToggle" aria-controls="analysisLanesScroll" aria-expanded="true" title="Hide or show the bars">
                                             <span class="material-icons">expand_more</span><span id="analysisLanesToggleText">Hide bars</span>
                                         </button>
-                                        <div class="analysis-tool-group">
+                                        <div class="analysis-tool-group analysis-zoom">
+                                            <span class="analysis-control-label">Zoom:</span>
                                             <button type="button" class="analysis-tool" id="analysisZoomOut" title="Bars: zoom out (Shift+Z)"><span class="material-icons">zoom_out</span></button>
                                             <span id="analysisZoomValue" title="Zoom of the bars">1×</span>
                                             <button type="button" class="analysis-tool" id="analysisZoomIn" title="Bars: zoom in (Z)"><span class="material-icons">zoom_in</span></button>
@@ -405,9 +397,12 @@
                                             <!-- Studio: speed -->
                                             <div class="analysis-tool-group analysis-speed analysis-time-tools studio-only">
                                                 <button type="button" class="analysis-tool" id="analysisSlower" title="Slower (−)">−</button>
-                                                <span id="analysisSpeedValue" title="Play speed">1.0×</span>
+                                                <span class="analysis-speed-text" title="Play speed"><span class="analysis-control-label">Speed:</span> <span id="analysisSpeedValue">1.0×</span></span>
                                                 <button type="button" class="analysis-tool" id="analysisFaster" title="Faster (+)">+</button>
                                             </div>
+                                            <button type="button" class="icon-button analysis-rate-more studio-only" id="analysisRateMore" title="More controls" aria-haspopup="menu">
+                                                <span class="material-icons">more_horiz</span>
+                                            </button>
                                         </div>
                                         <span class="editor-time" id="editorTime">0:00.00 / 0:00.00</span>
                                         <div class="editor-control-actions">
@@ -439,9 +434,6 @@
                                 </div>
                                 <!-- Studio: set events and who is on the court. Every button has a key (? shows them). -->
                                 <div class="analysis-panel-resizer" id="analysisPanelResizer" title="Drag: width of the panel. Double-click: back to normal."></div>
-                                <button type="button" class="analysis-panel-toggle studio-only" id="analysisPanelToggle" aria-controls="analysisPanel" aria-expanded="true" title="Hide the sidebar">
-                                    <span class="material-icons">chevron_right</span>
-                                </button>
                                 <div class="analysis-panel studio-only" id="analysisPanel">
                                     <div class="analysis-panel-head">
                                         <button type="button" class="icon-button" id="analysisPanelPin" aria-pressed="true">
@@ -478,17 +470,21 @@
                                     <!-- All events and phases in time order -->
                                     <!-- The same tabs and filters as in the "Jump to" dialog. Only the rows scroll. -->
                                     <div class="analysis-panel-jump hidden" id="analysisPanelList" role="tabpanel">
-                                        <!-- Scenes: filter and export, play -->
-                                        <div class="analysis-tool-group analysis-list-tools">
-                                            <button type="button" class="analysis-tool analysis-tool-primary" id="analysisFilterBtn" title="Filter &amp; Export: pick scenes by events and players, then export them (E)"><span class="material-icons">filter_alt</span>Filter</button>
-                                            <button type="button" class="analysis-tool" id="analysisPlayBtn" title="Play the scenes of the filter one after another (L)"><span class="material-icons">playlist_play</span>Play scenes</button>
-                                        </div>
                                         <div class="analysis-jump-tabs" id="analysisListTabs" role="tablist" aria-label="What to list"></div>
+                                        <div class="analysis-jump-line analysis-filter-mode" id="analysisListFilterMode">
+                                            <button type="button" class="analysis-jump-chip analysis-filter-fold" id="analysisFilterFold" aria-expanded="true" aria-controls="analysisListFilters" title="Fold basic filters"><span class="material-icons">expand_less</span></button>
+                                            <span class="analysis-filter-mode-label">Filter:</span>
+                                            <div class="analysis-jump-chips" role="group" aria-label="Filter mode">
+                                                <button type="button" class="analysis-jump-chip active" id="analysisFilterBasic" data-filter-mode="basic">Basic Filter</button>
+                                                <button type="button" class="analysis-jump-chip" id="analysisFilterBtn" data-filter-mode="extended" title="Extended Filter: create a custom combination of filters (E)">Extended Filter …</button>
+                                            </div>
+                                        </div>
                                         <div class="analysis-jump-filters" id="analysisListFilters"></div>
                                         <div class="analysis-list-count" id="analysisListCount"></div>
                                         <div class="analysis-panel-list analysis-results-list analysis-jump-list" id="analysisListRows"></div>
                                         <!-- Always at the bottom: it does not scroll -->
                                         <div class="analysis-panel-foot">
+                                            <button type="button" class="analysis-tool analysis-tool-primary" id="analysisPlayBtn" title="Play the scenes of this list one after another (L)"><span class="material-icons">playlist_play</span>Play scenes</button>
                                             <button type="button" class="analysis-tool" id="analysisListExport" title="Export the events and phases of this list"><span class="material-icons">movie</span>Export …</button>
                                         </div>
                                     </div>
@@ -504,13 +500,13 @@
                                             <button type="button" class="analysis-tool" id="analysisCollectionExport" title="Export the scenes of this collection"><span class="material-icons">movie</span>Export …</button>
                                         </div>
                                     </div>
-                                    <!-- The selected event, phase or change of players -->
+                                    <!-- The selected event, phase or substitution -->
                                     <div class="hidden" id="analysisPanelInfo" role="tabpanel">
                                         <section class="analysis-section">
                                             <h3 class="analysis-section-title">Selected</h3>
                                             <div class="analysis-selected hidden" id="analysisSelected"></div>
                                         </section>
-                                        <p class="form-hint" id="analysisInfoEmpty">Nothing selected. Click an event, a phase, a change or a freeze moment in the bars or in the list.</p>
+                                        <p class="form-hint" id="analysisInfoEmpty">Nothing selected. Click an event, a phase, a substitution or a freeze moment in the bars or in the list.</p>
                                     </div>
                                     <div class="analysis-panel-settings hidden" id="analysisPanelSettings" role="tabpanel">
                                         <section class="analysis-section">
@@ -537,6 +533,15 @@
                                             </div>
                                         </section>
                                     </div>
+                                </div>
+                                <!-- Studio: a button for each tab of the sidebar, on the right edge of the screen -->
+                                <div class="analysis-openers studio-only" id="analysisOpeners">
+                                    <button type="button" class="analysis-opener" data-panel-tab="info" title="Sidebar: Info"><span class="material-icons">info</span>Info</button>
+                                    <button type="button" class="analysis-opener" data-panel-tab="draw" title="Sidebar: Draw"><span class="material-icons">gesture</span>Draw</button>
+                                    <button type="button" class="analysis-opener" data-panel-tab="tag" title="Sidebar: Tag"><span class="material-icons">label</span>Tag</button>
+                                    <button type="button" class="analysis-opener" data-panel-tab="list" title="Sidebar: List"><span class="material-icons">view_list</span>List</button>
+                                    <button type="button" class="analysis-opener" data-panel-tab="collections" title="Sidebar: Collections"><span class="material-icons">video_library</span>Collections</button>
+                                    <button type="button" class="analysis-opener" id="analysisSettingsOpener" data-panel-tab="settings" title="Sidebar: Settings"><span class="material-icons">settings</span>Settings</button>
                                 </div>
                             </div>
                         </div>
@@ -581,12 +586,6 @@
                 </button>
             </div>
             <div class="dialog-content">
-                <div class="analysis-filter" id="analysisFilterTree"></div>
-                <small class="form-hint" id="analysisFilterHint">Lists the events (goals, fouls, ...). Phases only when the filter asks for one, e.g. "Phase is Defense".</small>
-                <div class="analysis-results">
-                    <div class="analysis-results-summary" id="analysisResultsSummary"></div>
-                    <div class="analysis-results-list" id="analysisResultsList"></div>
-                </div>
                 <div class="analysis-saved-filters" id="analysisFilterSaved">
                     <select id="analysisSavedFilters" title="Saved filters">
                         <option value="">Saved filters…</option>
@@ -595,38 +594,43 @@
                     <button type="button" class="btn btn-secondary btn-small" id="analysisDeleteFilter"><span class="material-icons">bookmark_remove</span>Delete</button>
                     <button type="button" class="btn btn-secondary btn-small" id="analysisClearFilter"><span class="material-icons">filter_alt_off</span>All events</button>
                 </div>
-                <div class="form-group">
-                    <label>Files</label>
-                    <div class="choice-buttons" role="group" aria-label="Files" id="analysisExportFor">
-                        <button type="button" class="choice-btn" data-for="all">One for all scenes</button>
-                        <button type="button" class="choice-btn" data-for="players">One per player</button>
-                    </div>
-                    <div class="analysis-per-player" id="analysisPerPlayer">
-                        <label>Players of <select id="analysisExportTeam"></select></label>
-                        <label>Scenes where the player is
-                            <select id="analysisExportBasis">
-                                <option value="involved">involved</option>
-                                <option value="court">on the court</option>
-                            </select>
-                        </label>
-                    </div>
+                <div class="analysis-filter" id="analysisFilterTree"></div>
+                <small class="form-hint" id="analysisFilterHint">Lists the events (goals, fouls, ...). Phases only when the filter asks for one, e.g. "Phase is Defense".</small>
+                <div class="analysis-results">
+                    <div class="analysis-results-summary" id="analysisResultsSummary"></div>
+                    <div class="analysis-results-list" id="analysisResultsList"></div>
                 </div>
-                <div class="form-group">
-                    <label>Export as</label>
-                    <div class="choice-buttons" role="group" aria-label="Export as" id="analysisExportMode">
-                        <button type="button" class="choice-btn" data-mode="fast">Video (fast)</button>
-                        <button type="button" class="choice-btn" data-mode="recorded">Video with drawings and text</button>
-                        <button type="button" class="choice-btn" data-mode="package">Clips + web page (ZIP)</button>
+                <div id="analysisExportOptions">
+                    <div class="form-group">
+                        <label>Files</label>
+                        <div class="choice-buttons" role="group" aria-label="Files" id="analysisExportFor">
+                            <button type="button" class="choice-btn" data-for="all">One for all scenes</button>
+                            <button type="button" class="choice-btn" data-for="players">One per player</button>
+                        </div>
+                        <div class="analysis-per-player" id="analysisPerPlayer">
+                            <label>Players of <select id="analysisExportTeam"></select></label>
+                            <label>Scenes where the player is
+                                <select id="analysisExportBasis">
+                                    <option value="involved">involved</option>
+                                    <option value="court">on the court</option>
+                                </select>
+                            </label>
+                        </div>
                     </div>
-                    <small class="form-hint" id="analysisExportHint"></small>
+                    <div class="form-group">
+                        <label>Export as</label>
+                        <div class="choice-buttons" role="group" aria-label="Export as" id="analysisExportMode">
+                            <button type="button" class="choice-btn" data-mode="fast">Video (fast)</button>
+                            <button type="button" class="choice-btn" data-mode="recorded">Video with drawings and text</button>
+                            <button type="button" class="choice-btn" data-mode="package">Clips + web page (ZIP)</button>
+                        </div>
+                        <small class="form-hint" id="analysisExportHint"></small>
+                    </div>
                 </div>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="analysisFilterCancel">Close</button>
-                <button class="btn btn-secondary" id="analysisFilterPlay">
-                    <span class="material-icons">playlist_play</span>
-                    Play scenes
-                </button>
+                <button class="btn btn-primary" id="analysisFilterApply">Apply</button>
                 <button class="btn btn-primary" id="analysisExportBtn">
                     <span class="material-icons">movie</span>
                     Export
@@ -1056,7 +1060,7 @@
                             Place field
                         </button>
                     </div>
-                    <small class="form-hint">Circles and rectangles in the Editor get the true perspective on this field.</small>
+                    <small class="form-hint">Circles and rectangles in QuickEdit get the true perspective on this field.</small>
                 </div>
                 <div class="form-group">
                     <label for="itemSettingsNotes">Notes</label>
@@ -1268,7 +1272,7 @@
                             Place field
                         </button>
                     </div>
-                    <small class="form-hint">Place it on the live picture. New tags and full videos of this camera get this field, so the Editor has it at once.</small>
+                    <small class="form-hint">Place it on the live picture. New tags and full videos of this camera get this field, so QuickEdit has it at once.</small>
                 </div>
             </div>
             <div class="dialog-actions">
@@ -1300,7 +1304,7 @@
                 <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
                 <button class="settings-tab" id="remoteSettingsTab">Remote control</button>
                 <button class="settings-tab" id="projectSettingsTab">Project</button>
-                <button class="settings-tab" id="editorSettingsTab">Editor</button>
+                <button class="settings-tab" id="editorSettingsTab">QuickEdit</button>
                 <button class="settings-tab" id="developerSettingsTab">Developer</button>
             </div>
             <!-- Arrows show when more tabs are hidden on that side -->
@@ -1470,7 +1474,7 @@
                             <input type="range" id="editorViewAngle" min="5" max="90" step="1" value="17">
                             <canvas class="editor-angle-preview" id="editorAnglePreview" width="280" height="100"></canvas>
                         </div>
-                        <small class="form-hint">How steep the camera looks down on the pitch. Basic: 17°, a circle has the same flat shape everywhere. None: from straight above (90°), circles stay round. Custom: 5° to 90°, for a camera on the middle line of the field. Lower = flatter, and smaller far away. Used for videos without a field (Editor → settings button).</small>
+                        <small class="form-hint">How steep the camera looks down on the pitch. Basic: 17°, a circle has the same flat shape everywhere. None: from straight above (90°), circles stay round. Custom: 5° to 90°, for a camera on the middle line of the field. Lower = flatter, and smaller far away. Used for videos without a field (QuickEdit → settings button).</small>
                     </div>
                     <div class="form-row form-row-wrap">
                         <div class="form-group">
@@ -1515,7 +1519,7 @@
                         <label for="analysisReaction">Studio: mark earlier while playing (s)</label>
                         <input type="number" id="analysisReaction" min="0" max="10" step="0.5" value="1">
                         <small class="form-hint setting-default" data-default-for="analysisReaction" data-unit=" s"></small>
-                        <small class="form-hint">You press a key a little after you see the moment. While the video plays, an event, a change or a lineup is set this much earlier. Paused: right at the frame.</small>
+                        <small class="form-hint">You press a key a little after you see the moment. While the video plays, an event or a substitution is set this much earlier. Paused: right at the frame.</small>
                     </div>
                         </div>
 
@@ -1720,7 +1724,7 @@
                 </button>
                 <button class="btn btn-secondary" id="openInEditor">
                     <span class="material-icons">video_settings</span>
-                    Open in Editor
+                    Open in QuickEdit
                 </button>
                 <button class="btn btn-secondary" id="openInStudio">
                     <span class="material-icons">analytics</span>

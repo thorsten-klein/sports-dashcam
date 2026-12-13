@@ -4347,6 +4347,11 @@ input[type="range"]::-moz-range-thumb {
     font-size: 13px;
 }
 
+.editor-freeze-tags {
+    flex-basis: 100%;
+    margin-top: 0;
+}
+
 .editor-freeze-duration {
     margin-left: auto;
     display: flex;
@@ -4947,13 +4952,34 @@ input[type="range"]::-moz-range-thumb {
 .analysis-phase,
 .analysis-moment,
 .analysis-end,
-.analysis-change {
+.analysis-substitution,
+.analysis-drawing {
     position: absolute;
     top: 0;
     bottom: 0;
     padding: 0;
     border: none;
     cursor: pointer;
+}
+
+/* A freeze moment / drawing in the Drawings bar */
+.analysis-drawing {
+    top: 3px;
+    bottom: 3px;
+    min-width: 10px;
+    border: 1px solid #0f172a;
+    border-radius: 3px;
+    background: #FFEB3B;
+    z-index: 1;
+}
+
+.analysis-drawing.off {
+    opacity: 0.4;
+}
+
+.analysis-drawing.selected {
+    border-color: #ffffff;
+    outline: 1px solid #ffffff;
 }
 
 /* A phase: a block in its color, the team as a line below */
@@ -4994,18 +5020,24 @@ input[type="range"]::-moz-range-thumb {
     background: #ffffff;
 }
 
-.analysis-change {
+.analysis-substitution {
     width: 4px;
     margin-left: -2px;
     background: var(--team-color);
 }
 
-/* A change that does not fit: a yellow circle around it */
-.analysis-change.wrong {
+/* A duplicate phase (same as previous): yellow warning frame */
+.analysis-phase.wrong {
+    box-shadow: inset 0 0 0 2px #facc15;
     z-index: 2;
 }
 
-.analysis-change.wrong::after {
+/* A substitution that does not fit: a yellow circle around it */
+.analysis-substitution.wrong {
+    z-index: 2;
+}
+
+.analysis-substitution.wrong::after {
     content: '';
     position: absolute;
     top: 50%;
@@ -5057,7 +5089,7 @@ input[type="range"]::-moz-range-thumb {
 .analysis-phase.selected,
 .analysis-moment.selected,
 .analysis-end.selected,
-.analysis-change.selected {
+.analysis-substitution.selected {
     outline: 2px solid #ffffff;
     outline-offset: 1px;
     opacity: 1;
@@ -5285,8 +5317,8 @@ input[type="range"]::-moz-range-thumb {
     filter: brightness(1.1);
 }
 
-/* A selected change: who went out (red) and who came in (green) */
-.analysis-changed {
+/* A selected substitution: who went out (red) and who came in (green) */
+.analysis-substituted {
     display: flex;
     flex: 1 0 100%;
     flex-wrap: wrap;
@@ -5294,32 +5326,32 @@ input[type="range"]::-moz-range-thumb {
     gap: 6px;
 }
 
-.analysis-changed[data-kind="out"] {
-    --change-color: #ef4444;
+.analysis-substituted[data-kind="out"] {
+    --sub-color: #ef4444;
 }
 
-.analysis-changed[data-kind="in"] {
-    --change-color: #22c55e;
+.analysis-substituted[data-kind="in"] {
+    --sub-color: #22c55e;
 }
 
-.analysis-changed-name {
+.analysis-substituted-name {
     min-width: 48px;
-    color: var(--change-color);
+    color: var(--sub-color);
     font-weight: 600;
 }
 
-.analysis-changed-player {
+.analysis-substituted-player {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     padding: 2px;
-    border: 2px solid var(--change-color, var(--outline-solid));
+    border: 2px solid var(--sub-color, var(--outline-solid));
     border-radius: 18px;
     font-weight: 600;
 }
 
 /* With a name: some room at its right */
-.analysis-changed-player.named {
+.analysis-substituted-player.named {
     padding-right: 10px;
 }
 
@@ -5539,15 +5571,32 @@ input[type="range"]::-moz-range-thumb {
     font-size: 20px;
 }
 
+.analysis-control-label {
+    color: var(--on-surface-variant);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.analysis-zoom,
 .analysis-speed {
     display: inline-flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 4px;
     font-variant-numeric: tabular-nums;
 }
 
+.analysis-speed-text {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    padding: 0 2px;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
 #analysisSpeedValue {
-    min-width: 40px;
+    min-width: 28px;
     text-align: center;
 }
 
@@ -5709,6 +5758,10 @@ span.analysis-player {
     flex: 1 0 100%;
 }
 
+.analysis-picker-side-sep {
+    margin-left: 8px;
+}
+
 .analysis-picked {
     display: inline-flex;
     align-items: center;
@@ -5754,6 +5807,10 @@ span.analysis-player {
     align-items: center;
     gap: 6px;
     margin: 10px 0;
+}
+
+.analysis-saved-filters {
+    margin: 0 0 12px;
 }
 
 .analysis-saved-filters .btn {
@@ -5931,7 +5988,7 @@ span.analysis-player {
 
 .editor-main.studio .editor-controls-rows {
     display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     grid-template-areas: "time transport rate";
     align-items: center;
     gap: 6px 10px;
@@ -5946,9 +6003,44 @@ span.analysis-player {
 }
 
 .editor-main.studio .editor-transport { grid-area: transport; }
-.editor-main.studio .editor-rate { grid-area: rate; justify-self: end; }
+.editor-main.studio .editor-rate { grid-area: rate; justify-self: end; gap: 4px; }
 .editor-main.studio .editor-time { grid-area: time; }
 .editor-main.studio .editor-control-actions { display: none; } /* empty in the Studio */
+
+/* Compact rate controls (Jump to, Freeze, Loop, Speed) */
+.editor-main.studio .editor-rate .icon-button,
+.editor-main.studio .editor-rate .btn {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    padding: 0;
+}
+
+.editor-main.studio .editor-rate .icon-button .material-icons,
+.editor-main.studio .editor-rate .btn .material-icons {
+    font-size: 16px;
+}
+
+.editor-main.studio .editor-rate .analysis-tool {
+    min-width: 24px;
+    height: 26px;
+    padding: 0 4px;
+    font-size: 13px;
+}
+
+@media (pointer: coarse) {
+    .editor-main.studio .editor-rate .icon-button,
+    .editor-main.studio .editor-rate .btn,
+    .editor-main.studio .editor-rate .analysis-tool {
+        min-width: 34px;
+        height: 34px;
+    }
+
+    .editor-main.studio .editor-rate .icon-button,
+    .editor-main.studio .editor-rate .btn {
+        width: 34px;
+    }
+}
 
 /* Jump to and "Export frame": only the icon. The title tells what it does. */
 .editor-main.studio :is(#editorJumpTo, #editorExportFrame) {
@@ -5983,22 +6075,32 @@ span.analysis-player {
     font-size: 13px;
 }
 
-/* No room for all in one row: the 7 buttons get their own row */
+.editor-main.studio .analysis-rate-more {
+    display: none;
+}
+
+/* No room for all in one row: keep equal side columns so Play stays centered; show only Jump to + "..." at the right */
 @container (max-width: 760px) {
     .editor-main.studio .editor-controls-rows {
-        grid-template-columns: 1fr auto;
-        grid-template-areas:
-            "transport transport"
-            "time rate";
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        grid-template-areas: "time transport rate";
+        gap: 6px 8px;
     }
 
     .editor-main.studio .editor-time {
-        font-size: 13px;
+        font-size: 12px;
     }
 
     .editor-main.studio .editor-transport {
-        flex-wrap: wrap;
         gap: 4px;
+    }
+
+    .editor-main.studio .editor-rate > :not(#editorJumpTo):not(.analysis-rate-more) {
+        display: none;
+    }
+
+    .editor-main.studio .analysis-rate-more {
+        display: inline-flex;
     }
 }
 
@@ -6012,50 +6114,54 @@ span.analysis-player {
     margin-left: 0;
 }
 
-/* A phone: the time gets its own row too, so it stays in one line */
-@container (max-width: 440px) {
-    .editor-main.studio .editor-controls-rows {
-        grid-template-columns: 1fr;
-        grid-template-areas:
-            "transport"
-            "time"
-            "rate";
-        justify-items: center;
+/* Narrow phone: wrap transport into 2 symmetric rows (|< ▶ >| above −5s −1s +1s +5s) so Play stays perfectly centered */
+@container (max-width: 480px) {
+    .editor-main.studio .editor-time {
+        font-size: 11px;
     }
 
-    .editor-main.studio .editor-rate {
-        justify-self: center;
+    .editor-main.studio .editor-transport {
+        flex-wrap: wrap;
+        max-width: 176px;
+    }
+
+    .editor-main.studio .editor-transport :is(#editorBack, #editorPlay, #editorForward) {
+        order: 1;
+    }
+
+    .editor-main.studio .editor-transport [data-jump] {
+        order: 2;
     }
 }
 
-/* Wide screens (laptop, tablet across): two columns. Left the video with
-   its bars and buttons, as high as the screen allows; right the Studio panel. */
+/* Wide screens (laptop, tablet across): video/bars left, sidebar next to it, 6-button rail on the right edge. */
 @media (min-width: 1000px) and (orientation: landscape) {
     .editor-main.studio {
         flex: 1 1 auto;
         /* --panel-width: set by dragging the line at the left of the panel */
         --side-width: var(--panel-width, clamp(300px, 30vw, 440px));
-        --video-width: calc(var(--main-width) - var(--side-width) - 16px);
-        grid-template-columns: minmax(0, 1fr) auto var(--side-width);
+        --rail-width: 64px;
+        --video-width: calc(var(--main-width) - var(--side-width) - var(--rail-width) - 24px);
+        grid-template-columns: minmax(0, 1fr) auto var(--side-width) var(--rail-width);
         /* The video's row: at most as high as the video. Room that is left is at the bottom. */
         grid-template-rows: auto minmax(160px, var(--video-height)) auto auto auto minmax(0, 1fr);
         /* Named areas: a hidden part (the title in fullscreen) moves nothing */
         grid-template-areas:
-            "title tools panel"
-            "stage stage panel"
-            "controls controls panel"
-            "timeline timeline panel"
-            "lanes lanes panel"
-            ". . panel";
-        column-gap: 16px;
+            "title tools panel rail"
+            "stage stage panel rail"
+            "controls controls panel rail"
+            "timeline timeline panel rail"
+            "lanes lanes panel rail"
+            ". . panel rail";
+        column-gap: 12px;
     }
 
-    .editor-main.studio > .editor-title { grid-area: title; }
+    .editor-main.studio > .editor-title { grid-area: title; min-width: 0; }
     .editor-main.studio > .editor-tools { grid-area: tools; }
-    .editor-main.studio > .editor-stage-area { grid-area: stage; }
-    .editor-main.studio > .editor-timeline { grid-area: timeline; }
-    .editor-main.studio > .analysis-lanes { grid-area: lanes; }
-    .editor-main.studio > .editor-controls { grid-area: controls; }
+    .editor-main.studio > .editor-stage-area { grid-area: stage; min-width: 0; }
+    .editor-main.studio > .editor-timeline { grid-area: timeline; min-width: 0; }
+    .editor-main.studio > .analysis-lanes { grid-area: lanes; min-width: 0; overflow: hidden; }
+    .editor-main.studio > .editor-controls { grid-area: controls; min-width: 0; }
 
     .editor-main.studio .editor-stage-area {
         height: auto;
@@ -6099,16 +6205,16 @@ span.analysis-player {
     }
 }
 
-/* Sidebar hidden, or over the video: the video side gets its room */
+/* Sidebar hidden, or over the video: the video side gets its room (rail stays on the right edge) */
 .editor-main.studio.panel-unpinned,
 .editor-main.studio.panel-closed {
-    --video-width: var(--main-width);
+    --video-width: calc(var(--main-width) - var(--rail-width, 0px) - 12px);
 }
 
 @media (min-width: 1000px) and (orientation: landscape) {
     .editor-main.studio.panel-unpinned,
     .editor-main.studio.panel-closed {
-        grid-template-columns: minmax(0, 1fr) auto 0;
+        grid-template-columns: minmax(0, 1fr) auto 0 var(--rail-width);
         column-gap: 0;
     }
 }
@@ -6118,20 +6224,45 @@ span.analysis-player {
     display: none;
 }
 
-/* Studio: a button for each tab of the sidebar, on the video at the right.
-   Not when the video alone is fullscreen: there is no sidebar. */
+/* Studio: a button for each tab of the sidebar, on the right edge of the screen. */
 .analysis-openers {
     display: none;
 }
 
-.editor-main.studio .editor-stage:not(:fullscreen) .analysis-openers {
-    position: absolute;
-    z-index: 6;
-    top: 8px;
-    right: calc(8px + var(--covered, 0px)); /* not under the unpinned sidebar */
+.editor-main.studio > .analysis-openers {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 4px;
+    order: 1;
+    margin-top: 6px;
+}
+
+@media (min-width: 1000px) and (orientation: landscape) {
+    #studioTabContent .editor {
+        padding-right: 0;
+    }
+
+    .editor-main.studio > .analysis-openers {
+        grid-area: rail;
+        box-sizing: border-box;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        justify-content: flex-end;
+        align-items: center;
+        order: 0;
+        margin-top: 0;
+        padding: 0 4px 8px 4px;
+        background: var(--background);
+        border-left: 1px solid var(--outline);
+        z-index: 8;
+    }
+
+    .editor-main.studio.panel-unpinned > :is(.editor-stage-area, .editor-controls, .editor-timeline, .analysis-lanes),
+    .editor-main.studio.panel-closed > :is(.editor-stage-area, .editor-controls, .editor-timeline, .analysis-lanes) {
+        padding-right: 10px;
+    }
 }
 
 .analysis-opener {
@@ -6139,33 +6270,21 @@ span.analysis-player {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    width: 64px;
-    height: 40px;
-    border: none;
+    width: 56px;
+    height: 44px;
+    border: 1px solid transparent;
     border-radius: var(--border-radius-sm);
-    background: rgba(0, 0, 0, 0.6);
-    color: #ffffff;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--on-surface-variant);
     font: inherit;
-    font-size: 11px;
+    font-size: 10.5px;
     line-height: 1.1;
     cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
 .analysis-opener .material-icons {
-    font-size: 22px;
-}
-
-/* A low video (phone): the buttons side by side, so they do not cover the one below */
-@container (max-height: 324px) {
-    .editor-main.studio .editor-stage:not(:fullscreen) .analysis-openers {
-        flex-direction: row;
-    }
-
-    .analysis-opener {
-        width: auto;
-        min-width: 40px;
-        padding: 0 4px;
-    }
+    font-size: 20px;
 }
 
 .editor-main.studio .editor-stage:not(:fullscreen) .editor-stage-fullscreen {
@@ -6174,6 +6293,8 @@ span.analysis-player {
 
 /* The tab that is open now */
 .editor-main:not(.panel-closed) .analysis-opener.active {
+    border-color: rgba(14, 165, 233, 0.45);
+    background: rgba(14, 165, 233, 0.16);
     color: var(--primary-light);
 }
 
@@ -6181,7 +6302,7 @@ span.analysis-player {
     .analysis-opener:hover,
     .editor-main:not(.panel-closed) .analysis-opener.active:hover {
         color: #ffffff;
-        background: rgba(14, 165, 233, 0.8);
+        background: rgba(14, 165, 233, 0.35);
     }
 }
 
@@ -6220,80 +6341,8 @@ span.analysis-player {
     transform: rotate(45deg);
 }
 
-/* Hide or show the sidebar. Narrow: a button above it. */
-.analysis-panel-toggle {
-    order: 1;
-    align-items: center;
-    align-self: center;
-    justify-content: center;
-    justify-self: center;
-    flex-shrink: 0;
-    width: 56px;
-    height: 24px;
-    padding: 0;
-    border: 1px solid var(--outline-solid);
-    border-radius: 12px;
-    background: var(--surface-variant);
-    color: var(--on-surface);
-    cursor: pointer;
-}
-
-.editor-main.studio > .analysis-panel-toggle {
-    display: flex;
-}
-
-.analysis-panel-toggle .material-icons {
-    font-size: 20px;
-    transform: rotate(-90deg); /* up: hide */
-}
-
-.panel-closed > .analysis-panel-toggle .material-icons {
-    transform: rotate(90deg);
-}
-
-@media (hover: hover) {
-    .analysis-panel-toggle:hover {
-        border-color: var(--primary-color);
-        color: var(--primary-light);
-    }
-}
-
-@media (pointer: coarse) {
-    .analysis-panel-toggle {
-        height: 32px;
-        border-radius: 16px;
-    }
-}
-
-/* Wide: on the line at the left of the sidebar. Sidebar hidden: at the right edge. */
-@media (min-width: 1000px) and (orientation: landscape) {
-    .analysis-panel-toggle {
-        --toggle-width: 20px;
-        grid-area: panel;
-        justify-self: start;
-        z-index: 7;
-        width: var(--toggle-width);
-        height: 56px;
-        margin-left: calc(var(--toggle-width) / -2);
-        border-radius: 10px;
-    }
-
-    .panel-closed > .analysis-panel-toggle {
-        justify-self: end;
-        margin-left: 0;
-    }
-
-    .analysis-panel-toggle .material-icons {
-        transform: none;
-    }
-
-    .panel-closed > .analysis-panel-toggle .material-icons {
-        transform: rotate(180deg);
-    }
-}
-
-/* Not pinned: the sidebar lies over the right part of the video. The video
-   keeps its size. The toolbar, the player buttons and the bars stay free. */
+/* Not pinned: the sidebar lies over the right side from the video down to the bottom.
+   The toolbar at the top stays free and the video keeps its size. */
 @media (min-width: 1000px) and (orientation: landscape) {
     #analysisPanelPin {
         display: flex;
@@ -6304,9 +6353,9 @@ span.analysis-player {
     }
 
     .editor-main.studio.panel-unpinned > .analysis-panel,
-    .editor-main.studio.panel-unpinned > .analysis-panel-resizer,
-    .editor-main.studio.panel-unpinned > .analysis-panel-toggle {
-        grid-area: stage;
+    .editor-main.studio.panel-unpinned > .analysis-panel-resizer {
+        grid-row: stage-start / -1;
+        grid-column: 1 / 3;
         justify-self: end;
     }
 
@@ -6322,17 +6371,6 @@ span.analysis-player {
     .editor-main.studio.panel-unpinned > .analysis-panel-resizer {
         z-index: 8;
         margin: 0 calc(var(--overlay-width) - 6px) 0 0;
-    }
-
-    .editor-main.studio.panel-unpinned:not(.panel-closed) > .analysis-panel-toggle {
-        z-index: 9;
-        margin: 0 calc(var(--overlay-width) - var(--toggle-width) / 2) 0 0;
-    }
-}
-
-@media (min-width: 1000px) and (orientation: landscape) and (pointer: coarse) {
-    .analysis-panel-toggle {
-        --toggle-width: 28px;
     }
 }
 
@@ -6365,8 +6403,36 @@ span.analysis-player {
     font-weight: 600;
 }
 
-.analysis-list-tools {
+.analysis-filter-mode {
     flex-shrink: 0;
+    --type-color: var(--primary-color);
+}
+
+.analysis-panel-jump .analysis-filter-mode {
+    margin-bottom: 0;
+}
+
+.analysis-filter-mode-label {
+    flex: 0 0 auto;
+    padding-top: 4px;
+    color: var(--on-surface-variant);
+    font-size: 12px;
+}
+
+.analysis-filter-mode .analysis-jump-chip {
+    border-left-width: 1px;
+}
+
+.analysis-filter-fold {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 3px;
+    flex-shrink: 0;
+}
+
+.analysis-filter-fold .material-icons {
+    font-size: 16px;
 }
 
 /* List tab: only the rows scroll. The tabs and filters need less room than in the dialog. */
@@ -6401,12 +6467,23 @@ span.analysis-player {
 .analysis-panel-list .editor-freeze {
     flex-shrink: 0;
     gap: 6px;
-    margin-bottom: 4px;
+    margin-bottom: 0;
 }
 
 .analysis-list-item {
     display: flex;
     flex-shrink: 0;
+    align-items: stretch;
+    border: 1px solid var(--outline);
+    border-radius: var(--border-radius-sm);
+    background: rgba(15, 23, 42, 0.55);
+    overflow: hidden;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.analysis-list-item:hover {
+    border-color: rgba(148, 163, 184, 0.35);
+    background: rgba(30, 41, 59, 0.65);
 }
 
 .analysis-list-item .analysis-result {
@@ -6414,20 +6491,77 @@ span.analysis-player {
     min-width: 0;
 }
 
+.analysis-list-item .analysis-result:hover {
+    background: transparent;
+}
+
+.analysis-result-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+}
+
+.analysis-list-time {
+    flex-shrink: 0;
+    min-width: 46px;
+    color: var(--on-surface-variant);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+}
+
+.analysis-list-title {
+    color: var(--on-surface);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.analysis-list-team {
+    color: var(--on-surface-variant);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .analysis-list-bar {
-    display: inline-block;
-    width: 52px;
-    margin-right: 8px;
+    margin-left: auto;
+    flex-shrink: 0;
+    max-width: 64px;
     overflow: hidden;
     color: var(--on-surface-variant);
-    font-size: 11px;
+    opacity: 0.7;
+    font-size: 10.5px;
     text-overflow: ellipsis;
-    vertical-align: bottom;
     white-space: nowrap;
 }
 
+.analysis-list-players {
+    color: var(--on-surface);
+    opacity: 0.85;
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.analysis-list-note {
+    color: var(--on-surface-variant);
+    font-size: 11.5px;
+    line-height: 1.35;
+}
+
+.analysis-list-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+}
+
 .analysis-list-item:has(.analysis-result.current) {
-    background: rgba(14, 165, 233, 0.25);
+    border-color: rgba(14, 165, 233, 0.55);
+    background: rgba(14, 165, 233, 0.16);
 }
 
 .analysis-list-menu {
@@ -6439,7 +6573,16 @@ span.analysis-player {
     border: none;
     background: transparent;
     color: var(--on-surface-variant);
+    opacity: 0.55;
     cursor: pointer;
+    transition: opacity 0.15s, color 0.15s;
+}
+
+.analysis-list-item:hover .analysis-list-menu,
+.analysis-list-item:has(.analysis-result.current) .analysis-list-menu,
+.analysis-list-menu:focus-visible,
+.analysis-list-menu:hover {
+    opacity: 1;
 }
 
 .analysis-list-menu:hover {
@@ -6447,7 +6590,7 @@ span.analysis-player {
 }
 
 .analysis-list-menu .material-icons {
-    font-size: 20px;
+    font-size: 18px;
 }
 
 @media (pointer: coarse) {
@@ -6457,6 +6600,7 @@ span.analysis-player {
 
     .analysis-list-menu {
         flex-basis: 44px;
+        opacity: 0.85;
     }
 }
 
@@ -6680,6 +6824,24 @@ span.analysis-player {
     font: inherit;
     font-size: 14px;
     cursor: pointer;
+}
+
+.context-menu-speed {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 40px;
+    padding: 4px 12px;
+    border-top: 1px solid var(--outline);
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+}
+
+.context-menu-speed .analysis-tool {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 6px;
 }
 
 .context-menu-item .material-icons {
@@ -6941,6 +7103,11 @@ span.analysis-player {
     gap: 4px;
 }
 
+.analysis-tool-group.analysis-speed,
+.analysis-tool-group.analysis-zoom {
+    flex-wrap: nowrap;
+}
+
 .analysis-panel .analysis-tool {
     min-width: 34px;
     height: 32px;
@@ -7145,10 +7312,31 @@ span.analysis-player {
 
 .analysis-results-list.analysis-jump-list {
     max-height: none;
+    gap: 6px;
+    padding: 2px 0;
 }
 
 .analysis-jump-list .analysis-result {
-    white-space: pre-wrap;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border-left-width: 3px;
+    white-space: normal;
+}
+
+.analysis-jump-list > .analysis-result {
+    border: 1px solid var(--outline);
+    border-left: 3px solid var(--type-color);
+    border-radius: var(--border-radius-sm);
+    background: rgba(15, 23, 42, 0.55);
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.analysis-jump-list > .analysis-result:hover {
+    border-color: rgba(148, 163, 184, 0.35);
+    border-left-color: var(--type-color);
+    background: rgba(30, 41, 59, 0.65);
 }
 
 /* Only the lists scroll: the tabs and the filters stay */
@@ -7182,23 +7370,24 @@ span.analysis-player {
     z-index: 1001;
 }
 
-/* The phase an event is in, behind its text */
+/* The phase an event is in, or player changes */
 .analysis-jump-phase {
     display: inline-block;
-    margin-left: 10px;
-    padding: 0 8px;
+    padding: 1px 7px;
     border: 1px solid var(--phase-color);
     border-radius: 10px;
-    color: var(--on-surface-variant);
-    font-size: 12px;
+    background: color-mix(in srgb, var(--phase-color) 14%, transparent);
+    color: var(--on-surface);
+    font-size: 11px;
+    line-height: 1.4;
 }
 
-/* A change of players in a list: out red, in green */
-.analysis-jump-phase[data-change="out"] {
+/* A substitution in a list: out red, in green */
+.analysis-jump-phase[data-sub="out"] {
     --phase-color: #ef4444;
 }
 
-.analysis-jump-phase[data-change="in"] {
+.analysis-jump-phase[data-sub="in"] {
     --phase-color: #22c55e;
 }
 
@@ -7211,6 +7400,11 @@ span.analysis-player {
     min-width: 34px;
     height: 32px;
     padding: 0 6px;
+}
+
+.editor-controls .analysis-speed .analysis-tool {
+    min-width: 28px;
+    padding: 0 4px;
 }
 
 @media (pointer: coarse) {

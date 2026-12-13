@@ -785,29 +785,33 @@ class EditorUI {
     renderMarkers() {
         const duration = this.player ? this.totalTime() : 0;
         const tags = duration ? this.videoTags() : [];
+        const studio = Boolean(this.analysis?.studio);
         // Only when something changed: a marker made new between touch and
         // click would lose the tap (this runs on each frame while playing)
-        const key = JSON.stringify([duration, this.drawing.freezes.map(f => [f.time, this.drawing.freezeDuration(f), f.off]), this.player && this.analysis.selectedFreeze()?.time,
+        const key = JSON.stringify([studio, duration, this.drawing.freezes.map(f => [f.time, this.drawing.freezeDuration(f), f.off]), this.player && this.analysis.selectedFreeze()?.time,
             tags.map(({ tag, time }) => [tag.id, tag.label, time])]);
-        const count = duration ? this.drawing.freezes.length + tags.length : 0;
+        const count = duration ? (studio ? 0 : this.drawing.freezes.length) + tags.length : 0;
         if (key === this.markersKey && this.markers.childElementCount === count) return;
         this.markersKey = key;
         for (const markers of [this.markers, this.stageMarkers]) {
             markers.innerHTML = '';
             if (!duration) continue;
-            this.drawing.freezes.forEach(freeze => {
-                const mark = document.createElement('button');
-                mark.className = 'editor-marker';
-                // A bar from where it starts to where it ends (CSS: a minimum width)
-                mark.style.left = `${(this.shownStart(freeze) / duration) * 100}%`;
-                const off = !this.freezesOn || Boolean(freeze.off);
-                mark.classList.toggle('off', off);
-                mark.classList.toggle('selected', this.analysis.selectedFreeze() === freeze);
-                mark.style.width = !off ? `${(this.drawing.freezeDuration(freeze) / duration) * 100}%` : '0';
-                mark.title = `Freeze at ${EditorUI.clock(this.shownStart(freeze))} for ${this.drawing.freezeDuration(freeze)}s${off ? ' (off)' : ''}`;
-                mark.addEventListener('click', () => this.openFreeze(freeze));
-                markers.appendChild(mark);
-            });
+            // In Studio, drawings/freezes live in their own bar in #analysisLanes (stageMarkers still shows them in video fullscreen)
+            if (!studio || markers === this.stageMarkers) {
+                this.drawing.freezes.forEach(freeze => {
+                    const mark = document.createElement('button');
+                    mark.className = 'editor-marker';
+                    // A bar from where it starts to where it ends (CSS: a minimum width)
+                    mark.style.left = `${(this.shownStart(freeze) / duration) * 100}%`;
+                    const off = !this.freezesOn || Boolean(freeze.off);
+                    mark.classList.toggle('off', off);
+                    mark.classList.toggle('selected', this.analysis.selectedFreeze() === freeze);
+                    mark.style.width = !off ? `${(this.drawing.freezeDuration(freeze) / duration) * 100}%` : '0';
+                    mark.title = `Freeze at ${EditorUI.clock(this.shownStart(freeze))} for ${this.drawing.freezeDuration(freeze)}s${off ? ' (off)' : ''}`;
+                    mark.addEventListener('click', () => this.openFreeze(freeze));
+                    markers.appendChild(mark);
+                });
+            }
             tags.forEach(({ tag, time }) => {
                 const label = tag.label || 'A';
                 const start = Math.max(0, time - (tag.preTagDuration ?? this.app.settings.preTagDuration));
@@ -898,6 +902,15 @@ class EditorUI {
             });
         });
         row.querySelector('.editor-freeze-remove').addEventListener('click', () => this.drawing.removeFreeze(freeze));
+        if (this.analysis?.studio) {
+            const tags = this.analysis.freezeTags(freeze.time);
+            if (tags.length) {
+                const box = document.createElement('div');
+                box.className = 'analysis-list-tags editor-freeze-tags';
+                box.append(...tags);
+                row.append(box);
+            }
+        }
         return row;
     }
 

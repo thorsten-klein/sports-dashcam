@@ -28,8 +28,8 @@ const ContextMenu = {
             e.stopImmediatePropagation();
             if (step) {
                 e.preventDefault();
-                const items = [...this.element.children];
-                items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
+                const items = [...this.element.querySelectorAll('button')];
+                if (items.length) items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
             } else if (e.key === 'Escape') {
                 this.close();
             }
@@ -43,7 +43,9 @@ const ContextMenu = {
 
     open(items, x, y) {
         this.init();
-        this.element.replaceChildren(...items.map(({ icon, text, run }) => {
+        this.element.replaceChildren(...items.map(item => {
+            if (item instanceof HTMLElement) return item;
+            const { icon, text, run } = item;
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'context-menu-item';
@@ -64,7 +66,7 @@ const ContextMenu = {
         const { width, height } = this.element.getBoundingClientRect();
         this.element.style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`;
         this.element.style.top = `${Math.max(8, Math.min(y, innerHeight - height - 8))}px`;
-        this.element.firstElementChild.focus({ preventScroll: true });
+        this.element.querySelector('button')?.focus({ preventScroll: true });
     },
 
     close() {

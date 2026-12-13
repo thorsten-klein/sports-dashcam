@@ -39,8 +39,8 @@ class FullscreenControls {
         this.closeBtn.addEventListener('click', onLeave);
         this.editorBtn = document.createElement('button');
         this.editorBtn.className = 'fsc-editor';
-        this.editorBtn.title = 'Open in the Editor, in fullscreen';
-        this.editorBtn.innerHTML = '<span class="material-icons">video_settings</span><span>Open in Editor (Fullscreen)</span>';
+        this.editorBtn.title = 'Open in QuickEdit, in fullscreen';
+        this.editorBtn.innerHTML = '<span class="material-icons">video_settings</span><span>Open in QuickEdit (Fullscreen)</span>';
         this.editorBtn.addEventListener('click', onEditor);
         this.flashEl = document.createElement('div');
         this.flashEl.className = 'fsc-flash hidden';

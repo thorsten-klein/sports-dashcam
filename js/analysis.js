@@ -28,6 +28,7 @@ class Analysis {
     static LINEUPS_KEY = 'sportsDashcam_analysisLineups'; // players by team name: { name: [player] }
     static NAMES_KEY = 'sportsDashcam_analysisNames'; // all player names to pick from
     static HIGHLIGHT_KEY = 'sportsDashcam_analysisHighlight'; // set: addHighlight() is done
+    static STANDARDS_KEY = 'sportsDashcam_analysisStandards'; // set: replaceStandard() is done
     static FILTERS_KEY = 'sportsDashcam_analysisFilters'; // saved filters: [{ name, filter }]
     static END = 'end';
     static SAME_TIME = 0.05; // s: closer than this counts as the same moment
@@ -46,7 +47,12 @@ class Analysis {
                 type('defense', 'phases', 'Defense', '#ef4444', '2', { opposite: 'offense' }),
                 type('transition-offense', 'phases', 'Transition Offense', '#84cc16', '3', { opposite: 'transition-defense' }),
                 type('transition-defense', 'phases', 'Transition Defense', '#f97316', '4', { opposite: 'transition-offense' }),
-                type('standard', 'events', 'Standard', '#a855f7', '5'),
+                type('kick-in', 'events', 'Kick-in', '#a855f7', '5'),
+                type('free-kick', 'events', 'Free-kick', '#8b5cf6', '9'),
+                type('corner-kick', 'events', 'Corner-kick', '#6366f1', null),
+                type('throw-in', 'events', 'Throw-in', '#3b82f6', null),
+                type('kick-off', 'events', 'Kick-off', '#06b6d4', null),
+                type('penalty', 'events', 'Penalty', '#d946ef', null, { ask: true }),
                 type('foul', 'events', 'Foul', '#f59e0b', '6', { ask: true }),
                 type('goal', 'events', 'Goal', '#facc15', '7', { goal: true, ask: true }),
                 type('highlight', 'events', 'Highlight', '#ec4899', '8')
@@ -78,6 +84,41 @@ class Analysis {
         add(setup);
         localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(setup));
         localStorage.setItem(Analysis.HIGHLIGHT_KEY, '1');
+    }
+
+    /**
+     * Once: replace the old generic "Standard" event type in saved setups with
+     * the specific set-piece standards (Kick-in, Free-kick, Corner-kick, Throw-in,
+     * Kick-off, Penalty). Keeps "standard" if an existing video already has events of it.
+     */
+    static replaceStandard(used) {
+        if (localStorage.getItem(Analysis.STANDARDS_KEY)) return;
+        const standardIds = ['kick-in', 'free-kick', 'corner-kick', 'throw-in', 'kick-off', 'penalty'];
+        const standards = Analysis.futsal().types.filter(t => standardIds.includes(t.id));
+        const migrate = (data) => {
+            const { groups, types, events = [] } = data;
+            if (!groups?.some(g => g.id === 'events') || !types) return;
+            const idx = types.findIndex(t => t.id === 'standard');
+            if (idx === -1) return;
+            const hasEvents = events.some(e => e.typeId === 'standard');
+            if (!hasEvents) types.splice(idx, 1);
+            const keys = new Set([...used, ...types.map(t => t.key), ...groups.map(g => g.endKey)].filter(Boolean));
+            const toInsert = standards
+                .filter(s => !types.some(t => t.id === s.id))
+                .map(s => {
+                    const key = s.key && !keys.has(s.key) ? s.key : null;
+                    if (key) keys.add(key);
+                    return { ...s, key };
+                });
+            types.splice(hasEvents ? idx + 1 : idx, 0, ...toInsert);
+        };
+        const all = Analysis.readAll();
+        Object.values(all).forEach(migrate);
+        localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(all));
+        const setup = Analysis.loadSetup();
+        migrate(setup);
+        localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(setup));
+        localStorage.setItem(Analysis.STANDARDS_KEY, '1');
     }
 
     /** Players with the numbers `from` to `to`, no names. */
@@ -437,22 +478,22 @@ class Analysis {
         this.setOnCourt(teamId, time, [...on.filter(p => !out.includes(p)), ...into], same?.full);
     }
 
-    /** The change of a team at this moment, or null. */
+    /** The substitution of a team at this moment, or null. */
     lineupAt(teamId, time) {
         return this.lineups.find(l => l.teamId === teamId && Math.abs(l.time - time) < Analysis.SAME_TIME) || null;
     }
 
-    /** Who was on the court just before a change. */
+    /** Who was on the court just before a substitution. */
     playersBefore(lineup) {
         return this.onCourt(lineup.teamId, lineup.time - Analysis.SAME_TIME / 2);
     }
 
     /**
-     * Who goes out and who comes in with a change: { first, out, into, wrong }.
+     * Who goes out and who comes in with a substitution: { first, out, into, wrong }.
      * The first lineup: all come in. wrong: { out, into }: those of them that
      * do not fit: out, but not on the court; in, but already on the court.
      */
-    changeOf(lineup) {
+    substitutionOf(lineup) {
         const before = this.playersBefore(lineup);
         const wrong = lineup.wrong || { out: [], into: [] };
         return {
@@ -463,20 +504,34 @@ class Analysis {
         };
     }
 
-    /** The changes that do not fit (after an edit of an earlier one). */
-    wrongChanges() {
+    /** The substitutions that do not fit (after an edit of an earlier one). */
+    wrongSubstitutions() {
         return this.lineups.filter(l => l.wrong);
     }
 
+    /** Does this phase repeat the immediately preceding phase (same type and team) in the same bar? */
+    isDuplicatePhase(event) {
+        if (!event || event.typeId === Analysis.END) return false;
+        const group = this.groupOf(event);
+        if (!group || group.kind !== 'phase') return false;
+        const before = this.phaseAt(group.id, event.time - Analysis.SAME_TIME / 2);
+        return before !== null && before.typeId === event.typeId && (before.teamId || null) === (event.teamId || null);
+    }
+
+    /** Duplicate consecutive phases (optionally in one phase bar `groupId`). */
+    wrongPhases(groupId = null) {
+        return this.events.filter(e => (!groupId || this.groupOf(e)?.id === groupId) && this.isDuplicatePhase(e));
+    }
+
     /**
-     * `edit()` sets, changes or removes the change of a team at `time`. A
-     * change is saved as who is on the court after it. So the later ones are
+     * `edit()` sets, changes or removes the substitution of a team at `time`. A
+     * substitution is saved as who is on the court after it. So the later ones are
      * made again here: the same players go out and come in as before. Who does
      * not fit any more is kept in `wrong`: it is shown, and it fits again when
-     * the earlier change is corrected. A whole new lineup stays as it is.
+     * the earlier substitution is corrected. A whole new lineup stays as it is.
      */
     editCourt(teamId, time, edit) {
-        const later = this.lineups.filter(l => l.teamId === teamId && l.time - time >= Analysis.SAME_TIME).map(lineup => ({ lineup, ...this.changeOf(lineup) }));
+        const later = this.lineups.filter(l => l.teamId === teamId && l.time - time >= Analysis.SAME_TIME).map(lineup => ({ lineup, ...this.substitutionOf(lineup) }));
         edit();
         for (const { lineup, first, out, into } of later) {
             const before = this.playersBefore(lineup);
@@ -656,9 +711,9 @@ class Analysis {
         this.teams.forEach(team => {
             team.players.forEach(player => {
                 let seconds = 0;
-                const changes = this.lineups.filter(l => l.teamId === team.id);
-                changes.forEach((l, i) => {
-                    const until = i + 1 < changes.length ? changes[i + 1].time : duration;
+                const substitutions = this.lineups.filter(l => l.teamId === team.id);
+                substitutions.forEach((l, i) => {
+                    const until = i + 1 < substitutions.length ? substitutions[i + 1].time : duration;
                     if (l.players.includes(player.number)) seconds += Math.max(0, until - l.time);
                 });
                 const key = `${team.id}:${player.number}`;
@@ -694,7 +749,7 @@ class Analysis {
         parts.forEach(({ analysis, offset }) => {
             analysis.events.forEach(e => data.events.push({ ...e, time: e.time + offset }));
             // The first lineup of a part is a whole new one
-            analysis.lineups.forEach(l => data.lineups.push({ ...l, time: l.time + offset, ...(analysis.changeOf(l).first && { full: true }) }));
+            analysis.lineups.forEach(l => data.lineups.push({ ...l, time: l.time + offset, ...(analysis.substitutionOf(l).first && { full: true }) }));
         });
         const merged = new Analysis(data);
         // The same player or the same name: one collection
