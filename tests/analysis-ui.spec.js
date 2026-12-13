@@ -82,6 +82,44 @@ async function pick(page, ...numbers) {
 test.describe('Studio', () => {
     test.beforeEach(async ({ page }) => { await ready(page); });
 
+    for (const [name, viewport] of [['wide', { width: 1400, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+        test(`the player buttons are centered, directly below the video (${name})`, async ({ page }) => {
+            await page.setViewportSize(viewport);
+            await openStudio(page, await addMjpegVideo(page));
+            await expect(page.locator('#analysisPanel')).toBeVisible();
+            const layout = () => page.evaluate(() => {
+                const box = (sel) => document.querySelector(sel).getBoundingClientRect();
+                const stage = box('#editorStage');
+                const controls = box('.editor-controls');
+                // The buttons may wrap: each row is centered
+                const rows = [];
+                for (const el of document.querySelector('.editor-controls').children) {
+                    const r = el.getBoundingClientRect();
+                    if (!r.width) continue;
+                    const middle = r.top + r.height / 2;
+                    const row = rows.find(x => Math.abs(x.middle - middle) < 5);
+                    if (row) row.right = r.right;
+                    else rows.push({ middle, left: r.left, right: r.right });
+                }
+                const center = stage.left + stage.width / 2;
+                return {
+                    gap: controls.top - stage.bottom,
+                    off: Math.max(...rows.map(r => Math.abs((r.left + r.right) / 2 - center))),
+                    timelineBelow: box('#editorSeek').top >= controls.bottom - 1,
+                    lanesBelow: box('#analysisLanes').top > box('#editorSeek').top, // they overlap a little
+                    panelBelow: box('#analysisPanel').top >= box('#analysisLanes').bottom - 1
+                };
+            });
+            await expect.poll(async () => (await layout()).gap).toBeLessThanOrEqual(8);
+            const l = await layout();
+            expect(l.gap).toBeGreaterThanOrEqual(0);
+            expect(l.off).toBeLessThanOrEqual(2);
+            expect(l.timelineBelow).toBe(true);
+            expect(l.lanesBelow).toBe(true);
+            expect(l.panelBelow).toBe(name === 'phone'); // wide: the panel is at the right
+        });
+    }
+
     test('keyboard only: lineup, phases, goal with scorer, note, change, undo, keys', async ({ page }) => {
         test.setTimeout(60000);
         await addMjpegVideo(page);

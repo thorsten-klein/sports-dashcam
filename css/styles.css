@@ -5666,6 +5666,24 @@ span.analysis-player {
 .editor-main.studio .editor-stage-area {
     flex: 0 0 auto;
     height: min(55vh, 60vw);
+    align-items: flex-end; /* no gap between the video and its buttons */
+}
+
+/* The player buttons: centered, directly below the video. Then the bars. */
+.editor-main.studio > .editor-controls {
+    justify-content: center;
+    margin-top: 6px;
+}
+
+.editor-main.studio > .editor-timeline,
+.editor-main.studio > .analysis-lanes,
+.editor-main.studio > .analysis-panel {
+    order: 1; /* narrow screens: after the buttons */
+}
+
+.editor-main.studio .editor-time,
+.editor-main.studio .editor-control-actions {
+    margin-left: 0;
 }
 
 /* Wide screens (laptop, tablet across): two columns. Left the video with
@@ -5682,9 +5700,9 @@ span.analysis-player {
             "title panel"
             "tools panel"
             "stage panel"
+            "controls panel"
             "timeline panel"
-            "lanes panel"
-            "controls panel";
+            "lanes panel";
         column-gap: 16px;
     }
 
