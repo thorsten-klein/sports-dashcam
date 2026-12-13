@@ -178,7 +178,6 @@ class AnalysisUI {
         this.court = $('analysisCourt');
         this.selectedRow = $('analysisSelected');
         this.badge = $('analysisPlaylistBadge');
-        this.speedValue = $('analysisSpeedValue');
         this.joinBtn = $('analysisJoinBtn');
         this.jumpBox = $('analysisJump');
         this.jumpTabs = $('analysisJumpTabs');
@@ -190,8 +189,6 @@ class AnalysisUI {
         document.querySelectorAll('.analysis-time-tools [data-jump]').forEach(button => {
             button.addEventListener('click', () => this.jump(Number(button.dataset.jump)));
         });
-        $('analysisSlower').addEventListener('click', () => this.changeSpeed(-0.1));
-        $('analysisFaster').addEventListener('click', () => this.changeSpeed(0.1));
         $('analysisRateMore').addEventListener('click', (e) => {
             const box = e.currentTarget.getBoundingClientRect();
             const freezesOn = this.editor.freezesOn;
@@ -222,19 +219,18 @@ class AnalysisUI {
                 return btn;
             };
             speedRow.append(stepBtn('−', -0.1, 'Slower'), label, stepBtn('+', 0.1, 'Faster'));
-            // QuickEdit: these have no button of their own
-            const actions = this.studio ? [] : [['format_list_bulleted', 'Jump to…', 'editorJumpTo'], ['photo_camera', 'Export frame', 'editorExportFrame'], ['movie', 'Export video', 'editorExport']]
-                .map(([icon, text, id]) => ({ icon, text, run: () => document.getElementById(id).click() }));
-            // No room for them in the row
-            const compact = document.querySelector('.editor-controls').classList.contains('rate-compact');
-            const toggles = [
-                { icon: 'pause_presentation', text: `Freeze moments: ${freezesOn ? 'On' : 'Off'}`, run: () => document.getElementById('editorFreezes').click() },
-                { icon: 'repeat', text: `Loop: ${loopOn ? 'On' : 'Off'}`, run: () => document.getElementById('editorLoop').click() }
-            ];
+            // The buttons that are not on the screen. (.hidden: not for this tab)
+            const entries = [
+                ['editorJumpTo', 'format_list_bulleted', 'Jump to…'],
+                ['editorExportFrame', 'photo_camera', 'Export frame'],
+                ['editorExport', 'movie', 'Export video'],
+                ['editorFreezes', 'pause_presentation', `Freeze moments: ${freezesOn ? 'On' : 'Off'}`],
+                ['editorLoop', 'repeat', `Loop: ${loopOn ? 'On' : 'Off'}`],
+                ['editorSettingsBtn', document.querySelector('#editorSettingsBtn svg').outerHTML, 'Court setting']
+            ].map(([id, icon, text]) => ({ button: $(id), icon, text, run: () => $(id).click() }))
+                .filter(({ button }) => button.offsetParent === null && !button.classList.contains('hidden'));
             ContextMenu.open([
-                ...actions,
-                ...(compact ? toggles : []),
-                { icon: document.querySelector('#editorSettingsBtn svg').outerHTML, text: 'Court setting', run: () => document.getElementById('editorSettingsBtn').click() },
+                ...entries,
                 speedRow
             ], box.left, box.bottom + 4);
         });
@@ -959,7 +955,6 @@ class AnalysisUI {
 
     /**
      * No room at the right of the player buttons: the buttons there go into the menu of "…".
-     * Studio: when the gap to "Jump to" is less than 2 icons. QuickEdit: when they (almost) touch.
      */
     watchRateOverflow() {
         const controls = document.querySelector('.editor-controls');
@@ -972,7 +967,7 @@ class AnalysisUI {
             const right = transport.getBoundingClientRect().right;
             // The first button at the right
             const first = (this.studio ? jump : freezes).getBoundingClientRect();
-            controls.classList.toggle('rate-compact', first.left - right < (this.studio ? 2 * first.width : 6));
+            controls.classList.toggle('rate-compact', first.left - right < 6);
         };
         const observer = new ResizeObserver(this.updateRateOverflow);
         observer.observe(controls);
@@ -1634,7 +1629,6 @@ class AnalysisUI {
         const key = JSON.stringify([a.toJSON(), this.currentTeam(), phases, court, atCursor.map(i => i.key), this.selected, this.freezeInfo(), this.editor.speed.value, this.order.length, this.redoOrder.length]);
         if (key === this.stateKey) return;
         this.stateKey = key;
-        this.speedValue.textContent = `${Number(this.editor.speed.value).toFixed(1)}×`;
         this.renderButtons(time);
         this.renderCourt(time);
         this.renderAtCursor(atCursor);

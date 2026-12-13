@@ -4027,8 +4027,9 @@ input[type="range"]::-moz-range-thumb {
 .editor-rate { grid-area: rate; justify-self: end; justify-content: flex-end; gap: 4px; }
 .editor-rate > * { flex-shrink: 0; } /* no room: see AnalysisUI.watchRateOverflow */
 
-/* QuickEdit: these are in the menu of "…" */
-.editor-main:not(.studio) .editor-rate :is(#editorSettingsBtn, .analysis-speed),
+/* These are in the menu of "…" */
+#editorSettingsBtn,
+.editor-main.studio #editorLoop,
 .editor-control-actions,
 .editor-speed {
     display: none;
@@ -5656,8 +5657,7 @@ input[type="range"]::-moz-range-thumb {
     white-space: nowrap;
 }
 
-.analysis-zoom,
-.analysis-speed {
+.analysis-zoom {
     display: inline-flex;
     flex-wrap: nowrap;
     align-items: center;
@@ -5672,11 +5672,6 @@ input[type="range"]::-moz-range-thumb {
     padding: 0 2px;
     font-size: 12px;
     white-space: nowrap;
-}
-
-#analysisSpeedValue {
-    min-width: 28px;
-    text-align: center;
 }
 
 /* Key hints on buttons */
@@ -6053,12 +6048,12 @@ span.analysis-player {
 }
 
 /* The controls, directly below the video. Then the bars.
-   Time, the 7 player buttons in the center, then jump, loop and speed at the right. */
+   Time, the 7 player buttons in the center, then jump, freeze moments and "…" at the right. */
 .editor-main.studio > .editor-controls {
     margin-top: 6px;
 }
 
-/* Compact rate controls (Jump to, Freeze, Loop, Speed) */
+/* Small buttons at the right */
 .editor-main.studio .editor-rate .icon-button,
 .editor-main.studio .editor-rate .btn {
     width: 28px;
@@ -6072,22 +6067,9 @@ span.analysis-player {
     font-size: 16px;
 }
 
-.editor-main.studio .editor-rate .court-icon {
-    width: 18px;
-    height: 18px;
-}
-
-.editor-main.studio .editor-rate .analysis-tool {
-    min-width: 24px;
-    height: 26px;
-    padding: 0 4px;
-    font-size: 13px;
-}
-
 @media (pointer: coarse) {
     .editor-main.studio .editor-rate .icon-button,
-    .editor-main.studio .editor-rate .btn,
-    .editor-main.studio .editor-rate .analysis-tool {
+    .editor-main.studio .editor-rate .btn {
         min-width: 34px;
         height: 34px;
     }
@@ -6131,17 +6113,9 @@ span.analysis-player {
     font-size: 13px;
 }
 
-.editor-main.studio .analysis-rate-more {
-    display: none;
-}
-
 /* No room: these go into the menu of "…" (AnalysisUI.watchRateOverflow) */
-.editor-main > .editor-controls.rate-compact .editor-rate > :not(#editorJumpTo):not(.analysis-rate-more) {
+.editor-controls.rate-compact .editor-rate > :not(.analysis-rate-more) {
     display: none;
-}
-
-.editor-main.studio > .editor-controls.rate-compact .analysis-rate-more {
-    display: inline-flex;
 }
 
 /* Narrow width: slightly tighter time font and transport gap; Play stays centered */
@@ -7206,7 +7180,6 @@ span.analysis-player {
     gap: 4px;
 }
 
-.analysis-tool-group.analysis-speed,
 .analysis-tool-group.analysis-zoom {
     flex-wrap: nowrap;
 }
@@ -7501,29 +7474,6 @@ span.analysis-player {
     color: var(--on-surface-variant);
     font-size: 11px;
     line-height: 1.4;
-}
-
-/* Studio: jump and speed sit in the player row, next to play */
-.editor-main.studio .analysis-time-tools {
-    display: flex;
-}
-
-.editor-controls .analysis-time-tools .analysis-tool {
-    min-width: 34px;
-    height: 32px;
-    padding: 0 6px;
-}
-
-.editor-controls .analysis-speed .analysis-tool {
-    min-width: 28px;
-    padding: 0 4px;
-}
-
-@media (pointer: coarse) {
-    .editor-controls .analysis-time-tools .analysis-tool {
-        min-width: 40px;
-        height: 40px;
-    }
 }
 
 /* Studio bars: zoomed in, they scroll sideways */

@@ -116,10 +116,8 @@ test.describe('Studio', () => {
                 const controls = box('.editor-controls');
                 const buttons = box('.editor-transport');
                 const play = box('#editorPlay');
-                const loop = box('#editorLoop');
                 const freezes = box('#editorFreezes');
-                const court = box('#editorSettingsBtn');
-                const slower = box('#analysisSlower');
+                const more = box('#analysisRateMore');
                 const center = stage.left + stage.width / 2;
                 return {
                     gap: controls.top - stage.bottom,
@@ -129,12 +127,10 @@ test.describe('Studio', () => {
                     timeLeft: box('#editorTime').right <= buttons.left + 1,
                     off: Math.abs((buttons.left + buttons.right) / 2 - center),
                     playOff: Math.abs((play.left + play.right) / 2 - center),
-                    // Freeze moments, loop, court, then speed, at the right end
-                    rateRight: controls.right - box('#analysisFaster').right,
-                    moreRight: controls.right - box('#analysisRateMore').right,
-                    jumpLeftOfMore: box('#editorJumpTo').right <= box('#analysisRateMore').left + 1,
-                    loopFirst: freezes.right <= loop.left && loop.right <= court.left && court.right <= slower.left,
-                    sameRow: Math.abs((loop.top + loop.bottom) - (buttons.top + buttons.bottom)) < 4,
+                    // Jump to, freeze moments, then "…", at the right end
+                    moreRight: controls.right - more.right,
+                    inOrder: box('#editorJumpTo').right <= freezes.left && freezes.right <= more.left,
+                    sameRow: Math.abs((more.top + more.bottom) - (buttons.top + buttons.bottom)) < 4,
                     sizes: [...document.querySelectorAll('.editor-transport [data-jump], #editorBack, #editorForward')]
                         .map(b => `${b.offsetWidth}x${b.offsetHeight}`),
                     timelineBelow: box('#editorSeek').top >= controls.bottom - 1,
@@ -149,40 +145,30 @@ test.describe('Studio', () => {
             expect(l.sameLine).toBe(true);
             expect(l.timeLeft).toBe(true); // time is always left of transport, even when narrow
             expect(l.playOff).toBeLessThanOrEqual(2); // play button is always perfectly centered below the video
+            expect(l.off).toBeLessThanOrEqual(2);
+            expect(Math.abs(l.moreRight)).toBeLessThanOrEqual(1);
+            // Outside of the menu: Jump to and freeze moments. A phone has no room: all are in it
+            const inMenu = ['Loop: Off', 'Court setting'];
             if (name === 'wide') {
-                expect(l.off).toBeLessThanOrEqual(2);
-                expect(Math.abs(l.rateRight)).toBeLessThanOrEqual(1);
-                expect(l.loopFirst).toBe(true);
+                expect(l.inOrder).toBe(true);
                 expect(l.sameRow).toBe(true);
-                await expect(page.locator('#analysisRateMore')).toBeHidden();
-                // Narrowing until gap between player controls and Jump to is < 2x icon width shows "..."
-                await page.setViewportSize({ width: 1200, height: 900 });
-                await expect(page.locator('#analysisRateMore')).toBeVisible();
-                await expect(page.locator('#editorLoop')).toBeHidden();
-                await page.setViewportSize(viewport);
-                await expect(page.locator('#analysisRateMore')).toBeHidden();
             } else {
-                // Narrow/phone: Jump to + "..." aligned right; "..." opens context menu with the other rate controls
-                const more = page.locator('#analysisRateMore');
-                await expect(page.locator('#editorJumpTo')).toBeVisible();
-                await expect(more).toBeVisible();
-                expect(l.jumpLeftOfMore).toBe(true);
-                expect(Math.abs(l.moreRight)).toBeLessThanOrEqual(1);
-                await expect(page.locator('#editorLoop')).toBeHidden();
-                await more.click();
-                await expect(page.locator('.context-menu')).toBeVisible();
-                await expect(page.locator('.context-menu-item')).toContainText(['Freeze moments: On', 'Loop: Off', 'Court setting']);
-                await expect(page.locator('#editorSettingsBtn')).toBeHidden();
-                const speedRow = page.locator('.context-menu-speed');
-                await expect(speedRow).toBeVisible();
-                await expect(speedRow.locator('.context-menu-speed-value')).toHaveText('1.0×');
-                await speedRow.locator('button', { hasText: '+' }).click();
-                await expect(speedRow.locator('.context-menu-speed-value')).toHaveText('1.1×');
-                await speedRow.locator('button', { hasText: '−' }).click();
-                await expect(speedRow.locator('.context-menu-speed-value')).toHaveText('1.0×');
-                await page.keyboard.press('Escape');
-                await expect(page.locator('.context-menu')).toBeHidden();
+                inMenu.unshift('Jump to…', 'Freeze moments: On');
             }
+            for (const id of ['#editorJumpTo', '#editorFreezes']) await expect(page.locator(id)).toBeVisible({ visible: name === 'wide' });
+            for (const id of ['#editorLoop', '#editorSettingsBtn']) await expect(page.locator(id)).toBeHidden();
+            await page.locator('#analysisRateMore').click();
+            await expect(page.locator('.context-menu-item')).toContainText(inMenu);
+            await expect(page.locator('.context-menu-item')).toHaveCount(inMenu.length);
+            const speedRow = page.locator('.context-menu-speed');
+            await expect(speedRow).toBeVisible();
+            await expect(speedRow.locator('.context-menu-speed-value')).toHaveText('1.0×');
+            await speedRow.locator('button', { hasText: '+' }).click();
+            await expect(speedRow.locator('.context-menu-speed-value')).toHaveText('1.1×');
+            await speedRow.locator('button', { hasText: '−' }).click();
+            await expect(speedRow.locator('.context-menu-speed-value')).toHaveText('1.0×');
+            await page.keyboard.press('Escape');
+            await expect(page.locator('.context-menu')).toBeHidden();
             expect(l.sizes).toEqual(Array(6).fill('40x40'));
             expect(l.timelineBelow).toBe(true);
             expect(l.lanesBelow).toBe(true);
@@ -347,9 +333,10 @@ test.describe('Studio', () => {
         await page.keyboard.press(',');
         await page.keyboard.press('+');
         await page.keyboard.press('=');
-        await expect(page.locator('#analysisSpeedValue')).toHaveText('1.2×');
+        const speed = () => page.evaluate(() => document.getElementById('editorSpeed').value);
+        expect(await speed()).toBe('1.2');
         await page.keyboard.press('-');
-        await expect(page.locator('#analysisSpeedValue')).toHaveText('1.1×');
+        expect(await speed()).toBe('1.1');
         await page.keyboard.press(' ');
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.playing)).toBe(true);
         await page.keyboard.press(' ');
@@ -873,8 +860,8 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisSelected .analysis-select-type')).toHaveValue('foul');
         // The Editor: no events in its Jump to
         await page.locator('#editorTab').click();
-        // The speed and zoom buttons of the Studio: not in the Editor
-        for (const id of ['#analysisZoomIn', '#analysisFaster']) await expect(page.locator(id)).toBeHidden();
+        // The zoom buttons of the Studio: not in the Editor
+        for (const id of ['#analysisZoomIn']) await expect(page.locator(id)).toBeHidden();
         await page.locator('#analysisRateMore').click();
         await page.locator('.context-menu-item', { hasText: 'Jump to' }).click();
         await expect(page.locator('#analysisJump')).toBeHidden();
@@ -2858,10 +2845,13 @@ test.describe('Studio', () => {
         await page.locator('[data-jump="-5"]').click();
         await page.locator('[data-jump="-5"]').click();
         expect(await time(page)).toBe(0);
-        for (let i = 0; i < 25; i++) await page.locator('#analysisFaster').click();
-        await expect(page.locator('#analysisSpeedValue')).toHaveText('3.0×');
-        for (let i = 0; i < 26; i++) await page.locator('#analysisSlower').click();
-        await expect(page.locator('#analysisSpeedValue')).toHaveText('0.5×');
+        await page.locator('#analysisRateMore').click();
+        const speed = page.locator('.context-menu-speed');
+        for (let i = 0; i < 25; i++) await speed.locator('button', { hasText: '+' }).click();
+        await expect(speed.locator('.context-menu-speed-value')).toHaveText('3.0×');
+        for (let i = 0; i < 26; i++) await speed.locator('button', { hasText: '−' }).click();
+        await expect(speed.locator('.context-menu-speed-value')).toHaveText('0.5×');
+        await page.keyboard.press('Escape');
 
         // Starting players by tapping via Substitution
         await expect(page.locator('#analysisCourt .analysis-lineup-btn')).toHaveCount(0);

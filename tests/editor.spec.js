@@ -770,7 +770,7 @@ test.describe('Editor tools and keys', () => {
         await expect.poll(() => editorTime(page)).toBeCloseTo(0, 1);
         await expect(page.locator('[data-jump="1"]')).toHaveAttribute('title', '1 s forward'); // its key is only for the Studio
         // The other buttons are only in the menu
-        for (const id of ['#editorJumpTo', '#editorExportFrame', '#editorExport', '#editorSettingsBtn', '#analysisFaster', '#editorSpeed']) await expect(page.locator(id)).toBeHidden();
+        for (const id of ['#editorJumpTo', '#editorExportFrame', '#editorExport', '#editorSettingsBtn', '#editorSpeed']) await expect(page.locator(id)).toBeHidden();
         await page.locator('#analysisRateMore').click();
         await expect(page.locator('.context-menu-item')).toHaveCount(4); // no freeze moments, no loop
         // Speed: the next one of the list, not past its ends
