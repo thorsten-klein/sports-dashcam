@@ -37,7 +37,7 @@ test.describe('Lost videos and recording pieces', () => {
         await expect(items).toHaveCount(2);
         await expect(page.locator('#fullVideosList .tag-item.video-lost')).toHaveCount(2);
         await expect(items.first().locator('.video-lost-note')).toHaveText(/Video lost/);
-        await expect(items.first().locator('.tag-open-editor, .tag-details')).toHaveCount(0);
+        await expect(items.first().locator('.tag-open-editor')).toHaveCount(0);
 
         // A click does not open a player
         await items.first().click();

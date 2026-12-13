@@ -994,6 +994,30 @@ class SportsDashcamApp {
         }
     }
 
+    static DOUBLE_MS = 350; // a second click this soon: a double click
+
+    /**
+     * An item of a list (not its buttons). Click: its details. Double click:
+     * play it in fullscreen. So a click waits a moment for a second one:
+     * that one would hit the details.
+     */
+    watchItemClicks(item, details, play) {
+        let timer = null;
+        item.addEventListener('click', (e) => {
+            if (e.target.closest('.tag-delete, .tag-settings, .tag-item-actions')) return;
+            if (timer) {
+                clearTimeout(timer);
+                timer = null;
+                play();
+                return;
+            }
+            timer = setTimeout(() => {
+                timer = null;
+                details();
+            }, SportsDashcamApp.DOUBLE_MS);
+        });
+    }
+
     /**
      * Play a tag once in fullscreen, with the same controls as the player
      * (e.g. click on the video: pause). The player dialog opens hidden, its

@@ -85,6 +85,12 @@ class EditorUI {
         this.freezesBtn = document.getElementById('editorFreezes');
         this.freezesBtn.addEventListener('click', () => this.setFreezes(!this.freezesOn));
         this.showFreezesOn(localStorage.getItem(EditorUI.FREEZES_KEY) !== '0');
+        // Only the freeze moment here: off or on
+        this.freezeOffBtn = document.getElementById('editorFreezeOff');
+        this.freezeOffBtn.addEventListener('click', () => {
+            const freeze = this.drawing.freezeAt(this.player.time);
+            this.setFreezeOff(freeze, !freeze.off);
+        });
         this.watchSeekBar(this.stageBar.seek);
         document.getElementById('editorStageExit').addEventListener('click', () => document.exitFullscreen().catch(() => {}));
         // Moving or tapping shows the controls; while playing they hide after a while
@@ -775,8 +781,21 @@ class EditorUI {
             this.tickFrame = requestAnimationFrame(tick);
         }
         this.renderMarkers();
+        this.renderFreezeOff();
         this.drawing.render();
         this.analysis.update();
+    }
+
+    /** The button "Disable" / "Enable" for the freeze moment where the video stands. */
+    renderFreezeOff() {
+        const freeze = this.drawing.freezeAt(this.player.time);
+        const off = Boolean(freeze?.off);
+        const [icon, text] = this.freezeOffBtn.children;
+        this.freezeOffBtn.disabled = !freeze;
+        icon.textContent = off ? 'play_circle' : 'pause_circle';
+        text.textContent = off ? 'Enable' : 'Disable';
+        if (!freeze) this.freezeOffBtn.title = 'No drawing here: go to a freeze moment first';
+        else this.freezeOffBtn.title = off ? 'Show this drawing again when playing' : 'Skip this drawing when playing and in the export. It is kept.';
     }
 
     // ── Freeze moments ──────────────────────────────────────────────────────

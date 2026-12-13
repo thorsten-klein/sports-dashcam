@@ -242,10 +242,6 @@ class TagUI {
             <div class="tag-content">
                 <div class="tag-header">
                     <div class="tag-title" title="${Utils.escapeHtml(tag.filename)}">${Utils.escapeHtml(tag.filename)}</div>
-                    <button class="tag-details" title="Details: all about this video">
-                        <span class="material-icons">info</span>
-                        <span>Details</span>
-                    </button>
                     <button class="tag-settings" title="Settings: name, category, field, notes">
                         <span class="material-icons">settings</span>
                     </button>
@@ -329,17 +325,7 @@ class TagUI {
             await this.app.editorUI.openFrom(tag, 'tags');
         });
 
-        // Details: the player dialog with all the information
-        item.querySelector('.tag-details').addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.app.openVideoPlayer(tag);
-        });
-
-        // A click on the item plays it in fullscreen (not on its buttons)
-        item.addEventListener('click', (e) => {
-            if (e.target.closest('.tag-delete, .tag-settings, .tag-details, .tag-item-actions')) return;
-            this.app.playInFullscreen(tag);
-        });
+        this.app.watchItemClicks(item, () => this.app.openVideoPlayer(tag), () => this.app.playInFullscreen(tag));
 
         Utils.appendItemLabels(item, tag.labels);
         return item;

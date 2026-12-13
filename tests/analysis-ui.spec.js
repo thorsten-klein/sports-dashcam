@@ -203,7 +203,7 @@ test.describe('Studio', () => {
         await page.locator('#fullVideosTab').click();
         const item = page.locator('#fullVideosList .tag-item').first();
         await expect(item).not.toContainText('Studio');
-        await item.locator('.tag-details').click();
+        await item.locator('.tag-title').click();
         await page.locator('#openInStudio').click();
         await expect(page.locator('#studioTab')).toHaveClass(/active/);
         await expect(page.locator('#analysisPanel')).toBeVisible();
@@ -558,6 +558,7 @@ test.describe('Studio', () => {
         // A double click: Info
         await page.keyboard.press('Escape');
         await expect(row).not.toHaveClass(/current/);
+        await page.waitForTimeout(await page.evaluate(() => AnalysisUI.DOUBLE_MS)); // the click before does not count
         await text.dblclick();
         await expect(tab('info')).toHaveClass(/active/);
         await expect(page.locator('#analysisFreezeSeconds')).toBeVisible();
@@ -3544,7 +3545,7 @@ test.describe('Studio', () => {
         // Open in Studio from the video player
         await addMjpegVideo(page);
         await page.locator('#fullVideosTab').click();
-        await page.locator('#fullVideosList .tag-details').first().click();
+        await page.locator('#fullVideosList .tag-title').first().click();
         await page.locator('#openInStudio').click();
         await expect(page.locator('#analysisPanel')).toBeVisible();
         // Settings: seconds before and after

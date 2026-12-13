@@ -111,7 +111,7 @@ test.describe('Editor', () => {
 
         await addWebmTag(page, { sound: false });
         await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item .tag-details').first().click();
+        await page.locator('#tagsList .tag-item .tag-title').first().click();
         await page.locator('#openInEditor').click();
         await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
         await expect(page.locator('#editorTab')).toHaveClass(/active/);
@@ -282,7 +282,7 @@ test.describe('Editor', () => {
         await expect(page.locator('.editor-freeze')).toHaveCount(0);
 
         // Undo all: the first undo step of the circle also removes its freeze
-        for (let i = 0; i < 10; i++) await page.locator('#editorUndo').click();
+        while (await page.locator('#editorUndo').isEnabled()) await page.locator('#editorUndo').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.freezes.length)).toBe(0);
         await page.locator('#editorRedo').click();
         expect(await page.evaluate(() => {
@@ -358,6 +358,31 @@ test.describe('Editor', () => {
         expect(r.basic[0][1] / r.basic[0][0]).toBeLessThan(0.5); // flat
         // Custom: smaller far away (top)
         expect(r.custom[3][0]).toBeLessThan(r.custom[0][0] * 0.9);
+    });
+
+    test('Disable: only the freeze moment here is off, with its drawings; Enable and undo bring it back', async ({ page }) => {
+        await addMjpegTag(page);
+        await openInEditor(page, 'clip_ed_m');
+        const button = page.locator('#editorFreezeOff');
+        const marks = page.locator('#editorMarkers .editor-marker');
+        const on = () => page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.effectiveFreezes().map(f => f.time));
+        await expect(button).toBeDisabled(); // nothing here
+        await page.evaluate(() => [0.5, 1.5].forEach(t => window.sportsDashcamApp.editorUI.drawing.addFreeze(t)));
+        await marks.nth(1).click();
+        await expect(button).toBeEnabled();
+        await expect(button).toContainText('Disable');
+        await button.click();
+        expect(await on()).toEqual([0.5]);
+        await expect(marks.nth(1)).toHaveClass(/off/);
+        await expect(button).toContainText('Enable');
+        await button.click();
+        expect(await on()).toEqual([0.5, 1.5]);
+        await expect(button).toContainText('Disable');
+        await page.keyboard.press('Control+z'); // off again
+        await expect(button).toContainText('Enable');
+        // In the Studio it is in the menus
+        await page.locator('#studioTab').click();
+        await expect(button).toBeHidden();
     });
 
     test('from the Studio to QuickEdit: the freeze moments are on the bar at once', async ({ page }) => {

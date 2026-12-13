@@ -1,6 +1,6 @@
 const { test, expect } = require('./test-config');
 
-// A click on a tag plays it once in fullscreen, then closes. No dialog. Details: the dialog.
+// A double click on a tag plays it once in fullscreen, then closes. No dialog. A click: the dialog.
 
 test.describe('Play a tag in fullscreen', () => {
     test.beforeEach(async ({ page }) => {
@@ -60,8 +60,8 @@ test.describe('Play a tag in fullscreen', () => {
         test(`${kind}: plays once in fullscreen with the player controls, then closes; no dialog`, async ({ page }) => {
             await addTag(page, kind);
             await page.locator('#tagsTab').click();
-            // A click on the item (not on its buttons)
-            await page.locator('#tagsList .tag-item').click({ position: { x: 300, y: 20 } });
+            // A double click on the item (not on its buttons)
+            await page.locator('#tagsList .tag-item').dblclick({ position: { x: 300, y: 20 } });
             // The player's video is fullscreen; the dialog itself is not seen
             await expect.poll(() => fullscreenId(page)).toBe(element);
             expect(await hiddenDialog(page)).toBe(true);
@@ -88,7 +88,7 @@ test.describe('Play a tag in fullscreen', () => {
             await addTag(page, kind);
             await page.locator('#tagsTab').click();
             await appFullscreen(page);
-            await page.locator('#tagsList .tag-item').click({ position: { x: 300, y: 20 } });
+            await page.locator('#tagsList .tag-item').dblclick({ position: { x: 300, y: 20 } });
             await expect.poll(() => fullscreenId(page)).toBe(element);
             if (kind === 'mjpeg') await page.locator('#mjpegPlayer').click(); // pause: it does not end by itself
 
@@ -105,7 +105,7 @@ test.describe('Play a tag in fullscreen', () => {
             await addTag(page, kind);
             await page.locator('#tagsTab').click();
             await appFullscreen(page);
-            await page.locator('#tagsList .tag-item').click({ position: { x: 300, y: 20 } });
+            await page.locator('#tagsList .tag-item').dblclick({ position: { x: 300, y: 20 } });
             await expect.poll(() => fullscreenId(page)).toBe(element);
             await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/, { timeout: 5000 });
             expect(await isAppFullscreen(page)).toBe(true);
@@ -116,7 +116,7 @@ test.describe('Play a tag in fullscreen', () => {
         await addTag(page, 'webm');
         await page.locator('#tagsTab').click();
         await page.evaluate(() => { FullscreenControls.HIDE_AFTER = 300; FullscreenControls.TAP_WINDOW = 150; });
-        await page.locator('#tagsList .tag-item').click({ position: { x: 300, y: 20 } });
+        await page.locator('#tagsList .tag-item').dblclick({ position: { x: 300, y: 20 } });
         await expect.poll(() => fullscreenId(page)).toBe('videoPlayerFullscreen');
         const wrapper = page.locator('#videoPlayerFullscreen');
         const time = () => page.locator('#videoPlayer').evaluate(v => v.currentTime);
@@ -194,7 +194,7 @@ test.describe('Play a tag in fullscreen', () => {
         await expect.poll(() => fullscreenId(page)).toBeNull();
         await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
         // Back in the normal player the browser's bar is used again, no loop
-        await page.locator('#tagsList .tag-item .tag-details').click();
+        await page.locator('#tagsList .tag-item .tag-title').click();
         await expect(page.locator('#videoPlayer')).toHaveAttribute('controls', '');
         expect(await page.locator('#videoPlayer').evaluate(v => v.loop)).toBe(false);
     });
@@ -202,7 +202,7 @@ test.describe('Play a tag in fullscreen', () => {
     test('repeat: kept, also with broken storage; the MJPEG player repeats in fullscreen', async ({ page }) => {
         await addTag(page, 'mjpeg');
         await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item .tag-details').click();
+        await page.locator('#tagsList .tag-item .tag-title').click();
         const repeat = page.locator('#mjpegRepeatBtn');
         await expect(repeat).not.toHaveClass(/active/);
         await repeat.click();
@@ -210,13 +210,13 @@ test.describe('Play a tag in fullscreen', () => {
         expect(await page.evaluate(() => localStorage.getItem('sportsDashcam_playerRepeat'))).toBe('1');
         await page.locator('#closeVideoPlayer').click();
         // In fullscreen: past the end (1 s) it plays again, the player stays
-        await page.locator('#tagsList .tag-item').click({ position: { x: 300, y: 20 } });
+        await page.locator('#tagsList .tag-item').dblclick({ position: { x: 300, y: 20 } });
         await expect.poll(() => fullscreenId(page)).toBe('mjpegPlayerContainer');
         await page.waitForTimeout(1800);
         expect(await fullscreenId(page)).toBe('mjpegPlayerContainer');
         await page.locator('#mjpegFullscreenBtn').click();
         await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
-        await page.locator('#tagsList .tag-item .tag-details').click();
+        await page.locator('#tagsList .tag-item .tag-title').click();
         await repeat.click();
         await expect(repeat).not.toHaveClass(/active/);
         const broken = await page.evaluate(() => {
@@ -236,7 +236,7 @@ test.describe('Play a tag in fullscreen', () => {
     test('top left in the fullscreen player: open the video in the Editor, in fullscreen', async ({ page }) => {
         await addTag(page, 'webm');
         await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item').click({ position: { x: 300, y: 20 } });
+        await page.locator('#tagsList .tag-item').dblclick({ position: { x: 300, y: 20 } });
         await expect.poll(() => fullscreenId(page)).toBe('videoPlayerFullscreen');
         await page.locator('.fsc-editor').click();
         await expect(page.locator('#videoPlayerDialog')).not.toHaveClass(/active/);
@@ -256,7 +256,7 @@ test.describe('Play a tag in fullscreen', () => {
         });
         await page.locator('#fullVideosTab').click();
         const item = page.locator('#fullVideosList .tag-item');
-        await item.click({ position: { x: 300, y: 20 } });
+        await item.dblclick({ position: { x: 300, y: 20 } });
         await expect.poll(() => fullscreenId(page)).toBe('videoPlayerFullscreen');
         await page.locator('.fsc-close').click();
         await expect.poll(() => fullscreenId(page)).toBeNull();
@@ -266,8 +266,8 @@ test.describe('Play a tag in fullscreen', () => {
         await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
         await page.evaluate(() => document.exitFullscreen());
         await expect(page.locator('#fullVideosTab')).toHaveClass(/active/);
-        // Details opens the dialog
-        await item.locator('.tag-details').click();
+        // A click opens the dialog
+        await item.locator('.tag-title').click();
         await expect(page.locator('#videoPlayerDialog')).toHaveClass(/active/);
     });
 
@@ -275,7 +275,7 @@ test.describe('Play a tag in fullscreen', () => {
         await addTag(page, 'webm');
         await page.locator('#tagsTab').click();
         await appFullscreen(page);
-        await page.locator('#tagsList .tag-item').click({ position: { x: 300, y: 20 } });
+        await page.locator('#tagsList .tag-item').dblclick({ position: { x: 300, y: 20 } });
         await expect.poll(() => fullscreenId(page)).toBe('videoPlayerFullscreen');
         await page.locator('#videoPlayer').evaluate(v => v.pause());
         // Back on Android (and Escape) leave all fullscreen levels at once
@@ -301,7 +301,7 @@ test.describe('Play a tag in fullscreen', () => {
     test('MJPEG: a click on the video pauses it, like in the player; leaving fullscreen closes', async ({ page }) => {
         await addTag(page, 'mjpeg');
         await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item').click({ position: { x: 300, y: 20 } });
+        await page.locator('#tagsList .tag-item').dblclick({ position: { x: 300, y: 20 } });
         await expect.poll(() => fullscreenId(page)).toBe('mjpegPlayerContainer');
         await page.locator('#mjpegPlayer').click();
         await expect(page.locator('#mjpegPlayPause')).toHaveAttribute('title', 'Play'); // paused
@@ -342,17 +342,30 @@ test.describe('Play a tag in fullscreen', () => {
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.returnTab)).toBe(null);
     });
 
-    test('Details, left of the settings: opens the player dialog', async ({ page }) => {
-        await addTag(page, 'mjpeg');
-        await page.locator('#tagsTab').click();
-        const details = page.locator('#tagsList .tag-item .tag-details');
-        await expect(details).toContainText('Details');
-        const box = await details.boundingBox();
-        const settings = await page.locator('#tagsList .tag-item .tag-settings').boundingBox();
-        expect(box.x + box.width).toBeLessThanOrEqual(settings.x + 1);
-        await details.click();
-        await expect(page.locator('#videoPlayerDialog')).toHaveClass(/active/);
-        await expect.poll(() => hiddenDialog(page)).toBe(false); // it fades in
-        expect(await fullscreenId(page)).toBeNull();
-    });
+    for (const [list, tab] of [['#tagsList', '#tagsTab'], ['#fullVideosList', '#fullVideosTab']]) {
+        test(`click on an item opens its details; a double click plays it in fullscreen, not paused (${list})`, async ({ page }) => {
+            await addTag(page, 'mjpeg');
+            await page.evaluate(() => {
+                const app = window.sportsDashcamApp;
+                const video = app.fullVideoManager.addFullVideo('cam1', 'Cam', { sessionId: 'clip_fs', duration: 1, type: 'mjpeg-full-video', frameCount: 10, size: 1 }, Date.now());
+                app.fullVideoUI.renderFullVideo(video);
+                app.fullVideoUI.updateFullVideosEmptyState();
+            });
+            await page.locator(tab).click();
+            const item = page.locator(`${list} .tag-item`);
+            const dialog = page.locator('#videoPlayerDialog');
+            await item.click({ position: { x: 300, y: 20 } });
+            await expect(dialog).toHaveClass(/active/);
+            await expect(dialog).not.toHaveClass(/fullscreen-only/);
+            await expect(page.locator('#mjpegPlayPause')).toBeVisible();
+            expect(await fullscreenId(page)).toBeNull();
+            await page.locator('#closeVideoPlayer').click();
+            await expect(dialog).not.toHaveClass(/active/);
+            // It plays to its end and closes by itself: nothing paused it
+            await item.dblclick({ position: { x: 300, y: 20 } });
+            await expect.poll(() => fullscreenId(page)).toBe('mjpegPlayerContainer');
+            await expect.poll(() => fullscreenId(page), { timeout: 5000 }).toBeNull();
+            await expect(dialog).not.toHaveClass(/active/);
+        });
+    }
 });

@@ -50,6 +50,7 @@ test.describe('Space: play / pause', () => {
         await page.keyboard.down('Space');
         await page.keyboard.up('Space');
         expect(await active(page)).toBe(true);
+        await page.evaluate(() => document.activeElement.blur()); // else the browser presses the button
         await page.keyboard.press('Control+Space');
         expect(await active(page)).toBe(true);
         await press(page, false);
