@@ -394,6 +394,7 @@ class SettingsController {
         this.app.settings.keyFrameEvery = Number(this.keyFrameInput.value);
         this.app.settings.errorLogOnScreen = this.errorLogInput.checked;
         this.saveToStorage();
+        this.app.editorUI.detection.follow(); // a longer default duration: follow the players further
         DevLog.show(this.app.settings.errorLogOnScreen);
         this.app.cameraController.setLiveBuffer(this.app.settings.liveBufferMs);
         // The filters show the project labels too
@@ -401,8 +402,8 @@ class SettingsController {
         this.app.tagUI.applyTagFilters();
         this.app.fullVideoUI.refreshLabelFilters();
         this.app.fullVideoUI.applyLabelFilters();
-        this.app.editorUI.drawing.render();
-        this.app.editorUI.renderFreezes(); // the ones with the default time
+        this.app.editorUI.board.render();
+        this.app.editorUI.renderDrawings(); // the ones with the default time
 
         this.app.videoRecorders.forEach(recorder => recorder.updateSettings(this.app.settings));
         this.app.updateTagButtonVisibility();

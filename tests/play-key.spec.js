@@ -37,13 +37,13 @@ test.describe('Space: play / pause', () => {
         await page.keyboard.press('l');
         await page.locator('#editorUndo').evaluate(el => el.focus());
         await press(page, true);
-        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.tool)).toBe('line');
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.board.tool)).toBe('line');
         await press(page, false);
         await page.locator('#editorPlay').focus();
         await press(page, true);
         await press(page, false);
         await page.keyboard.press('s');
-        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.drawing.tool)).toBe('select');
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.board.tool)).toBe('select');
 
         // Held down: only once. With Ctrl: not at all.
         await page.keyboard.down('Space');

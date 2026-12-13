@@ -1,18 +1,28 @@
 /**
- * EditorDrawing - freeze moments and drawings in the Editor,
+ * EditorDrawing - drawings and shapes in the Editor,
  * like in match analysis.
  *
- * Freeze moment: the video stops there for some seconds. The drawings
+ * Drawing: the video stops there for some seconds. The shapes
  * of that moment show while it stands still.
  *
  * Tools (key): select (S), pen (D), text (T), arrow (A), line (L),
- * rectangle (R), circle (C), player (P). Select is the default tool. With Select, the
+ * rectangle (R), circle (C), polygon (G), player (P). Select is the default tool. With Select, the
  * ends of a line or arrow can be dragged. With Text, a click on a text edits it.
- * Selecting a drawing makes its color the active one; a color click recolors it.
+ * Selecting a shape makes its color the active one; a color click recolors it.
  * The selected one shows handles: the ends of a line or arrow, and a point
  * on the ring of a circle or player (its size). Drag them to change it.
  *
  * Touch: one finger at a time; fingers and pens get a bigger grab area.
+ *
+ * Polygon: each click adds a corner. A click on the first or last corner (or
+ * Enter) finishes it.
+ *
+ * Player tools (`follow-...`, a second palette while the player detection is
+ * on, see PlayerDetection): a ring, line, arrow or polygon on players. Each
+ * click picks a player. Its corners are tied to them.
+ *
+ * Time (`stay`, seconds, for each shape): after its drawing the shape
+ * stays while the video plays on. Corners tied to a player move with them.
  *
  * Player: a ring on the pitch under a player, like the highlight of the
  * selected player in a football game. Its arcs turn and it pulses.
@@ -27,20 +37,38 @@
  *   chosen angle; far away is smaller (EditorDrawing.defaultField).
  * They also move and resize on the ground, so their real size stays.
  *
- * Saved per video: { freezes: [{ time, duration, off }], drawings: [...] }.
+ * Freeze off (`freeze: false`): the video does not stop at the drawing. Its
+ * shapes show while it plays on, for their time or else for the duration.
+ * Shapes on players follow them for the duration. With a freeze they end with it.
+ *
+ * Saved per video: { freezes, drawings, calibration }. These are older names,
+ * kept so saved videos can still be read: `freezes` are the drawings
+ * [{ time, duration, off, freeze }], `drawings` are the shapes.
+ * A shape with tied corners also has: `players` (for each corner: tied or
+ * not), `tracks` (their ways, see PlayerTracker) and `tracked` (how many
+ * seconds of the way are known).
  * Points are stored from 0 to 1 of the picture, so they fit any size.
  */
 class EditorDrawing {
     static STORAGE_KEY = 'sportsDashcam_editor';
     static COLORS = ['#FFEB3B', '#F44336', '#FFFFFF', '#2196F3', '#FF9800', '#4CAF50', '#000000'];
     static SAME_MOMENT = 0.05; // seconds: closer than this is the same moment
-    static TOOL_KEYS = { s: 'select', d: 'pen', t: 'text', a: 'arrow', l: 'line', r: 'rect', c: 'circle', p: 'player' };
+    static TOOL_KEYS = { s: 'select', d: 'pen', t: 'text', a: 'arrow', l: 'line', r: 'rect', c: 'circle', g: 'polygon', p: 'player' };
     static PLAYER_SIZE = 0.025; // part of the picture width: ring of a Player placed with a click
     static PLAYER_PARTS = 2; // turning parts of the Player ring
     static BASIC_ANGLE = 17; // view angle "Basic"
     static HIT = 8; // px: how close a click must be to a line
     static HIT_TOUCH = 22; // px: the same for a finger or pen
-    static SIZE_STEP = 1.1; // − / + make the selected drawing this much smaller or bigger
+    static MAX_STAY = 60; // s
+    static FOLLOW = 'follow-'; // the player tools: this and the name of the shape
+    static FOLLOW_CORNERS = { player: 1, line: 2, arrow: 2 }; // with so many players it is done
+    static FOLLOW_HINTS = {
+        'follow-player': 'Click a player.',
+        'follow-line': 'Click two players.',
+        'follow-arrow': 'Click two players: from, to.',
+        'follow-polygon': 'Click the players. To finish, click the first or the last one again, or press Enter.'
+    };
+    static SIZE_STEP = 1.1; // − / + make the selected shape this much smaller or bigger
     static SIDE_STEP = 0.005; // part of the picture: one click on a side arrow of a rectangle
     static SIDES = { top: [1, -1], bottom: [1, 1], left: [0, -1], right: [0, 1] }; // screen axis, outward
 
@@ -48,14 +76,16 @@ class EditorDrawing {
         this.editor = editor;
         this.tool = 'select';
         this.color = EditorDrawing.COLORS[0];
-        this.current = null; // drawing in progress
-        this.selected = null; // drawing picked with the select tool
-        this.dragging = null; // { from, points } while moving the selected drawing
+        this.current = null; // shape in progress
+        this.pointer = null; // polygon in progress: where the pointer is
+        this.stay = 0; // s: the time of new shapes
+        this.selected = null; // shape picked with the select tool
+        this.dragging = null; // { from, points } while moving the selected shape
         this.clipId = null;
         this.calibration = null; // { corners, bows, length, width } of the field, or null
         this.field = null; // PitchField made from the calibration
+        this.shapes = [];
         this.drawings = [];
-        this.freezes = [];
         // this.onStep(): a new undo step. Set by the Studio, which keeps one history.
         this.undoStack = []; // earlier states, for Ctrl+Z
         this.redoStack = []; // undone states, for Ctrl+Y
@@ -74,7 +104,7 @@ class EditorDrawing {
         this.sizeControls.querySelectorAll('[data-step]').forEach(button => {
             button.addEventListener('click', () => this.resizeSelected(EditorDrawing.SIZE_STEP ** Number(button.dataset.step)));
         });
-        document.getElementById('editorRemoveDrawing').addEventListener('click', () => this.removeSelected());
+        document.getElementById('editorRemoveShape').addEventListener('click', () => this.removeSelected());
         this.sideControls = document.getElementById('editorSideControls');
         this.sideControls.querySelectorAll('[data-move]').forEach(button => {
             button.addEventListener('click', () => this.moveSide(button.parentElement.dataset.side, Number(button.dataset.move)));
@@ -83,23 +113,44 @@ class EditorDrawing {
         document.querySelectorAll('.editor-tool').forEach(button => {
             button.addEventListener('click', () => this.setTool(button.dataset.tool));
         });
-        const colors = document.getElementById('editorColors');
+        // "Color: ●" opens a menu with all colors
+        const colors = document.createElement('div');
+        colors.id = 'editorColors';
+        colors.className = 'editor-colors';
+        this.colorBtn = document.getElementById('editorColorBtn');
+        this.colorBtn.addEventListener('click', () => {
+            const { left, bottom } = this.colorBtn.getBoundingClientRect();
+            ContextMenu.open([colors], left, bottom + 4);
+        });
         EditorDrawing.COLORS.forEach(color => {
             const swatch = document.createElement('button');
-            swatch.className = 'editor-color' + (color === this.color ? ' active' : '');
+            swatch.type = 'button';
+            swatch.className = 'editor-color';
             swatch.style.backgroundColor = color;
             swatch.dataset.color = color;
             swatch.title = 'Color';
-            swatch.addEventListener('click', () => this.setColor(color));
+            swatch.addEventListener('click', () => {
+                ContextMenu.close();
+                this.setColor(color);
+            });
             colors.appendChild(swatch);
         });
-        // In the Studio: one history for drawings and events
+        this.swatches = [...colors.children];
+        this.showColor(this.color);
+        this.stayInput = document.getElementById('editorStay');
+        this.stayText = document.getElementById('editorStayText');
+        this.polygonHint = document.getElementById('editorPolygonHint');
+        this.followHint = document.getElementById('followHint');
+        this.stayInput.addEventListener('change', () => this.setStay(Number(this.stayInput.value)));
+        this.stayInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.stayInput.blur(); });
+        // In the Studio: one history for shapes and events
         document.getElementById('editorUndo').addEventListener('click', () => this.editor.undoStep(true));
         document.getElementById('editorRedo').addEventListener('click', () => this.editor.undoStep(false));
 
         // Only the first finger: a second one while drawing is ignored
         this.canvas.addEventListener('pointerdown', (e) => {
             if (this.pointerId !== null) return;
+            this.stayInput.blur(); // takes over a time that was just typed
             // No browser default: it would take the focus from the text field
             e.preventDefault();
             if (this.viewOnly) {
@@ -111,7 +162,9 @@ class EditorDrawing {
             this.hitSize = e.pointerType === 'mouse' ? EditorDrawing.HIT : EditorDrawing.HIT_TOUCH;
             this.start(e);
         });
-        this.canvas.addEventListener('pointermove', (e) => { if (e.pointerId === this.pointerId) this.move(e); });
+        this.canvas.addEventListener('pointermove', (e) => {
+            if (e.pointerId === this.pointerId || this.polygonOpen()) this.move(e);
+        });
         const stop = (e) => {
             if (e.pointerId !== this.pointerId) return;
             this.pointerId = null;
@@ -160,7 +213,7 @@ class EditorDrawing {
     /** Set the field of a video that is not open in the Editor. */
     static storeCalibration(clipId, calibration) {
         const all = EditorDrawing.readStored();
-        const entry = all[clipId] || { freezes: [], drawings: [] };
+        const entry = all[clipId] || { freezes: [], drawings: [] }; // the saved names
         entry.calibration = calibration;
         if (calibration || entry.drawings.length || entry.freezes.length) {
             all[clipId] = entry;
@@ -174,12 +227,12 @@ class EditorDrawing {
         }
     }
 
-    /** Show the freezes and drawings of this video (null: no video). */
+    /** Show the drawings of this video (null: no video). */
     load(clipId) {
         this.clipId = clipId;
         const saved = (clipId && this.readAll()[clipId]) || {};
-        this.drawings = saved.drawings || [];
-        this.freezes = saved.freezes || [];
+        this.shapes = saved.drawings || []; // the saved names are older: see the top
+        this.drawings = saved.freezes || [];
         this.calibration = saved.calibration || null;
         this.field = this.calibration ? PitchField.create(this.calibration) : null;
         this.current = null;
@@ -188,12 +241,13 @@ class EditorDrawing {
         this.redoStack = [];
         this.render();
         this.onChange();
+        if (clipId) this.editor.detection.follow(); // not finished the last time
     }
 
     save() {
         const all = this.readAll();
-        if (this.drawings.length || this.freezes.length || this.calibration) {
-            all[this.clipId] = { freezes: this.freezes, drawings: this.drawings, calibration: this.calibration };
+        if (this.shapes.length || this.drawings.length || this.calibration) {
+            all[this.clipId] = { freezes: this.drawings, drawings: this.shapes, calibration: this.calibration };
         } else {
             delete all[this.clipId];
         }
@@ -203,6 +257,7 @@ class EditorDrawing {
             console.warn('Could not save editor data:', error);
         }
         this.onChange();
+        this.editor.detection.follow(); // a new or changed polygon on players
     }
 
     /** Set or remove (null) the field of this video. */
@@ -236,13 +291,13 @@ class EditorDrawing {
     // ── Undo / redo ─────────────────────────────────────────────────────────
 
     snapshot() {
-        return JSON.stringify({ freezes: this.freezes, drawings: this.drawings });
+        return JSON.stringify({ drawings: this.drawings, shapes: this.shapes });
     }
 
     restore(state) {
-        const { freezes, drawings } = JSON.parse(state);
-        this.freezes = freezes;
+        const { drawings, shapes } = JSON.parse(state);
         this.drawings = drawings;
+        this.shapes = shapes;
         this.selected = null;
         this.save();
         this.render();
@@ -276,73 +331,107 @@ class EditorDrawing {
         this.restore(this.redoStack.pop());
     }
 
-    // ── Freeze moments ──────────────────────────────────────────────────────
+    // ── Drawings ─────────────────────────────────────────────────────────────
 
-    freezeAt(time) {
-        return this.freezes.find(f => Math.abs(f.time - time) <= EditorDrawing.SAME_MOMENT) || null;
+    drawingAt(time) {
+        return this.drawings.find(f => Math.abs(f.time - time) <= EditorDrawing.SAME_MOMENT) || null;
     }
 
-    /** How long this freeze moment stops. `duration` null: the default time. */
-    freezeDuration(freeze) {
-        return freeze.duration ?? this.settings().freeze;
+    /** How long this drawing stops. `duration` null: the default time. */
+    drawingDuration(drawing) {
+        return drawing.duration ?? this.settings().freeze;
     }
 
-    /** Freeze moments with their real duration (for playback and export). Not the ones that are off. */
+    /** Drawings where the video stops, with their real duration (for playback and export). */
     effectiveFreezes() {
-        return this.freezes.filter(f => !f.off).map(f => ({ time: f.time, duration: this.freezeDuration(f) }));
+        return this.drawings.filter(f => !f.off && f.freeze !== false).map(f => ({ time: f.time, duration: this.drawingDuration(f) }));
     }
 
-    /** Add a freeze moment here (or return the one that is already here). */
-    addFreeze(time) {
-        const existing = this.freezeAt(time);
+    /** Add a drawing here (or return the one that is already here). */
+    addDrawing(time) {
+        const existing = this.drawingAt(time);
         if (existing) return existing;
         return this.change(() => {
-            const freeze = { time, duration: null }; // null: use the default time
-            this.freezes.push(freeze);
-            this.freezes.sort((a, b) => a.time - b.time);
-            return freeze;
+            const drawing = { time, duration: null }; // null: use the default time
+            this.drawings.push(drawing);
+            this.drawings.sort((a, b) => a.time - b.time);
+            return drawing;
         });
     }
 
     /** 0.2 to 60 s. The default time is stored as null, so it follows the setting. */
-    setFreezeDuration(freeze, seconds) {
+    setDrawingDuration(drawing, seconds) {
         const duration = Math.min(60, Math.max(0.2, Math.round(seconds * 100) / 100));
         this.change(() => {
-            freeze.duration = Math.abs(duration - this.settings().freeze) < 0.001 ? null : duration;
+            drawing.duration = Math.abs(duration - this.settings().freeze) < 0.001 ? null : duration;
         });
     }
 
-    /** Switch one freeze moment off (it and its drawings are kept) or on. */
-    setFreezeOff(freeze, off) {
+    /** Switch one drawing off (it and its shapes are kept) or on. */
+    setDrawingOff(drawing, off) {
         this.change(() => {
-            if (off) freeze.off = true;
-            else delete freeze.off;
+            if (off) drawing.off = true;
+            else delete drawing.off;
         });
     }
 
-    /** How far a freeze moment can move: between the ones before and after it. { min, max } */
-    freezeLimits(freeze, last) {
-        const at = this.freezes.indexOf(freeze);
+    /** Stop the video at this drawing, or let it play on (its shapes still show). */
+    setFreeze(drawing, on) {
+        this.change(() => {
+            if (on) delete drawing.freeze;
+            else drawing.freeze = false;
+        });
+    }
+
+    /**
+     * How long (s) this shape stays while the video plays on. Freeze off: the
+     * duration of its drawing. Shapes on players have no time of their own.
+     */
+    stayOf(d) {
+        const drawing = this.drawingAt(d.time);
+        return (!d.players && d.stay) || (drawing && drawing.freeze === false ? this.drawingDuration(drawing) : 0);
+    }
+
+    /** How far a drawing can move: between the ones before and after it. { min, max } */
+    drawingLimits(drawing, last) {
+        const at = this.drawings.indexOf(drawing);
         const gap = 2 * EditorDrawing.SAME_MOMENT;
         return {
-            min: at > 0 ? this.freezes[at - 1].time + gap : 0,
-            max: at < this.freezes.length - 1 ? this.freezes[at + 1].time - gap : last
+            min: at > 0 ? this.drawings[at - 1].time + gap : 0,
+            max: at < this.drawings.length - 1 ? this.drawings[at + 1].time - gap : last
         };
     }
 
-    /** Another time for a freeze moment, inside its freezeLimits(). Its drawings move along. */
-    moveFreeze(freeze, time) {
+    /** Can this drawing move to `time`? Not onto another one: they would become one. */
+    isFree(drawing, time) {
+        return !this.drawings.some(f => f !== drawing && Math.abs(f.time - time) <= 2 * EditorDrawing.SAME_MOMENT);
+    }
+
+    /** How many shapes of this drawing are tied to players. */
+    tiedShapes(drawing) {
+        return this.visible(drawing.time).filter(d => d.players).length;
+    }
+
+    /**
+     * Another time for a drawing (see isFree()). Its shapes move along. The
+     * ones on players are removed: the players are somewhere else then.
+     * EditorUI.mayMove asks first.
+     */
+    moveDrawing(drawing, time) {
         this.change(() => {
-            this.visible(freeze.time).forEach(d => { d.time = time; });
-            freeze.time = time;
+            const moving = this.visible(drawing.time);
+            this.shapes = this.shapes.filter(d => !(d.players && moving.includes(d)));
+            moving.forEach(d => { d.time = time; });
+            drawing.time = time;
+            this.drawings.sort((a, b) => a.time - b.time); // it may pass another one
         });
     }
 
-    /** Remove a freeze moment and its drawings. */
-    removeFreeze(freeze) {
+    /** Remove a drawing and its shapes. */
+    removeDrawing(drawing) {
         this.change(() => {
-            this.freezes = this.freezes.filter(f => f !== freeze);
-            this.drawings = this.drawings.filter(d => Math.abs(d.time - freeze.time) > EditorDrawing.SAME_MOMENT);
+            this.drawings = this.drawings.filter(f => f !== drawing);
+            this.shapes = this.shapes.filter(d => Math.abs(d.time - drawing.time) > EditorDrawing.SAME_MOMENT);
         });
     }
 
@@ -355,6 +444,7 @@ class EditorDrawing {
     setTool(tool, { toggle = true } = {}) {
         this.tool = !tool || (toggle && this.tool === tool) ? 'select' : tool;
         if (this.tool !== 'select') this.selected = null;
+        this.current = null; // a polygon that is not finished
         document.querySelectorAll('.editor-tool').forEach(button => {
             button.classList.toggle('active', button.dataset.tool === this.tool);
         });
@@ -363,11 +453,11 @@ class EditorDrawing {
         this.render();
     }
 
-    /** Click on a color: new drawings get it, and so does the selected drawing. */
+    /** Click on a color: new shapes get it, and so does the selected shape. */
     setColor(color) {
         this.showColor(color);
         const d = this.selected;
-        if (d && d.color !== color && this.visible().includes(d)) {
+        if (d && d.color !== color && this.shown().includes(d)) {
             this.change(() => { d.color = color; });
         }
     }
@@ -375,9 +465,32 @@ class EditorDrawing {
     /** Make this color the active one. */
     showColor(color) {
         this.color = color;
-        document.querySelectorAll('#editorColors .editor-color').forEach(swatch => {
+        document.getElementById('editorColorNow').style.backgroundColor = color;
+        this.swatches.forEach(swatch => {
             swatch.classList.toggle('active', swatch.dataset.color === color);
         });
+    }
+
+    /** The shape that the time field changes: the selected one, or null (the new ones). Not for shapes on players. */
+    stayTarget() {
+        const d = this.selected;
+        return d && !d.players && this.shown().includes(d) ? d : null;
+    }
+
+    /** How long the selected shape (none: each new one) stays while the video plays on. */
+    setStay(seconds) {
+        const stay = Math.min(EditorDrawing.MAX_STAY, Math.max(0, Math.round((seconds || 0) * 10) / 10));
+        const d = this.stayTarget();
+        if (!d) this.stay = stay;
+        else if (stay !== (d.stay || 0)) this.change(() => { d.stay = stay; });
+        this.stayInput.value = stay;
+    }
+
+    /** Show the time of the selected shape, or the one for new shapes. */
+    showStay() {
+        const d = this.stayTarget();
+        this.stayText.textContent = d ? 'This shape stays' : 'New shapes stay';
+        if (document.activeElement !== this.stayInput) this.stayInput.value = d ? d.stay || 0 : this.stay;
     }
 
     /**
@@ -406,18 +519,155 @@ class EditorDrawing {
         return this.editor.player ? this.editor.player.time : 0;
     }
 
-    /** Drawings of the moment at this time. */
+    /** Shapes of the moment at this time. */
     visible(time = this.time()) {
-        return this.drawings.filter(d => Math.abs(d.time - time) <= EditorDrawing.SAME_MOMENT);
+        return this.shapes.filter(d => Math.abs(d.time - time) <= EditorDrawing.SAME_MOMENT);
     }
 
     /**
-     * Make the selected drawing bigger or smaller (− / + next to it).
+     * Shapes to show at this time: the ones of this moment, and earlier ones
+     * that stay. Not the ones of a drawing that is off (standing still
+     * right there, they show, so they can be changed).
+     */
+    shown(time = this.time(), playing = false) {
+        return this.shapes.filter(d => {
+            const age = time - d.time;
+            const here = Math.abs(age) <= EditorDrawing.SAME_MOMENT;
+            if (!here && (age < 0 || age > this.stayOf(d))) return false;
+            return (here && !playing) || !this.drawingAt(d.time)?.off;
+        });
+    }
+
+    /** The shape as it looks at this time: tied corners are where the players are. */
+    static placed(d, time) {
+        if (!d.tracks || Math.abs(time - d.time) <= EditorDrawing.SAME_MOMENT) return d;
+        const points = d.points.map((p, i) => (d.tracks[i] ? PlayerTracker.at(d.tracks[i], time - d.time) : p));
+        // A ring: its size point moves along
+        if (EditorDrawing.round(d)) points[1] = d.points[1].map((v, i) => v + points[0][i] - d.points[0][i]);
+        return { ...d, points };
+    }
+
+    /** New points: the ways of the players have to be found again. */
+    static movePoints(d, points) {
+        d.points = points;
+        delete d.tracks;
+        delete d.tracked;
+    }
+
+    // ── Polygon ─────────────────────────────────────────────────────────────
+
+    /** Is a shape in progress that is made by clicks (a polygon, or one on players)? */
+    polygonOpen() {
+        return this.current !== null && this.current.clicked !== undefined;
+    }
+
+    /** Is the picked tool one of the player palette? */
+    get followTool() {
+        return this.tool.startsWith(EditorDrawing.FOLLOW);
+    }
+
+    /** The player palette is gone: none of its tools stays picked. */
+    dropFollowTool() {
+        if (this.followTool) this.setTool(null);
+    }
+
+    /** A click: a new corner, or the end (on the first or the last corner). */
+    addCorner(point) {
+        const r = this.pictureRect();
+        const follow = this.followTool;
+        const feet = follow ? this.editor.detection.playerAt(point, r, this.hitSize) : null;
+        if (follow && !feet) {
+            this.editor.app.showToast('No player here. Click a marked player.');
+            return;
+        }
+        const tool = this.tool.replace(EditorDrawing.FOLLOW, '');
+        const corner = feet || point;
+        if (this.polygonOpen()) {
+            const { points, clicked } = this.current;
+            const reach = follow ? 1 : this.hitSize * 1.5; // the same player, or near the corner
+            const near = ([x, y]) => Math.hypot((x - corner[0]) * r.w, (y - corner[1]) * r.h) <= reach;
+            if (near(clicked) || (points.length > 1 && near(points[0]))) {
+                this.finishPolygon();
+                return;
+            }
+        } else {
+            this.current = {
+                time: this.time(),
+                tool,
+                color: this.color,
+                width: this.settings().width,
+                ref: r.w,
+                points: [],
+                players: []
+            };
+        }
+        this.current.points.push(corner);
+        this.current.players.push(follow);
+        this.current.clicked = corner;
+        this.pointer = corner;
+        if (this.current.points.length === EditorDrawing.FOLLOW_CORNERS[tool]) this.finishPolygon();
+        else this.render();
+    }
+
+    /** 2 corners: a line. Less: nothing. The tool stays active, like the others. */
+    finishPolygon() {
+        const { clicked, players, ...shape } = this.current;
+        this.current = null;
+        const [first] = shape.points;
+        if (shape.tool === 'player') {
+            shape.points.push([first[0] + EditorDrawing.PLAYER_SIZE, first[1]]); // the size of the ring
+            players.push(false);
+        }
+        if (shape.points.length > 1) {
+            EditorDrawing.tie(shape, players);
+            this.addShape(shape);
+        }
+        this.render();
+    }
+
+    /** Which corners are tied to a player. */
+    static tie(d, players) {
+        delete d.players;
+        if (!players.some(Boolean)) return;
+        d.players = players;
+        d.id = d.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    }
+
+    /** Keys while a polygon is in progress. Returns true if used. */
+    polygonKey(e) {
+        if (!this.polygonOpen()) return false;
+        const undo = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z';
+        if (e.key === 'Enter') this.finishPolygon();
+        else if (e.key === 'Escape') this.current = null;
+        else if (undo || e.key === 'Backspace' || e.key === 'Delete') this.removeCorner();
+        else return false;
+        this.render();
+        return true;
+    }
+
+    removeCorner() {
+        const { points, players } = this.current;
+        points.pop();
+        players.pop();
+        if (points.length === 0) this.current = null;
+        else this.current.clicked = points[points.length - 1];
+    }
+
+    /** A corner of a shape on players was dragged: on a player it is tied, else it is free. */
+    placeCorner(d, index) {
+        const feet = this.editor.detection.playerAt(d.points[index], this.pictureRect(), this.hitSize);
+        const players = d.players.map((tied, i) => (i === index ? Boolean(feet) : tied));
+        EditorDrawing.movePoints(d, d.points.map((p, i) => (i === index && feet ? feet : p)));
+        EditorDrawing.tie(d, players);
+    }
+
+    /**
+     * Make the selected shape bigger or smaller (− / + next to it).
      * Circle: around its center. Text: font size. Others: around their middle.
      */
     resizeSelected(factor) {
         const d = this.selected;
-        if (!d) return;
+        if (!d || (d.players && !EditorDrawing.round(d))) return; // its size comes from the players
         this.change(() => {
             if (d.tool === 'text') {
                 d.width = Math.max(1, d.width * factor);
@@ -442,13 +692,13 @@ class EditorDrawing {
         });
     }
 
-    /** Remove the selected drawing (Remove button next to it, Delete, Backspace). */
+    /** Remove the selected shape (Remove button next to it, Delete, Backspace). */
     removeSelected() {
         const selected = this.selected;
         if (!selected) return;
         this.selected = null;
         this.change(() => {
-            this.drawings = this.drawings.filter(d => d !== selected);
+            this.shapes = this.shapes.filter(d => d !== selected);
         });
     }
 
@@ -540,6 +790,7 @@ class EditorDrawing {
         const point = this.toPicture(e);
         if (this.tool === 'select') return this.startSelect(e, point);
         if (this.tool === 'text') return this.startText(e, point);
+        if (this.tool === 'polygon' || this.followTool) return this.addCorner(point);
 
         this.current = {
             time: this.time(),
@@ -577,6 +828,11 @@ class EditorDrawing {
             return;
         }
         if (!this.current) return;
+        if (this.polygonOpen()) {
+            this.pointer = point;
+            this.render();
+            return;
+        }
         if (this.current.tool === 'pen') this.current.points.push(point);
         else this.current.points[1] = point;
         this.render();
@@ -584,9 +840,10 @@ class EditorDrawing {
 
     end() {
         if (this.dragging) {
-            const { moved } = this.dragging;
+            const { moved, end } = this.dragging;
             this.dragging = null;
             if (moved) {
+                if (this.selected.players && end !== undefined && !EditorDrawing.round(this.selected)) this.placeCorner(this.selected, end);
                 this.redoStack = [];
                 this.onStep();
                 this.save();
@@ -596,45 +853,50 @@ class EditorDrawing {
             this.render();
             return;
         }
-        if (!this.current) return;
-        const drawing = this.current;
+        if (!this.current || this.polygonOpen()) return;
+        const shape = this.current;
         this.current = null;
-        const [a, b] = drawing.points;
-        const moved = Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.002 || drawing.points.length > 2;
+        const [a, b] = shape.points;
+        const moved = Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.002 || shape.points.length > 2;
         // A click without moving draws nothing; for a Player it puts a ring of the default size
-        if (!moved && drawing.tool === 'player') drawing.points[1] = [a[0] + EditorDrawing.PLAYER_SIZE, a[1]];
-        if (moved || drawing.tool === 'player') {
-            this.addDrawing(drawing);
+        if (!moved && shape.tool === 'player') shape.points[1] = [a[0] + EditorDrawing.PLAYER_SIZE, a[1]];
+        if (moved || shape.tool === 'player') {
+            this.addShape(shape);
         }
         this.render();
     }
 
-    /** One undo step: the drawing and (if needed) its new freeze moment. */
-    addDrawing(drawing) {
+    /** One undo step: the shape and (if needed) its new drawing. */
+    addShape(shape) {
         this.change(() => {
-            // Drawings belong to a freeze moment: use the one here or add one
-            drawing.time = this.addFreeze(drawing.time).time;
-            this.drawings.push(drawing);
+            // Shapes belong to a drawing: use the one here or add one
+            shape.time = this.addDrawing(shape.time).time;
+            // The time field is only in the Studio
+            if (this.stay && !shape.players && this.editor.main.classList.contains('studio')) shape.stay = this.stay;
+            this.shapes.push(shape);
         });
     }
 
-    /** The top drawing under the screen point (x, y), or null. */
-    drawingAt(x, y, r, drawings = this.visible()) {
-        const hits = drawings.filter(d => this.hit(d, x, y, r));
+    /** The top shape under the screen point (x, y), or null. */
+    shapeAt(x, y, r, shapes = this.shown()) {
+        const hits = shapes.filter(d => this.hit(EditorDrawing.placed(d, this.time()), x, y, r));
         return hits.length ? hits[hits.length - 1] : null;
     }
 
     /**
-     * Select tool: pick the top drawing under the pointer, and drag it.
+     * Select tool: pick the top shape under the pointer, and drag it.
      * On an end of the selected line or arrow: drag only that end.
      */
     startSelect(e, point) {
         const r = this.pictureRect();
         const [x, y] = [r.x + point[0] * r.w, r.y + point[1] * r.h];
         const end = this.handleAt(this.selected, x, y, r);
-        if (end < 0) this.selected = this.drawingAt(x, y, r);
+        if (end < 0) this.selected = this.shapeAt(x, y, r);
         if (this.selected) this.showColor(this.selected.color);
-        if (this.selected) {
+        // Tied corners: only they can be dragged, and only at the shape's own moment
+        const d = this.selected;
+        const fixed = d && d.players && (end < 0 || EditorDrawing.placed(d, this.time()) !== d);
+        if (d && !fixed) {
             this.undoStack.push(this.snapshot()); // moving is one undo step
             this.dragging = { from: point, points: this.selected.points.map(p => [...p]), moved: false };
             if (end >= 0) this.dragging.end = end;
@@ -643,18 +905,19 @@ class EditorDrawing {
     }
 
     /**
-     * Points of this drawing that can be dragged alone (handles):
-     * line / arrow: both ends; circle / player: the point on the ring.
+     * Points of this shape that can be dragged alone (handles):
+     * line / arrow: both ends; polygon: all corners; circle / player: the point on the ring.
      */
     static handles(d) {
         if (d.tool === 'line' || d.tool === 'arrow') return [0, 1];
+        if (d.tool === 'polygon') return d.points.map((p, i) => i);
         if (EditorDrawing.round(d)) return [1];
         return [];
     }
 
-    /** Which handle (point index) of this drawing is at (x, y), or -1. */
+    /** Which handle (point index) of this shape is at (x, y), or -1. */
     handleAt(d, x, y, r) {
-        if (!d || !this.visible().includes(d)) return -1;
+        if (!d || !this.shown().includes(d) || EditorDrawing.placed(d, this.time()) !== d) return -1;
         const near = Math.max(this.hitSize, EditorDrawing.lineWidth(d, r)) * 1.5;
         let best = -1;
         let bestDistance = near;
@@ -675,7 +938,7 @@ class EditorDrawing {
     startText(e, point) {
         const r = this.pictureRect();
         const [x, y] = [r.x + point[0] * r.w, r.y + point[1] * r.h];
-        const edit = this.drawingAt(x, y, r, this.visible().filter(d => d.tool === 'text'));
+        const edit = this.shapeAt(x, y, r, this.shown().filter(d => d.tool === 'text'));
         const box = this.canvas.getBoundingClientRect();
         if (edit) {
             this.textAt = { point: edit.points[0], time: edit.time, edit };
@@ -707,7 +970,7 @@ class EditorDrawing {
         this.textInput.classList.add('hidden');
         if (edit) {
             if (!text) {
-                this.change(() => { this.drawings = this.drawings.filter(d => d !== edit); });
+                this.change(() => { this.shapes = this.shapes.filter(d => d !== edit); });
             } else if (text !== edit.text) {
                 this.change(() => { edit.text = text; });
             } else {
@@ -716,7 +979,7 @@ class EditorDrawing {
             return;
         }
         if (!text) return;
-        this.addDrawing({
+        this.addShape({
             time,
             tool: 'text',
             text,
@@ -756,7 +1019,7 @@ class EditorDrawing {
         return [(e.clientX - box.left - r.x) / r.w, (e.clientY - box.top - r.y) / r.h];
     }
 
-    /** Is the screen point (x, y) on this drawing? */
+    /** Is the screen point (x, y) on this shape? */
     hit(d, x, y, r) {
         const view = this.view();
         const points = d.points.map(([px, py]) => [r.x + px * r.w, r.y + py * r.h]);
@@ -769,6 +1032,10 @@ class EditorDrawing {
         if (d.tool === 'text') {
             const b = EditorDrawing.bounds(this.ctx, d, r, view);
             return x >= b.x - near && x <= b.x + b.w + near && y >= b.y - near && y <= b.y + b.h + near;
+        }
+        if (d.tool === 'polygon') {
+            if (EditorDrawing.inside(x, y, points)) return true;
+            points.push(points[0]); // the side back to the first corner
         }
         for (let i = 1; i < points.length; i++) {
             if (EditorDrawing.segmentDistance(x, y, points[i - 1], points[i]) <= near) return true;
@@ -808,22 +1075,35 @@ class EditorDrawing {
         this.ctx.clearRect(0, 0, w, h);
         const r = this.pictureRect();
         const view = this.view();
-        const through = this.editor.playsThrough; // the drawings would only flash
-        if (!through) this.drawAll(this.ctx, r, this.time());
-        if (this.current) EditorDrawing.drawShape(this.ctx, this.current, r, view);
-        const showSelected = !through && !this.viewOnly && this.selected && this.visible().includes(this.selected);
+        const through = this.editor.playsThrough; // without the shapes
+        const playing = Boolean(this.editor.runner && this.editor.runner.active);
+        if (!through) this.drawAll(this.ctx, r, this.time(), playing);
+        this.editor.detection.update();
+        if (!this.viewOnly) this.editor.detection.draw(this.ctx, r);
+        // The video moved on: the polygon in progress does not fit any more
+        if (this.polygonOpen() && Math.abs(this.current.time - this.time()) > EditorDrawing.SAME_MOMENT) this.current = null;
+        if (this.polygonOpen()) this.drawPolygon(r, view);
+        else if (this.current) EditorDrawing.drawShape(this.ctx, this.current, r, view);
+        this.polygonHint.classList.toggle('hidden', this.tool !== 'polygon');
+        this.followHint.textContent = EditorDrawing.FOLLOW_HINTS[this.tool] || '';
+        this.showStay();
+        // While the video plays on, a shape that stays has no frame and buttons
+        const here = playing ? this.visible() : this.shown();
+        const showSelected = !through && !this.viewOnly && this.selected && here.includes(this.selected);
         this.sizeControls.classList.toggle('hidden', !showSelected);
         const showSides = showSelected && this.selected.tool === 'rect';
         this.sideControls.classList.toggle('hidden', !showSides);
         if (showSelected) {
-            const b = EditorDrawing.bounds(this.ctx, this.selected, r, view);
+            const placed = EditorDrawing.placed(this.selected, this.time());
+            this.sizeControls.querySelectorAll('[data-step]').forEach(button => button.classList.toggle('hidden', Boolean(placed.players) && !EditorDrawing.round(placed)));
+            const b = EditorDrawing.bounds(this.ctx, placed, r, view);
             this.ctx.save();
             this.ctx.setLineDash([6, 4]);
             this.ctx.strokeStyle = '#ffffff';
             this.ctx.lineWidth = 1.5;
             this.ctx.strokeRect(b.x - 6, b.y - 6, b.w + 12, b.h + 12);
             this.ctx.restore();
-            this.drawHandles(this.selected, r);
+            if (placed === this.selected) this.drawHandles(placed, r);
             // − / + / Remove above the top right corner (below if no room), inside the picture,
             // so they do not cover a handle
             const cw = this.sizeControls.offsetWidth;
@@ -839,9 +1119,16 @@ class EditorDrawing {
         this.animate();
     }
 
+    /** The polygon in progress, with a side to the pointer and its corners. */
+    drawPolygon(r, view) {
+        const { points } = this.current;
+        EditorDrawing.drawShape(this.ctx, { ...this.current, points: [...points, this.pointer] }, r, view);
+        this.drawHandles({ ...this.current, tool: 'polygon' }, r); // all corners so far
+    }
+
     /** While a Player ring is shown, draw again each frame, so it moves. */
     animate() {
-        const players = this.visible().some(d => d.tool === 'player') || (this.current && this.current.tool === 'player');
+        const players = this.shown().some(d => d.tool === 'player') || (this.current && this.current.tool === 'player');
         if (!players || this.animation || !this.canvas.offsetParent) return; // offsetParent: null when hidden
         this.animation = requestAnimationFrame(() => {
             this.animation = null;
@@ -849,7 +1136,7 @@ class EditorDrawing {
         });
     }
 
-    /** Round handles on the points that can be dragged: white, in the drawing's color. */
+    /** Round handles on the points that can be dragged: white, in the shape's color. */
     drawHandles(d, r) {
         const radius = this.hitSize > EditorDrawing.HIT ? 11 : 7;
         this.ctx.save();
@@ -866,8 +1153,11 @@ class EditorDrawing {
         this.ctx.restore();
     }
 
-    /** Draw the drawings of the moment at `time` into `ctx`, picture at `rect`. */
-    drawAll(ctx, rect, time) {
+    /**
+     * Draw the shapes that show at `time` into `ctx`, picture at `rect`.
+     * `playing`: the video plays or is recorded, so without the ones that are off.
+     */
+    drawAll(ctx, rect, time, playing = false) {
         const view = this.view();
         ctx.save();
         // Only on the picture, not on the black bars beside it
@@ -875,7 +1165,7 @@ class EditorDrawing {
         ctx.rect(rect.x, rect.y, rect.w, rect.h);
         ctx.clip();
         const editing = this.textAt && this.textAt.edit; // shown in the text field instead
-        this.visible(time).filter(d => d !== editing).forEach(d => EditorDrawing.drawShape(ctx, d, rect, view));
+        this.shown(time, playing).filter(d => d !== editing).forEach(d => EditorDrawing.drawShape(ctx, EditorDrawing.placed(d, time), rect, view));
         ctx.restore();
     }
 
@@ -888,7 +1178,7 @@ class EditorDrawing {
         return `600 ${Math.round(EditorDrawing.lineWidth(d, r) * 5)}px Inter, Roboto, sans-serif`;
     }
 
-    /** Box around a drawing, in screen pixels. */
+    /** Box around a shape, in screen pixels. */
     static bounds(ctx, d, r, view) {
         const points = d.points.map(([x, y]) => [r.x + x * r.w, r.y + y * r.h]);
         if (d.tool === 'text') {
@@ -956,6 +1246,14 @@ class EditorDrawing {
             ctx.fill();
             ctx.globalAlpha = 1;
             ctx.stroke();
+        } else if (d.tool === 'polygon') {
+            ctx.beginPath();
+            points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+            ctx.closePath();
+            ctx.globalAlpha = 0.2;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.stroke();
         } else if (d.tool === 'text') {
             const box = EditorDrawing.bounds(ctx, d, r, view);
             ctx.shadowBlur = 0;
@@ -992,7 +1290,7 @@ class EditorDrawing {
      * Player ring: soft inside, 2 thick parts of 180° that turn (one turn in
      * 2 s), each full color at its front and fading out to its end, and a
      * pulse that grows and fades each second. Time comes from the clock,
-     * so it also moves in a freeze moment and in the export.
+     * so it also moves while the video stands still and in the export.
      */
     static drawPlayer(ctx, d, r, view, width) {
         const now = performance.now() / 1000;

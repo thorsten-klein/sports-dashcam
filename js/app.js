@@ -801,7 +801,7 @@ class SportsDashcamApp {
     /** Set the field of a video (by clip ID). The open Editor shows it at once. */
     setClipField(clipId, calibration) {
         if (this.editorUI.item && this.editorUI.item.clipId === clipId) {
-            this.editorUI.drawing.setCalibration(calibration);
+            this.editorUI.board.setCalibration(calibration);
         } else {
             EditorDrawing.storeCalibration(clipId, calibration);
         }

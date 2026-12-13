@@ -1,9 +1,9 @@
 /**
- * EditorExport - record the Editor video with its freeze moments and
- * drawings into a new WebM file.
+ * EditorExport - record the Editor video with its drawings
+ * into a new WebM file.
  *
  * Plays a hidden copy of the video in real time. Each frame is drawn on a
- * canvas with the drawings of that moment. At a freeze moment the picture
+ * canvas with the shapes of that moment. At a drawing the picture
  * stands still for the freeze time. A canvas recorder makes the file.
  * So the export takes as long as the video plus all freeze times.
  */
@@ -45,7 +45,7 @@ class EditorExport {
         const stream = canvas.captureStream(30);
         let audio = null;
         if (media === video) {
-            // Sound of the video. During a freeze moment it is silent.
+            // Sound of the video. While it stands still it is silent.
             audio = new AudioContext();
             const destination = audio.createMediaStreamDestination();
             audio.createMediaElementSource(video).connect(destination);
@@ -56,7 +56,7 @@ class EditorExport {
         const chunks = [];
         recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
 
-        const freezes = this.editor.drawing.effectiveFreezes();
+        const freezes = this.editor.board.effectiveFreezes();
         const total = player.duration + freezes.reduce((sum, f) => sum + f.duration, 0);
         const runner = new FreezeRunner(player, () => freezes);
         const startedAt = performance.now();
@@ -67,8 +67,7 @@ class EditorExport {
             const draw = () => {
                 if (this.cancelled) return resolve();
                 ctx.drawImage(media, 0, 0, canvas.width, canvas.height);
-                // The drawings of a freeze moment that is off would only flash
-                if (!this.editor.drawing.freezeAt(player.time)?.off) this.editor.drawing.drawAll(ctx, rect, player.time);
+                this.editor.board.drawAll(ctx, rect, player.time, true);
                 this.onProgress(Math.min(1, (performance.now() - startedAt) / 1000 / total));
                 if (!runner.active && player.atEnd) return resolve();
                 requestAnimationFrame(draw);

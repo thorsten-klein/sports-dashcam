@@ -253,15 +253,32 @@
                                         <button class="icon-button editor-tool" data-tool="circle" title="Circle on the pitch (C)">
                                             <span class="material-icons">radio_button_unchecked</span>
                                         </button>
+                                        <button class="icon-button editor-tool" data-tool="polygon" title="Polygon (G)">
+                                            <span class="material-icons">pentagon</span>
+                                        </button>
                                         <button class="icon-button editor-tool" data-tool="player" title="Player highlight (P)">
                                             <span class="material-icons">person_pin_circle</span>
                                         </button>
-                                        <span class="editor-colors" id="editorColors"></span>
-                                        <!-- QuickEdit: the freeze moment here with its drawings (the Studio has it in its menus) -->
-                                        <button class="btn btn-secondary editor-freeze-off" id="editorFreezeOff" disabled>
-                                            <span class="material-icons">pause_circle</span>
-                                            <span>Disable</span>
+                                        <!-- The colors are in its menu -->
+                                        <button type="button" class="editor-pill" id="editorColorBtn" title="Choose the color" aria-haspopup="menu">
+                                            Color: <span id="editorColorNow"></span>
                                         </button>
+                                        <!-- QuickEdit: a menu with Player Detection, and the duration of the drawing here -->
+                                        <button type="button" class="icon-button" id="editorDrawingMore" title="More: Player Detection, duration" aria-haspopup="menu">
+                                            <span class="material-icons">more_horiz</span>
+                                        </button>
+                                        <!-- QuickEdit: the player tools come here (EditorUI.placeButtons) -->
+                                        <span class="quick-players" id="quickPlayers"><span>Dynamic:</span></span>
+                                        <!-- QuickEdit: the drawing here off or on (the Studio has it in Info) -->
+                                        <button type="button" class="editor-pill editor-drawing-off" id="editorDrawingOff" disabled>Disable</button>
+                                        <!-- Studio: for the selected shape, or for the next ones -->
+                                        <label class="editor-stay" title="How long the shape stays after the freeze, while the video plays on. 0: only while the video stands still.">
+                                            <span class="material-icons">timer</span>
+                                            <span id="editorStayText">New shapes stay</span>
+                                            <input type="number" id="editorStay" min="0" max="60" step="0.5" value="0">
+                                            s
+                                        </label>
+                                        <p class="editor-polygon-hint hidden" id="editorPolygonHint">Click the corners. To finish, click the first corner, double-click or press Enter.</p>
                                     </div>
                                     <div class="editor-tools-actions">
                                         <!-- Studio: "Export frame" comes here (EditorUI.placeButtons) -->
@@ -275,6 +292,8 @@
                                             <span class="material-icons">open_in_full</span>
                                         </button>
                                     </div>
+                                    <!-- ... and the hint of the picked tool here -->
+                                    <div class="quick-detection" id="quickDetection"></div>
                                 </div>
                                 <div class="editor-stage-area">
                                     <div class="editor-stage" id="editorStage">
@@ -305,7 +324,7 @@
                                         <div class="editor-size-controls hidden" id="editorSizeControls">
                                             <button data-step="-1" title="Smaller">−</button>
                                             <button data-step="1" title="Bigger">+</button>
-                                            <button class="editor-remove-btn" id="editorRemoveDrawing" title="Remove">
+                                            <button class="editor-remove-btn" id="editorRemoveShape" title="Remove">
                                                 <span class="material-icons">delete</span>
                                             </button>
                                         </div>
@@ -383,9 +402,9 @@
                                                 <button type="button" class="icon-button" data-jump="5" data-key="Shift+→" title="5 s forward (Shift+→)">+5s</button>
                                             </div>
                                         </div>
-                                        <!-- At the right. Studio: "Jump to" and freeze moments. QuickEdit: freeze moments and loop. The others are hidden: they are in the menu of "…". -->
+                                        <!-- At the right. Studio: "Jump to" and drawings. QuickEdit: drawings and loop. The others are hidden: they are in the menu of "…". -->
                                         <div class="editor-rate">
-                                            <button class="icon-button editor-freezes" id="editorFreezes" title="Freeze moments on: click to play without them" aria-pressed="true">
+                                            <button class="icon-button editor-drawings" id="editorDrawings" title="Drawings on: click to play without them" aria-pressed="true">
                                                 <span class="material-icons">pause_presentation</span>
                                             </button>
                                             <button class="icon-button editor-loop" id="editorLoop" title="Play in a loop" aria-pressed="false">
@@ -405,7 +424,7 @@
                                         </div>
                                         <span class="editor-time" id="editorTime">0:00.00 / 0:00.00</span>
                                         <div class="editor-control-actions">
-                                            <button class="btn btn-secondary btn-small" id="editorJumpTo" title="Jump to a freeze moment">
+                                            <button class="btn btn-secondary btn-small" id="editorJumpTo" title="Jump to a drawing">
                                                 <span class="material-icons">format_list_bulleted</span>
                                                 Jump to…
                                             </button>
@@ -413,7 +432,7 @@
                                                 <span class="material-icons">photo_camera</span>
                                                 Export frame
                                             </button>
-                                            <button class="btn btn-primary btn-small" id="editorExport" title="Make a video with the freeze moments and drawings">
+                                            <button class="btn btn-primary btn-small" id="editorExport" title="Make a video with the drawings">
                                                 <span class="material-icons">movie</span>
                                                 Export video
                                             </button>
@@ -438,9 +457,37 @@
                                         <span class="material-icons">push_pin</span>
                                     </button>
                                     <!-- The drawing tools move here while the Studio is open (EditorUI.placeButtons) -->
-                                    <section class="analysis-section hidden" id="analysisPanelDraw" role="tabpanel">
-                                        <h3 class="analysis-section-title">Drawing tools</h3>
-                                    </section>
+                                    <div class="analysis-panel-draw hidden" id="analysisPanelDraw" role="tabpanel">
+                                        <section class="analysis-section">
+                                            <h3 id="analysisDrawTitle" class="analysis-section-title">Drawing tools</h3>
+                                            <label class="toggle-row player-detection" title="Finds the players when the video stands still. Then there are tools that connect them. The detection is loaded from the internet. Your video stays on this device.">
+                                                <span>Player Detection</span>
+                                                <span class="player-detection-progress" id="playerDetectionProgress" title="Download of the player detection"></span>
+                                                <input type="checkbox" role="switch" class="toggle-switch" id="playerDetection">
+                                            </label>
+                                            <p class="player-detection-info hidden" id="playerDetectionInfo" role="status"></p>
+                                        </section>
+                                        <!-- Only while the detection is on. The color is the one picked above. -->
+                                        <section class="analysis-section hidden" id="dynamicDrawings">
+                                            <h3 class="analysis-section-title">Dynamic Drawings</h3>
+                                            <p class="dynamic-drawings-text">Dynamic drawings automatically follow the player in the video (if the drawing is configured to not freeze).</p>
+                                            <div class="follow-tools" id="followTools">
+                                                <button class="icon-button editor-tool" data-tool="follow-player" title="Highlight a player: the ring moves along">
+                                                    <span class="material-icons">person_pin_circle</span>
+                                                </button>
+                                                <button class="icon-button editor-tool" data-tool="follow-line" title="Line between two players">
+                                                    <span class="material-icons">horizontal_rule</span>
+                                                </button>
+                                                <button class="icon-button editor-tool" data-tool="follow-arrow" title="Arrow from a player to another one">
+                                                    <span class="material-icons">north_east</span>
+                                                </button>
+                                                <button class="icon-button editor-tool" data-tool="follow-polygon" title="Polygon: connect players">
+                                                    <span class="material-icons">pentagon</span>
+                                                </button>
+                                            </div>
+                                            <p class="editor-polygon-hint" id="followHint"></p>
+                                        </section>
+                                    </div>
                                     <div class="analysis-panel-tag" id="analysisPanelTag" role="tabpanel">
                                         <!-- Sections, each with a title -->
                                         <!-- A section for each bar: Phases, Events, ... -->
@@ -498,7 +545,7 @@
                                             <h3 class="analysis-section-title" id="analysisSelectedTitle">Selected</h3>
                                             <div class="analysis-selected hidden" id="analysisSelected"></div>
                                         </section>
-                                        <p class="form-hint" id="analysisInfoEmpty">Nothing selected. Click an event, a phase, a substitution or a freeze moment in the bars or in the list.</p>
+                                        <p class="form-hint" id="analysisInfoEmpty">Nothing selected. Click an event, a phase, a substitution or a drawing in the bars or in the list.</p>
                                     </div>
                                     <div class="analysis-panel-settings hidden" id="analysisPanelSettings" role="tabpanel">
                                         <section class="analysis-section">
@@ -816,7 +863,7 @@
         </div>
     </div>
 
-    <!-- Editor: jump to a freeze moment -->
+    <!-- Editor: jump to a drawing -->
     <div class="dialog-overlay" id="editorJumpDialog">
         <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="editorJumpTitle">
             <div class="dialog-header">
@@ -831,9 +878,9 @@
                 <div class="analysis-jump-filters hidden" id="analysisJumpFilters"></div>
                 <div class="editor-jump-scroll" id="editorJumpScroll">
                     <div class="analysis-jump hidden" id="analysisJump"></div>
-                    <div id="editorJumpFreezes">
-                        <div class="editor-freeze-list" id="editorFreezeList"></div>
-                        <p class="editor-jump-empty hidden" id="editorJumpEmpty">No freeze moments yet. Draw on the video, or press F, to add one.</p>
+                    <div id="editorJumpDrawings">
+                        <div class="editor-drawing-list" id="editorDrawingList"></div>
+                        <p class="editor-jump-empty hidden" id="editorJumpEmpty">No drawings yet. Draw on the video, or press F, to add one.</p>
                     </div>
                 </div>
             </div>
@@ -1451,10 +1498,10 @@
                     </div>
                     <div class="form-row form-row-wrap">
                         <div class="form-group">
-                            <label for="editorFreezeSeconds">Default freeze time (seconds)</label>
+                            <label for="editorFreezeSeconds">Default duration of a drawing (seconds)</label>
                             <input type="number" id="editorFreezeSeconds" min="0.5" max="60" step="0.5" value="2">
                             <small class="form-hint setting-default" data-default-for="editorFreezeSeconds" data-unit=" s"></small>
-                            <small class="form-hint">How long the video stops at a new freeze moment. Each freeze moment can change it.</small>
+                            <small class="form-hint">How long the video stops at a new drawing, or shows it with Freeze off. Each drawing can change it.</small>
                         </div>
                         <div class="form-group">
                             <label for="editorLineWidth">Line width</label>
@@ -1829,6 +1876,8 @@
     <script src="js/hotkey-controller.js"></script>
     <script src="js/recording-controller.js"></script>
     <script src="js/editor-field.js"></script>
+    <script src="js/player-finder.js"></script>
+    <script src="js/player-detection.js"></script>
     <script src="js/editor-drawing.js"></script>
     <script src="js/editor-ui.js"></script>
     <script src="js/editor-export.js"></script>

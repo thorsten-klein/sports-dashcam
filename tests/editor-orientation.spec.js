@@ -56,7 +56,7 @@ test.describe('Editor fullscreen turns the screen', () => {
         const fit = await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI;
             const img = ui.image.getBoundingClientRect();
-            const r = ui.drawing.pictureRect();
+            const r = ui.board.pictureRect();
             // The picture inside the element (object-fit: contain)
             const scale = Math.min(img.width / ui.image.naturalWidth, img.height / ui.image.naturalHeight);
             const shown = [ui.image.naturalWidth * scale, ui.image.naturalHeight * scale];
@@ -116,11 +116,11 @@ test.describe('Editor fullscreen turns the screen', () => {
         expect(await locks(page)).toEqual([]);
     });
 
-    test('video fullscreen: the freeze markers are on its progress bar too; a click jumps there', async ({ page }) => {
+    test('video fullscreen: the drawing markers are on its progress bar too; a click jumps there', async ({ page }) => {
         await openTag(page, 320, 180);
         await page.evaluate(async () => {
             const ui = window.sportsDashcamApp.editorUI;
-            ui.drawing.addFreeze(ui.player.duration / 2);
+            ui.board.addDrawing(ui.player.duration / 2);
             ui.renderMarkers();
             await ui.seek(0);
         });
@@ -141,7 +141,7 @@ test.describe('Editor fullscreen turns the screen', () => {
         const middle = box.x + box.width / 2;
         const at = await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI;
-            return ui.shownStart(ui.drawing.freezes[0]) / ui.totalTime();
+            return ui.shownStart(ui.board.drawings[0]) / ui.totalTime();
         });
         expect(Math.abs(box.x - (bar.x + bar.width * at))).toBeLessThan(12);
         // Right on the track: 30 px of clear touch area above it
