@@ -352,6 +352,11 @@
                                     </div>
                                 </div>
                                 <div class="editor-controls">
+                                    <!-- Studio: jumps on both sides of play: −5s −1s −frame play +frame +1s +5s -->
+                                    <div class="analysis-tool-group analysis-time-tools studio-only">
+                                        <button type="button" class="analysis-tool" data-jump="-5" title="5 s back (Shift+←)"><span class="material-icons">replay_5</span></button>
+                                        <button type="button" class="analysis-tool" data-jump="-1" title="1 s back (←)">−1s</button>
+                                    </div>
                                     <button class="icon-button" id="editorBack" title="One frame back">
                                         <span class="material-icons">skip_previous</span>
                                     </button>
@@ -361,16 +366,14 @@
                                     <button class="icon-button" id="editorForward" title="One frame forward">
                                         <span class="material-icons">skip_next</span>
                                     </button>
-                                    <button class="icon-button editor-loop" id="editorLoop" title="Play in a loop" aria-pressed="false">
-                                        <span class="material-icons">repeat</span>
-                                    </button>
-                                    <!-- Studio: jump and speed, next to play -->
                                     <div class="analysis-tool-group analysis-time-tools studio-only">
-                                        <button type="button" class="analysis-tool" data-jump="-5" title="5 s back (Shift+←)"><span class="material-icons">replay_5</span></button>
-                                        <button type="button" class="analysis-tool" data-jump="-1" title="1 s back (←)">−1s</button>
                                         <button type="button" class="analysis-tool" data-jump="1" title="1 s forward (→)">+1s</button>
                                         <button type="button" class="analysis-tool" data-jump="5" title="5 s forward (Shift+→)"><span class="material-icons">forward_5</span></button>
                                     </div>
+                                    <button class="icon-button editor-loop" id="editorLoop" title="Play in a loop" aria-pressed="false">
+                                        <span class="material-icons">repeat</span>
+                                    </button>
+                                    <!-- Studio: speed -->
                                     <div class="analysis-tool-group analysis-speed analysis-time-tools studio-only">
                                         <button type="button" class="analysis-tool" id="analysisSlower" title="Slower (−)">−</button>
                                         <span id="analysisSpeedValue" title="Play speed">1.0×</span>

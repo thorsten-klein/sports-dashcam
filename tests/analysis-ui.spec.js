@@ -117,6 +117,9 @@ test.describe('Studio', () => {
             expect(l.timelineBelow).toBe(true);
             expect(l.lanesBelow).toBe(true);
             expect(l.panelBelow).toBe(name === 'phone'); // wide: the panel is at the right
+            // −5s −1s −frame play +frame +1s +5s, then the loop
+            expect(await page.locator('.editor-controls button').evaluateAll(list => list.slice(0, 8).map(b => b.dataset.jump || b.id)))
+                .toEqual(['-5', '-1', 'editorBack', 'editorPlay', 'editorForward', '1', '5', 'editorLoop']);
         });
     }
 
