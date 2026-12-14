@@ -859,9 +859,10 @@ class EditorUI {
         const drawing = board.drawingAt(this.player.time);
         const { left, bottom } = this.drawingMoreBtn.getBoundingClientRect();
         ContextMenu.open([
+            ...(drawing ? [this.freezeRow(drawing)] : []),
             players,
             detection.info,
-            ...(drawing ? [this.freezeRow(drawing), this.durationRow(drawing)] : []),
+            ...(drawing ? [this.durationRow(drawing)] : []),
             { icon: 'movie', text: 'Export video ...', run: () => this.exportDialog.open() }
         ], left, bottom + 4);
     }
@@ -933,9 +934,10 @@ class EditorUI {
         const studio = Boolean(this.analysis?.studio);
         // Only when something changed: a marker made new between touch and
         // click would lose the tap (this runs on each frame while playing)
-        const key = JSON.stringify([studio, duration, this.board.drawings.map(f => [f.time, this.board.drawingDuration(f), f.off, f.freeze]), this.player && this.analysis.selectedDrawing()?.time,
+        const key = JSON.stringify([studio, this.drawingsOn, duration, this.board.drawings.map(f => [f.time, this.board.drawingDuration(f), f.off, f.freeze]), this.player && this.analysis.selectedDrawing()?.time,
             tags.map(({ tag, time }) => [tag.id, tag.label, time])]);
-        const count = duration ? (studio ? 0 : this.board.drawings.length) + tags.length : 0;
+        const freezeCount = !duration || studio ? 0 : this.board.drawings.filter(d => this.drawingsOn && !d.off && d.freeze !== false).length;
+        const count = duration ? (studio ? 0 : this.board.drawings.length + freezeCount) + tags.length : 0;
         if (key === this.markersKey && this.markers.childElementCount === count) return;
         this.markersKey = key;
         for (const markers of [this.markers, this.stageMarkers]) {
@@ -944,11 +946,18 @@ class EditorUI {
             // In Studio, the drawings live in their own bar in #analysisLanes (stageMarkers still shows them in video fullscreen)
             if (!studio || markers === this.stageMarkers) {
                 this.board.drawings.forEach(drawing => {
+                    const span = this.drawingSpan(drawing);
+                    const off = !this.drawingsOn || Boolean(drawing.off);
+                    if (!off && drawing.freeze !== false) {
+                        const band = document.createElement('div');
+                        band.className = 'editor-freeze-band';
+                        Object.assign(band.style, span);
+                        markers.appendChild(band);
+                    }
                     const mark = document.createElement('button');
                     mark.className = 'editor-marker';
                     // A circle where it starts, and a bar to where it ends
-                    Object.assign(mark.style, this.drawingSpan(drawing));
-                    const off = !this.drawingsOn || Boolean(drawing.off);
+                    Object.assign(mark.style, span);
                     mark.classList.toggle('off', off);
                     mark.classList.toggle('selected', this.analysis.selectedDrawing() === drawing);
                     mark.title = `Drawing at ${EditorUI.clock(drawing.time)} for ${this.board.drawingDuration(drawing)}s${off ? ' (off)' : ''}`;

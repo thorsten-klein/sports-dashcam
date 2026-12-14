@@ -4160,6 +4160,14 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: pointer;
 }
 
+.editor-freeze-band {
+    position: absolute;
+    top: 0;
+    height: 12px;
+    background: rgba(255, 235, 59, 0.1);
+    pointer-events: none;
+}
+
 /* A drawing that is off: a faint mark */
 .editor-marker.off::before {
     opacity: 0.4;
