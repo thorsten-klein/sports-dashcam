@@ -13,6 +13,8 @@ const ContextMenu = {
     element: null,
     openedAt: 0,
     closedBy: null, // the pointerdown beside the menu that closed it
+    anchor: null,
+    suppressAnchor: null,
 
     init() {
         if (this.element) return;
@@ -20,9 +22,21 @@ const ContextMenu = {
         this.element.className = 'context-menu hidden';
         this.element.setAttribute('role', 'menu');
         document.addEventListener('pointerdown', (e) => {
+            this.suppressAnchor = null;
             if (this.element.contains(e.target) || this.element.classList.contains('hidden')) return;
+            const anchor = this.anchor;
             this.close();
             this.closedBy = e;
+            if (anchor && anchor.contains(e.target)) this.suppressAnchor = anchor;
+        }, true);
+        // Tapping the same anchor button that opened the menu closes it instead of reopening
+        document.addEventListener('click', (e) => {
+            const anchor = this.suppressAnchor;
+            this.suppressAnchor = null;
+            if (anchor && anchor.contains(e.target)) {
+                e.stopPropagation();
+                e.preventDefault();
+            }
         }, true);
         // Open: the keys belong to the menu
         window.addEventListener('keydown', (e) => {
@@ -44,8 +58,9 @@ const ContextMenu = {
         window.addEventListener('resize', () => this.close());
     },
 
-    open(items, x, y) {
+    open(items, x, y, anchor = null) {
         this.init();
+        this.anchor = anchor;
         this.element.replaceChildren(...items.map(item => {
             if (item instanceof HTMLElement) return item;
             const { icon, text, run } = item;
@@ -73,6 +88,7 @@ const ContextMenu = {
     },
 
     close() {
+        this.anchor = null;
         this.element.classList.add('hidden');
     },
 

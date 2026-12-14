@@ -864,7 +864,7 @@ class EditorUI {
             detection.info,
             ...(drawing ? [this.durationRow(drawing)] : []),
             { icon: 'movie', text: 'Export video ...', run: () => this.exportDialog.open() }
-        ], left, bottom + 4);
+        ], left, bottom + 4, this.drawingMoreBtn);
     }
 
     /** Freeze switch for the drawing here: stop the video, or play on while showing the shapes. */

@@ -374,6 +374,12 @@ test.describe('Editor', () => {
         await more.click();
         await expect(menu).toContainText('Player Detection');
         await expect(value).toHaveCount(0);
+        // Clicking "..." again closes the menu instead of reopening it
+        await more.click();
+        await expect(menu).toBeHidden();
+        // Clicking "..." a third time opens it again
+        await more.click();
+        await expect(menu).toBeVisible();
         await page.keyboard.press('Escape');
         await page.evaluate(() => [0.5, 1.5].forEach(t => window.sportsDashcamApp.editorUI.board.addDrawing(t)));
         await marks.nth(1).click();

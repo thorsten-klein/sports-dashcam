@@ -809,7 +809,7 @@ class SportsDashcamApp {
             entry('video_settings', 'QuickEdit (Fullscreen)', 'editor', true),
             entry('analytics', 'Studio', 'studio', false),
             entry('analytics', 'Studio (Fullscreen)', 'studio', true)
-        ], left, bottom + 4);
+        ], left, bottom + 4, button);
     }
 
     /** `view`: 'editor' (QuickEdit) or 'studio'. Closing its fullscreen goes back to the list. */
