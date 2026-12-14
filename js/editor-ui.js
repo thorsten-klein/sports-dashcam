@@ -846,7 +846,7 @@ class EditorUI {
         this.drawingOffBtn.title = drawing ? 'This drawing off or on' : 'No drawing here: go to one first';
     }
 
-    /** QuickEdit, the menu of the "…" button: Player Detection, the duration of the drawing here, and the export. */
+    /** QuickEdit, the menu of the "…" button: Player Detection, freeze & duration of the drawing here, and the export. */
     openDrawingMenu() {
         const { detection, board } = this;
         const players = document.createElement('label');
@@ -861,9 +861,22 @@ class EditorUI {
         ContextMenu.open([
             players,
             detection.info,
-            ...(drawing ? [this.durationRow(drawing)] : []),
+            ...(drawing ? [this.freezeRow(drawing), this.durationRow(drawing)] : []),
             { icon: 'movie', text: 'Export video ...', run: () => this.exportDialog.open() }
         ], left, bottom + 4);
+    }
+
+    /** Freeze switch for the drawing here: stop the video, or play on while showing the shapes. */
+    freezeRow(drawing) {
+        const row = document.createElement('label');
+        row.className = 'context-menu-item context-menu-switch';
+        row.title = 'On: the video stops here. Off: it plays on, and the shapes show for the duration.';
+        row.innerHTML = 'Freeze <input type="checkbox" role="switch" class="toggle-switch" id="editorDrawingFreeze">';
+        const input = row.querySelector('input');
+        input.checked = drawing.freeze !== false;
+        input.disabled = Boolean(drawing.off);
+        input.addEventListener('change', () => this.setFreeze(drawing, input.checked));
+        return row;
     }
 
     /** − duration + */

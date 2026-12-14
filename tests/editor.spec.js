@@ -377,8 +377,14 @@ test.describe('Editor', () => {
         await page.keyboard.press('Escape');
         await page.evaluate(() => [0.5, 1.5].forEach(t => window.sportsDashcamApp.editorUI.board.addDrawing(t)));
         await marks.nth(1).click();
-        // The menu: its duration. It stays open
+        // The menu: freeze toggle and duration. It stays open
         await more.click();
+        const freeze = menu.locator('#editorDrawingFreeze');
+        await expect(freeze).toBeChecked();
+        await freeze.uncheck();
+        expect(await on()).toEqual([0.5]);
+        await freeze.check();
+        expect(await on()).toEqual([0.5, 1.5]);
         await expect(value).toHaveText('2.0 s');
         await menu.locator('[data-step="0.2"]').click();
         await expect(value).toHaveText('2.2 s');
