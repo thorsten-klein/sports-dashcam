@@ -367,7 +367,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .main-tab {
     flex: 1;
-    max-width: 300px;
+    max-width: 260px; /* 5 × 260px <= 1400px so tab widths stay constant when QuickEdit/Studio widens .main-content */
     padding: 8px 12px;
     background: transparent;
     border: none;
