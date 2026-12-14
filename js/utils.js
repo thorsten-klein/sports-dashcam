@@ -161,7 +161,11 @@ const Utils = {
         try {
             const loaded = wait('loadeddata');
             video.src = url;
-            if (!await loaded || !video.videoWidth) return null;
+            if (!await loaded || !video.videoWidth) {
+                // In the background this is normal
+                if (!document.hidden) console.warn(`No thumbnail: ${video.error ? `the browser cannot open the video (${video.error.message})` : 'the video did not load in time'}`);
+                return null;
+            }
             for (const time of Utils.THUMB_TIMES) {
                 let ok = true;
                 if (time > 0) {

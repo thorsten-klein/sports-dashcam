@@ -1163,6 +1163,14 @@ class EditorUI {
         return a.download;
     }
 
+    /** Before an export: wait until the players are followed, so the drawings move with them. Or until `cancel`. */
+    async followPlayers(progress, cancel) {
+        if (!this.detection.next()) return;
+        progress.textContent = 'Following the players first';
+        await Promise.race([this.detection.follow(), cancel]);
+        progress.textContent = '0%';
+    }
+
     /** Record the video with its drawings. Returns the new video, or null (cancelled, failed). */
     async exportVideo(format) {
         this.pause();
@@ -1173,7 +1181,9 @@ class EditorUI {
         this.exporter = new EditorExport(this, (part) => {
             progress.textContent = `${Math.round(part * 100)}%`;
         }, format);
+        const cancel = new Promise(resolve => { this.exporter.finish = resolve; });
         try {
+            await this.followPlayers(progress, cancel);
             return await this.exporter.run();
         } catch (error) {
             console.error('Export failed:', error);

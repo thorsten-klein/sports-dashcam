@@ -250,15 +250,19 @@ class PlayerDetection {
         let d;
         let text = '';
         let reader = null;
+        let readerClip = null; // the video `reader` is open for
         let length = 0;
         try {
             while ((d = this.next())) {
                 const key = this.key(d);
                 try {
-                    if (!reader) {
-                        const clip = await this.editor.app.cacheManager.getClip(this.editor.item.clipId);
-                        reader = new FrameReader(clip);
+                    // The video of these drawings: another one may be open by now
+                    const { clipId } = this.board;
+                    if (readerClip !== clipId) {
+                        if (reader) reader.close();
+                        reader = new FrameReader(await this.editor.app.cacheManager.getClip(clipId));
                         length = await reader.open();
+                        readerClip = clipId;
                     }
                     const tracks = await this.followOne(d, key, reader, length);
                     const now = tracks && this.current(key); // undo makes new objects

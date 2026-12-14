@@ -268,6 +268,65 @@ test.describe('Player detection and polygons', () => {
         expect((await shapes(page))[0].tracked).toBe(2);
     });
 
+    test('export right after Freeze is off: it waits for the players; Cancel works while it waits', async ({ page }) => {
+        await slowPolygon(page, 100);
+        const progress = page.locator('#editorExportProgress');
+        // Cancelled while it waits: no video
+        const cancelled = page.evaluate(() => window.sportsDashcamApp.editorUI.exportVideo('webm'));
+        await expect(progress).toHaveText('Following the players first');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.exporter.cancel());
+        expect(await cancelled).toBeNull();
+        await followed(page, 2);
+        // The recording begins only when they are followed. QuickEdit and Studio
+        for (const studio of [false, true]) {
+            await setDuration(page, studio ? 2.8 : 2.5);
+            const tracked = await page.evaluate(async (studio) => {
+                const { editorUI } = window.sportsDashcamApp;
+                const { board, analysis } = editorUI;
+                let seen = null;
+                const look = async () => { seen = board.shapes[0].tracked; return null; };
+                const run = [EditorExport.prototype.run, AnalysisExport.run, analysis.jobs];
+                EditorExport.prototype.run = look;
+                AnalysisExport.run = look;
+                analysis.jobs = () => [];
+                await (studio ? analysis.exportScenes() : editorUI.exportVideo('webm'));
+                [EditorExport.prototype.run, AnalysisExport.run] = run;
+                delete analysis.jobs;
+                return seen;
+            }, studio);
+            expect(tracked).toBe(studio ? 2.8 : 2.5);
+        }
+    });
+
+    test('another video is opened while players are followed: each drawing uses its own video', async ({ page }) => {
+        await slowPolygon(page, 60);
+        const asked = await page.evaluate(async () => {
+            const { editorUI, cacheManager } = window.sportsDashcamApp;
+            const { board, detection } = editorUI;
+            await new Promise(r => setTimeout(r, 150)); // the first video is read now
+            // The second video: the same pictures, with a drawing that was not followed yet
+            const clip = await cacheManager.getClip('pd');
+            await cacheManager.storeClip('pd2', 'cam1', clip.data, clip.metadata);
+            const shape = { ...board.shapes[0], id: 'second' };
+            delete shape.tracks;
+            delete shape.tracked;
+            const all = board.readAll();
+            all.pd2 = { freezes: [{ ...board.drawings[0] }], drawings: [shape], calibration: null };
+            localStorage.setItem(EditorDrawing.STORAGE_KEY, JSON.stringify(all));
+            const opened = [];
+            const { getClip } = cacheManager;
+            const { open } = FrameReader.prototype;
+            cacheManager.getClip = async (id) => Object.assign(await getClip.call(cacheManager, id), { askedId: id });
+            FrameReader.prototype.open = function () { opened.push(this.clip.askedId); return open.call(this); };
+            await editorUI.open({ clipId: 'pd2', filename: 'Second', cameraName: 'Cam', timestamp: Date.now() }, { tab: 'studio' });
+            while (detection.following) await new Promise(r => setTimeout(r, 20));
+            cacheManager.getClip = getClip;
+            FrameReader.prototype.open = open;
+            return { opened, id: board.shapes[0].id, tracked: board.shapes[0].tracked };
+        });
+        expect(asked).toEqual({ opened: ['pd2'], id: 'second', tracked: 2 });
+    });
+
     test('moving a drawing with dynamic drawings asks first, and removes them', async ({ page }) => {
         await openVideo(page);
         await detect(page);
