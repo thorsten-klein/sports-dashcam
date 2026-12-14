@@ -6587,28 +6587,6 @@ span.analysis-player {
     }
 }
 
-/* Below them: one line for the hint. It is there while the detection is on, so the video does not move. */
-.quick-detection {
-    flex-basis: 100%;
-    min-height: 20px;
-}
-
-.quick-detection > p {
-    margin: 0;
-    line-height: 20px;
-}
-
-.editor-main.studio .quick-detection,
-.quick-detection:not(:has(> p:not(.hidden))) {
-    display: none;
-}
-
-@media (max-width: 700px) {
-    .quick-detection {
-        min-height: 40px; /* the longest hint has 2 lines */
-    }
-}
-
 /* No box of its own: the event buttons stay at the bottom of the whole panel */
 .analysis-panel-draw,
 .analysis-panel-tag,

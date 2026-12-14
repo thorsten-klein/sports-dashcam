@@ -179,7 +179,6 @@ class EditorUI {
         } else {
             document.getElementById('editorTools').prepend(tools);
             document.getElementById('quickPlayers').append(players);
-            document.getElementById('quickDetection').append(hint);
             actions.append(jump, frame, video);
         }
         // Each place has its own look
