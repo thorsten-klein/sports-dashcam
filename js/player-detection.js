@@ -28,6 +28,7 @@ class PlayerDetection {
         this.jobs = new Map(); // id -> { resolve, reject }
         this.lastId = 0;
         this.following = false;
+        this.work = null; // the promise of follow()
         this.failed = new Set(); // drawings that could not be followed: not again and again
     }
 
@@ -51,6 +52,7 @@ class PlayerDetection {
     setOn(on) {
         this.on = on;
         this.toggle.checked = on;
+        document.getElementById('quickDetection').checked = on; // the one of QuickEdit
         this.palette.forEach(part => part.classList.toggle('hidden', !on));
         if (!on) {
             this.board.dropFollowTool();
@@ -235,10 +237,16 @@ class PlayerDetection {
         return JSON.stringify([d.id, d.time, this.board.stayOf(d), d.points, d.players]);
     }
 
-    /** Follow the players of all drawings that need it, one after another. */
-    async follow() {
-        if (this.following || !this.editor.item) return;
-        this.following = true;
+    /** Follow the players of all drawings that need it, one after another. The promise: all done. */
+    follow() {
+        if (!this.following && this.editor.item) {
+            this.following = true;
+            this.work = this.followAll();
+        }
+        return this.work;
+    }
+
+    async followAll() {
         let d;
         let text = '';
         let reader = null;

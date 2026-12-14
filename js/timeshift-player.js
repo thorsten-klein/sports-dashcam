@@ -8,13 +8,18 @@
  *   - tap: show or hide the controls
  *   - double tap left / right: back / forward 5 s
  *   - triple tap left / right: back / forward 15 s
- * At the bottom: play / pause, the time behind live, a progress bar and
- * a Live button that jumps back to the live picture.
+ * At the bottom the same bar as in the player of full videos, with 15 s jumps
+ * and without speed and repeat. Right of the progress: the Live button, back
+ * to the live picture.
+ * The time, rewound: the place in the recording, below it how far behind live.
+ * Left of Record: the clock, the time of day on the live picture and in the recording.
  */
 class TimeshiftPlayer {
     static TAP_WINDOW = 300;    // ms to wait for one more tap
     static HIDE_AFTER = 3000;   // ms until the controls hide
     static PIN_KEY = 'sportsDashcam_timeshiftPinned';
+    static FRAME = 1000 / 30;   // ms of one step in a video
+    static NEWEST = 4000;       // ms; the newest video is not stored yet: go back at least this far
     static AHEAD = 20000;       // ms of video to have loaded ahead
     static KEEP = 30000;        // ms of played video to keep in memory
     static FREE_STEP = 10000;   // ms; free played video in steps this big
@@ -54,26 +59,37 @@ class TimeshiftPlayer {
                 <span class="timeshift-rec-text">REC</span>
             </div>
             <div class="timeshift-tags"></div>
-            <button class="timeshift-record" title="Start Recording">
-                <span class="material-icons">fiber_manual_record</span>
-                <span class="timeshift-record-label">Record</span>
-            </button>
-            <div class="timeshift-bar">
-                <button class="timeshift-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
-                <button class="timeshift-play" title="Pause"><span class="material-icons">pause</span></button>
-                <span class="timeshift-time">LIVE</span>
-                <div class="timeshift-track">
-                    <input class="timeshift-progress" type="range" min="0" max="1" step="100" value="1" aria-label="Position">
-                    <div class="timeshift-markers"></div>
+            <div class="timeshift-clock hidden"></div>
+            <div class="timeshift-top-right">
+                <button class="timeshift-clock-btn" aria-pressed="false"><span class="material-icons">schedule</span></button>
+                <button class="timeshift-record" title="Start Recording">
+                    <span class="material-icons">fiber_manual_record</span>
+                    <span class="timeshift-record-label">Record</span>
+                </button>
+            </div>
+            <div class="fsc-bar timeshift-bar">
+                <div class="fsc-track">
+                    <div class="timeshift-track">
+                        <input class="timeshift-progress" type="range" min="0" max="1" step="any" value="1" aria-label="Position">
+                        <div class="timeshift-markers"></div>
+                    </div>
+                    <button class="timeshift-live" title="Go to live">LIVE</button>
                 </div>
-                <button class="timeshift-live" title="Go to live">LIVE</button>
+                <div class="fsc-left">
+                    <button class="fsc-pin timeshift-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
+                    <span class="fsc-time timeshift-time"><span class="timeshift-place">LIVE</span><small class="timeshift-behind"></small></span>
+                </div>
+                ${FullscreenControls.transport('timeshift-play', [1, 5, 15])}
             </div>`;
         this.container.appendChild(this.layer);
         this.video = this.layer.querySelector('.timeshift-video');
         this.frame = this.layer.querySelector('.timeshift-frame');
         this.flashEl = this.layer.querySelector('.timeshift-flash');
         this.playBtn = this.layer.querySelector('.timeshift-play');
-        this.timeEl = this.layer.querySelector('.timeshift-time');
+        this.placeEl = this.layer.querySelector('.timeshift-place');
+        this.behindEl = this.layer.querySelector('.timeshift-behind');
+        this.clockEl = this.layer.querySelector('.timeshift-clock');
+        this.clockBtn = this.layer.querySelector('.timeshift-clock-btn');
         this.progress = this.layer.querySelector('.timeshift-progress');
         this.liveBtn = this.layer.querySelector('.timeshift-live');
         this.pinBtn = this.layer.querySelector('.timeshift-pin');
@@ -83,6 +99,7 @@ class TimeshiftPlayer {
         this.markersEl = this.layer.querySelector('.timeshift-markers');
         // Like the Record button of the top bar (hidden in fullscreen): all cameras
         this.recordBtn.addEventListener('click', () => this.app.recordingController.toggleRecordingAll());
+        this.clockBtn.addEventListener('click', () => this.setTimeOfDay(!this.clockOn));
         this.pinned = TimeshiftPlayer.storedPin();
 
         // No click here may reach the video box (it shows error details)
@@ -90,6 +107,12 @@ class TimeshiftPlayer {
         this.layer.querySelector('.timeshift-taps').addEventListener('click', (e) => this.onTap(e));
         this.playBtn.addEventListener('click', () => this.togglePlay());
         this.liveBtn.addEventListener('click', () => this.goLive());
+        this.layer.querySelectorAll('[data-jump]').forEach(button => {
+            button.addEventListener('click', () => this.seekBy(Number(button.dataset.jump)));
+        });
+        this.layer.querySelectorAll('[data-frame]').forEach(button => {
+            button.addEventListener('click', () => this.step(Number(button.dataset.frame)));
+        });
         this.pinBtn.addEventListener('click', () => this.setPinned(!this.pinned));
         this.setPinned(this.pinned);
         this.progress.addEventListener('input', () => this.seekTo(Number(this.progress.value)));
@@ -103,6 +126,7 @@ class TimeshiftPlayer {
         this.layer.appendChild(this.toast);
 
         this.ticker = setInterval(() => this.tick(), 250);
+        this.showClock();
         this.showControls();
         this.render();
     }
@@ -112,6 +136,7 @@ class TimeshiftPlayer {
         clearInterval(this.ticker);
         cancelAnimationFrame(this.frameRequest);
         this.frameRequest = null;
+        cancelAnimationFrame(this.clockRequest);
         this.pauseLive(false);
         clearTimeout(this.tapTimer);
         clearTimeout(this.hideTimer);
@@ -130,12 +155,17 @@ class TimeshiftPlayer {
      * than the rewind limit (Settings; 0: no limit).
      */
     get oldest() {
-        const start = this.app.recordingStartTimes.get(this.cameraId);
-        if (start === undefined) return null;
-        const recorder = this.app.videoRecorders.get(this.cameraId);
-        const first = Math.min(start, recorder?.startedAt ?? start);
+        const first = TimeshiftPlayer.recordingStart(this.app, this.cameraId);
+        if (first === null) return null;
         const limitMs = (this.app.settings.timeshiftMinutes || 0) * 60000;
         return limitMs > 0 ? Math.max(first, Date.now() - limitMs) : first;
+    }
+
+    /** When this recording began (ms), with all its parts. Null: the camera does not record. */
+    static recordingStart(app, cameraId) {
+        const start = app.recordingStartTimes.get(cameraId);
+        if (start === undefined) return null;
+        return Math.min(start, app.videoRecorders.get(cameraId)?.startedAt ?? start);
     }
 
     /** Collect taps; act when no more tap comes. */
@@ -153,6 +183,65 @@ class TimeshiftPlayer {
                 this.seekBy(direction * (taps === 2 ? 5 : 15));
             }
         }, TimeshiftPlayer.TAP_WINDOW);
+    }
+
+    // ── The clock ───────────────────────────────────────────────────────────
+
+    /** Kept for each camera. */
+    get clockOn() {
+        return Boolean(this.app.cameraManager.getCamera(this.cameraId)?.clock);
+    }
+
+    setTimeOfDay(on) {
+        this.app.cameraManager.updateCamera(this.cameraId, { clock: on });
+        const recorder = this.app.videoRecorders.get(this.cameraId);
+        if (recorder) {
+            recorder.clock = on;
+            // A running recording cannot change where its picture comes from
+            if (recorder.isRecording && !recorder.draws) {
+                this.app.showToast(`The recording goes on ${on ? 'without' : 'with'} the clock. The next one has ${on ? 'it' : 'none'}.`);
+            }
+        }
+        this.showClock();
+        this.showControls();
+    }
+
+    /** The clock over the live picture, at the place it has in the recording. Rewound: it is in the recorded picture. */
+    showClock() {
+        const on = this.clockOn;
+        this.clockBtn.classList.toggle('active', on);
+        this.clockBtn.setAttribute('aria-pressed', String(on));
+        this.clockBtn.title = on ? 'Clock on: click to hide the time of day' : 'Show the time of day on the picture and in the recording';
+        cancelAnimationFrame(this.clockRequest);
+        this.clockEl.classList.toggle('hidden', !on || !this.live);
+        if (!on) {
+            this.titleEl.style.top = '';
+            return;
+        }
+        this.placeClock();
+        const tick = () => {
+            this.clockEl.classList.toggle('hidden', !this.live);
+            if (this.live) this.clockEl.textContent = BaseRecorder.clockText();
+            this.clockRequest = requestAnimationFrame(tick);
+        };
+        tick();
+    }
+
+    placeClock() {
+        const media = document.getElementById(`video-${this.cameraId}`);
+        const { rotation } = this.app.cameraController.localTurn(this.cameraId);
+        const size = [media.videoWidth || media.naturalWidth || 16, media.videoHeight || media.naturalHeight || 9];
+        const [width, height] = rotation % 180 ? size.reverse() : size;
+        const { clientWidth, clientHeight } = this.layer;
+        const scale = Math.min(clientWidth / width, clientHeight / height);
+        const textSize = BaseRecorder.clockSize(width * scale, height * scale);
+        const top = (clientHeight - height * scale) / 2;
+        this.clockEl.style.left = `${(clientWidth - width * scale) / 2}px`;
+        this.clockEl.style.top = `${top}px`;
+        this.clockEl.style.fontSize = `${textSize}px`;
+        // The camera name is in that corner too: then it goes below the clock
+        const { offsetHeight } = this.titleEl;
+        this.titleEl.style.top = top < 12 + offsetHeight ? `${Math.max(12, top + textSize * 1.4 + 6)}px` : '';
     }
 
     /** Pinned: the controls stay (no hiding, also not with a tap). Kept for the next time. */
@@ -208,6 +297,7 @@ class TimeshiftPlayer {
     hasData() {
         if (this.oldest !== null) return true;
         this.app.showToast('Start recording first to pause and rewind');
+        this.toast.classList.add('toast-center'); // where the jumps show
         return false;
     }
 
@@ -229,12 +319,37 @@ class TimeshiftPlayer {
         this.render();
     }
 
-    seekBy(seconds) {
-        this.flash(`${seconds > 0 ? '+' : '−'}${Math.abs(seconds)} s`);
+    /** Jump. Then show how far it really went: not before the start, and from live at least NEWEST. */
+    async seekBy(seconds) {
         this.showControls();
         if (!this.hasData()) return;
-        const base = this.live ? Date.now() : this.position;
-        this.seekTo(base + seconds * 1000);
+        const wasLive = this.live;
+        const now = Date.now();
+        const from = wasLive ? now : this.position;
+        const time = from + seconds * 1000;
+        const jump = this.seekTo(seconds < 0 && this.playing ? Math.min(time, now - TimeshiftPlayer.NEWEST) : time);
+        this.lastJump = jump;
+        await jump;
+        if (this.lastJump !== jump) return; // a newer jump shows its own
+        const moved = Math.round((this.position - from) / 1000);
+        if (this.live) {
+            if (!wasLive) this.flash('LIVE');
+        } else if (moved) {
+            this.flash(`${moved > 0 ? '+' : '−'}${Math.abs(moved)} s`);
+        }
+    }
+
+    /** Pause and go one frame back (-1) or forward (1). Live: first the newest frame. */
+    async step(direction) {
+        if (!this.hasData()) return;
+        this.playing = false;
+        this.video.pause();
+        if (this.live) await this.seekTo(Date.now());
+        if (!this.live) { // still live: nothing is stored yet
+            const next = this.frames[this.frames.indexOf(this.shownFrame) + direction]; // MJPEG
+            await this.seekTo(next ? next.timestamp : this.position + direction * TimeshiftPlayer.FRAME);
+        }
+        this.showControls();
     }
 
     /** Show the picture at time `time` (ms). Near the end: live. */
@@ -454,6 +569,7 @@ class TimeshiftPlayer {
 
     /** Every 250 ms: load more if needed, go live at the end, update the bar. */
     tick() {
+        if (this.clockOn) this.placeClock(); // the screen may have turned
         if (!this.live && this.playing && this.kind) {
             if (this.kind === 'stream') this.skipGap();
             if (this.atEnd() && this.noMore) {
@@ -586,7 +702,10 @@ class TimeshiftPlayer {
         TimeshiftPlayer.setText(this.playBtn.querySelector('.material-icons'), this.playing ? 'pause' : 'play_arrow');
         TimeshiftPlayer.setProp(this.playBtn, 'title', this.playing ? 'Pause' : 'Play');
         this.liveBtn.classList.toggle('is-live', this.live);
-        TimeshiftPlayer.setText(this.timeEl, this.live ? 'LIVE' : `−${TimeshiftPlayer.format(now - this.position)}`);
+        const start = TimeshiftPlayer.recordingStart(this.app, this.cameraId); // null: the recording just ended
+        const clock = (ms) => FullscreenControls.format(Math.max(0, ms) / 1000);
+        TimeshiftPlayer.setText(this.placeEl, this.live ? 'LIVE' : start === null ? '' : `${clock(this.position - start)} / ${clock(now - start)}`);
+        TimeshiftPlayer.setText(this.behindEl, this.live ? '' : `−${clock(now - this.position)}`);
         // Live without a recording: nothing to show on the bar. Leave it alone,
         // so it is not drawn again over the video 4 times a second.
         const oldest = this.oldest;
@@ -595,7 +714,7 @@ class TimeshiftPlayer {
         if (oldest === null) {
             TimeshiftPlayer.setProp(this.progress, 'min', '0');
             TimeshiftPlayer.setProp(this.progress, 'max', '1');
-            TimeshiftPlayer.setProp(this.progress, 'value', '0'); // step 100: 1 would become 0
+            TimeshiftPlayer.setProp(this.progress, 'value', '1'); // live: at the end
             return;
         }
         this.progress.min = oldest;

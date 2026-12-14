@@ -12,7 +12,7 @@ const place = (i, time) => [[100 + 45 * time, 150], [450 - 55 * time, 170], [300
 async function fakeWorker(page) {
     await page.addInitScript((colors) => {
         const RealWorker = window.Worker;
-        window.fakeWorker = { mode: 'ok', made: 0, asked: 0 };
+        window.fakeWorker = { mode: 'ok', made: 0, asked: 0, delay: 10 };
         class Fake {
             constructor() { window.fakeWorker.made++; }
             terminate() {}
@@ -42,7 +42,7 @@ async function fakeWorker(page) {
                     }
                     if (b[2] > 0) boxes.push({ x: b[0] / width, y: b[1] / height, w: (b[2] - b[0]) / width, h: (b[3] - b[1]) / height, score: 0.8, name: 'person', color });
                 }
-                setTimeout(() => this.onmessage({ data: { id, boxes } }), 10);
+                setTimeout(() => this.onmessage({ data: { id, boxes } }), fake.delay);
             }
         }
         window.Worker = function (url) {
@@ -206,6 +206,68 @@ test.describe('Player detection and polygons', () => {
         expect((await shapes(page))[0].tracked).toBeGreaterThanOrEqual(1.5);
     });
 
+    /** A polygon on all players, freeze off. The detection needs `delay` ms for a picture, like a slow device. */
+    async function slowPolygon(page, delay) {
+        await openVideo(page);
+        await detect(page);
+        await playerTool(page, 'polygon');
+        for (const i of [0, 1, 2]) await click(page, [place(i, 0)[0], place(i, 0)[1] - 25]);
+        await page.keyboard.press('Enter');
+        await selectTool(page);
+        await page.evaluate((ms) => { window.fakeWorker.delay = ms; }, delay);
+        await setFreeze(page, false);
+    }
+    const playing = (page) => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active);
+
+    test('play right after Freeze is off: the polygon moves on the first play', async ({ page }) => {
+        await slowPolygon(page, 150);
+        await page.locator('#editorPlay').click();
+        await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.time > 0.8);
+        const { d, time } = await page.evaluate(() => {
+            const { board, player } = window.sportsDashcamApp.editorUI;
+            return { d: JSON.parse(JSON.stringify(board.shapes[0])), time: player.time };
+        });
+        expect(await offBy(page, d, time)).toBeLessThan(5);
+    });
+
+    test('play waits for the players; play again starts at once, a jump stops the waiting', async ({ page }) => {
+        await slowPolygon(page, 250);
+        const waiting = () => page.evaluate(() => Boolean(window.sportsDashcamApp.editorUI.runner.waiting));
+        const play = page.locator('#editorPlay');
+        await play.click();
+        await expect(page.locator('.toast').last()).toContainText('Following the players');
+        expect([await waiting(), await playing(page)]).toEqual([true, false]);
+        // A jump: it does not start later by itself
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(0));
+        expect(await waiting()).toBe(false);
+        await followed(page, 2);
+        expect(await playing(page)).toBe(false);
+        // Longer: followed again. The second click does not wait
+        await setDuration(page, 2.5);
+        await play.click();
+        expect([await waiting(), await playing(page)]).toEqual([true, false]);
+        await play.click();
+        expect([await waiting(), await playing(page)]).toEqual([false, true]);
+    });
+
+    test('Freeze off while the video stands in it: it plays on when the players are followed', async ({ page }) => {
+        await slowPolygon(page, 50);
+        await setFreeze(page, true);
+        await page.evaluate(() => {
+            const { editorUI } = window.sportsDashcamApp;
+            editorUI.board.shapes.forEach(d => EditorDrawing.movePoints(d, d.points)); // not followed yet
+            editorUI.togglePlay();
+        });
+        await page.waitForFunction(() => window.sportsDashcamApp.editorUI.runner.holding !== null);
+        await page.evaluate(() => {
+            const { editorUI } = window.sportsDashcamApp;
+            editorUI.setFreeze(editorUI.board.drawings[0], false);
+        });
+        expect(await playing(page)).toBe(false);
+        await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.time > 0.5);
+        expect((await shapes(page))[0].tracked).toBe(2);
+    });
+
     test('moving a drawing with dynamic drawings asks first, and removes them', async ({ page }) => {
         await openVideo(page);
         await detect(page);
@@ -325,6 +387,14 @@ test.describe('Player detection and polygons', () => {
     test('QuickEdit has the toggle and the player tools too', async ({ page }) => {
         await openVideo(page);
         await page.locator('#editorTab').click();
+        // With room the toggle is in the row
+        const quick = page.locator('#quickDetection');
+        await quick.click();
+        await expect(page.locator('#playerDetectionInfo')).toHaveText('3 players found');
+        await quick.click();
+        await expect(page.locator('#playerDetection')).not.toBeChecked();
+        await expect(quick).not.toBeChecked();
+        await page.setViewportSize({ width: 840, height: 900 });
         const more = page.locator('#editorDrawingMore');
         const toggle = page.locator('.context-menu .toggle-switch');
         const palette = page.locator('#quickPlayers #followTools');

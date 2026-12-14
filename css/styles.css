@@ -1226,44 +1226,17 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     pointer-events: none;
 }
 
-.timeshift-bar {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 24px 60px 12px 12px; /* room for the fullscreen button */
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
-    color: white;
-    transition: opacity 0.2s;
-}
-
-.timeshift-bar button {
-    background: none;
-    border: none;
-    color: white;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-}
-
-/* Camera fullscreen: a bigger leave button, with room for the notch on the right */
+/* Camera fullscreen: the leave button is at the right end of the bar */
 .camera-fullscreen .video-fullscreen-btn {
-    width: 48px;
-    height: 48px;
-    right: max(32px, env(safe-area-inset-right));
-    bottom: 8px;
+    width: 40px;
+    height: 40px;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    background: none;
 }
 
 .camera-fullscreen .video-fullscreen-btn .material-icons {
-    font-size: 30px;
-}
-
-/* The bar ends before the button */
-.camera-fullscreen .timeshift-bar {
-    padding-right: calc(max(32px, env(safe-area-inset-right)) + 60px);
+    font-size: 24px;
 }
 
 /* Camera fullscreen: its title shows the recording; no second dot from the card */
@@ -1400,7 +1373,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     justify-content: flex-end;
 }
 
-.fsc-bar button:not(.player-tag-marker) {
+.fsc-bar button:not(.player-tag-marker, .timeshift-marker, .timeshift-live) {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1417,7 +1390,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: pointer;
 }
 
-.fsc-bar button:not(.player-tag-marker):hover {
+.fsc-bar button:not(.player-tag-marker, .timeshift-marker, .timeshift-live):hover {
     background: rgba(255, 255, 255, 0.15);
 }
 
@@ -1425,7 +1398,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 24px;
 }
 
-.fsc-bar .fsc-play .material-icons {
+.fsc-bar :is(.fsc-play, .timeshift-play) .material-icons {
     font-size: 34px;
 }
 
@@ -1465,6 +1438,26 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
     .fsc-left {
         grid-column: 1 / 3;
+    }
+}
+
+/* Live camera: more buttons and a longer time, so two rows earlier */
+@media (max-width: 1000px) {
+    .timeshift-bar .fsc-transport {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        justify-content: center;
+        gap: 2px;
+    }
+
+    .timeshift-bar .fsc-transport button {
+        flex: 0 1 40px;
+        min-width: 0;
+    }
+
+    .timeshift-bar .fsc-left {
+        grid-column: 1 / 3;
+        min-height: 40px;
     }
 }
 
@@ -1584,12 +1577,61 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     transform: scale(0.92);
 }
 
-/* Record in the camera fullscreen: top right, like the top bar's button */
-.timeshift-record {
+/* Camera fullscreen, top right: the clock, then Record */
+.timeshift-top-right {
     position: absolute;
     top: 12px;
     right: max(12px, env(safe-area-inset-right));
     z-index: 2;
+    display: flex;
+    gap: 8px;
+}
+
+.timeshift-clock-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    color: #ffffff;
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.timeshift-clock-btn.active {
+    background: rgba(14, 165, 233, 0.6);
+}
+
+/* The time of day on the live picture. The recording has the same (BaseRecorder.drawClock). */
+.timeshift-clock {
+    position: absolute;
+    padding: 0 0.3em;
+    background: rgba(0, 0, 0, 0.55);
+    color: #ffffff;
+    font-family: monospace;
+    font-weight: 700;
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.timeshift-clock.hidden {
+    display: none;
+}
+
+/* Narrow: no room between the name and the buttons, so the tags are below */
+@media (max-width: 600px) {
+    .timeshift-tags {
+        top: 60px;
+    }
+}
+
+/* Like the top bar's button */
+.timeshift-record {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -1618,31 +1660,16 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: not-allowed;
 }
 
-/* Pin: the controls stay. Lit when on. */
-.timeshift-pin {
-    opacity: 0.6;
-    border-radius: 50%;
-    padding: 4px;
-}
-
-.timeshift-pin .material-icons {
-    font-size: 20px;
-    transform: rotate(45deg);
-}
-
-.timeshift-pin.active {
-    opacity: 1;
-    background: rgba(14, 165, 233, 0.35) !important;
-}
-
-.timeshift-pin.active .material-icons {
-    transform: none;
-}
-
+/* Rewound: how far behind live, below the place in the recording */
 .timeshift-time {
-    min-width: 48px;
-    font-variant-numeric: tabular-nums;
-    font-size: 14px;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.3;
+}
+
+.timeshift-behind {
+    font-size: 12px;
+    opacity: 0.75;
 }
 
 /* The bar with the tag markers over it */
@@ -1655,6 +1682,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .timeshift-progress {
     flex: 1;
+    min-width: 0;
     accent-color: #ef4444;
 }
 
@@ -1689,6 +1717,14 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 .timeshift-live {
+    display: flex;
+    align-items: center;
+    padding: 4px 0 4px 12px;
+    border: none;
+    background: none;
+    color: #ffffff;
+    cursor: pointer;
+    font: inherit;
     font-size: 13px;
     font-weight: 700;
     gap: 6px;
@@ -1742,7 +1778,14 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     bottom: auto;
 }
 
+/* In the middle, like the text of a jump */
+.toast.timeshift-toast.toast-center {
+    top: 50%;
+    translate: 0 -50%;
+}
+
 /* Tap: hide the controls */
+.timeshift-controls-hidden .timeshift-clock-btn,
 .timeshift-controls-hidden .timeshift-record,
 .timeshift-controls-hidden .timeshift-bar,
 .timeshift-controls-hidden .video-fullscreen-btn,
@@ -3922,7 +3965,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 /* Only in QuickEdit */
-.editor-main.studio #editorDrawingMore {
+.editor-main.studio :is(#editorDrawingMore, #quickMore) {
     display: none;
 }
 
@@ -3967,7 +4010,12 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     width: 100%;
     height: 100%;
     cursor: crosshair;
-    touch-action: none; /* a tool is always active: Select or a drawing tool */
+    touch-action: none; /* a drawing tool */
+}
+
+/* Select: beside the shapes a finger scrolls the page (see EditorDrawing) */
+.editor-canvas.selecting {
+    touch-action: pan-y;
 }
 
 .editor-tools {
@@ -6562,6 +6610,99 @@ span.analysis-player {
     margin-top: 10px;
 }
 
+/* QuickEdit, instead of the menu of "…": a small label above each control */
+.quick-more {
+    position: relative; /* for the text of the player detection */
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 34px; /* like the buttons beside it */
+    padding: 0 6px;
+}
+
+.quick-more.hidden,
+#editorDrawingMore.hidden {
+    display: none;
+}
+
+.quick-field {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    height: 34px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--on-surface);
+    font: inherit;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.quick-field small {
+    color: var(--on-surface-variant);
+    font-size: 10px;
+    line-height: 12px;
+}
+
+.quick-field > span:not(.material-icons) {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.quick-field .material-icons {
+    font-size: 20px;
+}
+
+#quickDuration {
+    cursor: default;
+}
+
+#quickDuration.disabled {
+    opacity: 0.4;
+}
+
+#quickDuration output {
+    min-width: 36px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+#quickDuration button {
+    width: 26px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid var(--outline);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+    color: inherit;
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
+}
+
+/* In the line of the title, so the video does not move. Fullscreen has no title: over the picture */
+.quick-more .player-detection-info {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 0;
+    z-index: 7;
+    margin: 0;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--background);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.editor-main:fullscreen .quick-more .player-detection-info {
+    top: calc(100% + 12px);
+    bottom: auto;
+}
+
 /* QuickEdit: the player tools in a small box */
 .quick-players {
     display: flex;
@@ -7503,6 +7644,90 @@ span.analysis-player {
     /* Wide fullscreen: the video fills its row */
     .editor-main.studio:fullscreen .editor-stage-area {
         height: auto;
+    }
+}
+
+/* A phone across: little height. All above is lower, so the video, the player
+   buttons and the progress bar are in view together. The rest can be scrolled to. */
+@media (orientation: landscape) and (max-height: 500px) {
+    body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) {
+        .header-content {
+            padding-top: 2px;
+            padding-bottom: 2px;
+        }
+
+        .header-actions :is(button, .icon-button) {
+            height: 32px;
+            min-height: 0;
+            padding-top: 0;
+            padding-bottom: 0;
+        }
+
+        .header-actions .icon-button:not(#startRecordingBtn) {
+            width: 32px;
+        }
+
+        .main-tab {
+            padding-top: 4px;
+            padding-bottom: 4px;
+        }
+
+        .main-content-area {
+            padding-top: 4px;
+            padding-bottom: 0;
+        }
+    }
+
+    .editor {
+        padding-bottom: 4px;
+    }
+
+    .editor-main:not(.studio) > .editor-title {
+        display: none;
+    }
+
+    .editor-main > .editor-tools {
+        margin-bottom: 4px;
+    }
+
+    /* Undo and redo stay in the first row */
+    .editor-main:not(.studio) .editor-tools-drawing {
+        flex: 1 1 0;
+    }
+
+    .editor-main:not(.studio) .editor-tools-actions {
+        align-self: flex-start;
+    }
+
+    .editor-stage-area {
+        min-height: 90px;
+    }
+
+    /* The Studio: all but the toolbar, the buttons and the progress bar */
+    .editor-main.studio .editor-stage-area {
+        height: min(max(100px, 100dvh - 206px), var(--video-height));
+    }
+
+    .editor-main.studio:fullscreen .editor-stage-area {
+        height: min(max(100px, 100dvh - 150px), var(--video-height));
+    }
+
+    .editor-main:fullscreen {
+        overflow-y: auto;
+    }
+
+    .editor-main > .editor-timeline .editor-seek {
+        height: 34px;
+        padding: 12px 0 10px;
+    }
+
+    .editor-main > .editor-timeline .editor-markers {
+        top: 12px;
+    }
+
+    .quick-more .player-detection-info {
+        top: calc(100% + 6px);
+        bottom: auto;
     }
 }
 

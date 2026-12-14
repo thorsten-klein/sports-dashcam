@@ -21,6 +21,7 @@ class BaseRecorder {
         this.segmentTimer = null;
         this.rotation = 0;
         this.mirrored = false;
+        this.clock = false; // the time of day is drawn on the picture
         this.isMjpeg = false; // overridden by MjpegRecorder
         this._intervalMs = 2000; // overridden by each subclass
         this.written = Promise.resolve(); // all stores so far are done
@@ -73,6 +74,37 @@ class BaseRecorder {
         ctx.rotate((this.rotation * Math.PI) / 180);
         if (this.mirrored) ctx.scale(-1, 1);
         ctx.drawImage(this.videoElement, -sourceWidth / 2, -sourceHeight / 2, sourceWidth, sourceHeight);
+    }
+
+    /** The picture is drawn here, frame by frame: so the clock can come and go while it records. */
+    get draws() {
+        return true;
+    }
+
+    /** "14:05:09.37" */
+    static clockText(date = new Date()) {
+        const two = (n) => String(n).padStart(2, '0');
+        return `${[date.getHours(), date.getMinutes(), date.getSeconds()].map(two).join(':')}.${two(Math.floor(date.getMilliseconds() / 10))}`;
+    }
+
+    /** Text size of the clock on a picture of this size. It is in the top left corner. Also for the live picture. */
+    static clockSize(width, height) {
+        return Math.max(10, Math.min(width, height) * 0.03);
+    }
+
+    /** Draw the clock, when it is on. */
+    drawClock(ctx, width, height) {
+        if (!this.clock) return;
+        const size = BaseRecorder.clockSize(width, height);
+        const text = BaseRecorder.clockText();
+        ctx.save();
+        ctx.font = `700 ${size}px monospace`;
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(0, 0, ctx.measureText(text).width + size * 0.6, size * 1.4);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(text, size * 0.3, size * 0.7);
+        ctx.restore();
     }
 
     /**
@@ -166,7 +198,7 @@ class VideoRecorder extends BaseRecorder {
     async _startRecording() {
         try {
             let stream;
-            if (this.rotation !== 0 || this.mirrored) {
+            if (this.rotation !== 0 || this.mirrored || this.clock) {
                 stream = await this._createRotatedCanvasStream();
                 // The canvas has no sound. Add the audio of the source.
                 if (this.sourceStream) {
@@ -235,6 +267,10 @@ class VideoRecorder extends BaseRecorder {
                 : this.videoElement.mozCaptureStream();
         }
         return this.captured;
+    }
+
+    get draws() {
+        return Boolean(this.rotationCanvas);
     }
 
     /** The recording takes its picture from the video element (not from the camera's own stream). */
@@ -346,6 +382,7 @@ class VideoRecorder extends BaseRecorder {
                 ctx.translate(this.rotationCanvas.width / 2, this.rotationCanvas.height / 2);
                 this.applyCanvasTransform(ctx, sourceWidth, sourceHeight);
                 ctx.restore();
+                this.drawClock(ctx, canvas.width, canvas.height);
             }
             requestAnimationFrame(drawFrame);
         };
@@ -622,6 +659,7 @@ class MjpegRecorder extends BaseRecorder {
             ctx.translate(canvas.width / 2, canvas.height / 2);
             this.applyCanvasTransform(ctx, sourceWidth, sourceHeight);
             ctx.restore();
+            this.drawClock(ctx, width, height);
 
             // JPEG encoding is the slow part: a worker does it
             const bitmap = await createImageBitmap(canvas);

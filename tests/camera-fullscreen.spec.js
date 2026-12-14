@@ -220,22 +220,34 @@ test.describe('Camera video fullscreen', () => {
         await expect(page.locator('.timeshift-time')).toHaveText('LIVE');
         await expect(page.locator('.timeshift-progress')).toBeDisabled();
 
-        // A toast at the top of the player: start recording first
+        // A toast in the player: start recording first
         const toast = page.locator('.timeshift #toast');
         await page.locator('.timeshift-play').click();
         await expect(toast).toHaveClass(/show/);
         await expect(page.locator('#toastMessage')).toHaveText('Start recording first to pause and rewind');
         expect((await player(page)).playing).toBe(true);
+        // In the middle, where the jumps show
         const toastBox = await toast.boundingBox();
-        const barBox = await page.locator('.timeshift-bar').boundingBox();
-        expect(toastBox.y + toastBox.height).toBeLessThan(barBox.y);
-        expect(toastBox.y).toBeLessThan(100);
+        const layer = await page.locator('.timeshift').boundingBox();
+        expect(Math.abs(toastBox.y + toastBox.height / 2 - layer.y - layer.height / 2)).toBeLessThan(3);
+        expect(Math.abs(toastBox.x + toastBox.width / 2 - layer.x - layer.width / 2)).toBeLessThan(3);
 
+        // Nothing to jump in: only the hint, no "−15 s"
+        const hideToast = () => page.evaluate(() => window.sportsDashcamApp.toastController.hide());
+        for (const button of ['[data-jump="-15"]', '[data-jump="5"]', '[data-frame="-1"]']) {
+            await hideToast();
+            await page.locator(`.timeshift ${button}`).click();
+            await expect(toast).toHaveClass(/show/);
+            await expect(page.locator('.timeshift-flash')).toBeHidden();
+        }
+        await hideToast();
         await tap(page, 'left', 2);
-        await expect(page.locator('.timeshift-flash')).toHaveText('−5 s');
-        expect((await player(page)).live).toBe(true);
-        // The hint goes away
+        await expect(toast).toHaveClass(/show/);
         await expect(page.locator('.timeshift-flash')).toBeHidden();
+        expect((await player(page)).live).toBe(true);
+        // Other toasts stay at the top
+        await page.evaluate(() => window.sportsDashcamApp.showToast('Hello'));
+        expect((await toast.boundingBox()).y).toBeLessThan(100);
 
         // A click on the controls does not open error details
         await expect(page.locator('.modal-overlay.active')).toHaveCount(0);
@@ -267,7 +279,7 @@ test.describe('Camera video fullscreen', () => {
         let state = await player(page);
         expect(state.live).toBe(false);
         expect(state.now - state.position).toBeGreaterThan(14000);
-        await expect(page.locator('.timeshift-time')).toHaveText(/^−0:1\d$/);
+        await expect(page.locator('.timeshift-time')).toHaveText(/^0:2\d\.\d\d \/ 0:4\d\.\d\d−0:1\d\.\d\d$/);
 
         // Double tap left: 5 s more back
         await tap(page, 'left', 2);
@@ -288,7 +300,7 @@ test.describe('Camera video fullscreen', () => {
         // It plays on from there
         expect(state.position - state.oldest).toBeGreaterThanOrEqual(0);
         expect(state.position - state.oldest).toBeLessThan(1000);
-        await expect(page.locator('.timeshift-time')).toHaveText(/^−0:4\d$/);
+        await expect(page.locator('.timeshift-time')).toHaveText(/−0:4\d\.\d\d$/);
         expect(await page.evaluate(() => {
             const p = window.sportsDashcamApp.cameraController.timeshift;
             return p.frames.every(f => f.timestamp >= p.oldest);
@@ -339,6 +351,233 @@ test.describe('Camera video fullscreen', () => {
             window.sportsDashcamApp.cameraController.timeshift.showControls();
         });
         await expect(container).toHaveClass(/timeshift-controls-hidden/);
+    });
+
+    test('the same buttons as the player of full videos, and 15 s jumps', async ({ page }) => {
+        await addFrames(page, Array.from({ length: 101 }, (_, k) => 40000 - k * 1000));
+        await recordingSince(page, 40500);
+        await enter(page);
+        await page.evaluate(() => {
+            TimeshiftPlayer.HIDE_AFTER = 60000;
+            window.sportsDashcamApp.cameraController.timeshift.showControls();
+        });
+        const bar = page.locator('.timeshift-bar');
+        const flash = page.locator('.timeshift-flash');
+        expect(await bar.locator('.fsc-transport button').evaluateAll(list => list.map(b => b.dataset.jump || b.dataset.frame || 'play')))
+            .toEqual(['-15', '-5', '-1', '-1', 'play', '1', '1', '5', '15']);
+        await expect(bar.locator('.fsc-speed, .fsc-repeat')).toHaveCount(0);
+        // Live is right of the progress bar, in its line
+        const [progress, live] = [await bar.locator('.timeshift-progress').boundingBox(), await bar.locator('.timeshift-live').boundingBox()];
+        expect(live.x).toBeGreaterThanOrEqual(progress.x + progress.width - 1);
+        expect(Math.abs(live.y + live.height / 2 - progress.y - progress.height / 2)).toBeLessThan(4);
+
+        // Live: forward goes nowhere, so nothing shows
+        await bar.locator('[data-jump="15"]').click();
+        await page.waitForTimeout(200);
+        await expect(flash).toBeHidden();
+        // The newest video is not stored yet: it says how far it really went
+        await bar.locator('[data-jump="-1"]').click();
+        await expect(flash).toHaveText('−4 s');
+        await bar.locator('[data-jump="-15"]').click();
+        await expect(flash).toHaveText('−15 s');
+        // Only the last one of two quick jumps shows
+        const flashes = await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            const texts = [];
+            p.flash = (text) => texts.push(text);
+            await Promise.all([p.seekBy(-1), p.seekBy(-5)]);
+            delete p.flash;
+            return texts;
+        });
+        expect(flashes).toEqual(['−5 s']);
+
+        // One frame back and forward: paused there
+        await bar.locator('[data-frame="-1"]').click();
+        await expect.poll(async () => (await player(page)).playing).toBe(false);
+        const steps = await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            await p.seekTo(Date.now() - 20000);
+            const times = [p.shownFrame.timestamp];
+            for (const direction of [-1, 1]) {
+                await p.step(direction);
+                times.push(p.shownFrame.timestamp);
+            }
+            return times.map(t => t - times[0]);
+        });
+        expect(Math.abs(steps[2] - steps[1])).toBe(1000);
+
+        // Near the start: only as far as there is something. Then nothing is left
+        const near = await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            const texts = [];
+            p.flash = (text) => texts.push(text);
+            await p.seekTo(p.oldest + 8000);
+            await p.seekBy(-15);
+            await p.seekBy(-5);
+            delete p.flash;
+            return texts;
+        });
+        expect(near).toEqual(['−8 s']);
+
+        // Over the end while it plays: live
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.seekTo(Date.now() - 5000));
+        await bar.locator('.timeshift-play').click();
+        await bar.locator('[data-jump="15"]').click();
+        await expect(flash).toHaveText('LIVE');
+        // One frame back from live: the newest frames
+        await bar.locator('[data-frame="-1"]').click();
+        await expect.poll(async () => { const s = await player(page); return [s.live, s.playing]; }).toEqual([false, false]);
+
+        // The recording ends meanwhile: only the time behind live
+        await page.evaluate((i) => window.sportsDashcamApp.recordingStartTimes.delete(i), id);
+        await expect(page.locator('.timeshift-time')).toHaveText(/^−\d+:\d\d\.\d\d$/);
+    });
+
+    test('one frame back with nothing stored yet: it stays live; a video goes 1/30 s', async ({ page }) => {
+        await recordingSince(page, 5000);
+        await enter(page);
+        const result = await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            await p.step(-1);
+            const { live } = p;
+            p.position = Date.now() - 3000;
+            const before = p.position;
+            const times = [];
+            p.seekTo = async (time) => { times.push(Math.round(time - before)); };
+            await p.step(-1);
+            await p.step(1);
+            p.position = null;
+            return { live, times };
+        });
+        expect(result).toEqual({ live: true, times: [-33, 33] });
+    });
+
+    test('the clock: time of day on the live picture, left of Record; kept for the camera', async ({ page }) => {
+        expect(await page.evaluate(() => BaseRecorder.clockText(new Date(2026, 0, 2, 4, 5, 6, 78)))).toBe('04:05:06.07');
+        await recordingSince(page, 40500);
+        await addFrames(page, [30000, 29500, 29000]);
+        await enter(page);
+        const button = page.locator('.timeshift-clock-btn');
+        const clock = page.locator('.timeshift-clock');
+        await expect(clock).toBeHidden();
+        const [left, record] = [await button.boundingBox(), await page.locator('.timeshift-record').boundingBox()];
+        expect(left.x + left.width).toBeLessThanOrEqual(record.x);
+        expect(Math.abs(left.y - record.y)).toBeLessThan(2);
+
+        await button.click();
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
+        await expect(clock).toHaveText(/^\d\d:\d\d:\d\d\.\d\d$/);
+        // In the top left corner of the picture; the camera name is not under it
+        const [box, name, corner] = [await clock.boundingBox(), await page.locator('.timeshift-title').boundingBox(), await page.evaluate((i) => {
+            const media = document.getElementById(`video-${i}`);
+            const layer = document.querySelector('.timeshift').getBoundingClientRect();
+            const [w, h] = [media.videoWidth || media.naturalWidth || 16, media.videoHeight || media.naturalHeight || 9];
+            const scale = Math.min(layer.width / w, layer.height / h);
+            return [layer.x + (layer.width - w * scale) / 2, layer.y + (layer.height - h * scale) / 2];
+        }, id)];
+        expect(Math.abs(box.x - corner[0])).toBeLessThan(1.5);
+        expect(Math.abs(box.y - corner[1])).toBeLessThan(1.5);
+        expect(name.y >= box.y + box.height || name.y + name.height <= box.y).toBe(true);
+        const first = await clock.textContent();
+        await expect.poll(() => clock.textContent()).not.toBe(first); // it runs
+        expect(await page.evaluate((i) => window.sportsDashcamApp.videoRecorders.get(i).clock, id)).toBe(true);
+        // Rewound: the recorded picture has its own
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.seekTo(Date.now() - 29800));
+        await expect(clock).toBeHidden();
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.goLive());
+        await expect(clock).toBeVisible();
+
+        // Turned by 90°: it stays inside the picture
+        await page.evaluate((i) => {
+            window.sportsDashcamApp.cameraManager.updateCamera(i, { rotation: 90 });
+            window.sportsDashcamApp.cameraController.applyRotation(i, 90);
+            window.sportsDashcamApp.cameraController.timeshift.placeClock();
+        }, id);
+        const layer = await page.locator('.timeshift').boundingBox();
+        expect((await clock.boundingBox()).x).toBeGreaterThan(layer.x + layer.width * 0.2);
+
+        // Next time: still on. Then off
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.leaveVideoFullscreen());
+        await page.evaluate((i) => window.sportsDashcamApp.cameraController.enterVideoFullscreen(i), id);
+        await expect(clock).toBeVisible();
+        await button.click();
+        await expect(clock).toBeHidden();
+
+        // A recording that takes the camera's own stream cannot change: it says so
+        const toasts = await page.evaluate((i) => {
+            const app = window.sportsDashcamApp;
+            const recorder = { isRecording: true, draws: false };
+            const before = app.videoRecorders.get(i);
+            app.videoRecorders.set(i, recorder);
+            const texts = [];
+            app.showToast = (text) => texts.push(text);
+            const p = app.cameraController.timeshift;
+            p.setTimeOfDay(true);
+            p.setTimeOfDay(false);
+            app.videoRecorders.delete(i); // no recorder yet: only kept
+            p.setTimeOfDay(true);
+            p.setTimeOfDay(false);
+            app.videoRecorders.set(i, before);
+            delete app.showToast;
+            return [...texts, recorder.clock];
+        }, id);
+        expect(toasts).toEqual(['The recording goes on without the clock. The next one has it.', 'The recording goes on with the clock. The next one has none.', false]);
+    });
+
+    test('the clock is in the recording: video and MJPEG', async ({ page }) => {
+        const result = await page.evaluate(async (i) => {
+            const app = window.sportsDashcamApp;
+            const canvas = document.createElement('canvas');
+            canvas.width = 640; canvas.height = 360;
+            const ctx = canvas.getContext('2d');
+            const draw = setInterval(() => { ctx.fillStyle = '#00c000'; ctx.fillRect(0, 0, 640, 360); }, 30);
+            const video = document.createElement('video');
+            video.muted = true;
+            video.srcObject = canvas.captureStream(30);
+            await video.play();
+            // Not green at the clock's place: its dark box or white text
+            const covered = (context) => {
+                const [r, g] = context.getImageData(1, 1, 1, 1).data;
+                return g < 130 || r > 100;
+            };
+            const rec = new VideoRecorder(video, i, app.settings, app.cacheManager, video.srcObject);
+            rec.clock = true;
+            const before = rec.draws;
+            await rec.start();
+            await new Promise(r => setTimeout(r, 300));
+            const on = [rec.draws, rec.needsElement, covered(rec.rotationCanvas.getContext('2d'))];
+            rec.clock = false;
+            await new Promise(r => setTimeout(r, 300));
+            const off = covered(rec.rotationCanvas.getContext('2d'));
+            rec.stop();
+            await rec.stopped;
+            clearInterval(draw);
+
+            const img = new Image();
+            img.src = canvas.toDataURL();
+            await img.decode();
+            const mjpeg = new MjpegRecorder(img, i, app.settings, app.cacheManager);
+            mjpeg.clock = true;
+            await mjpeg._captureFrame();
+            return { before, on, off, mjpeg: [mjpeg.draws, covered(mjpeg.captureCanvas.getContext('2d'))] };
+        }, id);
+        expect(result).toEqual({ before: false, on: [true, true, true], off: false, mjpeg: [true, true] });
+    });
+
+    test('a phone camera with the clock: drawn here, not the frames of the phone', async ({ page }) => {
+        const result = await page.evaluate((i) => {
+            const app = window.sportsDashcamApp;
+            const rec = new TapRecorder(document.createElement('video'), i, app.settings, app.cacheManager, new MediaStream(), {});
+            const list = [[rec.canTap, rec.needsElement]];
+            rec.clock = true;
+            list.push([rec.canTap, rec.needsElement]);
+            // Switched off while it records the drawn picture: it still needs the element
+            rec.rotationCanvas = document.createElement('canvas');
+            rec.clock = false;
+            list.push([rec.canTap, rec.needsElement]);
+            return list;
+        }, id);
+        expect(result).toEqual([[true, false], [false, false], [true, true]]);
     });
 
     test('while the player shows its own picture, a live stream behind it pauses', async ({ page }) => {
@@ -523,15 +762,31 @@ test.describe('Camera video fullscreen', () => {
         expect(changes).toBe(0);
         const bar = page.locator('.timeshift-progress');
         await expect(bar).toBeDisabled();
-        expect(await bar.evaluate(el => [el.min, el.max, el.value])).toEqual(['0', '1', '0']);
+        expect(await bar.evaluate(el => [el.min, el.max, el.value])).toEqual(['0', '1', '1']); // at the end
+    });
+
+    test('live: the progress bar is always at its end', async ({ page }) => {
+        await recordingSince(page, 5030);
+        await enter(page);
+        const gaps = await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            const list = [];
+            for (let i = 0; i < 10; i++) {
+                p.render();
+                list.push(Number(p.progress.max) - Number(p.progress.value));
+                await new Promise(r => setTimeout(r, 37)); // not a full step of 100 ms
+            }
+            return list;
+        });
+        expect(gaps).toEqual(Array(10).fill(0));
     });
 
     test('the pin keeps the controls; kept for the next time', async ({ page }) => {
         await enter(page);
         const container = page.locator(`#video-container-${id}`);
         const pin = page.locator('.timeshift-pin');
-        // The first button, at the left
-        expect(await page.locator('.timeshift-bar > *').first().getAttribute('class')).toBe('timeshift-pin');
+        // At the left, below the progress bar
+        await expect(page.locator('.timeshift-bar .fsc-left > *').first()).toHaveClass(/timeshift-pin/);
         await page.evaluate(() => { TimeshiftPlayer.HIDE_AFTER = 300; });
         await pin.click();
         await expect(pin).toHaveClass(/active/);

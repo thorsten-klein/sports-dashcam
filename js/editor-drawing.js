@@ -162,6 +162,10 @@ class EditorDrawing {
             this.hitSize = e.pointerType === 'mouse' ? EditorDrawing.HIT : EditorDrawing.HIT_TOUCH;
             this.start(e);
         });
+        // Select: a finger on a shape drags it. Beside the shapes it scrolls the page (CSS: pan-y).
+        this.canvas.addEventListener('touchstart', (e) => {
+            if (this.dragging) e.preventDefault();
+        }, { passive: false });
         this.canvas.addEventListener('pointermove', (e) => {
             if (e.pointerId === this.pointerId || this.polygonOpen()) this.move(e);
         });

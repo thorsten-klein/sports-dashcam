@@ -90,7 +90,8 @@ class PhoneTap {
 /**
  * TapRecorder - a phone camera's recorder. With a tap and nothing to turn
  * here, it stores the phone's own frames (no encoding). Else (the PC must
- * turn the picture, or the browser cannot tap) it records like VideoRecorder.
+ * turn the picture or draw the clock, or the browser cannot tap) it records
+ * like VideoRecorder.
  */
 class TapRecorder extends VideoRecorder {
     constructor(videoElement, cameraId, settings, cacheManager, sourceStream, tap) {
@@ -99,13 +100,13 @@ class TapRecorder extends VideoRecorder {
         this.tapping = false;
     }
 
-    /** Tapping is possible: a tap, and the picture needs no turn on this device. */
+    /** Tapping is possible: a tap, and the picture needs no turn and no clock on this device. */
     get canTap() {
-        return Boolean(this.tap) && !this.rotation && !this.mirrored;
+        return Boolean(this.tap) && !this.rotation && !this.mirrored && !this.clock;
     }
 
     get needsElement() {
-        return this.canTap ? false : super.needsElement;
+        return this.canTap && !this.draws ? false : super.needsElement;
     }
 
     async _startRecording() {
@@ -143,7 +144,8 @@ class TapRecorder extends VideoRecorder {
 
     /** "H.264": stored as the phone sent it. */
     async codecLabel() {
-        if (!this.canTap) return super.codecLabel();
+        // Recording: how it started. The clock may have been switched since.
+        if (!this.tapping && (this.draws || !this.canTap)) return super.codecLabel();
         return VideoRecorder.codecName(this.tapCodec || await this.tap.codec());
     }
 }

@@ -321,6 +321,29 @@
                                         <button type="button" class="icon-button" id="editorDrawingMore" title="More: Player Detection, duration, export" aria-haspopup="menu">
                                             <span class="material-icons">more_horiz</span>
                                         </button>
+                                        <!-- The same without the menu, when all fits in the row (EditorUI.fitDrawingMore) -->
+                                        <div class="quick-more hidden" id="quickMore">
+                                            <label class="quick-field" title="On: the video stops here. Off: it plays on, and the shapes show for the duration.">
+                                                <small>Freeze</small>
+                                                <input type="checkbox" role="switch" class="toggle-switch toggle-switch-small" id="quickFreeze">
+                                            </label>
+                                            <label class="quick-field" title="Finds the players when the video stands still">
+                                                <small>Player Detection</small>
+                                                <span><input type="checkbox" role="switch" class="toggle-switch toggle-switch-small" id="quickDetection"></span>
+                                            </label>
+                                            <div class="quick-field" id="quickDuration">
+                                                <small>Duration</small>
+                                                <span>
+                                                    <button type="button" data-step="-0.2" title="0.2 s shorter">−</button>
+                                                    <output></output>
+                                                    <button type="button" data-step="0.2" title="0.2 s longer">+</button>
+                                                </span>
+                                            </div>
+                                            <button type="button" class="quick-field" id="quickExport" title="Download or share the video with its drawings">
+                                                <small>Export video</small>
+                                                <span class="material-icons">movie</span>
+                                            </button>
+                                        </div>
                                         <!-- QuickEdit: the player tools come here (EditorUI.placeButtons) -->
                                         <span class="quick-players" id="quickPlayers"><span>Dynamic:</span></span>
                                         <!-- QuickEdit: the drawing here off or on (the Studio has it in Info) -->

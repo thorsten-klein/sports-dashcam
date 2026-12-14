@@ -19,8 +19,13 @@ test.describe('Export video ...', () => {
         return app.editorUI.open(app.tagManager.getAllTags()[0]);
     });
     const openDialog = async (page) => {
-        await page.locator('#editorDrawingMore').click();
-        await page.locator('.context-menu-item', { hasText: 'Export video ...' }).click();
+        // In the row, or in the menu of "…" when there is no room
+        if (await page.locator('#quickExport').isVisible()) {
+            await page.locator('#quickExport').click();
+        } else {
+            await page.locator('#editorDrawingMore').click();
+            await page.locator('.context-menu-item', { hasText: 'Export video ...' }).click();
+        }
         await expect(dialog(page)).toHaveClass(/active/);
     };
     const download = async (page, format) => {
