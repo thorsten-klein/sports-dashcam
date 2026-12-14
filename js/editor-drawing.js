@@ -759,8 +759,9 @@ class EditorDrawing {
     placeSideControls(d, r, view, w, h) {
         const { sides } = EditorDrawing.rectSides(d, view.field);
         const buttons = EditorDrawing.box(this.sizeControls);
-        this.sideControls.querySelectorAll('[data-side]').forEach(group => {
-            group.classList.remove('hidden'); // shown, so it has a size
+        const groups = [...this.sideControls.querySelectorAll('[data-side]')];
+        groups.forEach(group => group.classList.remove('hidden')); // shown, so all have a size
+        const placements = groups.map(group => {
             const name = group.dataset.side;
             const [axis, out] = EditorDrawing.SIDES[name];
             const middle = EditorDrawing.sideAt(sides, name).middle;
@@ -768,10 +769,15 @@ class EditorDrawing {
             at[axis] += out * 24;
             const gw = group.offsetWidth;
             const gh = group.offsetHeight;
-            group.style.left = `${Math.max(4, Math.min(w - gw - 4, at[0] - gw / 2))}px`;
-            group.style.top = `${Math.max(4, Math.min(h - gh - 4, at[1] - gh / 2))}px`;
+            const x = Math.max(4, Math.min(w - gw - 4, at[0] - gw / 2));
+            const y = Math.max(4, Math.min(h - gh - 4, at[1] - gh / 2));
+            return { group, x, y, hidden: EditorDrawing.overlap({ x, y, w: gw, h: gh }, buttons, 4) };
+        });
+        placements.forEach(({ group, x, y, hidden }) => {
+            group.style.left = `${x}px`;
+            group.style.top = `${y}px`;
             // On top of − / + / Remove: hide it
-            group.classList.toggle('hidden', EditorDrawing.overlap(EditorDrawing.box(group), buttons, 4));
+            group.classList.toggle('hidden', hidden);
         });
     }
 

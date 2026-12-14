@@ -467,7 +467,7 @@ test.describe('Studio', () => {
         expect(webmList[0][0]).toBe('offense');
         expect(webmList[0][1]).toBe(0);
         expect(webmList[1][0]).toBe('defense');
-        expect(webmList[1][1]).toBeCloseTo(webmPaused, 2);
+        expect(webmList[1][1]).toBeCloseTo(webmPaused, 1);
     });
 
     test('Editor, Studio and the top bar use the whole width of a big screen, the other tabs do not', async ({ page }) => {

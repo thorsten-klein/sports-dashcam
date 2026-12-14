@@ -496,9 +496,9 @@ test.describe('Player detection and polygons', () => {
         // Loaded: the number goes away
         await page.evaluate(() => window.sportsDashcamApp.editorUI.detection.answer({ id: 1, boxes: [] }));
         await expect(progress).toHaveText('');
-        // Switched off while loading: no number
+        // Switched off while loading: worker is terminated and late progress shows no number
         await page.locator('#playerDetection').uncheck();
-        await send(0.5);
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.detection.answer({ progress: 0.5 }));
         await expect(progress).toHaveText('');
     });
 

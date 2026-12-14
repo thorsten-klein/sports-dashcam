@@ -282,8 +282,16 @@ class VideoRecorder extends BaseRecorder {
             this.stopped = new Promise(resolve => recorder.addEventListener('stop', resolve, { once: true }));
             recorder.stop();
         }
-        this.rotationCanvas = null;
+        this._stopCanvasStream();
         this.videoElement.removeEventListener('pause', this._resume);
+    }
+
+    _stopCanvasStream() {
+        this.rotationCanvas = null;
+        if (this._canvasStream) {
+            this._canvasStream.getTracks().forEach(t => t.stop());
+            this._canvasStream = null;
+        }
     }
 
     /**
@@ -302,7 +310,7 @@ class VideoRecorder extends BaseRecorder {
     _restart() {
         console.warn('MediaRecorder stopped working; starting a new one');
         this.mediaRecorder = null;
-        this.rotationCanvas = null;
+        this._stopCanvasStream();
         this.segmentTimer = setTimeout(() => {
             if (this.isRecording) this._startRecording();
         }, 1000);
@@ -342,7 +350,8 @@ class VideoRecorder extends BaseRecorder {
             requestAnimationFrame(drawFrame);
         };
         drawFrame();
-        return this.rotationCanvas.captureStream(30);
+        this._canvasStream = this.rotationCanvas.captureStream(30);
+        return this._canvasStream;
     }
 
     /**

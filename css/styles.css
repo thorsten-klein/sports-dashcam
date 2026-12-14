@@ -24,9 +24,9 @@
 
     --border-radius: 16px;
     --border-radius-sm: 10px;
-    /* Not "all": animating sizes makes the browser lay out the page each frame (slow on tablets) */
+    /* Not "all" or "box-shadow": animating sizes/shadows makes the browser lay out/repaint each frame (slow on tablets) */
     --transition: background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-        color 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+        color 0.3s cubic-bezier(0.4, 0, 0.2, 1),
         transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -2067,13 +2067,18 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     justify-content: center;
     z-index: 1000;
     opacity: 0;
+    visibility: hidden;
+    content-visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.15s ease;
+    transition: opacity 0.15s ease, visibility 0s linear 0.15s, content-visibility 0.15s allow-discrete;
 }
 
 .dialog-overlay.active {
     opacity: 1;
+    visibility: visible;
+    content-visibility: visible;
     pointer-events: all;
+    transition: opacity 0.15s ease;
 }
 
 #hotkeyConflictDialog {
@@ -2790,8 +2795,10 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     justify-content: center;
     z-index: 2000;
     opacity: 0;
+    visibility: hidden;
+    content-visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.3s ease;
+    transition: opacity 0.3s ease, visibility 0s linear 0.3s, content-visibility 0.3s allow-discrete;
     color: var(--on-surface);
     text-align: center;
     user-select: none;
@@ -2802,7 +2809,10 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .lock-screen-overlay.active {
     opacity: 1;
+    visibility: visible;
+    content-visibility: visible;
     pointer-events: all;
+    transition: opacity 0.3s ease;
 }
 
 /* Black screen: the lock, but all black to save battery (OLED screens show
@@ -4332,6 +4342,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     border: 1px solid var(--outline);
     border-radius: var(--border-radius-sm);
     background: rgba(15, 23, 42, 0.6);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 44px;
 }
 
 /* Where the video stands now */
@@ -6721,6 +6733,8 @@ span.analysis-player {
     background: rgba(15, 23, 42, 0.55);
     overflow: hidden;
     transition: background 0.15s, border-color 0.15s;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 56px;
 }
 
 .analysis-list-item:hover {

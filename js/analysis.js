@@ -520,7 +520,22 @@ class Analysis {
 
     /** Duplicate consecutive phases (optionally in one phase bar `groupId`). */
     wrongPhases(groupId = null) {
-        return this.events.filter(e => (!groupId || this.groupOf(e)?.id === groupId) && this.isDuplicatePhase(e));
+        const prev = new Map();
+        const wrong = [];
+        for (const e of this.events) {
+            if (e.typeId === Analysis.END) {
+                prev.delete(e.groupId);
+                continue;
+            }
+            const group = this.groupOf(e);
+            if (!group || group.kind !== 'phase') continue;
+            const before = prev.get(group.id);
+            if (before && before.typeId === e.typeId && (before.teamId || null) === (e.teamId || null) && (!groupId || group.id === groupId)) {
+                wrong.push(e);
+            }
+            prev.set(group.id, e);
+        }
+        return wrong;
     }
 
     /**
@@ -577,7 +592,14 @@ class Analysis {
             const start = event.time;
             let end = event.time;
             if (group.kind === 'phase') {
-                const next = this.events.slice(i + 1).find(e => this.groupOf(e).id === group.id && e.time > event.time);
+                let next = null;
+                for (let j = i + 1; j < this.events.length; j++) {
+                    const e = this.events[j];
+                    if (e.time > event.time && this.groupOf(e).id === group.id) {
+                        next = e;
+                        break;
+                    }
+                }
                 end = next ? next.time : Math.max(start, duration);
             }
             const { pre, post } = this.secondsAround(event, defaults);

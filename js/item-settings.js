@@ -69,6 +69,10 @@ class ItemSettingsDialog {
         document.getElementById('downloadMjpeg').classList.toggle('hidden', !isMjpeg);
         type.textContent = 'webm';
         if (isMjpeg) return;
+        if (record.mimeType) {
+            type.textContent = SportsDashcamApp.videoExtension({ type: record.mimeType });
+            return;
+        }
         const clip = await this.app.cacheManager.getClip(this.clipId).catch(() => null);
         if (clip && this.record === record) type.textContent = SportsDashcamApp.videoExtension(clip.data);
     }
@@ -144,11 +148,16 @@ class ItemSettingsDialog {
         }
         const still = await ItemSettingsDialog.still(clip);
         const record = this.record;
-        const calibration = await this.app.editorUI.fieldDialog.edit({
-            calibration: this.field,
-            draw: (canvas) => EditorFieldDialog.drawStill(still, canvas),
-            title: `Field: ${this.nameInput.value}`
-        });
+        let calibration;
+        try {
+            calibration = await this.app.editorUI.fieldDialog.edit({
+                calibration: this.field,
+                draw: (canvas) => EditorFieldDialog.drawStill(still, canvas),
+                title: `Field: ${this.nameInput.value}`
+            });
+        } finally {
+            if (still.close) still.close();
+        }
         if (calibration === undefined || this.record !== record) return;
         this.field = calibration;
         this.fieldSummary.textContent = EditorFieldDialog.describe(calibration);
@@ -159,7 +168,8 @@ class ItemSettingsDialog {
         if (Array.isArray(clip.data)) return createImageBitmap(clip.data[0]);
         const video = document.createElement('video');
         video.muted = true;
-        video.src = URL.createObjectURL(clip.data);
+        const url = URL.createObjectURL(clip.data);
+        video.src = url;
         try {
             await new Promise((resolve, reject) => {
                 video.onloadeddata = resolve;
@@ -175,7 +185,9 @@ class ItemSettingsDialog {
             EditorFieldDialog.drawStill(video, canvas);
             return canvas;
         } finally {
-            URL.revokeObjectURL(video.src);
+            video.removeAttribute('src');
+            video.load();
+            URL.revokeObjectURL(url);
         }
     }
 

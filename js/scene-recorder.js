@@ -85,9 +85,12 @@ const SceneRecorder = {
                         shown = video.currentTime;
                         draw();
                         requestFrame();
+                        onProgress(Math.min(1, (video.currentTime - start) / (end - start)));
                     }
-                    onProgress(Math.min(1, (video.currentTime - start) / (end - start)));
-                    if (video.ended || video.currentTime >= end) return resolve();
+                    if (video.ended || video.currentTime >= end) {
+                        onProgress(1);
+                        return resolve();
+                    }
                     requestAnimationFrame(step);
                 };
                 requestAnimationFrame(step);
@@ -98,7 +101,7 @@ const SceneRecorder = {
 
             // Add the length to the file, so players can show it and seek
             const recorded = new Blob(chunks, { type: recorder.mimeType });
-            const blob = await WebmJoin.join([recorded], recorded.type).catch(() => recorded);
+            const blob = await MediaWorkers.run('join', { blobs: [recorded], type: recorded.type }).catch(() => recorded);
             return { blob, start, duration };
         } finally {
             if (stream) stream.getTracks().forEach(track => track.stop());

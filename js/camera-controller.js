@@ -193,10 +193,17 @@ class CameraController {
         const h = Math.round(height * scale);
         const { rotation, mirrored } = this.localTurn(cameraId);
         const turned = rotation === 90 || rotation === 270;
-        canvas.width = turned ? h : w;
-        canvas.height = turned ? w : h;
+        const cw = turned ? h : w;
+        const ch = turned ? w : h;
         const ctx = canvas.getContext('2d');
-        ctx.translate(canvas.width / 2, canvas.height / 2);
+        if (canvas.width !== cw || canvas.height !== ch) {
+            canvas.width = cw;
+            canvas.height = ch;
+        } else {
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, cw, ch);
+        }
+        ctx.translate(cw / 2, ch / 2);
         ctx.rotate((rotation * Math.PI) / 180);
         if (mirrored) ctx.scale(-1, 1);
         ctx.drawImage(source, -w / 2, -h / 2, w, h);
@@ -735,6 +742,12 @@ class CameraController {
             this.app.cameraConnections.delete(cameraId);
             this.app.cameraErrors.delete(cameraId);
             this.app.cameraReady.delete(cameraId);
+            this.worked.delete(cameraId);
+            this.recordAfterReload.delete(cameraId);
+            this.app.cameraWatch.lost.delete(cameraId);
+            this.app.cameraWatch.silent.delete(cameraId);
+            this.app.cameraWatch.pictures.delete(cameraId);
+            this.app.cameraWatch.endedAt.delete(cameraId);
 
             this.app.cameraManager.removeCamera(cameraId);
             document.getElementById(`camera-${cameraId}`)?.remove();
@@ -1036,7 +1049,7 @@ class CameraController {
 
             // naturalWidth polling: fires on browsers that update it for MJPEG (e.g. Chromium).
             const pollInterval = setInterval(() => {
-                if (this.app.cameraConnections.get(camera.id) === false) {
+                if (this.app.cameraConnections.get(camera.id) === false || !this.app.cameraManager.getCamera(camera.id)) {
                     clearInterval(pollInterval);
                     return;
                 }
@@ -1574,6 +1587,8 @@ class CameraController {
                 img.crossOrigin = 'anonymous';
 
                 videoElement.parentNode.replaceChild(img, videoElement);
+                const recorder = this.app.videoRecorders.get(cameraId);
+                if (recorder) recorder.videoElement = img;
 
                 const onMjpegReady = () => {
                     if (this.app.cameraReady.get(cameraId)) return;
@@ -1588,7 +1603,7 @@ class CameraController {
 
                 // Polling fallback: Chromium doesn't fire img.onload for MJPEG streams
                 const pollInterval = setInterval(() => {
-                    if (this.app.cameraConnections.get(cameraId) === false) {
+                    if (this.app.cameraConnections.get(cameraId) === false || !this.app.cameraManager.getCamera(cameraId)) {
                         clearInterval(pollInterval);
                         return;
                     }

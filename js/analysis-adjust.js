@@ -205,17 +205,21 @@ class AnalysisAdjust {
         const media = this.ui.editor.media();
         const width = media.videoWidth || media.naturalWidth;
         const height = media.videoHeight || media.naturalHeight;
-        if (width && height) {
+        const time = this.player.time;
+        if (width && height && (this.player.playing || time !== this.lastDrawnTime)) {
+            this.lastDrawnTime = time;
             const scale = Math.min(1, AnalysisAdjust.WIDTH / width);
             const size = [Math.round(width * scale), Math.round(height * scale)];
             if (this.picture.width !== size[0] || this.picture.height !== size[1]) [this.picture.width, this.picture.height] = size;
             this.picture.getContext('2d').drawImage(media, 0, 0, ...size);
         }
-        this.track.style.setProperty('--now', this.percent(this.player.time));
-        requestAnimationFrame(() => this.draw());
+        this.track.style.setProperty('--now', this.percent(time));
+        this.rafId = requestAnimationFrame(() => this.draw());
     }
 
     close() {
+        cancelAnimationFrame(this.rafId);
+        this.lastDrawnTime = null;
         this.dialog.classList.remove('active');
     }
 

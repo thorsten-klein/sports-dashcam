@@ -301,14 +301,21 @@ const Mp4Cut = {
     stbl(track, samples, offsets) {
         const boxes = [track.stsd];
 
-        // stts: runs of the same duration
+        // stts: runs of the same duration (written into a single buffer to avoid stack overflow on >65k samples)
         const stts = [];
         samples.forEach(s => {
             const runEnd = stts[stts.length - 1];
             if (runEnd && runEnd[1] === s.duration) runEnd[0]++;
             else stts.push([1, s.duration]);
         });
-        boxes.push(this.fullBox('stts', 0, 0, this.u32(stts.length), ...stts.flatMap(([n, d]) => [this.u32(n), this.u32(d)])));
+        const sttsBuf = new Uint8Array(4 + stts.length * 8);
+        const sttsView = new DataView(sttsBuf.buffer);
+        sttsView.setUint32(0, stts.length);
+        for (let i = 0; i < stts.length; i++) {
+            sttsView.setUint32(4 + i * 8, stts[i][0]);
+            sttsView.setUint32(8 + i * 8, stts[i][1]);
+        }
+        boxes.push(this.fullBox('stts', 0, 0, sttsBuf));
 
         if (track.cttsUsed) {
             const ctts = [];
@@ -318,16 +325,40 @@ const Mp4Cut = {
                 else ctts.push([1, s.cts]);
             });
             const signed = ctts.some(([, c]) => c < 0);
-            boxes.push(this.fullBox('ctts', signed ? 1 : 0, 0, this.u32(ctts.length), ...ctts.flatMap(([n, c]) => [this.u32(n), this.i32(c)])));
+            const cttsBuf = new Uint8Array(4 + ctts.length * 8);
+            const cttsView = new DataView(cttsBuf.buffer);
+            cttsView.setUint32(0, ctts.length);
+            for (let i = 0; i < ctts.length; i++) {
+                cttsView.setUint32(4 + i * 8, ctts[i][0]);
+                cttsView.setInt32(8 + i * 8, ctts[i][1]);
+            }
+            boxes.push(this.fullBox('ctts', signed ? 1 : 0, 0, cttsBuf));
         }
         if (track.stssUsed) {
             const keys = samples.map((s, i) => (s.sync ? i + 1 : 0)).filter(Boolean);
-            boxes.push(this.fullBox('stss', 0, 0, this.u32(keys.length), ...keys.map(n => this.u32(n))));
+            const stssBuf = new Uint8Array(4 + keys.length * 4);
+            const stssView = new DataView(stssBuf.buffer);
+            stssView.setUint32(0, keys.length);
+            for (let i = 0; i < keys.length; i++) stssView.setUint32(4 + i * 4, keys[i]);
+            boxes.push(this.fullBox('stss', 0, 0, stssBuf));
         }
         // One sample per chunk: simple, and every offset is exact
         boxes.push(this.fullBox('stsc', 0, 0, this.u32(1), this.u32(1), this.u32(1), this.u32(1)));
-        boxes.push(this.fullBox('stsz', 0, 0, this.u32(0), this.u32(samples.length), ...samples.map(s => this.u32(s.size))));
-        boxes.push(this.fullBox('co64', 0, 0, this.u32(offsets.length), ...offsets.map(o => this.u64(o))));
+
+        const stszBuf = new Uint8Array(8 + samples.length * 4);
+        const stszView = new DataView(stszBuf.buffer);
+        stszView.setUint32(4, samples.length);
+        for (let i = 0; i < samples.length; i++) stszView.setUint32(8 + i * 4, samples[i].size);
+        boxes.push(this.fullBox('stsz', 0, 0, stszBuf));
+
+        const co64Buf = new Uint8Array(4 + offsets.length * 8);
+        const co64View = new DataView(co64Buf.buffer);
+        co64View.setUint32(0, offsets.length);
+        for (let i = 0; i < offsets.length; i++) {
+            co64View.setUint32(4 + i * 8, Math.floor(offsets[i] / 0x100000000));
+            co64View.setUint32(8 + i * 8, offsets[i] >>> 0);
+        }
+        boxes.push(this.fullBox('co64', 0, 0, co64Buf));
         return this.box('stbl', ...boxes);
     },
 
@@ -352,7 +383,6 @@ const Mp4Cut = {
     text(s) { return new Uint8Array([...s].map(c => c.charCodeAt(0))); },
     u16(n) { const b = new Uint8Array(2); new DataView(b.buffer).setUint16(0, n); return b; },
     u32(n) { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n); return b; },
-    i32(n) { const b = new Uint8Array(4); new DataView(b.buffer).setInt32(0, n); return b; },
     u64(n) { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n)); return b; },
 
     /** The normal (not turned) picture matrix. */
