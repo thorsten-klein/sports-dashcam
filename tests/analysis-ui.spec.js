@@ -475,12 +475,16 @@ test.describe('Studio', () => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         const widths = () => page.evaluate(() => ['.header-content', '.main-content'].map(s => document.querySelector(s).offsetWidth));
+        const tabWidths = () => page.evaluate(() => [...document.querySelectorAll('.main-tab')].map(el => Math.round(el.getBoundingClientRect().width)));
         const wide = async () => (await widths()).every(w => w > 1950); // a scrollbar may take some
         await expect.poll(wide).toBe(true);
+        const studioTabs = await tabWidths();
         await page.locator('#editorTab').click();
         await expect.poll(wide).toBe(true);
+        expect(await tabWidths()).toEqual(studioTabs);
         await page.locator('#tagsTab').click();
         await expect.poll(async () => (await widths())[1]).toBe(1400);
+        expect(await tabWidths()).toEqual(studioTabs);
         expect((await widths())[0]).toBeGreaterThan(1950); // the top bar: always
     });
 

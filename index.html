@@ -346,8 +346,6 @@
                                             <span class="material-icons">open_in_full</span>
                                         </button>
                                     </div>
-                                    <!-- ... and the hint of the picked tool here -->
-                                    <div class="quick-detection" id="quickDetection"></div>
                                 </div>
                                 <div class="editor-stage-area">
                                     <div class="editor-stage" id="editorStage">
@@ -1404,7 +1402,7 @@
             </div>
             <div class="scroll-row-wrap settings-tabs-wrap">
             <div class="settings-tabs scroll-row">
-                <button class="settings-tab active" id="generalSettingsTab">General</button>
+                <button class="settings-tab active" id="generalSettingsTab">Dashcam</button>
                 <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
                 <button class="settings-tab" id="remoteSettingsTab">Remote control</button>
                 <button class="settings-tab" id="projectSettingsTab">Project</button>
@@ -1441,8 +1439,14 @@
             </div>
 
             <div class="dialog-content">
-                <!-- General Settings Tab -->
+                <!-- Dashcam Settings Tab -->
                 <div class="settings-tab-content" id="generalSettingsContent">
+                    <div class="form-group">
+                        <label>Tag buttons</label>
+                        <div class="tag-toggles" id="tagToggles"></div>
+                        <small class="form-hint setting-default" data-default-for="enabledTags" data-unit=""></small>
+                        <small class="form-hint">Tap a letter to switch its tag button on or off. On: with a white ring. Off: grey. At least one stays on.</small>
+                    </div>
                     <div class="form-row form-row-wrap">
                         <div class="form-group">
                             <label for="preTagDuration">Time Before Tag (seconds)</label>
@@ -1516,12 +1520,6 @@
                             <small class="form-hint setting-default" data-default-for="timeshiftMinutes" data-unit=" min"></small>
                             <small class="form-hint">How far back you can rewind the live picture while recording. 0: back to the start of the recording. Longer needs more space on this device.</small>
                         </div>
-                    </div>
-                    <div class="form-group">
-                        <label>Tag buttons</label>
-                        <div class="tag-toggles" id="tagToggles"></div>
-                        <small class="form-hint setting-default" data-default-for="enabledTags" data-unit=""></small>
-                        <small class="form-hint">Tap a letter to switch its tag button on or off. On: with a white ring. Off: grey. At least one stays on.</small>
                     </div>
                 </div>
 

@@ -329,7 +329,6 @@ test.describe('Player detection and polygons', () => {
         const toggle = page.locator('.context-menu .toggle-switch');
         const palette = page.locator('#quickPlayers #followTools');
         await expect(page.locator('#quickPlayers')).toBeHidden();
-        await expect(page.locator('#quickDetection')).toBeHidden();
         // The toggle is in the "…" menu
         await more.click();
         await expect(toggle).not.toBeChecked();
@@ -340,11 +339,10 @@ test.describe('Player detection and polygons', () => {
         await more.click();
         await expect(toggle).toBeChecked();
         await page.keyboard.press('Escape');
-        // The hint does not move the video
+        // Picking a player tool does not move the video
         const top = () => page.evaluate(() => document.getElementById('editorCanvas').getBoundingClientRect().top);
         const before = await top();
         await playerTool(page, 'line');
-        await expect(page.locator('#quickDetection')).toContainText('Click two players.');
         expect(await top()).toBe(before);
         await click(page, place(0, 0));
         await click(page, place(1, 0));
@@ -357,7 +355,6 @@ test.describe('Player detection and polygons', () => {
         await expect(page.locator('#analysisPanelDraw #playerDetection')).toBeChecked();
         await expect(page.locator('#analysisPanelDraw #playerDetectionInfo')).toHaveText('3 players found');
         await expect(page.locator('#analysisPanelDraw #dynamicDrawings #followTools')).toBeVisible();
-        await expect(page.locator('#quickDetection')).toBeHidden();
     });
 
     test('a corner is dragged from a player to a free place and back', async ({ page }) => {

@@ -120,7 +120,7 @@ class EditorDrawing {
         this.colorBtn = document.getElementById('editorColorBtn');
         this.colorBtn.addEventListener('click', () => {
             const { left, bottom } = this.colorBtn.getBoundingClientRect();
-            ContextMenu.open([colors], left, bottom + 4);
+            ContextMenu.open([colors], left, bottom + 4, this.colorBtn);
         });
         EditorDrawing.COLORS.forEach(color => {
             const swatch = document.createElement('button');

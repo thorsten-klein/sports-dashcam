@@ -367,7 +367,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .main-tab {
     flex: 1;
-    max-width: 300px;
+    max-width: 260px; /* 5 × 260px <= 1400px so tab widths stay constant when QuickEdit/Studio widens .main-content */
     padding: 8px 12px;
     background: transparent;
     border: none;
@@ -4160,6 +4160,14 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: pointer;
 }
 
+.editor-freeze-band {
+    position: absolute;
+    top: 0;
+    height: 12px;
+    background: rgba(255, 235, 59, 0.1);
+    pointer-events: none;
+}
+
 /* A drawing that is off: a faint mark */
 .editor-marker.off::before {
     opacity: 0.4;
@@ -6584,28 +6592,6 @@ span.analysis-player {
 
     .editor-main:not(.studio) .editor-tools-actions {
         align-self: flex-start;
-    }
-}
-
-/* Below them: one line for the hint. It is there while the detection is on, so the video does not move. */
-.quick-detection {
-    flex-basis: 100%;
-    min-height: 20px;
-}
-
-.quick-detection > p {
-    margin: 0;
-    line-height: 20px;
-}
-
-.editor-main.studio .quick-detection,
-.quick-detection:not(:has(> p:not(.hidden))) {
-    display: none;
-}
-
-@media (max-width: 700px) {
-    .quick-detection {
-        min-height: 40px; /* the longest hint has 2 lines */
     }
 }
 

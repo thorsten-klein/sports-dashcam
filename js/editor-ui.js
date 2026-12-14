@@ -179,7 +179,6 @@ class EditorUI {
         } else {
             document.getElementById('editorTools').prepend(tools);
             document.getElementById('quickPlayers').append(players);
-            document.getElementById('quickDetection').append(hint);
             actions.append(jump, frame, video);
         }
         // Each place has its own look
@@ -847,7 +846,7 @@ class EditorUI {
         this.drawingOffBtn.title = drawing ? 'This drawing off or on' : 'No drawing here: go to one first';
     }
 
-    /** QuickEdit, the menu of the "…" button: Player Detection, the duration of the drawing here, and the export. */
+    /** QuickEdit, the menu of the "…" button: Player Detection, freeze & duration of the drawing here, and the export. */
     openDrawingMenu() {
         const { detection, board } = this;
         const players = document.createElement('label');
@@ -860,11 +859,25 @@ class EditorUI {
         const drawing = board.drawingAt(this.player.time);
         const { left, bottom } = this.drawingMoreBtn.getBoundingClientRect();
         ContextMenu.open([
+            ...(drawing ? [this.freezeRow(drawing)] : []),
             players,
             detection.info,
             ...(drawing ? [this.durationRow(drawing)] : []),
             { icon: 'movie', text: 'Export video ...', run: () => this.exportDialog.open() }
-        ], left, bottom + 4);
+        ], left, bottom + 4, this.drawingMoreBtn);
+    }
+
+    /** Freeze switch for the drawing here: stop the video, or play on while showing the shapes. */
+    freezeRow(drawing) {
+        const row = document.createElement('label');
+        row.className = 'context-menu-item context-menu-switch';
+        row.title = 'On: the video stops here. Off: it plays on, and the shapes show for the duration.';
+        row.innerHTML = 'Freeze <input type="checkbox" role="switch" class="toggle-switch" id="editorDrawingFreeze">';
+        const input = row.querySelector('input');
+        input.checked = drawing.freeze !== false;
+        input.disabled = Boolean(drawing.off);
+        input.addEventListener('change', () => this.setFreeze(drawing, input.checked));
+        return row;
     }
 
     /** − duration + */
@@ -921,9 +934,10 @@ class EditorUI {
         const studio = Boolean(this.analysis?.studio);
         // Only when something changed: a marker made new between touch and
         // click would lose the tap (this runs on each frame while playing)
-        const key = JSON.stringify([studio, duration, this.board.drawings.map(f => [f.time, this.board.drawingDuration(f), f.off, f.freeze]), this.player && this.analysis.selectedDrawing()?.time,
+        const key = JSON.stringify([studio, this.drawingsOn, duration, this.board.drawings.map(f => [f.time, this.board.drawingDuration(f), f.off, f.freeze]), this.player && this.analysis.selectedDrawing()?.time,
             tags.map(({ tag, time }) => [tag.id, tag.label, time])]);
-        const count = duration ? (studio ? 0 : this.board.drawings.length) + tags.length : 0;
+        const freezeCount = !duration || studio ? 0 : this.board.drawings.filter(d => this.drawingsOn && !d.off && d.freeze !== false).length;
+        const count = duration ? (studio ? 0 : this.board.drawings.length + freezeCount) + tags.length : 0;
         if (key === this.markersKey && this.markers.childElementCount === count) return;
         this.markersKey = key;
         for (const markers of [this.markers, this.stageMarkers]) {
@@ -932,11 +946,18 @@ class EditorUI {
             // In Studio, the drawings live in their own bar in #analysisLanes (stageMarkers still shows them in video fullscreen)
             if (!studio || markers === this.stageMarkers) {
                 this.board.drawings.forEach(drawing => {
+                    const span = this.drawingSpan(drawing);
+                    const off = !this.drawingsOn || Boolean(drawing.off);
+                    if (!off && drawing.freeze !== false) {
+                        const band = document.createElement('div');
+                        band.className = 'editor-freeze-band';
+                        Object.assign(band.style, span);
+                        markers.appendChild(band);
+                    }
                     const mark = document.createElement('button');
                     mark.className = 'editor-marker';
                     // A circle where it starts, and a bar to where it ends
-                    Object.assign(mark.style, this.drawingSpan(drawing));
-                    const off = !this.drawingsOn || Boolean(drawing.off);
+                    Object.assign(mark.style, span);
                     mark.classList.toggle('off', off);
                     mark.classList.toggle('selected', this.analysis.selectedDrawing() === drawing);
                     mark.title = `Drawing at ${EditorUI.clock(drawing.time)} for ${this.board.drawingDuration(drawing)}s${off ? ' (off)' : ''}`;

@@ -232,7 +232,7 @@ class AnalysisUI {
             ContextMenu.open([
                 ...entries,
                 speedRow
-            ], box.left, box.bottom + 4);
+            ], box.left, box.bottom + 4, e.currentTarget);
         });
         $('analysisHelpBtn').addEventListener('click', () => this.openHelp());
         this.listFilterMode = 'basic'; // 'basic': chips in the List tab; 'extended': the Filter modal

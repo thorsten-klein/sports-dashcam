@@ -374,11 +374,28 @@ test.describe('Editor', () => {
         await more.click();
         await expect(menu).toContainText('Player Detection');
         await expect(value).toHaveCount(0);
+        // Clicking "..." again closes the menu instead of reopening it
+        await more.click();
+        await expect(menu).toBeHidden();
+        // Clicking "..." a third time opens it again
+        await more.click();
+        await expect(menu).toBeVisible();
         await page.keyboard.press('Escape');
         await page.evaluate(() => [0.5, 1.5].forEach(t => window.sportsDashcamApp.editorUI.board.addDrawing(t)));
         await marks.nth(1).click();
-        // The menu: its duration. It stays open
+        // The menu: freeze toggle (first entry) and duration. It stays open
+        const bands = page.locator('#editorMarkers .editor-freeze-band');
+        await expect(bands).toHaveCount(2);
         await more.click();
+        await expect(menu.locator('.context-menu-item').first()).toContainText('Freeze');
+        const freeze = menu.locator('#editorDrawingFreeze');
+        await expect(freeze).toBeChecked();
+        await freeze.uncheck();
+        expect(await on()).toEqual([0.5]);
+        await expect(bands).toHaveCount(1);
+        await freeze.check();
+        expect(await on()).toEqual([0.5, 1.5]);
+        await expect(bands).toHaveCount(2);
         await expect(value).toHaveText('2.0 s');
         await menu.locator('[data-step="0.2"]').click();
         await expect(value).toHaveText('2.2 s');
@@ -824,6 +841,12 @@ test.describe('Editor tools and keys', () => {
         for (const id of ['#editorJumpTo', '#editorExportFrame', '#editorExport', '#editorSettingsBtn', '#editorSpeed']) await expect(page.locator(id)).toBeHidden();
         await page.locator('#analysisRateMore').click();
         await expect(page.locator('.context-menu-item')).toHaveCount(4); // no drawings, no loop
+        // Opens above "..." when near the bottom so "..." stays visible, and clicking "..." again closes it
+        const [menuBox, moreBox] = [await box('.context-menu'), await box('#analysisRateMore')];
+        expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(moreBox.y);
+        await page.locator('#analysisRateMore').click();
+        await expect(page.locator('.context-menu')).toBeHidden();
+        await page.locator('#analysisRateMore').click();
         // Speed: the next one of the list, not past its ends
         const value = page.locator('.context-menu-speed-value');
         const step = (text) => page.locator('.context-menu-speed button', { hasText: text }).click();
