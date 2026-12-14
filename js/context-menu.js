@@ -80,10 +80,13 @@ const ContextMenu = {
         (document.fullscreenElement || document.body).appendChild(this.element);
         this.element.classList.remove('hidden');
         this.openedAt = performance.now();
-        // Not over the edge of the window
+        // Not over the edge of the window; if it doesn't fit below the anchor, open above it so the anchor stays visible
         const { width, height } = this.element.getBoundingClientRect();
         this.element.style.left = `${Math.max(8, Math.min(x, innerWidth - width - 8))}px`;
-        this.element.style.top = `${Math.max(8, Math.min(y, innerHeight - height - 8))}px`;
+        const top = anchor && y + height > innerHeight - 8
+            ? Math.max(8, anchor.getBoundingClientRect().top - height - 4)
+            : Math.max(8, Math.min(y, innerHeight - height - 8));
+        this.element.style.top = `${top}px`;
         this.element.querySelector('button')?.focus({ preventScroll: true });
     },
 

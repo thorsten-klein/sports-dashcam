@@ -841,6 +841,12 @@ test.describe('Editor tools and keys', () => {
         for (const id of ['#editorJumpTo', '#editorExportFrame', '#editorExport', '#editorSettingsBtn', '#editorSpeed']) await expect(page.locator(id)).toBeHidden();
         await page.locator('#analysisRateMore').click();
         await expect(page.locator('.context-menu-item')).toHaveCount(4); // no drawings, no loop
+        // Opens above "..." when near the bottom so "..." stays visible, and clicking "..." again closes it
+        const [menuBox, moreBox] = [await box('.context-menu'), await box('#analysisRateMore')];
+        expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(moreBox.y);
+        await page.locator('#analysisRateMore').click();
+        await expect(page.locator('.context-menu')).toBeHidden();
+        await page.locator('#analysisRateMore').click();
         // Speed: the next one of the list, not past its ends
         const value = page.locator('.context-menu-speed-value');
         const step = (text) => page.locator('.context-menu-speed button', { hasText: text }).click();
