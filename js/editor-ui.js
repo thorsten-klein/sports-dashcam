@@ -884,11 +884,13 @@ class EditorUI {
         // Another width, or the player tools come and go
         const observer = new ResizeObserver(() => this.fitDrawingMore());
         ['editorTools', 'quickPlayers'].forEach(id => observer.observe(document.getElementById(id)));
+        this.drawingMoreBtn.addEventListener('menuclose', () => this.fitDrawingMore());
     }
 
     /** The buttons when they fit: the tools get no more rows by them. Else "…" with its menu. */
     fitDrawingMore() {
         if (this.main.classList.contains('studio') || this.main.offsetParent === null) return;
+        if (ContextMenu.anchor === this.drawingMoreBtn) return; // its menu is open: after that
         const tools = document.querySelector('.editor-tools-drawing');
         const show = (inRow) => {
             this.quickMore.classList.toggle('hidden', !inRow);

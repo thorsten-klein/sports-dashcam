@@ -460,24 +460,27 @@ test.describe('Camera video fullscreen', () => {
         const button = page.locator('.timeshift-clock-btn');
         const clock = page.locator('.timeshift-clock');
         await expect(clock).toBeHidden();
-        const [left, record] = [await button.boundingBox(), await page.locator('.timeshift-record').boundingBox()];
-        expect(left.x + left.width).toBeLessThanOrEqual(record.x);
-        expect(Math.abs(left.y - record.y)).toBeLessThan(2);
+        // Both places at the same moment: the view may still be opening
+        expect(await page.evaluate(() => {
+            const [left, record] = ['.timeshift-clock-btn', '.timeshift-record'].map(q => document.querySelector(q).getBoundingClientRect());
+            return left.right <= record.left && Math.abs((left.top + left.bottom) - (record.top + record.bottom)) < 4;
+        })).toBe(true);
 
         await button.click();
         await expect(button).toHaveAttribute('aria-pressed', 'true');
         await expect(clock).toHaveText(/^\d\d:\d\d:\d\d\.\d\d$/);
         // In the top left corner of the picture; the camera name is not under it
-        const [box, name, corner] = [await clock.boundingBox(), await page.locator('.timeshift-title').boundingBox(), await page.evaluate((i) => {
+        await expect.poll(() => page.evaluate((i) => {
             const media = document.getElementById(`video-${i}`);
-            const layer = document.querySelector('.timeshift').getBoundingClientRect();
+            const [layer, box, name] = ['.timeshift', '.timeshift-clock', '.timeshift-title'].map(q => document.querySelector(q).getBoundingClientRect());
             const [w, h] = [media.videoWidth || media.naturalWidth || 16, media.videoHeight || media.naturalHeight || 9];
             const scale = Math.min(layer.width / w, layer.height / h);
-            return [layer.x + (layer.width - w * scale) / 2, layer.y + (layer.height - h * scale) / 2];
-        }, id)];
-        expect(Math.abs(box.x - corner[0])).toBeLessThan(1.5);
-        expect(Math.abs(box.y - corner[1])).toBeLessThan(1.5);
-        expect(name.y >= box.y + box.height || name.y + name.height <= box.y).toBe(true);
+            return {
+                left: Math.abs(box.left - layer.left - (layer.width - w * scale) / 2) < 1.5,
+                top: Math.abs(box.top - layer.top - (layer.height - h * scale) / 2) < 1.5,
+                free: name.top >= box.bottom || name.bottom <= box.top
+            };
+        }, id)).toEqual({ left: true, top: true, free: true });
         const first = await clock.textContent();
         await expect.poll(() => clock.textContent()).not.toBe(first); // it runs
         expect(await page.evaluate((i) => window.sportsDashcamApp.videoRecorders.get(i).clock, id)).toBe(true);
@@ -497,7 +500,7 @@ test.describe('Camera video fullscreen', () => {
         expect((await clock.boundingBox()).x).toBeGreaterThan(layer.x + layer.width * 0.2);
 
         // Next time: still on. Then off
-        await page.evaluate(() => window.sportsDashcamApp.cameraController.leaveVideoFullscreen());
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.leaveVideoFullscreen({ keepPage: true }));
         await page.evaluate((i) => window.sportsDashcamApp.cameraController.enterVideoFullscreen(i), id);
         await expect(clock).toBeVisible();
         await button.click();

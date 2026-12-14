@@ -7705,7 +7705,7 @@ span.analysis-player {
 
     /* The Studio: all but the toolbar, the buttons and the progress bar */
     .editor-main.studio .editor-stage-area {
-        height: min(max(100px, 100dvh - 206px), var(--video-height));
+        height: min(max(100px, 100dvh - 212px), var(--video-height));
     }
 
     .editor-main.studio:fullscreen .editor-stage-area {

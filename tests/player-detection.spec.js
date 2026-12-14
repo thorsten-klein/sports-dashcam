@@ -464,10 +464,12 @@ test.describe('Player detection and polygons', () => {
         await toggle.click();
         await expect(page.locator('.context-menu')).toContainText('3 players found'); // it stays open
         await expect(palette).toBeVisible();
+        await expect(more).toBeVisible(); // the row does not change under the open menu
+        // Closed: the player tools made a second row, with room for the toggle and its text
         await page.keyboard.press('Escape');
-        await more.click();
-        await expect(toggle).toBeChecked();
-        await page.keyboard.press('Escape');
+        await expect(more).toBeHidden();
+        await expect(quick).toBeChecked();
+        await expect(page.locator('#quickMore #playerDetectionInfo')).toHaveText('3 players found');
         // Picking a player tool does not move the video
         const top = () => page.evaluate(() => document.getElementById('editorCanvas').getBoundingClientRect().top);
         const before = await top();
