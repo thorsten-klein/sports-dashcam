@@ -91,6 +91,7 @@ class EditorUI {
         // QuickEdit: Player Detection and the drawing here
         this.drawingMoreBtn = document.getElementById('editorDrawingMore');
         this.drawingMoreBtn.addEventListener('click', () => this.openDrawingMenu());
+        this.initQuickMore();
         this.drawingOffBtn = document.getElementById('editorDrawingOff');
         this.drawingOffBtn.addEventListener('click', () => {
             const drawing = this.board.drawingAt(this.player.time);
@@ -533,7 +534,7 @@ class EditorUI {
         const held = this.runner.holdTime === drawing.time;
         this.pendingInto = null;
         this.board.setFreeze(drawing, on);
-        if (held) this.runner.play({ holdHere: false }); // it plays on
+        if (held) this.play({ holdHere: false }); // it plays on
         this.updateControls();
     }
 
@@ -573,7 +574,26 @@ class EditorUI {
         // Paused inside a freeze (by the slider): only the rest of it
         const inside = this.pendingInto;
         this.pendingInto = null;
-        this.runner.play(inside ? { holdHere: true, heldBefore: inside.into } : {});
+        // Play again while it waits for the players: play now
+        this.play(this.runner.waiting || (inside ? { holdHere: true, heldBefore: inside.into } : {}));
+    }
+
+    /**
+     * Play. But when the players of a drawing are still being followed:
+     * first wait for that, else the drawing would not move with them.
+     */
+    play(options) {
+        const { runner, detection } = this;
+        if (runner.waiting || !this.drawingsOn || !detection.following || !detection.next()) {
+            runner.play(options);
+            return;
+        }
+        runner.stop();
+        runner.waiting = options;
+        this.app.showToast('Following the players, then it plays. Press Play again to start now.');
+        detection.follow().then(() => {
+            if (runner.waiting === options) runner.play(options); // not stopped, moved or closed since
+        });
     }
 
     /** Stop playing (e.g. when the user leaves the Editor tab or starts to draw). */
@@ -844,9 +864,62 @@ class EditorUI {
         this.drawingOffBtn.textContent = drawing?.off ? 'Enable' : 'Disable';
         this.drawingOffBtn.classList.toggle('enable', Boolean(drawing?.off)); // "Disable" is red
         this.drawingOffBtn.title = drawing ? 'This drawing off or on' : 'No drawing here: go to one first';
+        this.renderQuickMore(drawing);
     }
 
-    /** QuickEdit, the menu of the "…" button: Player Detection, freeze & duration of the drawing here, and the export. */
+    /** QuickEdit: what the menu of "…" has, as buttons in the row. */
+    initQuickMore() {
+        this.quickMore = document.getElementById('quickMore');
+        this.quickFreeze = document.getElementById('quickFreeze');
+        this.quickDuration = document.getElementById('quickDuration');
+        const here = () => this.board.drawingAt(this.player.time);
+        this.quickFreeze.addEventListener('change', () => this.setFreeze(here(), this.quickFreeze.checked));
+        document.getElementById('quickDetection').addEventListener('change', () => this.detection.toggle.click());
+        this.quickDuration.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
+            const drawing = here();
+            this.board.setDrawingDuration(drawing, this.board.drawingDuration(drawing) + Number(button.dataset.step));
+            this.updateControls();
+        }));
+        document.getElementById('quickExport').addEventListener('click', () => this.exportDialog.open());
+        // Another width, or the player tools come and go
+        const observer = new ResizeObserver(() => this.fitDrawingMore());
+        ['editorTools', 'quickPlayers'].forEach(id => observer.observe(document.getElementById(id)));
+        this.drawingMoreBtn.addEventListener('menuclose', () => this.fitDrawingMore());
+    }
+
+    /** The buttons when they fit: the tools get no more rows by them. Else "…" with its menu. */
+    fitDrawingMore() {
+        if (this.main.classList.contains('studio') || this.main.offsetParent === null) return;
+        if (ContextMenu.anchor === this.drawingMoreBtn) return; // its menu is open: after that
+        const tools = document.querySelector('.editor-tools-drawing');
+        const show = (inRow) => {
+            this.quickMore.classList.toggle('hidden', !inRow);
+            this.drawingMoreBtn.classList.toggle('hidden', inRow);
+            return tools.offsetHeight;
+        };
+        const { progress, info } = this.detection;
+        const low = show(false);
+        if (show(true) > low) {
+            show(false);
+            return;
+        }
+        // They may still be in the menu
+        document.getElementById('quickDetection').before(progress);
+        this.quickMore.append(info);
+    }
+
+    /** No drawing here: freeze and duration are off, but keep their place. */
+    renderQuickMore(drawing) {
+        this.quickFreeze.disabled = !drawing || Boolean(drawing.off);
+        this.quickFreeze.checked = Boolean(drawing) && drawing.freeze !== false;
+        this.quickDuration.classList.toggle('disabled', !drawing);
+        this.quickDuration.querySelectorAll('button').forEach(button => { button.disabled = !drawing; });
+        const text = drawing ? `${this.board.drawingDuration(drawing).toFixed(1)} s` : '–';
+        const value = this.quickDuration.querySelector('output');
+        if (value.textContent !== text) value.textContent = text;
+    }
+
+    /** QuickEdit, no room for the buttons (see fitDrawingMore): the menu of the "…" button: Player Detection, freeze & duration of the drawing here, and the export. */
     openDrawingMenu() {
         const { detection, board } = this;
         const players = document.createElement('label');
@@ -1092,6 +1165,14 @@ class EditorUI {
         return a.download;
     }
 
+    /** Before an export: wait until the players are followed, so the drawings move with them. Or until `cancel`. */
+    async followPlayers(progress, cancel) {
+        if (!this.detection.next()) return;
+        progress.textContent = 'Following the players first';
+        await Promise.race([this.detection.follow(), cancel]);
+        progress.textContent = '0%';
+    }
+
     /** Record the video with its drawings. Returns the new video, or null (cancelled, failed). */
     async exportVideo(format) {
         this.pause();
@@ -1102,7 +1183,9 @@ class EditorUI {
         this.exporter = new EditorExport(this, (part) => {
             progress.textContent = `${Math.round(part * 100)}%`;
         }, format);
+        const cancel = new Promise(resolve => { this.exporter.finish = resolve; });
         try {
+            await this.followPlayers(progress, cancel);
             return await this.exporter.run();
         } catch (error) {
             console.error('Export failed:', error);
@@ -1139,6 +1222,7 @@ class FreezeRunner {
         this.holdFreeze = null;
         this.doneTime = null;   // video time of the freeze held last, to the end
         this.frame = null;
+        this.waiting = null;    // options of a play that has not begun yet (see EditorUI.play)
     }
 
     /**
@@ -1190,6 +1274,7 @@ class FreezeRunner {
      * At the end: from the start again, with its drawings.
      */
     play({ holdHere = true, heldBefore = 0 } = {}) {
+        this.waiting = null;
         this.cancelHold();
         if (this.player.atEnd) {
             this.player.seek(0);
@@ -1205,6 +1290,7 @@ class FreezeRunner {
     }
 
     stop() {
+        this.waiting = null;
         this.cancelHold();
         cancelAnimationFrame(this.frame);
         this.player.pause();

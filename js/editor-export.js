@@ -25,6 +25,7 @@ class EditorExport {
 
     /** Returns the new video as a Blob, or null if cancelled. */
     async run() {
+        if (this.cancelled) return null; // while it waited for the players
         const clip = await this.editor.app.cacheManager.getClip(this.editor.item.clipId);
         const video = document.createElement('video');
         const image = new Image();

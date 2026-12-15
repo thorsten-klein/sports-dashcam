@@ -360,9 +360,52 @@ test.describe('Editor', () => {
         expect(r.custom[3][0]).toBeLessThan(r.custom[0][0] * 0.9);
     });
 
+    test('what is in "…" is in the row when it fits: freeze, player detection, duration, export', async ({ page }) => {
+        await addMjpegTag(page);
+        await openInEditor(page, 'clip_ed_m');
+        const more = page.locator('#editorDrawingMore');
+        const row = page.locator('#quickMore');
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await expect(row).toBeVisible();
+        await expect(more).toBeHidden();
+        expect(await page.locator('.editor-tools-drawing').evaluate(el => el.offsetHeight)).toBeLessThan(40); // still one row
+        await expect(row.locator('small')).toHaveText(['Freeze', 'Player Detection', 'Duration', 'Export video']);
+        // The label is above its control
+        const [label, toggle] = [await row.locator('small').first().boundingBox(), await page.locator('#quickFreeze').boundingBox()];
+        expect(label.y + label.height).toBeLessThanOrEqual(toggle.y + 1);
+
+        // No drawing here: they are off
+        const value = page.locator('#quickDuration output');
+        await expect(page.locator('#quickFreeze')).toBeDisabled();
+        await expect(value).toHaveText('–');
+        await page.evaluate(() => {
+            const { editorUI } = window.sportsDashcamApp;
+            editorUI.openDrawing(editorUI.board.addDrawing(0.5));
+        });
+        const drawing = () => page.evaluate(() => window.sportsDashcamApp.editorUI.board.drawings[0]);
+        await expect(page.locator('#quickFreeze')).toBeChecked();
+        await page.locator('#quickFreeze').uncheck();
+        expect((await drawing()).freeze).toBe(false);
+        await expect(value).toHaveText('2.0 s');
+        await page.locator('#quickDuration [data-step="0.2"]').click();
+        await expect(value).toHaveText('2.2 s');
+        expect((await drawing()).duration).toBe(2.2);
+        // Switched off: no freeze to choose
+        await page.locator('#editorDrawingOff').click();
+        await expect(page.locator('#quickFreeze')).toBeDisabled();
+
+        // No room: "…" again. And back
+        await page.setViewportSize({ width: 840, height: 800 });
+        await expect(more).toBeVisible();
+        await expect(row).toBeHidden();
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await expect(row).toBeVisible();
+    });
+
     test('Disable: only the drawing here is off, with its shapes; Enable and undo bring it back', async ({ page }) => {
         await addMjpegTag(page);
         await openInEditor(page, 'clip_ed_m');
+        await page.setViewportSize({ width: 840, height: 800 }); // no room for the buttons: the menu of "…"
         const more = page.locator('#editorDrawingMore');
         const menu = page.locator('.context-menu');
         const button = page.locator('#editorDrawingOff');
@@ -380,7 +423,9 @@ test.describe('Editor', () => {
         // Clicking "..." a third time opens it again
         await more.click();
         await expect(menu).toBeVisible();
-        await page.keyboard.press('Escape');
+        await menu.locator('.context-menu-item', { hasText: 'Export video ...' }).click();
+        await expect(page.locator('#exportDialog')).toHaveClass(/active/);
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.exportDialog.close());
         await page.evaluate(() => [0.5, 1.5].forEach(t => window.sportsDashcamApp.editorUI.board.addDrawing(t)));
         await marks.nth(1).click();
         // The menu: freeze toggle (first entry) and duration. It stays open

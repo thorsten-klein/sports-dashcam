@@ -430,6 +430,7 @@ class CameraController {
             const recorder = this.app.videoRecorders.get(cameraId);
             if (recorder) {
                 recorder.updateRotation(rotation, mirrored);
+                recorder.clock = Boolean(camera.clock);
             }
         }
     }

@@ -43,14 +43,15 @@ class TagUI {
 
     /**
      * Make the thumbnails that are missing, one after the other. Not in the
-     * background: no pictures there. Also those that get missing meanwhile.
+     * background: no pictures there, it goes on when the app is back (app.js).
+     * Also those that get missing meanwhile.
      */
     async fillThumbnails() {
         if (document.hidden || this.filling) return;
         this.filling = true;
         const tried = new Set();
         const missing = (item) => !item.thumbnail && !tried.has(item.id);
-        for (;;) {
+        while (!document.hidden) {
             const tag = this.tagManager.getAllTags().find(missing);
             const item = tag || this.app.fullVideoManager.getAllFullVideos().find(v => missing(v) && !v.isRecording && v.type !== 'lost' && !this.app.fullVideoUI.saving.has(v.id));
             if (!item) break;
@@ -121,7 +122,7 @@ class TagUI {
                         console.log(`Updated thumbnail in DOM for ${itemType} ${item.id}`);
                     }
                 }
-            } else {
+            } else if (!document.hidden) { // in the background: tried again later
                 console.warn(`Failed to generate thumbnail for ${itemType} ${item.id}`);
             }
         } catch (error) {

@@ -90,9 +90,12 @@ const ContextMenu = {
         this.element.querySelector('button')?.focus({ preventScroll: true });
     },
 
+    /** The button that opened it gets the event "menuclose". */
     close() {
+        const { anchor } = this;
         this.anchor = null;
         this.element.classList.add('hidden');
+        if (anchor) anchor.dispatchEvent(new Event('menuclose'));
     },
 
     /** `open(x, y)` on a right click or a long press. No click comes after a long press. */

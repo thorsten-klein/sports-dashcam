@@ -25,6 +25,7 @@ class ToastController {
         this.actionEl.textContent = action ? action.label : '';
         this.actionEl.classList.toggle('hidden', !action);
         this.el.classList.toggle('has-action', Boolean(action));
+        this.el.classList.remove('toast-center'); // only for the toast that asked for it
         this.el.classList.add('show');
         this._timeout = setTimeout(() => this.hide(), duration);
     }

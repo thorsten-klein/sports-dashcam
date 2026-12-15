@@ -39,15 +39,7 @@ class FullscreenControls {
                 <button class="fsc-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
                 <span class="fsc-time"></span>
             </div>
-            <div class="fsc-transport">
-                <button data-jump="-5" title="5 s back">−5s</button>
-                <button data-jump="-1" title="1 s back">−1s</button>
-                <button data-frame="-1" title="One frame back"><span class="material-icons">skip_previous</span></button>
-                <button class="fsc-play" title="Play"><span class="material-icons">play_arrow</span></button>
-                <button data-frame="1" title="One frame forward"><span class="material-icons">skip_next</span></button>
-                <button data-jump="1" title="1 s forward">+1s</button>
-                <button data-jump="5" title="5 s forward">+5s</button>
-            </div>
+            ${FullscreenControls.transport('fsc-play', [1, 5])}
             <div class="fsc-right">
                 <select class="fsc-speed" title="Speed" aria-label="Speed">
                     ${FullscreenControls.SPEEDS.map(s => `<option value="${s}"${s === 1 ? ' selected' : ''}>${s}×</option>`).join('')}
@@ -94,6 +86,23 @@ class FullscreenControls {
         this.setRepeat(FullscreenControls.stored(FullscreenControls.REPEAT_KEY));
         this.player = createPlayer(() => this.update());
         this.update();
+    }
+
+    /**
+     * The buttons in the center, also for a live camera (TimeshiftPlayer).
+     * `play`: class of the play button; `jumps`: seconds, the smallest first.
+     */
+    static transport(play, jumps) {
+        const back = [...jumps].reverse().map(s => `<button data-jump="-${s}" title="${s} s back">−${s}s</button>`);
+        const forward = jumps.map(s => `<button data-jump="${s}" title="${s} s forward">+${s}s</button>`);
+        return `
+            <div class="fsc-transport">
+                ${back.join('')}
+                <button data-frame="-1" title="One frame back"><span class="material-icons">skip_previous</span></button>
+                <button class="${play}" title="Play"><span class="material-icons">play_arrow</span></button>
+                <button data-frame="1" title="One frame forward"><span class="material-icons">skip_next</span></button>
+                ${forward.join('')}
+            </div>`;
     }
 
     static stored(key) {

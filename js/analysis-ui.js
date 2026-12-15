@@ -3338,8 +3338,11 @@ class AnalysisUI {
         progress.textContent = '0%';
         overlay.classList.remove('hidden');
         let cancelled = false;
-        this.editor.exporter = { cancel: () => { cancelled = true; } };
+        const cancel = new Promise(resolve => {
+            this.editor.exporter = { cancel: () => { cancelled = true; resolve(); } };
+        });
         try {
+            await this.editor.followPlayers(progress, cancel);
             const clip = await this.app.cacheManager.getClip(this.clipId);
             const result = await AnalysisExport.run(clip, jobs, this.exportOptions.mode, {
                 onProgress: (part) => { progress.textContent = `${Math.round(part * 100)}%`; },

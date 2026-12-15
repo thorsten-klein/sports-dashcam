@@ -158,6 +158,30 @@ test.describe('Thumbnails of the parts of a long recording', () => {
         }
     });
 
+    test('the app goes to the background while thumbnails are made: it stops, without an error', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const { tagUI, tagManager, cacheManager } = window.sportsDashcamApp;
+            const getAllTags = tagManager.getAllTags;
+            const { getClip } = cacheManager;
+            const asked = [];
+            tagManager.getAllTags = () => [{ id: 'a' }, { id: 'b' }];
+            cacheManager.getClip = async (id) => {
+                asked.push(id);
+                Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+                return { metadata: { type: 'full-video' }, data: new Blob(['x']) };
+            };
+            DevLog.clear();
+            await tagUI.fillThumbnails();
+            tagManager.getAllTags = getAllTags;
+            cacheManager.getClip = getClip;
+            delete document.hidden;
+            return { asked, log: DevLog.text(), filling: tagUI.filling };
+        });
+        expect(result.asked).toEqual(['a']);
+        expect(result.filling).toBe(false);
+        expect(result.log).not.toContain('Failed to generate thumbnail');
+    });
+
     test('a missing thumbnail that cannot be made: an error in the log, the rest goes on', async ({ page }) => {
         const logs = await page.evaluate(async () => {
             const { tagUI, cacheManager } = window.sportsDashcamApp;

@@ -54,7 +54,7 @@ for (const [name, viewport, w, h] of [
     });
 }
 
-test('a phone held wide is too low for all: the video keeps 140 px, the editor scrolls', async ({ page }) => {
+test('a phone held wide: the video keeps 140 px, all fits, nothing scrolls', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
@@ -65,7 +65,7 @@ test('a phone held wide is too low for all: the video keeps 140 px, the editor s
     const s = await shape(page);
     expect(Math.abs(s.ratio - 16 / 9)).toBeLessThan(0.02);
     expect(s.height).toBeGreaterThanOrEqual(139);
-    expect(s.scrolls).toBe(true); // the editor, not the page
+    expect(s.scrolls).toBe(false);
     expect(s.pageScrolls).toBe(false);
 });
 
