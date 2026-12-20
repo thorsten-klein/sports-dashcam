@@ -61,15 +61,17 @@ test.describe('Big thumbnails in the lists', () => {
             await page.setViewportSize({ width, height: 800 });
             for (const [tab, list] of [['#tagsTab', 'tagsList'], ['#fullVideosTab', 'fullVideosList']]) {
                 await page.locator(tab).click();
-                const item = await page.locator(`#${list} .tag-item`).first().boundingBox();
-                const info = await page.locator(`#${list} .tag-item .tag-info`).first().boundingBox();
-                const buttons = page.locator(`#${list} .tag-item .tag-item-actions button`);
-                for (const button of await buttons.all()) {
-                    const box = await button.boundingBox();
-                    expect(box.y, `${list} at ${width}`).toBeGreaterThanOrEqual(info.y + info.height);
-                    expect(box.x, `${list} at ${width}`).toBeGreaterThanOrEqual(item.x);
-                    expect(box.x + box.width, `${list} at ${width}`).toBeLessThanOrEqual(item.x + item.width);
-                }
+                // All in one measure, again until the new width is laid out: no buttons
+                // over the text, none outside the item
+                await expect.poll(() => page.evaluate((list) => {
+                    const item = document.querySelector(`#${list} .tag-item`);
+                    const box = item.getBoundingClientRect();
+                    const info = item.querySelector('.tag-info').getBoundingClientRect();
+                    return [...item.querySelectorAll('.tag-item-actions button')].filter(b => {
+                        const r = b.getBoundingClientRect();
+                        return r.y < info.bottom - 0.5 || r.x < box.x - 0.5 || r.right > box.right + 0.5;
+                    }).length;
+                }, list), `${list} at ${width}`).toBe(0);
             }
         }
     });

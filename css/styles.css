@@ -7724,8 +7724,8 @@ span.analysis-player {
     grid-template-columns: repeat(6, auto);
     align-items: center;
     justify-items: center;
-    gap: 5px;
-    padding: 6px 8px 8px;
+    gap: 3px;
+    padding: 6px 6px 8px;
     border: 1px solid var(--outline-solid);
     border-radius: var(--border-radius-sm);
     background: rgba(255, 255, 255, 0.03);
@@ -7735,10 +7735,11 @@ span.analysis-player {
     border-color: rgba(250, 204, 21, 0.45);
 }
 
+/* Compact: the three boxes fit side by side on a 1024 px tablet, also with wider fonts */
 .analysis-adjust-rows > .analysis-adjust-row .analysis-tool {
-    min-width: 34px;
+    min-width: 32px;
     height: 32px;
-    padding: 0 6px;
+    padding: 0 4px;
     font-size: 13px;
 }
 
@@ -7761,7 +7762,7 @@ span.analysis-player {
 }
 
 .analysis-adjust-row output {
-    min-width: 62px;
+    min-width: 58px;
     font-size: 14px;
     font-variant-numeric: tabular-nums;
     text-align: center;
