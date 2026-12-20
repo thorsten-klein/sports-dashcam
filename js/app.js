@@ -169,6 +169,7 @@ class SportsDashcamApp {
 
         // Settings Dialog
         document.getElementById('settingsBtn').addEventListener('click', () => this.openSettingsDialog());
+        this.initInfoDialog();
         document.getElementById('cancelSettings').addEventListener('click', () => this.closeSettingsDialog());
         document.getElementById('saveSettings').addEventListener('click', () => this.saveSettings());
 
@@ -329,6 +330,16 @@ class SportsDashcamApp {
     }
 
     openSettingsDialog() { this.settingsController.open(); }
+
+    /** The About dialog: support and imprint. ×, OK, Escape or a click beside it: close. */
+    initInfoDialog() {
+        const dialog = document.getElementById('infoDialog');
+        const close = () => dialog.classList.remove('active');
+        document.getElementById('infoBtn').addEventListener('click', () => dialog.classList.add('active'));
+        ['infoClose', 'infoOk'].forEach(id => document.getElementById(id).addEventListener('click', close));
+        dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dialog.classList.contains('active')) close(); });
+    }
     closeSettingsDialog() { this.settingsController.close(); }
 
     toggleRecording(cameraId) { return this.recordingController.toggleRecording(cameraId); }
@@ -885,6 +896,9 @@ class SportsDashcamApp {
         setTimeout(() => layer.classList.remove('opening'), SportsDashcamApp.OPENING_MS);
         // Only what is inside of the layer can be seen in fullscreen
         layer.appendChild(document.getElementById('toast'));
+        const footer = document.getElementById('appFooter');
+        this.footerHome ??= { parent: footer.parentNode, next: footer.nextSibling };
+        layer.appendChild(footer);
 
         // The app may be fullscreen already. It stays so after the video.
         this.playerInAppFullscreen = document.fullscreenElement === document.documentElement;
@@ -1046,6 +1060,8 @@ class SportsDashcamApp {
         this.playerContent.innerHTML = '';
         this.playerItem = null;
         document.body.appendChild(document.getElementById('toast'));
+        const { parent, next } = this.footerHome;
+        parent.insertBefore(document.getElementById('appFooter'), next);
         if (document.fullscreenElement === layer) await document.exitFullscreen().catch(() => {});
         // The browser left all fullscreen at once (Back on Android): the app goes back in
         if (backToAppFullscreen && this.playerInAppFullscreen && !document.fullscreenElement) {

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" role="img" aria-label="SportsCam: View and Analyze">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" role="img" aria-label="SportsCam">
   <defs>
 
     <linearGradient id="courtSurface" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -25,7 +25,6 @@
 
 
     <path id="topArc" d="M 110,300 A 190,190 0 0,1 490,300" />
-    <path id="bottomArc" d="M 85,300 A 215,215 0 0,0 515,300" />
 
 
     <radialGradient id="ballEdge" cx="42%" cy="38%" r="62%">
@@ -56,9 +55,6 @@
 
   <text fill="#ffffff" font-family="&#39;Segoe UI&#39;, Roboto, Helvetica, Arial, sans-serif" font-size="42" font-weight="800" letter-spacing="4">
     <textPath href="#topArc" startOffset="50%" text-anchor="middle">SportsCam</textPath>
-  </text>
-  <text fill="#ffffff" font-family="&#39;Segoe UI&#39;, Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" letter-spacing="2.5">
-    <textPath href="#bottomArc" startOffset="50%" text-anchor="middle">View and Analyze</textPath>
   </text>
 
 

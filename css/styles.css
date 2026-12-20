@@ -136,8 +136,10 @@ body {
 }
 
 .app-logo {
-    width: 36px;
-    height: 36px;
+    /* As high as the bar: the content (40px) and the padding (2 × 6px) */
+    width: 52px;
+    height: 52px;
+    margin: -6px 0;
     flex: none;
 }
 
@@ -181,6 +183,10 @@ body {
     min-height: 0;
 }
 
+:root {
+    --footer-height: 24px;
+}
+
 /* Footer: one low line. The tag buttons float just above it. */
 .app-footer {
     flex: none;
@@ -188,9 +194,9 @@ body {
     align-items: center;
     justify-content: center;
     gap: 2px;
-    height: 24px;
+    height: var(--footer-height);
     white-space: nowrap;
-    font-size: 12px;
+    font-size: 11px;
     color: var(--on-surface-variant);
 }
 
@@ -200,13 +206,12 @@ body {
     color: inherit;
 }
 
-.app-footer a:hover {
-    color: var(--on-surface);
+.app-footer .footer-text-link {
+    text-decoration: underline;
 }
 
-/* Editor and Studio: the video needs the height */
-body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .app-footer {
-    display: none;
+.app-footer a:hover {
+    color: var(--on-surface);
 }
 
 /* Empty State */
@@ -1334,6 +1339,21 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     user-select: none;
 }
 
+/* The footer, also in the player: the video and its buttons end above it */
+.fsc-wrapper .app-footer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--footer-height);
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.fsc-wrapper .fsc-content,
+.fsc-wrapper .fsc-bar {
+    bottom: var(--footer-height);
+}
+
 .fsc-wrapper .toast {
     position: absolute;
     top: 68px;
@@ -1991,6 +2011,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     .app-title {
         gap: 6px;
     }
+
 
     .record-btn-label {
         position: absolute;
@@ -7932,6 +7953,13 @@ span.analysis-player {
             width: 32px;
         }
 
+        /* As high as the lower bar: 32px and 2 × 2px */
+        .app-logo {
+            width: 36px;
+            height: 36px;
+            margin: -2px 0;
+        }
+
         .main-tab {
             padding-top: 4px;
             padding-bottom: 4px;
@@ -7970,7 +7998,7 @@ span.analysis-player {
 
     /* The Studio: all but the toolbar, the buttons and the progress bar */
     .editor-main.studio .editor-stage-area {
-        height: min(max(100px, 100dvh - 212px), var(--video-height));
+        height: min(max(100px, 100dvh - 212px - var(--footer-height)), var(--video-height));
     }
 
     .editor-main.studio:fullscreen .editor-stage-area {
@@ -8583,4 +8611,51 @@ span.analysis-player {
 .analysis-float-corner .material-icons {
     font-size: 18px;
     pointer-events: none;
+}
+
+/* Short screens (phones in landscape): a lower footer */
+@media (max-height: 480px) {
+    :root {
+        --footer-height: 18px;
+    }
+}
+
+/* Phones: the logo says the name, the buttons need the room */
+@media (max-width: 480px) {
+    .app-name {
+        display: none;
+    }
+}
+
+/* ── About dialog: support and imprint ─────────────────────────────────── */
+.info-dialog .dialog-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-align: center;
+}
+
+.info-logo {
+    width: 220px;
+    max-width: 70%;
+    height: auto;
+}
+
+.info-coffee {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+}
+
+.info-imprint {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--outline-variant, rgba(255, 255, 255, 0.12));
+    width: 100%;
+    font-size: 13px;
 }
