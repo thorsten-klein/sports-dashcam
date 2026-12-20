@@ -128,18 +128,17 @@ body {
     gap: 10px;
     font-size: 18px;
     font-weight: 700;
-    letter-spacing: 1px;
-    text-transform: uppercase;
+    letter-spacing: 0.5px;
     background: linear-gradient(90deg, #38bdf8, #818cf8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
 }
 
-.app-title .material-icons {
-    font-size: 24px;
-    -webkit-text-fill-color: #38bdf8;
-    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.6));
+.app-logo {
+    width: 36px;
+    height: 36px;
+    flex: none;
 }
 
 .header-actions {
