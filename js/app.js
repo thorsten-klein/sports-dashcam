@@ -838,7 +838,7 @@ class SportsDashcamApp {
         const { signal } = this.playerEnd = new AbortController();
         const layer = this.playerLayer;
         this.playerItem = tag;
-        this.playerContent.innerHTML = '<div class="spinner"></div>';
+        this.playerContent.innerHTML = '<div class="player-loading"><div class="spinner"></div><span class="player-loading-text"></span></div>';
         document.getElementById('playerTagButtons').classList.add('hidden');
         layer.classList.remove('hidden');
         layer.classList.add('opening');
@@ -857,7 +857,11 @@ class SportsDashcamApp {
         this.enterPlayerFullscreen();
 
         try {
-            const clip = await this.cacheManager.getPlayableClip(tag.clipId);
+            // An old MP4 gets its index first: how far, in %
+            const loadingText = this.playerContent.querySelector('.player-loading-text');
+            const clip = await this.cacheManager.getPlayableClip(tag.clipId, (share) => {
+                loadingText.textContent = `Preparing the video ${Math.round(share * 100)}%`;
+            });
             if (signal.aborted) return; // closed, or another video opened
             if (!clip) {
                 this.showPlayerMessage('Clip not found in cache');

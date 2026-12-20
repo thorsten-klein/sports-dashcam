@@ -283,6 +283,28 @@ test.describe('Fragmented MP4', () => {
         expect(result).toEqual({ opened: true, notYet: false, others: [true, true, true, true, true], waited: true, saved: true, again: false, full: false, pieces: 4 });
     });
 
+    test('the video player shows how far an old MP4 is prepared', async ({ page }) => {
+        await build(page);
+        const texts = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            await app.cacheManager.storeClip('old_p', 'cam1', new Blob([window.__file], { type: 'video/mp4' }), { type: 'mp4' });
+            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'old', clipId: 'old_p', label: 'A' });
+            const seen = [];
+            const observer = new MutationObserver(() => {
+                const text = document.querySelector('.player-loading-text')?.textContent;
+                if (text && !seen.includes(text)) seen.push(text);
+            });
+            observer.observe(app.playerContent, { subtree: true, childList: true, characterData: true });
+            await app.openVideoPlayer(tag);
+            observer.disconnect();
+            await app.closeVideoPlayer();
+            return seen;
+        });
+        expect(texts.length).toBeGreaterThan(1);
+        expect(texts.every(t => /^Preparing the video \d+%$/.test(t))).toBe(true);
+        expect(texts[texts.length - 1]).toBe('Preparing the video 100%');
+    });
+
     test('reading the boxes reads little of a big file', async ({ page }) => {
         const read = await page.evaluate(async () => {
             const { box, header, full, u32, tfdt, zeros } = window.__mp4;

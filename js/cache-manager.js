@@ -288,10 +288,11 @@ class CacheManager {
      * A clip to play. An MP4 without an index (made before there was one)
      * gets it here, only in memory: then it loads much quicker.
      * Saving it so is for later (indexClip), when nothing plays.
+     * `onProgress(share)`: how far the index is (0 to 1).
      */
-    async getPlayableClip(clipId) {
+    async getPlayableClip(clipId, onProgress) {
         const clip = await this.getClip(clipId);
-        clip && (clip.data = await CacheManager.indexed(clip.data));
+        clip && (clip.data = await CacheManager.indexed(clip.data, onProgress));
         return clip;
     }
 
@@ -305,9 +306,9 @@ class CacheManager {
     }
 
     /** The video with the index, or as it is (already there, not an MP4, broken). */
-    static async indexed(blob) {
+    static async indexed(blob, onProgress) {
         if (!(blob instanceof Blob) || !blob.type.includes('mp4') || await Mp4Frag.hasIndex(blob).catch(() => true)) return blob;
-        return Mp4Frag.join([blob], blob.type).catch(() => blob); // not a fragmented MP4
+        return Mp4Frag.join([blob], blob.type, onProgress).catch(() => blob); // not a fragmented MP4
     }
 
     async putClip(record) {

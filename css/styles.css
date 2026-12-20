@@ -2934,6 +2934,17 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     to { transform: rotate(360deg); }
 }
 
+/* Video player while it loads: an old MP4 shows how far its index is */
+.player-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    color: #ffffff;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
 /* Tag Buttons Container (Bottom Center) */
 .tag-buttons-container {
     position: fixed;
