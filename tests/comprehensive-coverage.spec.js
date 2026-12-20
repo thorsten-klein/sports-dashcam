@@ -185,10 +185,10 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
       video.remove();
 
       // Fullscreen rejection catch in EditorUI
-      const origReq = document.body.requestFullscreen;
-      document.body.requestFullscreen = async () => { throw new Error('Blocked fullscreen'); };
-      await app.editorUI.toggleFullscreen(document.body);
-      document.body.requestFullscreen = origReq;
+      const main = app.editorUI.main;
+      main.requestFullscreen = async () => { throw new Error('Blocked fullscreen'); };
+      await app.editorUI.toggleFullscreen();
+      delete main.requestFullscreen;
 
       return { steppedForward, steppedBackward, known, updated };
     });

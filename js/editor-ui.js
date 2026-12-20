@@ -31,9 +31,8 @@ class EditorUI {
         this.image = document.getElementById('editorImage');
         this.seekBar = document.getElementById('editorSeek');
         this.markers = document.getElementById('editorMarkers');
-        this.stageMarkers = document.getElementById('editorStageMarkers');
         this.markerMomentEl = document.getElementById('editorMarkerMoment');
-        this.quickMoment = null; // the same, in the video fullscreen
+        this.quickMoment = null; // QuickEdit: the tag or drawing whose time shows above its circle
         this.drawingList = document.getElementById('editorDrawingList');
         this.freezeBadge = document.getElementById('editorFreezeBadge');
         this.timeLabel = document.getElementById('editorTime');
@@ -76,16 +75,10 @@ class EditorUI {
         this.stage = document.getElementById('editorStage');
         this.preparing = document.getElementById('editorPreparing');
         this.stageFullscreenBtn = document.getElementById('editorStageFullscreen');
-        this.stageFullscreenBtn.addEventListener('click', () => this.toggleFullscreen(this.stage));
-        // Player controls of the video fullscreen
-        this.stageBar = {
-            play: document.getElementById('editorStagePlay'),
-            time: document.getElementById('editorStageTime'),
-            seek: document.getElementById('editorStageSeek')
-        };
-        this.stageBar.play.addEventListener('click', () => this.togglePlay());
+        // The fullscreen player of full videos, at this time
+        this.stageFullscreenBtn.addEventListener('click', () => this.openPlayer());
         // Loop: at the end it starts over (kept for the next time)
-        this.loopBtns = [document.getElementById('editorLoop'), document.getElementById('editorStageLoop')];
+        this.loopBtns = [document.getElementById('editorLoop')];
         this.loopBtns.forEach(btn => btn.addEventListener('click', () => this.setLoop(!this.loop)));
         this.loop = localStorage.getItem(EditorUI.LOOP_KEY) === '1';
         // Overlays (drawings, voice) on or off (kept for the next time)
@@ -101,10 +94,6 @@ class EditorUI {
             const drawing = this.board.drawingAt(this.player.time);
             this.setDrawingOff(drawing, !drawing.off);
         });
-        this.watchSeekBar(this.stageBar.seek);
-        document.getElementById('editorStageExit').addEventListener('click', () => document.exitFullscreen().catch(() => {}));
-        // Moving or tapping shows the controls; while playing they hide after a while
-        ['pointermove', 'pointerdown'].forEach(name => this.stage.addEventListener(name, () => this.wakeStageBar()));
         document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
         // The size is known only now: shape the stage, turn the screen like the video
         const loaded = () => {
@@ -397,8 +386,6 @@ class EditorUI {
             return;
         }
         if (e.altKey) return;
-        // Only the video in fullscreen: no tools (Space: see PlayKey)
-        if (this.board.viewOnly) return;
         if (key === 'f') {
             e.preventDefault();
             this.board.addDrawing(this.player.time);
@@ -438,36 +425,42 @@ class EditorUI {
         }
     }
 
-    /**
-     * Fullscreen (it does not start playing). Again (or Escape): back.
-     * `element`: the Editor (tools, picture, controls; the default) or only the
-     * picture with the drawings (this.stage): then a tap plays or pauses.
-     */
-    async toggleFullscreen(element = this.main) {
-        if (document.fullscreenElement === element) {
+    /** The Editor in fullscreen (it does not start playing). Again (or Escape): back. */
+    async toggleFullscreen() {
+        if (document.fullscreenElement === this.main) {
             await document.exitFullscreen().catch(() => {});
             return;
         }
         try {
-            await element.requestFullscreen({ navigationUI: 'hide' });
+            await this.main.requestFullscreen({ navigationUI: 'hide' });
         } catch (error) {
             console.warn('Fullscreen failed:', error);
         }
     }
 
-    /** Show the controls of the video fullscreen; while playing, hide them after 2.5 s. */
-    wakeStageBar() {
-        this.stage.classList.remove('idle');
-        clearTimeout(this.idleTimer);
-        this.idleTimer = setTimeout(() => {
-            if (this.board.viewOnly && this.runner && this.runner.active) this.stage.classList.add('idle');
-        }, 2500);
+    /**
+     * The fullscreen player of full videos, at this time. Closed: back here,
+     * where the player was.
+     */
+    openPlayer() {
+        if (!this.item || !this.player) return;
+        const { time, playing } = this.player;
+        this.player.pause();
+        this.app.openVideoPlayer(this.item, {
+            at: time,
+            playing,
+            onClose: (at) => {
+                if (this.player && Number.isFinite(at)) this.seek(at);
+            }
+        });
     }
 
     updateFullscreenButton() {
         const on = document.fullscreenElement === this.main;
-        // Opened from a list (openFrom) and the Editor's fullscreen ended: back to the list
-        if (this.returnTab && !this.main.contains(document.fullscreenElement)) {
+        // Opened from a list (openFrom) and the Editor's fullscreen ended: back to the list.
+        // Not for the fullscreen player over it: closed, it comes back here.
+        const player = document.fullscreenElement === this.app.playerLayer;
+        if (this.returnTab && !player && !this.main.contains(document.fullscreenElement)) {
             const tab = this.returnTab;
             const then = this.returnThen;
             this.returnTab = null;
@@ -478,13 +471,7 @@ class EditorUI {
         // In fullscreen: an X closes it
         this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'close' : 'open_in_full';
         this.fullscreenBtn.title = on ? 'Close fullscreen' : 'Play in fullscreen';
-        // Only the video: watching, no drawing
-        const video = document.fullscreenElement === this.stage;
-        this.board.viewOnly = video;
-        if (video) this.wakeStageBar();
-        this.stageFullscreenBtn.querySelector('.material-icons').textContent = video ? 'fullscreen_exit' : 'fullscreen';
-        this.stageFullscreenBtn.title = video ? 'Exit fullscreen' : 'Play only the video in fullscreen';
-        this.turnScreen(on || video);
+        this.turnScreen(on);
         this.board.render(); // new picture size
     }
 
@@ -925,19 +912,6 @@ class EditorUI {
         }
         this.playBtn.querySelector('.material-icons').textContent = active ? 'pause' : 'play_arrow';
         this.playBtn.title = active ? 'Pause' : 'Play';
-        // The same on the controls of the video fullscreen
-        this.stageBar.seek.max = duration || 0;
-        if (!this.drag || this.drag.bar !== this.stageBar.seek) this.stageBar.seek.value = time;
-        EditorUI.fill(this.stageBar.seek);
-        const stageText = `${EditorUI.clock(videoTime)} / ${EditorUI.clock(videoDuration)}`;
-        if (showFreezeTime) {
-            this.stageBar.time.innerHTML = `${stageText}<span class="editor-freeze-elapsed">+${EditorUI.clock(freezeElapsed)}</span>`;
-        } else {
-            this.stageBar.time.textContent = stageText;
-        }
-        this.stageBar.play.querySelector('.material-icons').textContent = active ? 'pause' : 'play_arrow';
-        this.stageBar.play.title = active ? 'Pause' : 'Play';
-        if (!active) this.stage.classList.remove('idle'); // paused: controls stay
         // Playing or frozen: the time and the bar move on each screen frame.
         // The video itself tells its time only about 4 times a second.
         if (active && !this.tickFrame) {
@@ -1186,48 +1160,47 @@ class EditorUI {
         const count = duration && !studio ? this.board.drawings.length + freezeCount + tags.length : 0;
         if (key === this.markersKey && this.markers.childElementCount === count) return;
         this.markersKey = key;
-        for (const markers of [this.markers, this.stageMarkers]) {
-            markers.innerHTML = '';
-            // In Studio, drawings and tags live in their own bars in #analysisLanes (stageMarkers still shows them in video fullscreen)
-            if (!duration || (studio && markers !== this.stageMarkers)) continue;
-            this.board.drawings.forEach(drawing => {
-                const span = this.drawingSpan(drawing);
-                const off = !this.overlaysOn || Boolean(drawing.off);
-                if (!off && drawing.freeze !== false) {
-                    const band = document.createElement('div');
-                    band.className = 'editor-freeze-band';
-                    Object.assign(band.style, span);
-                    markers.appendChild(band);
-                }
-                const mark = document.createElement('button');
-                mark.className = 'editor-marker';
-                // A circle where it starts, and a bar to where it ends
-                Object.assign(mark.style, span);
-                mark.classList.toggle('off', off);
-                mark.classList.toggle('selected', this.analysis.selectedDrawing() === drawing);
-                mark.title = `Drawing at ${EditorUI.clock(drawing.time)} for ${this.board.drawingDuration(drawing)}s: long press to adjust${off ? ' (off)' : ''}`;
-                mark.addEventListener('click', () => this.openDrawing(drawing));
-                ContextMenu.attach(mark, () => this.adjustDrawing(drawing));
-                markers.appendChild(mark);
+        const markers = this.markers;
+        markers.innerHTML = '';
+        // The Studio has its own bars for drawings and tags
+        if (!duration || studio) return;
+        this.board.drawings.forEach(drawing => {
+            const span = this.drawingSpan(drawing);
+            const off = !this.overlaysOn || Boolean(drawing.off);
+            if (!off && drawing.freeze !== false) {
+                const band = document.createElement('div');
+                band.className = 'editor-freeze-band';
+                Object.assign(band.style, span);
+                markers.appendChild(band);
+            }
+            const mark = document.createElement('button');
+            mark.className = 'editor-marker';
+            // A circle where it starts, and a bar to where it ends
+            Object.assign(mark.style, span);
+            mark.classList.toggle('off', off);
+            mark.classList.toggle('selected', this.analysis.selectedDrawing() === drawing);
+            mark.title = `Drawing at ${EditorUI.clock(drawing.time)} for ${this.board.drawingDuration(drawing)}s: long press to adjust${off ? ' (off)' : ''}`;
+            mark.addEventListener('click', () => this.openDrawing(drawing));
+            ContextMenu.attach(mark, () => this.adjustDrawing(drawing));
+            markers.appendChild(mark);
+        });
+        tags.forEach(({ tag, time }) => {
+            const label = tag.label || 'A';
+            const start = Math.max(0, time - (tag.preTagDuration ?? this.app.settings.preTagDuration));
+            const mark = document.createElement('button');
+            mark.className = 'editor-tag-marker';
+            mark.dataset.tagId = tag.id;
+            mark.style.left = `${(this.shownAt(time) / duration) * 100}%`;
+            mark.textContent = label;
+            mark.title = `Tag ${label} at ${EditorUI.clock(this.shownAt(time))}: jump to its start. Long press: adjust it`;
+            SportsDashcamApp.paintTag(mark, label);
+            mark.addEventListener('click', () => {
+                this.seek(start);
+                this.showQuickMoment({ tagId: tag.id });
             });
-            tags.forEach(({ tag, time }) => {
-                const label = tag.label || 'A';
-                const start = Math.max(0, time - (tag.preTagDuration ?? this.app.settings.preTagDuration));
-                const mark = document.createElement('button');
-                mark.className = 'editor-tag-marker';
-                mark.dataset.tagId = tag.id;
-                mark.style.left = `${(this.shownAt(time) / duration) * 100}%`;
-                mark.textContent = label;
-                mark.title = `Tag ${label} at ${EditorUI.clock(this.shownAt(time))}: jump to its start. Long press: adjust it`;
-                SportsDashcamApp.paintTag(mark, label);
-                mark.addEventListener('click', () => {
-                    this.seek(start);
-                    this.showQuickMoment({ tagId: tag.id });
-                });
-                ContextMenu.attach(mark, () => this.adjustTag({ tag, time }));
-                markers.appendChild(mark);
-            });
-        }
+            ContextMenu.attach(mark, () => this.adjustTag({ tag, time }));
+            markers.appendChild(mark);
+        });
     }
 
     /** Jump to: a dialog with all drawings. A tap on a time jumps there. */

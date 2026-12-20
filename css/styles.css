@@ -3782,8 +3782,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
    The track is the 12 px content box. The padding is a clear area to touch
    and slide: up to the video and down to the buttons.
    --fill: how much is played (set by the editor). */
-.editor-seek,
-.editor-stage-seek {
+.editor-seek {
     -webkit-appearance: none;
     appearance: none;
     display: block;
@@ -3796,15 +3795,12 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     pointer-events: none; /* the editor handles the pointer (see watchSeekBar) */
 }
 
-.editor-seek::-webkit-slider-runnable-track,
-.editor-stage-seek::-webkit-slider-runnable-track {
+.editor-seek::-webkit-slider-runnable-track {
     background: transparent;
 }
 
 .editor-seek::-moz-range-track,
-.editor-stage-seek::-moz-range-track,
-.editor-seek::-moz-range-progress,
-.editor-stage-seek::-moz-range-progress {
+.editor-seek::-moz-range-progress {
     background: transparent;
 }
 
@@ -3814,7 +3810,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     margin: 0;
 }
 
-/* Button on the picture: only the video (with its drawings) in fullscreen */
+/* Button on the picture: the fullscreen player */
 .editor-stage-fullscreen {
     position: absolute;
     right: 8px;
@@ -3835,102 +3831,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .editor-stage-fullscreen:hover {
     background: rgba(0, 0, 0, 0.8);
-}
-
-.editor-stage:fullscreen {
-    width: 100%;
-    height: 100%;
-    aspect-ratio: auto;
-    border-radius: 0;
-}
-
-.editor-stage:fullscreen .editor-stage-fullscreen {
-    display: none; /* the controls have their own exit button */
-}
-
-/* Player controls of the video fullscreen, like a video player */
-.editor-stage-bar {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 7;
-    display: none;
-    align-items: center;
-    gap: 10px;
-    padding: 24px 16px 12px;
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
-    color: #ffffff;
-    transition: opacity 0.3s ease;
-}
-
-.editor-stage:fullscreen .editor-stage-bar {
-    display: flex;
-    /* Curved screen edges: the X is not at the very end */
-    padding-right: max(32px, env(safe-area-inset-right));
-}
-
-/* Playing and nobody moves: hide the controls and the pointer */
-.editor-stage.idle .editor-stage-bar {
-    opacity: 0;
-    pointer-events: none;
-}
-
-.editor-stage.idle .editor-canvas {
-    cursor: none;
-}
-
-.editor-stage-btn {
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    background: transparent;
-    color: #ffffff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-}
-
-.editor-stage-btn:hover {
-    background: rgba(255, 255, 255, 0.15);
-}
-
-.editor-stage-btn .material-icons {
-    font-size: 28px;
-}
-
-.editor-stage-time {
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.editor-stage-timeline {
-    flex: 1;
-}
-
-/* Video fullscreen: the drawing markers on the progress bar, a bit bigger */
-.editor-stage-timeline .editor-markers {
-    top: 6px; /* the track's top: 30 px padding, 24 px of it above the row */
-}
-
-.editor-stage-timeline .editor-marker {
-    height: 10px;
-}
-
-/* Fullscreen: the clear area to touch goes over the bar's own padding
-   (24 px above, 12 px below); the negative margins keep the bar's size. */
-.editor-stage-seek {
-    height: 60px;
-    padding: 30px 0 18px;
-    margin: -24px 0 -12px;
-}
-
-.editor-stage:fullscreen .editor-canvas {
-    cursor: pointer; /* a tap plays or pauses */
 }
 
 /* Editor in fullscreen: the picture takes all room left by the tools and controls */
@@ -6732,7 +6632,7 @@ span.analysis-player {
     font-size: 20px;
 }
 
-.editor-main.studio .editor-stage:not(:fullscreen) .editor-stage-fullscreen {
+.editor-main.studio .editor-stage-fullscreen {
     right: calc(8px + var(--covered, 0px));
 }
 

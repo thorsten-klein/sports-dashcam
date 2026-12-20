@@ -91,7 +91,6 @@ class EditorDrawing {
         this.redoStack = []; // undone states, for Ctrl+Y
         this.changing = false;
         this.pointerId = null; // the one pointer (finger) in use
-        this.viewOnly = false; // only watching (video fullscreen): a tap plays or pauses
         this.hitSize = EditorDrawing.HIT; // grab area of the last pointer: bigger for touch
         this.onChange = () => {};
     }
@@ -159,10 +158,6 @@ class EditorDrawing {
             this.stayInput.blur(); // takes over a time that was just typed
             // No browser default: it would take the focus from the text field
             e.preventDefault();
-            if (this.viewOnly) {
-                this.editor.togglePlay();
-                return;
-            }
             this.pointerId = e.pointerId;
             this.canvas.setPointerCapture(e.pointerId); // its "up" comes here, even outside
             this.hitSize = e.pointerType === 'mouse' ? EditorDrawing.HIT : EditorDrawing.HIT_TOUCH;
@@ -1107,7 +1102,7 @@ class EditorDrawing {
         const playing = Boolean(this.editor.runner && this.editor.runner.active);
         if (!through) this.drawAll(this.ctx, r, this.time(), playing);
         this.editor.detection.update();
-        if (!this.viewOnly) this.editor.detection.draw(this.ctx, r);
+        this.editor.detection.draw(this.ctx, r);
         // The video moved on: the polygon in progress does not fit any more
         if (this.polygonOpen() && Math.abs(this.current.time - this.time()) > EditorDrawing.SAME_MOMENT) this.current = null;
         if (this.polygonOpen()) this.drawPolygon(r, view);
@@ -1117,7 +1112,7 @@ class EditorDrawing {
         this.showStay();
         // While the video plays on, a shape that stays has no frame and buttons
         const here = playing ? this.visible() : this.shown();
-        const showSelected = !through && !this.viewOnly && this.selected && here.includes(this.selected);
+        const showSelected = !through && this.selected && here.includes(this.selected);
         this.sizeControls.classList.toggle('hidden', !showSelected);
         const showSides = showSelected && this.selected.tool === 'rect';
         this.sideControls.classList.toggle('hidden', !showSides);

@@ -863,7 +863,11 @@ class SportsDashcamApp {
      * (not with "repeat"), with the close button, and when fullscreen ends.
      * No fullscreen (e.g. on an iPhone): the player fills the page.
      */
-    async openVideoPlayer(tag) {
+    /**
+     * `at`: start there (s); `playing`: false, it stands still;
+     * `onClose(time)`: called with the time when the player closes.
+     */
+    async openVideoPlayer(tag, { at = null, playing = true, onClose = null } = {}) {
         if (!tag.clipId) {
             console.warn('No clip ID available for this tag');
             return;
@@ -873,6 +877,7 @@ class SportsDashcamApp {
         const { signal } = this.playerEnd = new AbortController();
         const layer = this.playerLayer;
         this.playerItem = tag;
+        this.playerOnClose = onClose;
         this.playerContent.innerHTML = '<div class="player-loading"><div class="spinner"></div><span class="player-loading-text"></span></div>';
         document.getElementById('playerTagButtons').classList.add('hidden');
         layer.classList.remove('hidden');
@@ -905,6 +910,9 @@ class SportsDashcamApp {
 
             this.showPlayerTagButtons(tag, clip);
             this.renderPlayer(clip);
+            const { player } = this.playerControls;
+            if (at !== null) player.seek(at);
+            if (!playing) player.pause();
             if (tag.isFullVideo) this.renderPlayerTagMarkers(clip, clip.metadata.duration || tag.duration);
         } catch (error) {
             console.error('Error loading clip:', error);
@@ -1028,6 +1036,9 @@ class SportsDashcamApp {
     async closeVideoPlayer({ backToAppFullscreen = true } = {}) {
         const layer = this.playerLayer;
         if (layer.classList.contains('hidden')) return;
+        const time = this.playerControls?.player.time;
+        const onClose = this.playerOnClose;
+        this.playerOnClose = null;
         this.endPlayer();
         layer.classList.add('hidden');
         this.playerContent.innerHTML = '';
@@ -1038,6 +1049,7 @@ class SportsDashcamApp {
         if (backToAppFullscreen && this.playerInAppFullscreen && !document.fullscreenElement) {
             document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
         }
+        onClose?.(time);
     }
 
     abortDownload() {
