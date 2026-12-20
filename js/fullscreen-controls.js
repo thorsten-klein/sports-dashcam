@@ -240,14 +240,6 @@ class FullscreenControls {
         return this.gestures.scrub;
     }
 
-    get taps() {
-        return this.gestures.taps;
-    }
-
-    set taps(count) {
-        this.gestures.taps = count;
-    }
-
     moveTo(time) {
         this.gestures.moveTo(time);
     }

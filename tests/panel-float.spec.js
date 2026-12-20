@@ -84,6 +84,11 @@ test.describe('Studio: floating tabs of the sidebar', () => {
         // Its opener hides and shows the window; also when the sidebar is closed
         await page.locator(opener('tag')).click();
         await expect(page.locator(win('tag'))).toBeHidden();
+        // Opened from elsewhere (a double click on an event opens Info): its window shows
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('tag', true));
+        await expect(page.locator(win('tag'))).toBeVisible();
+        await page.locator(opener('tag')).click();
+        await expect(page.locator(win('tag'))).toBeHidden();
         await expect(page.locator(opener('tag'))).not.toHaveClass(/floating/);
         await page.locator(opener('list')).click(); // the sidebar closes
         await expect(page.locator('#editorMain')).toHaveClass(/panel-closed/);
