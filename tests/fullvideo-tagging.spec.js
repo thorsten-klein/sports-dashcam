@@ -383,13 +383,11 @@ test.describe('Full video player: tag markers', () => {
         await expect(moment).toBeHidden();
         await page.locator(`#playerTagMarkers [data-tag-id="${id}"]`).click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.playerControls.player.time)).toBeCloseTo(3, 0);
-        // Below the bar: the tag's moment and how far the video is from it
-        await expect(moment).toHaveText('Tag B 0:05.00 · 2.0 s before');
+        // Above its dot: the tag and its time, the same wherever the video is
+        await expect(moment).toHaveText('Tag B: 0:05.00');
         await expect(moment.locator('.fsc-tag-moment-label')).toHaveAttribute('style', /left: 50%/);
         await page.evaluate(() => window.sportsDashcamApp.playerControls.player.seek(6));
-        await expect(moment).toHaveText('Tag B 0:05.00 · 1.0 s after');
-        await page.evaluate(() => window.sportsDashcamApp.playerControls.player.seek(5));
-        await expect(moment).toHaveText('Tag B 0:05.00 · at the tag');
+        await expect(moment).toHaveText('Tag B: 0:05.00');
     });
 
     test('player: a tap beside a marker still hits it; a long press adjusts the tag: moved, its event, deleted', async ({ page }) => {

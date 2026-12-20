@@ -742,9 +742,8 @@ class TimeshiftPlayer {
         this.momentEl.classList.toggle('hidden', !shown);
         if (!shown) return;
         const label = tag.label || 'A';
-        const away = ((this.live ? now : this.position) - tag.tagTimestamp) / 1000;
-        const where = Math.abs(away) < 0.05 ? 'at the tag' : `${Math.abs(away).toFixed(1)} s ${away < 0 ? 'before' : 'after'}`;
-        TimeshiftPlayer.setText(this.momentEl.querySelector('.timeshift-moment-text'), `Tag ${label} · ${where}`);
+        // Its time like the time of the bar: from the start of the recording
+        TimeshiftPlayer.setText(this.momentEl.querySelector('.timeshift-moment-text'), `Tag ${label}: ${FullscreenControls.format((tag.tagTimestamp - oldest) / 1000)}`);
         SportsDashcamApp.paintTag(this.momentEl, label);
         const share = (tag.tagTimestamp - oldest) / Math.max(1, now - oldest);
         const box = this.momentEl.firstElementChild;

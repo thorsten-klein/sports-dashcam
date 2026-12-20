@@ -193,14 +193,11 @@ class FullscreenControls {
 
     renderTagMoment() {
         const moment = this.tagMoment;
-        const { duration, time } = this.player;
+        const { duration } = this.player;
         this.tagMomentEl.classList.toggle('hidden', !moment || !duration);
         if (!moment || !duration) return;
         const label = this.tagMomentEl.firstElementChild;
-        const away = time - moment.time;
-        const where = Math.abs(away) < 0.05 ? 'at the tag'
-            : `${Math.abs(away).toFixed(1)} s ${away < 0 ? 'before' : 'after'}`;
-        label.textContent = `Tag ${moment.label} ${FullscreenControls.format(moment.time)} · ${where}`;
+        label.textContent = `Tag ${moment.label}: ${FullscreenControls.format(moment.time)}`;
         const share = Math.min(1, Math.max(0, moment.time / duration));
         label.style.left = `${(share * 100).toFixed(3)}%`;
         label.classList.toggle('flip', share > 0.6); // else it runs off the right end

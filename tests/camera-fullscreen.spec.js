@@ -272,7 +272,7 @@ test.describe('Camera video fullscreen', () => {
         })).toBe(true);
     });
 
-    test('a tag in the live view: its time below the bar; adjusted: moved, its event, deleted', async ({ page }) => {
+    test('a tag in the live view: its time above its dot; adjusted: moved, its event, deleted', async ({ page }) => {
         await addFrames(page, Array.from({ length: 101 }, (_, k) => 40000 - k * 1000));
         await recordingSince(page, 40500);
         const tagId = await page.evaluate((id) => window.sportsDashcamApp.tagManager.addTag(id, 'Cam',
@@ -283,10 +283,14 @@ test.describe('Camera video fullscreen', () => {
         const moment = page.locator('.timeshift-tag-moment');
         await expect(moment).toBeHidden();
 
-        // A tap on its marker: its start, and below the bar how far from the tag
+        // A tap on its marker: its start, and above its dot the tag and its time
         await page.locator('.timeshift-markers .player-tag-marker', { hasText: 'B' }).click();
         await expect(moment).toBeVisible();
-        await expect(moment.locator('.timeshift-moment-text')).toHaveText(/^Tag B · \d+\.\d s (before|after)$|^Tag B · at the tag$/);
+        const expected = await page.evaluate((tagId) => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            return `Tag B: ${FullscreenControls.format((window.sportsDashcamApp.tagManager.getTag(tagId).tagTimestamp - p.oldest) / 1000)}`;
+        }, tagId);
+        await expect(moment.locator('.timeshift-moment-text')).toHaveText(expected);
 
         // Adjust: over the fullscreen, with its event and Delete
         await page.locator('.timeshift-tag-adjust').click();
