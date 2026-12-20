@@ -35,6 +35,7 @@ class FullscreenControls {
                 <div class="player-tag-markers hidden" id="playerTagMarkers"></div>
                 <input class="fsc-progress" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position">
             </div>
+            <div class="fsc-tag-moment hidden"><span class="fsc-tag-moment-label"></span></div>
             <div class="fsc-left">
                 <button class="fsc-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
                 <span class="fsc-time"></span>
@@ -52,6 +53,8 @@ class FullscreenControls {
         wrapper.append(this.bar, this.flashEl);
         const $ = (selector) => this.bar.querySelector(selector);
         this.markers = $('.player-tag-markers');
+        this.tagMomentEl = $('.fsc-tag-moment');
+        this.tagMoment = null;
         this.pinBtn = $('.fsc-pin');
         this.playBtn = $('.fsc-play');
         this.timeEl = $('.fsc-time');
@@ -158,6 +161,7 @@ class FullscreenControls {
         this.timeEl.textContent = `${FullscreenControls.format(time)} / ${FullscreenControls.format(duration)}`;
         this.progress.max = duration || 1;
         this.progress.value = time;
+        this.renderTagMoment();
         if (playing === this.wasPlaying) return;
 
         // Played or paused: show the bar for a while
@@ -173,6 +177,32 @@ class FullscreenControls {
         } else {
             this.onLeave();
         }
+    }
+
+    /**
+     * After a jump to a tag: its moment below the progress bar, and how far
+     * the video is from it, so one sees if it is before or after the event.
+     * `moment`: { label, time } (s in the video), or null: none.
+     */
+    showTagMoment(moment) {
+        this.tagMoment = moment;
+        if (moment) SportsDashcamApp.paintTag(this.tagMomentEl, moment.label);
+        this.renderTagMoment();
+    }
+
+    renderTagMoment() {
+        const moment = this.tagMoment;
+        const { duration, time } = this.player || {};
+        this.tagMomentEl.classList.toggle('hidden', !moment || !duration);
+        if (!moment || !duration) return;
+        const label = this.tagMomentEl.firstElementChild;
+        const away = time - moment.time;
+        const where = Math.abs(away) < 0.05 ? 'at the tag'
+            : `${Math.abs(away).toFixed(1)} s ${away < 0 ? 'before' : 'after'}`;
+        label.textContent = `Tag ${moment.label} ${FullscreenControls.format(moment.time)} · ${where}`;
+        const share = Math.min(1, Math.max(0, moment.time / duration));
+        label.style.left = `${(share * 100).toFixed(3)}%`;
+        label.classList.toggle('flip', share > 0.6); // else it runs off the right end
     }
 
     /** 75.5 → "1:15.50" */
