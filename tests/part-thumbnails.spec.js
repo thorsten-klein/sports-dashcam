@@ -179,7 +179,7 @@ test.describe('Thumbnails of the parts of a long recording', () => {
         });
         expect(result.asked).toEqual(['a']);
         expect(result.filling).toBe(false);
-        expect(result.log).not.toContain('Failed to generate thumbnail');
+        expect(result.log).not.toContain('No thumbnail yet');
     });
 
     test('a missing thumbnail that cannot be made: an error in the log, the rest goes on', async ({ page }) => {

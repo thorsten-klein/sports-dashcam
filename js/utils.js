@@ -175,7 +175,7 @@ const Utils = {
             }
             if (video.readyState < 2 || !video.videoWidth) {
                 // In the background this is normal
-                if (!document.hidden) console.warn(`No thumbnail: ${video.error ? `the browser cannot open the video (${video.error.message})` : 'the video did not load in time'}`);
+                if (!document.hidden) console.info(`No thumbnail now: ${video.error ? `the browser cannot open the video (${video.error.message})` : 'the video did not load in time'}`);
                 return null;
             }
             for (const time of Utils.THUMB_TIMES) {

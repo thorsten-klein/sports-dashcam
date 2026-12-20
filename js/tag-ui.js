@@ -122,8 +122,9 @@ class TagUI {
                         console.log(`Updated thumbnail in DOM for ${itemType} ${item.id}`);
                     }
                 }
-            } else if (!document.hidden) { // in the background: tried again later
-                console.warn(`Failed to generate thumbnail for ${itemType} ${item.id}`);
+            } else if (!document.hidden) { // in the background: normal
+                // Tried again later: when the app comes back to the front, after a recording
+                console.info(`No thumbnail yet for "${item.filename || item.id}": tried again later`);
             }
         } catch (error) {
             console.error(`Error generating thumbnail for ${itemType} ${item.id}:`, error);

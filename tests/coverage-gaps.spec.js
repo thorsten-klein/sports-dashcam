@@ -27,7 +27,7 @@ async function ready(page) {
 // Collects console.error / console.warn messages (first argument) into window.__logs.
 const catchLogs = (page) => page.evaluate(() => {
     window.__logs = [];
-    for (const level of ['error', 'warn']) {
+    for (const level of ['error', 'warn', 'info']) {
         console[level] = (...args) => window.__logs.push(String(args[0]));
     }
 });
@@ -547,7 +547,7 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
         });
         expect(await logs(page)).toEqual(expect.arrayContaining([
             expect.stringContaining('MJPEG clip has no frames'),
-            expect.stringContaining('Failed to generate thumbnail')
+            expect.stringContaining('No thumbnail yet for "t1": tried again later')
         ]));
         await expect(page.locator('#tagsList .tag-item').first()).toContainText('9.0s (90 frames)');
     });
