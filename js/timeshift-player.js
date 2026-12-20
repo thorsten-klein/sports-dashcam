@@ -21,6 +21,7 @@ class TimeshiftPlayer {
     static FRAME = 1000 / 30;   // ms of one step in a video
     static NEWEST = 4000;       // ms; the newest video is not stored yet: go back at least this far
     static AHEAD = 20000;       // ms of video to have loaded ahead
+    static SCRUB_AHEAD = 1500;  // ms while the slider moves: one picture is enough, more comes when it plays
     static KEEP = 30000;        // ms of played video to keep in memory
     static FREE_STEP = 10000;   // ms; free played video in steps this big
 
@@ -121,7 +122,11 @@ class TimeshiftPlayer {
         });
         this.pinBtn.addEventListener('click', () => this.setPinned(!this.pinned));
         this.setPinned(this.pinned);
-        this.progress.addEventListener('input', () => this.seekTo(Number(this.progress.value)));
+        this.progress.addEventListener('input', () => {
+            this.scrubbing = true;
+            this.seekTo(Number(this.progress.value));
+        });
+        this.progress.addEventListener('change', () => { this.scrubbing = false; });
         this.video.addEventListener('timeupdate', () => this.onVideoTime());
         this.video.addEventListener('ended', () => this.onFileEnd());
 
@@ -360,8 +365,31 @@ class TimeshiftPlayer {
         this.showControls();
     }
 
-    /** Show the picture at time `time` (ms). Near the end: live. */
-    async seekTo(time) {
+    /**
+     * Show the picture at time `time` (ms). One load at a time: while one
+     * runs, only the newest place waits (a drag asks for many). Before, each
+     * move started its own load: 89 in a 2 s drag, and few pictures showed.
+     */
+    seekTo(time) {
+        this.wanted = time;
+        if (!this.seeking) {
+            this.seeking = (async () => {
+                try {
+                    while (this.wanted !== undefined) {
+                        const next = this.wanted;
+                        this.wanted = undefined;
+                        await this.seekOnce(next);
+                    }
+                } finally {
+                    this.seeking = null;
+                }
+            })();
+        }
+        return this.seeking;
+    }
+
+    /** Near the end: live. */
+    async seekOnce(time) {
         if (time >= Date.now() - 1000 && this.playing) {
             this.goLive();
             return;
@@ -375,10 +403,12 @@ class TimeshiftPlayer {
         // Start at a key frame (video) or at the frame shown at `time` (MJPEG).
         // Only this recording: older data in the cache is from an earlier one.
         const cache = this.app.cacheManager;
-        await this.app.videoRecorders.get(this.cameraId)?.flush(); // also the newest frames
+        const ahead = this.scrubbing ? TimeshiftPlayer.SCRUB_AHEAD : TimeshiftPlayer.AHEAD;
+        // The newest frames are not stored yet: only needed near now
+        if (time + ahead > Date.now() - TimeshiftPlayer.AHEAD) await this.app.videoRecorders.get(this.cameraId)?.flush();
         const first = await cache.getRecordingStart(this.cameraId, time, this.oldest);
         const from = first && !(first.type === 'mjpeg-frame' && time - first.timestamp > 1000) ? first.timestamp : time;
-        const chunks = await cache.getRecordingChunks(this.cameraId, from, time + TimeshiftPlayer.AHEAD);
+        const chunks = await cache.getRecordingChunks(this.cameraId, from, time + ahead);
         if (load !== this.load) return; // a newer seek came
         if (chunks.length === 0) {
             this.goLive();
@@ -390,6 +420,16 @@ class TimeshiftPlayer {
             time = this.position = last.timestamp;
         }
 
+        // Streaming already: the new pieces into the same stream. No new
+        // player and decoder for each place of a drag.
+        if (this.kind === 'stream' && chunks[0].t0 >= this.base) {
+            this.position = time;
+            this.loaded = last.timestamp;
+            this.noMore = false;
+            await this.restream(chunks, time, this.session);
+            this.render();
+            return;
+        }
         this.stopPlayback();
         const session = this.session;
         this.position = time;
@@ -461,6 +501,23 @@ class TimeshiftPlayer {
         if (this.playing) this.video.play().catch(() => {});
     }
 
+    /** Another place in the stream: what is loaded goes, the new pieces come. */
+    async restream(pieces, time, session) {
+        await this.appending;
+        if (session !== this.session) return;
+        const ranges = this.buffer.buffered;
+        if (ranges.length) {
+            await new Promise(resolve => {
+                this.buffer.addEventListener('updateend', resolve, { once: true });
+                this.buffer.remove(0, ranges.end(ranges.length - 1));
+            });
+        }
+        this.keys = [];
+        await this.append(pieces, session);
+        if (session !== this.session) return;
+        this.video.currentTime = (time - this.base) / 1000;
+    }
+
     /** Add pieces to the stream, one after the other. */
     append(pieces, session) {
         this.appending = this.appending.then(async () => {
@@ -469,7 +526,8 @@ class TimeshiftPlayer {
                 if (piece.stream !== this.stream) {
                     if (!piece.header) continue; // a new recording must start with its file start
                     this.stream = piece.stream;
-                    if (this.base === null) this.base = piece.t0;
+                    // Time 0: the start of the recording, so later places fit into this stream
+                    if (this.base === null) this.base = Math.min(piece.t0, this.oldest ?? piece.t0);
                     // Recordings follow each other in real time
                     this.buffer.timestampOffset = (piece.t0 - this.base) / 1000;
                     await this.appendData(piece.header, session);
@@ -647,6 +705,7 @@ class TimeshiftPlayer {
 
     goLive() {
         this.momentId = null;
+        this.wanted = undefined; // a place that still waits: not after this
         this.load++;
         this.position = null;
         this.playing = true;
