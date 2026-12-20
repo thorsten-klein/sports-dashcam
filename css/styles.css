@@ -7614,8 +7614,8 @@ span.analysis-player {
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 8px 24px;
-    margin-bottom: 8px;
+    gap: 10px 12px;
+    margin-bottom: 10px;
 }
 
 .analysis-adjust-row {
@@ -7624,6 +7624,18 @@ span.analysis-player {
     align-items: center;
     justify-content: center;
     gap: 6px;
+}
+
+/* Box around each of Begin, Time and End */
+.analysis-adjust-rows > .analysis-adjust-row {
+    padding: 8px 10px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.analysis-adjust-rows > .analysis-adjust-row[data-side="mark"] {
+    border-color: rgba(250, 204, 21, 0.45);
 }
 
 .analysis-adjust-name {
@@ -7642,6 +7654,10 @@ span.analysis-player {
 
 /* Phone: "Begin" and "Reset" in one line, the steps below */
 @media (max-width: 520px) {
+    .analysis-adjust-rows > .analysis-adjust-row {
+        flex: 1 1 100%;
+    }
+
     .analysis-adjust-name {
         flex: 1 0 calc(100% - 90px);
     }

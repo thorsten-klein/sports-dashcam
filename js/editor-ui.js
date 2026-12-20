@@ -1129,34 +1129,32 @@ class EditorUI {
         const key = JSON.stringify([studio, this.drawingsOn, duration, this.board.drawings.map(f => [f.time, this.board.drawingDuration(f), f.off, f.freeze]), this.player && this.analysis.selectedDrawing()?.time,
             tags.map(({ tag, time }) => [tag.id, tag.label, time, tag.preTagDuration])]);
         const freezeCount = !duration || studio ? 0 : this.board.drawings.filter(d => this.drawingsOn && !d.off && d.freeze !== false).length;
-        const count = duration ? (studio ? 0 : this.board.drawings.length + freezeCount) + tags.length : 0;
+        const count = duration && !studio ? this.board.drawings.length + freezeCount + tags.length : 0;
         if (key === this.markersKey && this.markers.childElementCount === count) return;
         this.markersKey = key;
         for (const markers of [this.markers, this.stageMarkers]) {
             markers.innerHTML = '';
-            if (!duration) continue;
-            // In Studio, the drawings live in their own bar in #analysisLanes (stageMarkers still shows them in video fullscreen)
-            if (!studio || markers === this.stageMarkers) {
-                this.board.drawings.forEach(drawing => {
-                    const span = this.drawingSpan(drawing);
-                    const off = !this.drawingsOn || Boolean(drawing.off);
-                    if (!off && drawing.freeze !== false) {
-                        const band = document.createElement('div');
-                        band.className = 'editor-freeze-band';
-                        Object.assign(band.style, span);
-                        markers.appendChild(band);
-                    }
-                    const mark = document.createElement('button');
-                    mark.className = 'editor-marker';
-                    // A circle where it starts, and a bar to where it ends
-                    Object.assign(mark.style, span);
-                    mark.classList.toggle('off', off);
-                    mark.classList.toggle('selected', this.analysis.selectedDrawing() === drawing);
-                    mark.title = `Drawing at ${EditorUI.clock(drawing.time)} for ${this.board.drawingDuration(drawing)}s${off ? ' (off)' : ''}`;
-                    mark.addEventListener('click', () => this.openDrawing(drawing));
-                    markers.appendChild(mark);
-                });
-            }
+            // In Studio, drawings and tags live in their own bars in #analysisLanes (stageMarkers still shows them in video fullscreen)
+            if (!duration || (studio && markers !== this.stageMarkers)) continue;
+            this.board.drawings.forEach(drawing => {
+                const span = this.drawingSpan(drawing);
+                const off = !this.drawingsOn || Boolean(drawing.off);
+                if (!off && drawing.freeze !== false) {
+                    const band = document.createElement('div');
+                    band.className = 'editor-freeze-band';
+                    Object.assign(band.style, span);
+                    markers.appendChild(band);
+                }
+                const mark = document.createElement('button');
+                mark.className = 'editor-marker';
+                // A circle where it starts, and a bar to where it ends
+                Object.assign(mark.style, span);
+                mark.classList.toggle('off', off);
+                mark.classList.toggle('selected', this.analysis.selectedDrawing() === drawing);
+                mark.title = `Drawing at ${EditorUI.clock(drawing.time)} for ${this.board.drawingDuration(drawing)}s${off ? ' (off)' : ''}`;
+                mark.addEventListener('click', () => this.openDrawing(drawing));
+                markers.appendChild(mark);
+            });
             tags.forEach(({ tag, time }) => {
                 const label = tag.label || 'A';
                 const start = Math.max(0, time - (tag.preTagDuration ?? this.app.settings.preTagDuration));

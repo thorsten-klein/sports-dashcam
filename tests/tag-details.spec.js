@@ -129,11 +129,12 @@ test.describe('Tag details', () => {
             .map(e => `${e.typeId}/${e.teamId}@${e.time}[${e.players}]`));
         expect(await events()).toEqual(['goal/team-a@4[team-a:7]', 'foul/null@6[]']);
 
-        // The Labels bar: all tags made live in the video, with or without details
+        // The Labels bar: all tags made live in the video, with or without details; none above the progress bar
+        await expect(page.locator('#editorMarkers .editor-tag-marker')).toHaveCount(0);
         const marks = page.locator('.analysis-labels .analysis-label-mark');
         await expect(marks).toHaveText(['B', 'C', 'D', 'A', 'F']);
         await marks.filter({ hasText: 'C' }).click();
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(4, 0); // its start: 2 s before
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(6, 0); // the event itself, not its start
 
         // Opened again: not twice. A deleted one does not come back.
         await page.evaluate(async (id) => {

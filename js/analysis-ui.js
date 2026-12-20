@@ -1590,7 +1590,7 @@ class AnalysisUI {
 
     /**
      * The bar of the tags made live (a full video): each letter in its color
-     * at its moment. A tap goes to the start of the tag, like its mark.
+     * at its moment. A tap jumps to the event itself.
      */
     renderLabelsLane() {
         const { editor } = this;
@@ -1602,18 +1602,17 @@ class AnalysisUI {
         if (!total) return lane;
         editor.videoTags().sort((a, b) => a.time - b.time).forEach(({ tag, time }) => {
             const label = tag.label || 'A';
-            const start = Math.max(0, time - (tag.preTagDuration ?? editor.app.settings.preTagDuration));
             const mark = document.createElement('button');
             mark.type = 'button';
             mark.className = 'analysis-label-mark';
             mark.dataset.tagId = tag.id;
             mark.textContent = label;
             mark.style.left = `${(editor.shownAt(time) / total) * 100}%`;
-            mark.title = `Tag ${label} at ${EditorUI.clock(editor.shownAt(time))}: go to its start`;
+            mark.title = `Tag ${label} at ${EditorUI.clock(editor.shownAt(time))}`;
             SportsDashcamApp.paintTag(mark, label);
             mark.addEventListener('click', (e) => {
                 e.stopPropagation();
-                editor.seek(start);
+                editor.seek(time);
             });
             track.appendChild(mark);
         });
