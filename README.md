@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.svg" width="160" alt="Logo: a camera films a ball on the court">
+  <img src="assets/logo.svg" width="200" alt="SportsCam logo: a camera, a ball and a court. View and Analyze">
 </p>
 
 <h1 align="center">Sports-Dashcam</h1>
