@@ -8090,6 +8090,11 @@ span.analysis-player {
 }
 
 /* Long press on a tag button: details for the Studio */
+/* Long press on a tag button: details for the Studio. Also over the camera fullscreen (2500). */
+#tagDetailsDialog {
+    z-index: 3000;
+}
+
 .tag-details-title {
     padding-left: 10px;
     border-left: 4px solid var(--tag-color);

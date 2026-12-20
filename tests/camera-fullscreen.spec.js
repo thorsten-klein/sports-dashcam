@@ -911,6 +911,15 @@ test.describe('Camera video fullscreen', () => {
             await expect(page.locator('.timeshift-flash')).toHaveText('Tag C');
         }
 
+        // A long press on a tag: its details first (shown in the fullscreen), then the tag
+        await page.evaluate(() => { window.sportsDashcamApp.cameraController.timeshift.position = null; });
+        await tags.nth(3).dispatchEvent('contextmenu');
+        await expect(page.locator('#tagDetailsDialog')).toHaveClass(/active/);
+        await page.locator('#tagDetailsBody [data-type="goal"]').click();
+        await page.locator('#tagDetailsOk').click();
+        await expect(page.locator('.timeshift-flash')).toHaveText('Tagged D');
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'D')?.details?.typeId)).toBe('goal');
+
         // The toast after a tag has a button: open the tag in the Editor
         await expect(page.locator('#toastAction')).toHaveText('Open in QuickEdit (Fullscreen)');
 

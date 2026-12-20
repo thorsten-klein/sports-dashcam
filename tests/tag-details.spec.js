@@ -58,6 +58,40 @@ test.describe('Tag details', () => {
         expect(await page.evaluate(() => window.__tagged.length)).toBe(1);
         await page.locator('#testTag').click();
         expect(await page.evaluate(() => window.__clicks)).toBe(1);
+
+        await page.keyboard.press('x'); // closed: keys are not its own
+        await expect(dialog(page)).not.toHaveClass(/active/);
+        // Keys: Escape cancels, Enter tags. A player of the other team: the picked ones start again.
+        await page.locator('#testTag').dispatchEvent('contextmenu');
+        await page.keyboard.press('Escape');
+        await expect(dialog(page)).not.toHaveClass(/active/);
+        await page.locator('#testTag').dispatchEvent('contextmenu');
+        await chip(page, 'data-player="team-a:1"').click();
+        await chip(page, 'data-player="team-a:2"').click();
+        await chip(page, 'data-player="team-a:2"').click();
+        await chip(page, 'data-team="team-b"').click();
+        await chip(page, 'data-player="team-b:3"').click();
+        await page.locator('#tagDetailsBody').click({ position: { x: 2, y: 2 } }); // the focus off the chips
+        await page.keyboard.press('Enter');
+        await expect(dialog(page)).not.toHaveClass(/active/);
+        expect(await page.evaluate(() => window.__tagged[1].details)).toEqual({ typeId: null, phaseId: null, teamId: 'team-b', players: ['team-b:3'] });
+
+        // Without its own moment: now
+        const now = await page.evaluate(async () => {
+            const button = document.getElementById('testTag');
+            const plain = button.cloneNode(true);
+            plain.id = 'plainTag';
+            button.after(plain);
+            plain.style.top = '200px';
+            TagDetails.attach(window.sportsDashcamApp, plain, 'C', (at) => window.__tagged.push({ at }));
+            const before = Date.now();
+            plain.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+            await new Promise(r => setTimeout(r, 50));
+            document.getElementById('tagDetailsOk').click();
+            await new Promise(r => setTimeout(r, 50));
+            return window.__tagged[2].at >= before;
+        });
+        expect(now).toBe(true);
     });
 
     test('the Studio makes events of them, once', async ({ page }) => {
@@ -107,5 +141,23 @@ test.describe('Tag details', () => {
             editorUI.analysis.load(id);
         }, clipId);
         expect(await events()).toEqual(['offense/team-a@4[]', 'goal/team-a@4[team-a:7]']);
+    });
+
+    test('a tag opened in its own clip: its details there too', async ({ page }) => {
+        await ready(page);
+        const events = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const c = document.createElement('canvas');
+            c.width = 160;
+            c.height = 90;
+            const frames = [];
+            for (let i = 0; i < 10; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            await app.cacheManager.storeClip('clip_own', 'cam1', frames, { type: 'mjpeg-sequence', frameCount: 10, duration: 5 });
+            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'own', clipId: 'clip_own', label: 'B', preTagDuration: 3, details: { typeId: 'foul', phaseId: null, teamId: null, players: [] } });
+            app.tagManager.addTag('cam1', 'Cam', { filename: 'other', clipId: 'clip_other', label: 'C', preTagDuration: 1, details: { typeId: 'goal', phaseId: null, teamId: null, players: [] } });
+            await app.editorUI.open(tag, { tab: 'studio' });
+            return app.editorUI.analysis.analysis.events.map(e => `${e.typeId}@${e.time}`);
+        });
+        expect(events).toEqual(['foul@3']);
     });
 });

@@ -16,10 +16,15 @@ class TagDetails {
         document.getElementById('tagDetailsCancel').addEventListener('click', () => this.finish(false));
         document.getElementById('tagDetailsClose').addEventListener('click', () => this.finish(false));
         this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.finish(false); });
-        this.dialog.addEventListener('keydown', (e) => {
+        // Keys anywhere while it is open: its buttons get the focus only once it shows
+        document.addEventListener('keydown', (e) => {
+            if (!this.isOpen) return;
             if (e.key === 'Escape') this.finish(false);
-            if (e.key === 'Enter' && !e.target.closest('button')) this.finish(true);
-        });
+            else if (e.key === 'Enter' && !e.target.closest('button')) this.finish(true);
+            else return;
+            e.preventDefault();
+            e.stopPropagation();
+        }, true);
     }
 
     get isOpen() {
@@ -78,16 +83,21 @@ class TagDetails {
     /** One choice of a kind, or none (tapped again). */
     pick(field, id) {
         this.picked[field] = this.picked[field] === id ? null : id;
+        if (field === 'teamId') this.keepPlayersOf(this.picked.teamId);
         this.render();
     }
 
-    /** Players of one team only: a player of another team starts again. */
+    /** Players of one team only: those of another team go. */
+    keepPlayersOf(teamId) {
+        const { players } = this.picked;
+        [...players].filter(key => !key.startsWith(`${teamId}:`)).forEach(key => players.delete(key));
+    }
+
+    /** A player: its team is picked with it. */
     togglePlayer(key, teamId) {
         const { players } = this.picked;
-        if (this.picked.teamId !== teamId) {
-            players.clear();
-            this.picked.teamId = teamId;
-        }
+        this.picked.teamId = teamId;
+        this.keepPlayersOf(teamId);
         if (players.has(key)) players.delete(key);
         else players.add(key);
         this.render();
