@@ -1063,7 +1063,7 @@ class EditorUI {
     tagHere() {
         if (this.videoStart === null) {
             const own = this.app.tagManager.getAllTags().find(t => t.clipId === this.item?.clipId);
-            return own ? { tag: own, time: own.preTagDuration ?? 0 } : null;
+            return own ? { tag: own, time: own.preTagDuration ?? 0, own: true } : null;
         }
         const now = this.player.time;
         return this.videoTags().reduce((best, place) => (!best || Math.abs(place.time - now) < Math.abs(best.time - now) ? place : best), null);
@@ -1127,7 +1127,7 @@ class EditorUI {
         // Only when something changed: a marker made new between touch and
         // click would lose the tap (this runs on each frame while playing)
         const key = JSON.stringify([studio, this.drawingsOn, duration, this.board.drawings.map(f => [f.time, this.board.drawingDuration(f), f.off, f.freeze]), this.player && this.analysis.selectedDrawing()?.time,
-            tags.map(({ tag, time }) => [tag.id, tag.label, time])]);
+            tags.map(({ tag, time }) => [tag.id, tag.label, time, tag.preTagDuration])]);
         const freezeCount = !duration || studio ? 0 : this.board.drawings.filter(d => this.drawingsOn && !d.off && d.freeze !== false).length;
         const count = duration ? (studio ? 0 : this.board.drawings.length + freezeCount) + tags.length : 0;
         if (key === this.markersKey && this.markers.childElementCount === count) return;

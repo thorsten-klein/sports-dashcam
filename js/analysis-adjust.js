@@ -82,6 +82,8 @@ class AnalysisAdjust {
         if (scene) {
             title = this.ui.label(scene).title;
             this.kind = scene.group.kind === 'phase' ? 'phase' : 'moment';
+        } else if (item.tag && !item.tag.own) {
+            this.kind = 'moment';
         } else {
             this.kind = 'point';
         }
@@ -90,15 +92,22 @@ class AnalysisAdjust {
             this.end = scene.end;
             this.mark = null;
             hint = 'Phases follow each other: the phase before ends where this one begins, and the next one begins where it ends.';
-        } else if (this.kind === 'moment') {
+        } else if (scene) {
             Object.assign(this, analysis.secondsAround(scene.event, this.ui.defaults()));
             this.mark = scene.start;
             hint = 'The scene moves along with the time of the event.';
         } else if (item.tag) {
+            const { settings } = editor.app;
             this.point = item.tag.tag;
             this.mark = item.tag.time;
+            if (this.kind === 'moment') {
+                this.pre = this.point.preTagDuration ?? settings.preTagDuration;
+                this.post = this.point.postTagDuration ?? settings.postTagDuration;
+            }
             title = `Tag ${this.point.label || 'A'}`;
-            hint = 'Its clip stays as it is: the moment of the tag moves.';
+            hint = this.kind === 'moment'
+                ? 'The scene moves along with the moment of the tag. Its clip stays as it is.'
+                : 'Its clip stays as it is: the moment of the tag moves.';
             this.details = this.point.details;
             this.renderEvent();
         } else if (item.drawing !== undefined) {
@@ -144,7 +153,12 @@ class AnalysisAdjust {
     limits(side) {
         const { analysis } = this.ui;
         const { duration } = this.player;
-        if (this.item.tag) return { min: 0, max: duration };
+        if (this.item.tag) {
+            if (side === 'mark') return { min: 0, max: duration };
+            return side === 'begin'
+                ? { min: Math.max(0, this.mark - Analysis.MAX_SECONDS), max: this.mark }
+                : { min: this.mark, max: Math.min(duration, this.mark + Analysis.MAX_SECONDS) };
+        }
         if (this.item.drawing !== undefined) return this.ui.editor.board.drawingLimits(this.point, duration - this.player.frame); // the last picture
         if (this.kind === 'point') return analysis.pointLimits(this.point, duration);
         if (side === 'mark') return { min: 0, max: duration };
@@ -255,7 +269,13 @@ class AnalysisAdjust {
         const changed = !AnalysisAdjust.SIDES[this.kind].every(side => this.unchanged(side));
         if (item.tag) {
             if (changed || this.details !== this.point.details) {
-                this.host.saveTag(this.point, { seconds: changed ? mark - this.before.mark : 0, details: this.details });
+                const round = (n) => Math.round(n * 100) / 100;
+                const change = { seconds: mark - this.before.mark, keepScene: this.kind === 'moment', details: this.details };
+                if (this.kind === 'moment') {
+                    if (this.pre !== this.before.pre) change.pre = round(this.pre);
+                    if (this.post !== this.before.post) change.post = round(this.post);
+                }
+                this.host.saveTag(this.point, change);
             }
             return;
         }

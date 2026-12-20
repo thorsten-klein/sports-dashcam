@@ -478,6 +478,19 @@ test.describe('Full video player: tag markers', () => {
         await expect(markers).toHaveCount(1);
         await expect(markers).toHaveText('C');
         await expect(markers).toHaveAttribute('style', /left: 40%/);
+
+        // Long press on a top tag button: pick event, team and player first
+        await page.evaluate(() => window.sportsDashcamApp.playerControls.player.seek(7));
+        await page.locator('#playerTagButtons button', { hasText: 'B' }).dispatchEvent('contextmenu');
+        await expect(page.locator('#tagDetailsDialog')).toHaveClass(/active/);
+        await page.locator('#tagDetailsBody [data-type="goal"]').click();
+        await page.locator('#tagDetailsBody [data-team="team-b"]').click();
+        await page.locator('#tagDetailsBody [data-player="team-b:7"]').click();
+        await page.locator('#tagDetailsOk').click();
+        await expect(markers).toHaveCount(2);
+        const tagged = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'B'));
+        expect(tagged.details).toEqual({ typeId: 'goal', teamId: 'team-b', players: ['team-b:7'] });
+        await expect(markers.filter({ hasText: 'B' })).toHaveAttribute('style', /left: 70%/);
     });
 
     test('MP4 full video: a marker on the bar; a tap jumps to the tag start', async ({ page }) => {

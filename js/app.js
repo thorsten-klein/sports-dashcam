@@ -665,8 +665,12 @@ class SportsDashcamApp {
             button.className = 'timeshift-tag';
             button.textContent = label;
             button.style.backgroundColor = color;
-            button.title = `Tag this scene as ${label}`;
+            button.title = `Tag this scene as ${label}. Long press: add details`;
             button.addEventListener('click', () => this.tagFullVideoScene(tag, clip, label));
+            // Long press: pick event type, team and players first, at the moment of the press
+            TagDetails.attach(this, button, label,
+                (at, details) => this.tagFullVideoScene(tag, clip, label, { time: at, details }),
+                () => this.playerControls.player.time);
             container.appendChild(button);
         });
     }
@@ -676,10 +680,10 @@ class SportsDashcamApp {
      * MJPEG, WebM and MP4 / MOV are cut at once. Other videos (like
      * fragmented MP4) are recorded again, which takes as long as the scene.
      */
-    async tagFullVideoScene(source, clip, label) {
+    async tagFullVideoScene(source, clip, label, { time, details } = {}) {
         const isMjpeg = clip.metadata.type === 'mjpeg-full-video';
         const controls = this.playerControls; // the cut can take a while: is it still open after?
-        const time = controls.player.time;
+        if (time === undefined) time = controls.player.time;
         const pre = this.settings.preTagDuration || 10;
         const post = this.settings.postTagDuration || 2;
 
@@ -728,7 +732,8 @@ class SportsDashcamApp {
             preTagDuration: offset,
             postTagDuration: Math.max(0, Math.round(metadata.duration - offset)),
             thumbnail,
-            label
+            label,
+            details
         });
         tag.timestamp = sceneStart.toISOString();
         this.tagManager.saveToStorage();

@@ -26,7 +26,7 @@ async function openFullVideo(page) {
         await app.cacheManager.storeClip('fullvideo_cam1_q', 'cam1', list,
             { type: 'mjpeg-full-video', frameCount: 20, duration: 10, startTime: start, endTime: start + 10000 });
         const b = app.tagManager.addTag('cam1', 'Cam', { filename: 'b', clipId: 'cb', label: 'B', preTagDuration: 2, postTagDuration: 2, tagTimestamp: start + 4000 });
-        const c2 = app.tagManager.addTag('cam1', 'Cam', { filename: 'c', clipId: 'cc', label: 'C', preTagDuration: 2, tagTimestamp: start + 8000 });
+        const c2 = app.tagManager.addTag('cam1', 'Cam', { filename: 'c', clipId: 'cc', label: 'C', tagTimestamp: start + 8000 });
         await app.editorUI.open({ clipId: 'fullvideo_cam1_q', filename: 'Full', cameraName: 'Cam', timestamp: start });
         return { b: b.id, c: c2.id, start };
     });
@@ -59,15 +59,32 @@ test.describe('QuickEdit: move or delete a tag', () => {
         await openTagAdjust(page);
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
         await expect(page.locator('#analysisAdjustDelete')).toBeVisible();
+        await expect(page.locator('[data-side="begin"]')).toBeVisible();
+        await expect(page.locator('[data-side="mark"]')).toBeVisible();
+        await expect(page.locator('[data-side="end"]')).toBeVisible();
+        await expect(page.locator('[data-side="begin"] output')).toHaveText(/0:02/);
         await expect(page.locator('[data-side="mark"] output')).toHaveText(/0:04/);
-        // 1 s later, saved: the moment moves, its clip stays
+        await expect(page.locator('[data-side="end"] output')).toHaveText(/0:06/);
+        // 1 s later, saved: the scene moves along with the moment
         await page.locator('[data-side="mark"] [data-step="1"]').click();
         await page.locator('#analysisAdjustSave').click();
         const moved = await page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id), info.b);
         expect(moved.tagTimestamp).toBe(info.start + 5000);
-        expect(moved.preTagDuration).toBe(3);
-        expect(moved.postTagDuration).toBe(1);
+        expect(moved.preTagDuration).toBe(2);
+        expect(moved.postTagDuration).toBe(2);
         await expect(page.locator(`#editorMarkers [data-tag-id="${info.b}"]`)).toHaveAttribute('style', /left: 50%/);
+
+        // Adjust time before (Begin -1 s -> 3 s) and after (End +1 s -> 3 s)
+        await openTagAdjust(page);
+        await page.locator('[data-side="begin"] [data-step="-1"]').click();
+        await page.locator('[data-side="end"] [data-step="1"]').click();
+        await page.locator('#analysisAdjustSave').click();
+        const resized = await page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id), info.b);
+        expect(resized.tagTimestamp).toBe(info.start + 5000);
+        expect(resized.preTagDuration).toBe(3);
+        expect(resized.postTagDuration).toBe(3);
+        await page.locator(`#editorMarkers [data-tag-id="${info.b}"]`).click();
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(2, 0);
 
         // Cancel: nothing changes
         await openTagAdjust(page);
@@ -128,6 +145,15 @@ test.describe('QuickEdit: move or delete a tag', () => {
             const { tagTimestamp, preTagDuration } = window.sportsDashcamApp.tagManager.getTag(id);
             return [tagTimestamp, preTagDuration, window.sportsDashcamApp.editorUI.tagHere().time];
         }, id)).toEqual([102000, 2, 2]);
+        // Also when postTagDuration is set on a tag's own clip: moving the moment shifts both
+        await page.evaluate((id) => window.sportsDashcamApp.tagManager.updateTag(id, { postTagDuration: 3 }), id);
+        await openTagAdjust(page);
+        await page.locator('[data-side="mark"] [data-step="1"]').click();
+        await page.locator('#analysisAdjustSave').click();
+        expect(await page.evaluate((id) => {
+            const { preTagDuration, postTagDuration } = window.sportsDashcamApp.tagManager.getTag(id);
+            return [preTagDuration, postTagDuration];
+        }, id)).toEqual([3, 2]);
 
         await openTagAdjust(page);
         await page.locator('#analysisAdjustDelete').click();
