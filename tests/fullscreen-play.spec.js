@@ -93,7 +93,9 @@ test.describe('Player in fullscreen', () => {
             };
             Object.defineProperty(document, 'fullscreenElement', { get: () => null, configurable: true });
             document.dispatchEvent(new Event('fullscreenchange'));
-            await new Promise(r => setTimeout(r, 50));
+            // Until the app asked again (slow machines need longer), at most 2 s
+            for (let waited = 0; list.length === 0 && waited < 2000; waited += 20) await new Promise(r => setTimeout(r, 20));
+            await new Promise(r => setTimeout(r, 50)); // not a second time
             delete document.fullscreenElement;
             Element.prototype.requestFullscreen = request;
             return list;
