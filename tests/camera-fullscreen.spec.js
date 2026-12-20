@@ -167,6 +167,7 @@ test.describe('Camera video fullscreen', () => {
         const now = Date.now();
         const cache = window.sportsDashcamApp.cacheManager;
         for (const ago of agos) await cache.storeRecordingChunk(i, blob, now - ago, 'mjpeg-frame');
+        return now; // the time the frames are counted from
     }, { i: id, agos });
 
     // A real WebM recording of `ms` ms for this camera, with the app's recorder.
@@ -1055,7 +1056,7 @@ test.describe('Camera video fullscreen', () => {
 
     test('MJPEG: a gap or a newer seek', async ({ page }) => {
         // Frames 100 s ago and 10 s ago, nothing in between
-        await addFrames(page, [100000, 10000]);
+        const t0 = await addFrames(page, [100000, 10000]);
         await recordingSince(page, 100500);
         await enter(page);
 
@@ -1063,17 +1064,18 @@ test.describe('Camera video fullscreen', () => {
         await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.seekTo(Date.now() - 55000));
         expect((await player(page)).live).toBe(true);
 
-        // Two seeks at once: the newer one wins
-        await page.evaluate(() => {
+        // Two seeks at once: the newer one wins. At the frames' own times: a slow
+        // machine may take more than 1 s, and then "10 s ago" is past the frame.
+        await page.evaluate((t0) => {
             const p = window.sportsDashcamApp.cameraController.timeshift;
-            const first = p.seekTo(Date.now() - 100000);
-            return Promise.all([first, p.seekTo(Date.now() - 10000)]);
-        });
+            const first = p.seekTo(t0 - 100000);
+            return Promise.all([first, p.seekTo(t0 - 10000)]);
+        }, t0);
         const state = await player(page);
         expect(state.now - state.position).toBeLessThan(11000);
 
         // Playing on past the last frame (10 s ago): live
-        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.seekTo(Date.now() - 11000));
+        await page.evaluate((t0) => window.sportsDashcamApp.cameraController.timeshift.seekTo(t0 - 11000), t0);
         expect((await player(page)).live).toBe(false);
         await expect.poll(async () => (await player(page)).live, { timeout: 8000 }).toBe(true);
 

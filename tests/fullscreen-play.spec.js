@@ -31,7 +31,8 @@ test.describe('Player in fullscreen', () => {
                 await expect(player(page)).toBeVisible();
                 await expect.poll(() => fullscreenId(page)).toBe('videoPlayerFullscreen');
                 await expect(player(page)).toBeHidden({ timeout: 8000 });
-                expect(await fullscreenId(page)).toBeNull();
+                // Leaving fullscreen finishes a moment later
+                await expect.poll(() => fullscreenId(page)).toBeNull();
                 await expect(page.locator(`${list} .tag-item`)).toBeVisible();
             });
         }
