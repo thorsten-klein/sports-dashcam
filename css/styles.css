@@ -2679,8 +2679,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     min-width: 140px;
 }
 
-.hotkey-detector,
-.gesture-detector {
+.hotkey-detector {
     position: fixed;
     top: 0;
     left: 0;
@@ -2695,14 +2694,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     -webkit-user-select: none;
     -moz-user-select: none;
     -ms-user-select: none;
-}
-
-.gesture-detector .detector-overlay {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
 }
 
 .detector-content {
@@ -2838,77 +2829,27 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     display: inline-block;
 }
 
-/* Lock Screen */
-.lock-screen-overlay {
+/* Camera phone: black screen to save battery (OLED pixels are off on black).
+   Only a dim Show button is left. */
+.black-screen {
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(8, 12, 24, 0.95);
-    display: flex;
+    inset: 0;
+    z-index: 2000;
+    display: none;
     align-items: center;
     justify-content: center;
-    z-index: 2000;
-    opacity: 0;
-    visibility: hidden;
-    content-visibility: hidden;
-    pointer-events: none;
-    transition: opacity 0.3s ease, visibility 0s linear 0.3s, content-visibility 0.3s allow-discrete;
-    color: var(--on-surface);
-    text-align: center;
-    user-select: none;
-    -webkit-user-select: none;
-    -moz-user-select: none;
-    -ms-user-select: none;
-}
-
-.lock-screen-overlay.active {
-    opacity: 1;
-    visibility: visible;
-    content-visibility: visible;
-    pointer-events: all;
-    transition: opacity 0.3s ease;
-}
-
-/* Black screen: the lock, but all black to save battery (OLED screens show
-   black with the pixels off). Only a dim "LOCKED" and Unlock button are left. */
-.lock-screen-overlay.black {
     background: #000000;
 }
 
-.lock-screen-overlay.black .lock-screen-content > :not(#unlockBtn):not(h1) {
-    visibility: hidden;
+.black-screen.active {
+    display: flex;
 }
 
-.lock-screen-overlay.black .lock-screen-content h1 {
-    color: #555555;
-}
-
-.lock-screen-overlay.black #unlockBtn {
+.black-screen .btn {
     background: #111111;
     border: 1px solid #222222;
     color: #555555;
     box-shadow: none;
-}
-
-.lock-screen-content {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 40px;
-    max-width: 600px;
-}
-
-.btn-large {
-    padding: 16px 32px;
-    font-size: 18px;
-    font-weight: 500;
-}
-
-#lockScreenGestureInfo {
-    min-height: 30px;
-    transition: opacity 0.3s ease;
 }
 
 /* Responsive Design */
@@ -3245,15 +3186,10 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     background: var(--primary-color);
 }
 
-/* Phone: keep Lock and Fullscreen. Record and Settings are for the PC. */
+/* Phone: keep Black screen and Fullscreen. Record is for the PC. */
 .sender-mode .app > :not(.app-header):not(.phone-sender),
-.sender-mode #startRecordingBtn,
-.sender-mode .lock-screen-gestures-text {
+.sender-mode #startRecordingBtn {
     display: none !important;
-}
-
-.sender-mode .lock-screen-content {
-    margin-bottom: 0;
 }
 
 .phone-sender {
@@ -3578,17 +3514,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 .form-hint-icon {
     font-size: 14px;
     vertical-align: -2px;
-}
-
-/* Phone lock: see the live video through the overlay */
-.sender-mode .lock-screen-overlay {
-    background: rgba(8, 12, 24, 0.5);
-    backdrop-filter: none;
-}
-
-/* Phone black screen: totally black, nothing shows through (after the rule above) */
-.sender-mode .lock-screen-overlay.black {
-    background: #000000;
 }
 
 /* Video Tags: Import button at the end of the filter row */

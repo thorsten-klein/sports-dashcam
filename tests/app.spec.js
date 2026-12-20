@@ -46,7 +46,7 @@ test.describe('Sports-Dashcam App - Basic UI', () => {
 
   test('should have header action buttons', async ({ page }) => {
     await expect(page.locator('#startRecordingBtn')).toBeVisible();
-    await expect(page.locator('#lockScreenBtn')).toBeVisible();
+    await expect(page.locator('#lockScreenBtn')).toHaveCount(0); // no lock anymore
     await expect(page.locator('#fullscreenBtn')).toBeVisible();
     await expect(page.locator('#settingsBtn')).toBeVisible();
   });

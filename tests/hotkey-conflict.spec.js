@@ -132,68 +132,6 @@ test.describe('Hotkey Conflict Detection', () => {
     expect(countB).toBe(0);
   });
 
-  test('should detect gesture conflict and allow reassignment', async ({ page }) => {
-    // Open settings and switch to hotkeys tab
-    await page.locator('#settingsBtn').click();
-    await page.locator('#hotkeySettingsTab').click();
-    await page.waitForTimeout(500);
-
-    // Verify Tag A has Swipe Left by default
-    const tagASwipeLeft = page.locator('.hotkey-item').filter({
-      has: page.locator('.tag-badge:has-text("A")'),
-      hasText: 'Swipe Left'
-    });
-    await expect(tagASwipeLeft.first()).toBeVisible();
-
-    // Select Tag B
-    const tagBBadge = page.locator('.tag-selector-badge:has-text("B")');
-    await tagBBadge.scrollIntoViewIfNeeded();
-    await tagBBadge.click();
-
-    // Click detect gesture button
-    await page.locator('#detectGesture').click();
-    await expect(page.locator('#gestureDetector')).toBeVisible();
-
-    // Simulate swipe left gesture
-    const detector = page.locator('.detector-overlay');
-    const box = await detector.boundingBox();
-
-    // Swipe left: start from right, move to left
-    await page.mouse.move(box.x + box.width - 50, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + 50, box.y + box.height / 2);
-    await page.mouse.up();
-
-    // Wait for detection to process and conflict dialog to appear
-    await expect(page.locator('#hotkeyConflictDialog.active')).toBeVisible({ timeout: 5000 });
-
-    // Verify conflict message
-    const message = page.locator('#hotkeyConflictMessage');
-    await expect(message).toContainText('already assigned to Tag A');
-    await expect(message).toContainText('reassign it to Tag B');
-
-    // Click Reassign button
-    await page.locator('#confirmHotkeyConflict').click();
-
-    // Wait for dialog to close
-    await expect(page.locator('#hotkeyConflictDialog.active')).not.toBeVisible();
-    await page.waitForTimeout(500);
-
-    // Verify Tag B now has Swipe Left
-    const tagBSwipeLeft = page.locator('.hotkey-item').filter({
-      has: page.locator('.tag-badge:has-text("B")'),
-      hasText: 'Swipe Left'
-    });
-    await expect(tagBSwipeLeft.first()).toBeVisible();
-
-    // Verify Tag A no longer has Swipe Left
-    const tagASwipeLeftAfter = page.locator('.hotkey-item').filter({
-      has: page.locator('.tag-badge:has-text("A")'),
-      hasText: 'Swipe Left'
-    });
-    await expect(tagASwipeLeftAfter).not.toBeVisible();
-  });
-
   test('should allow same hotkey for same tag without conflict', async ({ page }) => {
     // Open settings and switch to hotkeys tab
     await page.locator('#settingsBtn').click();

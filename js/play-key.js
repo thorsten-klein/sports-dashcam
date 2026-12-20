@@ -21,7 +21,7 @@ class PlayKey {
     }
 
     down(e) {
-        if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey || this.app.isLocked) return;
+        if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey) return;
         // Settings: waiting for the key of a tag
         if (!document.getElementById('hotkeyDetector').classList.contains('hidden')) return;
         // (a field in a closed dialog may keep the focus: that is not typing)

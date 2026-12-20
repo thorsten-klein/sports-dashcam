@@ -145,11 +145,6 @@ class SportsDashcamApp {
 
         // Toast
         this.toastController = new ToastController();
-
-        // Lock Screen
-        this.lockScreenOverlay = document.getElementById('lockScreenOverlay');
-        this.lockScreenGestureInfo = document.getElementById('lockScreenGestureInfo');
-        this.isLocked = false;
     }
 
     attachEventListeners() {
@@ -208,24 +203,15 @@ class SportsDashcamApp {
             const selectedTag = this.hotkeyController.selectedTagForHotkey || 'A';
             this.hotkeyController.startHotkeyDetection(selectedTag);
         });
-        document.getElementById('detectGesture').addEventListener('click', () => {
-            const selectedTag = this.hotkeyController.selectedTagForHotkey || 'A';
-            this.hotkeyController.startGestureDetection(selectedTag);
-        });
         document.getElementById('cancelDetectHotkey').addEventListener('click', () => this.hotkeyController.cancelHotkeyDetection());
         document.getElementById('confirmDetectHotkey').addEventListener('click', () => this.hotkeyController.confirmHotkeyDetection());
-        document.getElementById('cancelDetectGesture').addEventListener('click', () => this.hotkeyController.cancelGestureDetection());
         document.getElementById('resetHotkeys').addEventListener('click', () => this.hotkeyController.resetHotkeysToDefault());
 
-        // Global hotkey and gesture listeners
+        // Hotkeys that tag
         this.hotkeyController.setupGlobalHotkeyListeners();
 
         // Fullscreen button
         document.getElementById('fullscreenBtn').addEventListener('click', () => this.toggleFullscreen());
-
-        // Lock screen
-        document.getElementById('lockScreenBtn').addEventListener('click', () => this.lockScreen());
-        document.getElementById('unlockBtn').addEventListener('click', () => this.unlockScreen());
 
         // Camera Settings Dialog
         document.getElementById('closeCameraSettingsDialog').addEventListener('click', () => this.cameraController.closeCameraSettingsDialog());
@@ -591,77 +577,16 @@ class SportsDashcamApp {
     }
 
     /**
-     * Lock the screen - prevent all interactions except gestures and unlock button
-     */
-    lockScreen() {
-        this.isLocked = true;
-        this.lockScreenOverlay.classList.add('active');
-        this.lockScreenGestureInfo.textContent = '';
-
-        // Add gesture listeners when locked
-        document.addEventListener('mousedown', this.hotkeyController.gestureHandlers.mousedown);
-        document.addEventListener('mouseup', this.hotkeyController.gestureHandlers.mouseup);
-        document.addEventListener('touchstart', this.hotkeyController.gestureHandlers.touchstart, { passive: false }); // Not passive so we can preventDefault
-        document.addEventListener('touchend', this.hotkeyController.gestureHandlers.touchend, { passive: true });
-        document.addEventListener('wheel', this.hotkeyController.gestureHandlers.wheel, { passive: false });
-
-    }
-
-    /**
-     * Unlock the screen
-     */
-    unlockScreen() {
-        this.isLocked = false;
-        this.lockScreenOverlay.classList.remove('active');
-        this.lockScreenGestureInfo.textContent = '';
-
-        // Remove gesture listeners when unlocked
-        document.removeEventListener('mousedown', this.hotkeyController.gestureHandlers.mousedown);
-        document.removeEventListener('mouseup', this.hotkeyController.gestureHandlers.mouseup);
-        document.removeEventListener('touchstart', this.hotkeyController.gestureHandlers.touchstart);
-        document.removeEventListener('touchend', this.hotkeyController.gestureHandlers.touchend);
-        document.removeEventListener('wheel', this.hotkeyController.gestureHandlers.wheel);
-
-        console.log('🔓 Screen unlocked - gesture detection disabled');
-    }
-
-    /**
-     * Show gesture detection info on lock screen
-     */
-    showLockScreenGestureInfo(message) {
-        if (!this.isLocked) return;
-
-        this.lockScreenGestureInfo.textContent = message;
-        this.lockScreenGestureInfo.style.opacity = '1';
-
-        // Fade out after 2 seconds
-        setTimeout(() => {
-            this.lockScreenGestureInfo.style.opacity = '0.6';
-        }, 2000);
-    }
-
-    /**
      * Format hotkey for display
      */
     formatHotkeyDisplay(hotkey) {
-        if (hotkey.type === 'keyboard') {
-            const parts = [];
-            if (hotkey.ctrlKey) parts.push('Ctrl');
-            if (hotkey.altKey) parts.push('Alt');
-            if (hotkey.shiftKey) parts.push('Shift');
-            if (hotkey.metaKey) parts.push('Meta');
-            parts.push(hotkey.key.toUpperCase());
-            return parts.join('+');
-        } else if (hotkey.type === 'gesture') {
-            if (hotkey.gestureType === 'swipe') {
-                return `Swipe ${hotkey.direction}`;
-            } else if (hotkey.gestureType === 'multitap') {
-                return `${hotkey.taps} Taps`;
-            } else if (hotkey.gestureType === 'longpress') {
-                return 'Long Press';
-            }
-        }
-        return 'Unknown';
+        const parts = [];
+        if (hotkey.ctrlKey) parts.push('Ctrl');
+        if (hotkey.altKey) parts.push('Alt');
+        if (hotkey.shiftKey) parts.push('Shift');
+        if (hotkey.metaKey) parts.push('Meta');
+        parts.push(hotkey.key.toUpperCase());
+        return parts.join('+');
     }
 
     // ========== Video Player ==========

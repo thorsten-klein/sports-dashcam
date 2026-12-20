@@ -125,7 +125,7 @@ test.describe('Recording: full video when recording stops', () => {
     });
 });
 
-test.describe('Hotkeys and gestures', () => {
+test.describe('Hotkeys', () => {
     test.beforeEach(async ({ page }) => {
         await ready(page);
     });
@@ -148,109 +148,21 @@ test.describe('Hotkeys and gestures', () => {
         expect(left).toBe(await page.evaluate(() => innerWidth - 200 - 8));
     });
 
-    test('gesture recording: long press, swipe, multi-click', async ({ page }) => {
-        const record = (page, steps) => page.evaluate(async (list) => {
-            const hc = window.sportsDashcamApp.hotkeyController;
-            window.sportsDashcamApp.settings.hotkeys = [];
-            hc.startGestureDetection('C');
-            const overlay = document.querySelector('#gestureDetector .detector-overlay');
-            for (const [type, x, y, wait] of list) {
-                overlay.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true }));
-                if (wait) await new Promise(r => setTimeout(r, wait));
-            }
-            await new Promise(r => setTimeout(r, 50));
-            return window.sportsDashcamApp.settings.hotkeys.map(h => [h.gestureType, h.direction || h.clicks || '', h.tagLabel]);
-        }, steps);
-        expect(await record(page, [['mousedown', 100, 100, 600], ['mouseup', 100, 100]])).toEqual([['longpress', '', 'C']]);
-        expect(await record(page, [['mousedown', 100, 100], ['mouseup', 300, 100]])).toEqual([['swipe', 'right', 'C']]);
-        expect(await record(page, [['mousedown', 100, 100], ['mouseup', 100, 300]])).toEqual([['swipe', 'down', 'C']]);
-        expect(await record(page, [['mousedown', 100, 300], ['mouseup', 100, 100]])).toEqual([['swipe', 'up', 'C']]);
-        expect(await record(page, [['mousedown', 300, 100], ['mouseup', 100, 100]])).toEqual([['swipe', 'left', 'C']]);
-        expect(await record(page, [['mousedown', 100, 100], ['mouseup', 100, 100], ['mousedown', 100, 100], ['mouseup', 100, 100]]))
-            .toEqual([['multiclick', 2, 'C']]);
-    });
-
-    test('conflicts: same swipe, same clicks, a second long press; keys and gestures never clash', async ({ page }) => {
-        const conflicts = await page.evaluate(() => {
-            const hc = window.sportsDashcamApp.hotkeyController;
-            window.sportsDashcamApp.settings.hotkeys = [
-                { type: 'gesture', gestureType: 'swipe', direction: 'left', tagLabel: 'A' },
-                { type: 'gesture', gestureType: 'multiclick', clicks: 3, tagLabel: 'A' },
-                { type: 'gesture', gestureType: 'longpress', tagLabel: 'A' },
-                { type: 'keyboard', key: 'x', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, tagLabel: 'A' }
-            ];
-            const found = (h) => Boolean(hc.findConflictingHotkey({ tagLabel: 'B', ...h }));
-            return [
-                found({ type: 'gesture', gestureType: 'swipe', direction: 'left' }),
-                found({ type: 'gesture', gestureType: 'swipe', direction: 'up' }),
-                found({ type: 'gesture', gestureType: 'multiclick', clicks: 3 }),
-                found({ type: 'gesture', gestureType: 'multiclick', clicks: 2 }),
-                found({ type: 'gesture', gestureType: 'longpress' }),
-                found({ type: 'gesture', gestureType: 'other' })
-            ];
-        });
-        expect(conflicts).toEqual([true, false, true, false, true, false]);
-    });
-
-    test('keys: a remote key matches by keyCode; on the lock screen it says so', async ({ page }) => {
+    test('keys: a remote key matches by keyCode; in a dialog keys do not tag', async ({ page }) => {
         await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             app.settings.hotkeys = [{ type: 'keyboard', key: 'PageDown', code: 'X1', keyCode: 34, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, tagLabel: 'A' }];
             window.__tags = 0;
             app.tagAllRecordingCameras = () => { window.__tags++; };
-            app.lockScreen();
-            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Unidentified', code: 'Other', keyCode: 34, bubbles: true }));
+            const press = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Unidentified', code: 'Other', keyCode: 34, bubbles: true }));
+            press();
+            document.getElementById('settingsDialog').classList.add('active');
+            press();
+            document.getElementById('settingsDialog').classList.remove('active');
         });
         expect(await page.evaluate(() => window.__tags)).toBe(1);
-        await expect(page.locator('#lockScreenGestureInfo')).toContainText('Hotkey detected');
     });
 
-    test('lock screen gestures: long press, swipe, taps, touch', async ({ page }) => {
-        await page.evaluate(() => {
-            const app = window.sportsDashcamApp;
-            app.settings.hotkeys = [
-                { type: 'gesture', gestureType: 'longpress', tagLabel: 'A' },
-                { type: 'gesture', gestureType: 'swipe', direction: 'right', tagLabel: 'A' },
-                { type: 'gesture', gestureType: 'multitap', taps: 2, tagLabel: 'A' }
-            ];
-            window.__tags = 0;
-            app.tagAllRecordingCameras = () => { window.__tags++; };
-            app.lockScreen();
-        });
-        const tags = () => page.evaluate(() => window.__tags);
-        const mouse = (type, x, y) => page.evaluate(([t, cx, cy]) => {
-            document.getElementById('lockScreenOverlay').dispatchEvent(new MouseEvent(t, { clientX: cx, clientY: cy, bubbles: true }));
-        }, [type, x, y]);
-
-        await mouse('mousedown', 100, 100);
-        await page.waitForTimeout(600);
-        await mouse('mouseup', 100, 100);
-        expect(await tags()).toBe(1); // long press
-        await expect(page.locator('#lockScreenGestureInfo')).toContainText('Long Press');
-
-        await mouse('mousedown', 100, 100);
-        await mouse('mouseup', 300, 100);
-        expect(await tags()).toBe(2); // swipe right
-
-        await page.waitForTimeout(350);
-        await mouse('mousedown', 100, 100);
-        await mouse('mouseup', 100, 100);
-        await mouse('mousedown', 100, 100);
-        await mouse('mouseup', 100, 100);
-        expect(await tags()).toBe(3); // 2 taps
-
-        // Touch: start prevents scrolling (not on the unlock button)
-        const prevented = await page.evaluate(() => {
-            if (typeof Touch === 'undefined') return true; // desktop Firefox: no touch events
-            const overlay = document.getElementById('lockScreenOverlay');
-            const touch = new Touch({ identifier: 1, target: overlay, clientX: 10, clientY: 10 });
-            const start = new TouchEvent('touchstart', { touches: [touch], changedTouches: [touch], bubbles: true, cancelable: true });
-            overlay.dispatchEvent(start);
-            overlay.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch], bubbles: true }));
-            return start.defaultPrevented;
-        });
-        expect(prevented).toBe(true);
-    });
 });
 
 test.describe('Cameras: formats, errors, reload, reconnect', () => {

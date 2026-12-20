@@ -167,7 +167,6 @@ test.describe('Settings Management', () => {
     await page.locator('#hotkeySettingsTab').click();
 
     await expect(page.locator('#detectHotkey')).toBeVisible();
-    await expect(page.locator('#detectGesture')).toBeVisible();
     await expect(page.locator('#tagSelector')).toBeVisible();
   });
 

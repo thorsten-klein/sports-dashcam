@@ -95,18 +95,15 @@ test.describe('App: project, settings and start', () => {
         expect(await logs(page)).toEqual(expect.arrayContaining(['Failed to re-acquire wake lock:', 'Wake Lock error:', 'Wake Lock API not supported']));
     });
 
-    test('hotkeys are shown by kind', async ({ page }) => {
+    test('hotkeys are shown with their modifiers', async ({ page }) => {
         const texts = await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             return [
-                { type: 'gesture', gestureType: 'swipe', direction: 'left' },
-                { type: 'gesture', gestureType: 'multitap', taps: 3 },
-                { type: 'gesture', gestureType: 'longpress' },
-                { type: 'gesture', gestureType: 'other' },
-                { type: 'other' }
+                { type: 'keyboard', key: 'a' },
+                { type: 'keyboard', key: 'b', ctrlKey: true, altKey: true, shiftKey: true, metaKey: true }
             ].map(h => app.formatHotkeyDisplay(h));
         });
-        expect(texts).toEqual(['Swipe left', '3 Taps', 'Long Press', 'Unknown', 'Unknown']);
+        expect(texts).toEqual(['A', 'Ctrl+Alt+Shift+Meta+B']);
     });
 
     test('app fullscreen: on and off; an error is logged', async ({ page }) => {
