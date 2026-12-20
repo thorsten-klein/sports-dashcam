@@ -1164,6 +1164,7 @@ class EditorUI {
                 mark.className = 'editor-tag-marker';
                 mark.dataset.tagId = tag.id;
                 mark.style.left = `${(this.shownAt(time) / duration) * 100}%`;
+                mark.textContent = label;
                 mark.title = `Tag ${label} at ${EditorUI.clock(this.shownAt(time))}: jump to its start`;
                 SportsDashcamApp.paintTag(mark, label);
                 mark.addEventListener('click', () => this.seek(start));

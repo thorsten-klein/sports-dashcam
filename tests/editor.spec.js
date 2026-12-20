@@ -1741,7 +1741,10 @@ test.describe('Editor: tag markers on a full video', () => {
         });
         const markers = page.locator('#editorMarkers .editor-tag-marker');
         await expect(markers).toHaveCount(2);
+        await expect(markers.first()).toHaveCSS('border-radius', '50%');
+        await expect(page.locator(`#editorMarkers [data-tag-id="${info.live}"]`)).toHaveText('B');
         await expect(page.locator(`#editorMarkers [data-tag-id="${info.live}"]`)).toHaveAttribute('style', /left: 40%/);
+        await expect(page.locator(`#editorMarkers [data-tag-id="${info.scene}"]`)).toHaveText('C');
         await expect(page.locator(`#editorMarkers [data-tag-id="${info.scene}"]`)).toHaveAttribute('style', /left: 80%/);
 
         await page.locator(`#editorMarkers [data-tag-id="${info.live}"]`).click();

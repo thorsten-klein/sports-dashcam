@@ -108,14 +108,25 @@ test('Studio, more bars than room: all bars show, the page scrolls to them', asy
     await expect(page.locator('#analysisLanes .analysis-lane')).toHaveCount(4);
     const sizes = await page.evaluate(() => {
         const lanes = document.getElementById('analysisLanes');
-        const host = document.getElementById('studioHost');
-        return { shown: lanes.clientHeight, needed: lanes.scrollHeight, scrolls: host.scrollHeight > host.clientHeight + 1, stage: document.getElementById('editorStage').getBoundingClientRect().height };
+        const scroller = document.querySelector('.editor-main.studio');
+        return { shown: lanes.clientHeight, needed: lanes.scrollHeight, scrolls: scroller.scrollHeight > scroller.clientHeight + 1, stage: document.getElementById('editorStage').getBoundingClientRect().height };
     });
     expect(sizes.shown).toBe(sizes.needed); // nothing cut off
     expect(sizes.scrolls).toBe(true);
     expect(sizes.stage).toBeGreaterThanOrEqual(159.5); // the video does not get smaller for them
-    // Scrolled down: the last bar is on the screen
-    await page.locator('#studioHost').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    // Scrolled down: the last bar is on the screen, while the pinned sidebar stays in place
+    const beforeScroll = await page.evaluate(() => {
+        const box = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
+        return { panel: box('.analysis-panel'), rail: box('.analysis-openers') };
+    });
+    await page.locator('.editor-main.studio').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    const afterScroll = await page.evaluate(() => {
+        const box = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
+        return { scrollTop: document.querySelector('.editor-main.studio').scrollTop, panel: box('.analysis-panel'), rail: box('.analysis-openers') };
+    });
+    expect(afterScroll.scrollTop).toBeGreaterThan(0);
+    expect(afterScroll.panel).toEqual(beforeScroll.panel);
+    expect(afterScroll.rail).toEqual(beforeScroll.rail);
     await expect(page.locator('#analysisLanes .analysis-lane').last()).toBeInViewport();
     await expect(lanes).toBeVisible();
 });

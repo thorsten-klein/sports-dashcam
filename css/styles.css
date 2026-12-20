@@ -4343,16 +4343,21 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     inset: -14px -6px 0 -12px; /* the circle too */
 }
 
-/* A tag of a full video: a pin in its colour above the bar. A tap jumps to its start. */
+/* A tag of a full video: a circle with its letter above the bar (like in the video player). A tap jumps to its start. */
 .editor-tag-marker {
     position: absolute;
     bottom: 2px;
-    width: 12px;
-    height: 16px;
+    width: 22px;
+    height: 22px;
     padding: 0;
     border: 2px solid #ffffff;
-    border-radius: 3px 3px 50% 50%;
+    border-radius: 50%;
     background: var(--tag-color);
+    color: var(--tag-text, #ffffff);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
     transform: translateX(-50%);
     cursor: pointer;
     z-index: 1;
@@ -6458,7 +6463,9 @@ span.analysis-player {
 /* Wide screens (laptop, tablet across): video/bars left, sidebar next to it, 6-button rail on the right edge. */
 @media (min-width: 1000px) and (orientation: landscape) {
     .editor-main.studio {
-        flex: 1 1 auto;
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-y: auto;
         /* --panel-width: set by dragging the line at the left of the panel */
         --side-width: var(--panel-width, clamp(300px, 30vw, 440px));
         --rail-width: 64px;
@@ -6588,6 +6595,17 @@ span.analysis-player {
 @media (min-width: 1000px) and (orientation: landscape) {
     #studioTabContent .editor {
         padding-right: 0;
+        overflow: hidden;
+        container-type: size; /* cqw and cqh: the visible room of the Studio */
+    }
+
+    /* Pinned sidebar, its resizer and the rail stay in place while the Studio scrolls */
+    .editor-main.studio:not(.panel-unpinned) > :is(.analysis-panel, .analysis-panel-resizer),
+    .editor-main.studio > .analysis-openers {
+        position: sticky;
+        top: 0;
+        align-self: start;
+        height: 100cqh;
     }
 
     .editor-main.studio > .analysis-openers {
@@ -7816,9 +7834,14 @@ span.analysis-player {
 }
 
 @media (min-width: 1000px) and (orientation: landscape) {
-    /* Wide fullscreen: the video fills its row */
+    /* Wide fullscreen: the video fills its row; pinned sidebar stays in place when it scrolls */
     .editor-main.studio:fullscreen .editor-stage-area {
         height: auto;
+    }
+
+    .editor-main.studio:fullscreen:not(.panel-unpinned) > :is(.analysis-panel, .analysis-panel-resizer),
+    .editor-main.studio:fullscreen > .analysis-openers {
+        height: calc(100dvh - 16px);
     }
 }
 
