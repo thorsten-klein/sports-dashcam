@@ -1051,7 +1051,10 @@ class AnalysisUI {
         const tab = this.shownTab();
         const extended = this.listFilterMode === 'extended';
         const drawings = tab === 'all' || tab === 'drawing' ? this.editor.shownDrawings() : [];
+        // Tags made live (a full video): in "All", like their marks on the timeline
+        const tags = tab === 'all' ? this.editor.videoTags().sort((a, b) => a.time - b.time) : [];
         const key = JSON.stringify([
+            tags.map(({ tag, time }) => [tag.id, tag.label, time, this.editor.shownAt(time)]),
             player.duration, this.eventsKey(), this.selected, this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho,
             board.drawings.length, drawings.map(f => [f, board.visible(f.time).length, this.editor.shownStart(f), this.editor.atDrawing(f)])
         ]);
@@ -1085,6 +1088,7 @@ class AnalysisUI {
                 }, lineup => this.substitutionItem(lineup)));
             }
         }
+        if (tags.length) rows.push(this.drawingsTitle('Tags'), ...tags.map(t => this.tagItem(t)));
         if (tab === 'all') rows.push(this.drawingsTitle());
         if (tab === 'all' || tab === 'drawing') {
             rows.push(...drawings.map(f => this.drawingItem(f)));
@@ -1159,6 +1163,32 @@ class AnalysisUI {
             } }
         ]);
         item.dataset.time = String(drawing.time);
+        return item;
+    }
+
+    /** A row for a tag made live, in its color. A click goes to its start, like its mark. */
+    tagItem({ tag, time }) {
+        const { editor } = this;
+        const label = tag.label || 'A';
+        const start = Math.max(0, time - (tag.preTagDuration ?? editor.app.settings.preTagDuration));
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'analysis-result analysis-tag-item';
+        row.style.setProperty('--type-color', SportsDashcamApp.TAG_COLORS[label]);
+        row.title = 'Go to its start';
+        const head = document.createElement('span');
+        head.className = 'analysis-result-head';
+        const timeEl = document.createElement('span');
+        timeEl.className = 'analysis-list-time';
+        timeEl.textContent = EditorUI.clock(editor.shownAt(time));
+        const titleEl = document.createElement('span');
+        titleEl.className = 'analysis-list-title';
+        titleEl.textContent = `Tag ${label}`;
+        head.append(timeEl, titleEl);
+        row.append(head);
+        row.addEventListener('click', () => editor.seek(start));
+        const item = this.withMenu(row, [{ icon: 'skip_previous', text: 'Go to its start', run: () => editor.seek(start) }]);
+        item.dataset.time = String(time);
         return item;
     }
 
@@ -2346,10 +2376,10 @@ class AnalysisUI {
         ];
     }
 
-    drawingsTitle() {
+    drawingsTitle(text = 'Drawings') {
         const title = document.createElement('h3');
         title.className = 'analysis-setup-title';
-        title.textContent = 'Drawings';
+        title.textContent = text;
         return title;
     }
 
