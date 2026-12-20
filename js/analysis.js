@@ -310,7 +310,7 @@ class Analysis {
      * The collections of scenes: your own, then one for each player (its id
      * is the player's "teamId:number"; not the deleted ones): [{ id, name, events }].
      * name of a player's: the one you gave it, else the player. events: the ids of
-     * the events and phases.
+     * the events and phases, and of tags ("tag:" id: the Studio knows if they still exist).
      */
     allCollections() {
         const players = this.teams.flatMap(team => team.players.map(p => `${team.id}:${p.number}`));
@@ -318,9 +318,12 @@ class Analysis {
             ...this.collections.filter(c => !Analysis.ofPlayer(c.id)),
             ...players.map(id => this.collections.find(c => c.id === id) || { id, name: '', events: [] }).filter(c => !c.hidden)
         ].map(({ id, name, events }) => ({
-            id, name: name || this.playerLabel(id, this.teams.length > 1), events: events.filter(e => this.event(e))
+            id, name: name || this.playerLabel(id, this.teams.length > 1), events: events.filter(e => this.event(e) || Analysis.isTag(e))
         }));
     }
+
+    /** Is it the id of a tag in a collection? */
+    static isTag(id) { return id.startsWith('tag:'); }
 
     /** Is it the collection of a player? */
     static ofPlayer(id) { return id.includes(':'); }

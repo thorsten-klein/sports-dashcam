@@ -1708,7 +1708,7 @@ test.describe('Editor: tag markers on a full video', () => {
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(2, 0);
         // The same in its menu
         await rows.last().locator('xpath=..').locator('.analysis-list-menu').click();
-        await page.locator('.context-menu-item', { hasText: 'Go to its start' }).click();
+        await page.locator('.context-menu-item', { hasText: 'Go to start' }).click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(5, 0);
     });
 
