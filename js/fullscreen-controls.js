@@ -32,10 +32,10 @@ class FullscreenControls {
         this.bar.className = 'fsc-bar';
         this.bar.innerHTML = `
             <div class="fsc-track">
+                <div class="fsc-tag-moment hidden"><span class="fsc-tag-moment-label"></span></div>
                 <div class="player-tag-markers hidden" id="playerTagMarkers"></div>
                 <input class="fsc-progress" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position">
             </div>
-            <div class="fsc-tag-moment hidden"><span class="fsc-tag-moment-label"></span></div>
             <div class="fsc-left">
                 <button class="fsc-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
                 <span class="fsc-time"></span>

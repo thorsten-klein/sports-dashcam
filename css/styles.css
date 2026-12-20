@@ -4391,6 +4391,16 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     display: none;
 }
 
+/* Video player: above the tag dots (they are above the progress: 24 px and 6 px apart) */
+.fsc-track > .fsc-tag-moment {
+    position: absolute;
+    right: 8px;
+    bottom: calc(100% + 34px);
+    left: 8px;
+    margin: 0;
+    pointer-events: none;
+}
+
 .fsc-tag-moment-label {
     position: absolute;
     top: 0;
