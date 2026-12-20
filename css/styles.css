@@ -7536,8 +7536,8 @@ span.analysis-player {
 
 /* Adjust: the picture, a bar with two handles, and the fine steps */
 #analysisAdjustDialog .dialog {
-    width: 90vw;
-    max-width: 90vw;
+    width: 95vw;
+    max-width: 95vw;
 }
 
 .analysis-adjust-picture {
@@ -7699,7 +7699,7 @@ span.analysis-player {
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 10px 12px;
+    gap: 10px;
     margin-bottom: 10px;
 }
 
@@ -7711,9 +7711,14 @@ span.analysis-player {
     gap: 6px;
 }
 
-/* Box around each of Begin, Time and End */
+/* Box around each of Begin, Time and End; label sits above the controls inside the box */
 .analysis-adjust-rows > .analysis-adjust-row {
-    padding: 8px 10px;
+    display: grid;
+    grid-template-columns: repeat(6, auto);
+    align-items: center;
+    justify-items: center;
+    gap: 5px;
+    padding: 6px 8px 8px;
     border: 1px solid var(--outline-solid);
     border-radius: var(--border-radius-sm);
     background: rgba(255, 255, 255, 0.03);
@@ -7723,14 +7728,42 @@ span.analysis-player {
     border-color: rgba(250, 204, 21, 0.45);
 }
 
+.analysis-adjust-rows > .analysis-adjust-row .analysis-tool {
+    min-width: 34px;
+    height: 32px;
+    padding: 0 6px;
+    font-size: 13px;
+}
+
+.analysis-adjust-rows > .analysis-adjust-row .analysis-tool .material-icons {
+    font-size: 19px;
+}
+
 .analysis-adjust-name {
     width: 44px;
 }
 
+.analysis-adjust-rows > .analysis-adjust-row > .analysis-adjust-name {
+    grid-column: 1 / -1;
+    width: auto;
+    color: var(--on-surface-variant);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
 .analysis-adjust-row output {
-    min-width: 70px;
+    min-width: 62px;
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
     text-align: center;
+}
+
+@media (pointer: coarse) {
+    .analysis-adjust-rows > .analysis-adjust-row .analysis-tool {
+        min-width: 36px;
+        height: 38px;
+    }
 }
 
 .analysis-adjust-hint {
@@ -7740,11 +7773,13 @@ span.analysis-player {
 /* Phone: "Begin" and "Reset" in one line, the steps below */
 @media (max-width: 520px) {
     .analysis-adjust-rows > .analysis-adjust-row {
+        display: flex;
         flex: 1 1 100%;
     }
 
-    .analysis-adjust-name {
+    .analysis-adjust-rows > .analysis-adjust-row > .analysis-adjust-name {
         flex: 1 0 calc(100% - 90px);
+        text-align: left;
     }
 
     .analysis-adjust-row [data-step],

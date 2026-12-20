@@ -61,6 +61,16 @@ test.describe('QuickEdit: move or delete a tag', () => {
         await expect(page.locator('[data-side="begin"]')).toBeVisible();
         await expect(page.locator('[data-side="mark"]')).toBeVisible();
         await expect(page.locator('[data-side="end"]')).toBeVisible();
+        // On a landscape tablet (1024px wide), Begin, Time and End fit in one line with labels above controls
+        await page.setViewportSize({ width: 1024, height: 768 });
+        const boxes = await page.locator('.analysis-adjust-rows > .analysis-adjust-row').evaluateAll(els => els.map(el => ({
+            y: el.getBoundingClientRect().y,
+            nameBottom: el.querySelector('.analysis-adjust-name').getBoundingClientRect().bottom,
+            outTop: el.querySelector('output').getBoundingClientRect().top
+        })));
+        expect(Math.max(...boxes.map(b => b.y)) - Math.min(...boxes.map(b => b.y))).toBeLessThan(2);
+        for (const b of boxes) expect(b.nameBottom).toBeLessThanOrEqual(b.outTop + 1);
+        await page.setViewportSize({ width: 1280, height: 720 });
         await expect(page.locator('#analysisAdjustFrom')).toHaveText('0:00.00');
         await expect(page.locator('#analysisAdjustTo')).toHaveText('0:10.00');
         await expect(page.locator('[data-side="begin"] output')).toHaveText(/0:02/);
