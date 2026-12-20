@@ -207,6 +207,12 @@ class TagUI {
         Utils.renderItemIntoDateList(this.tagsList, tagDate, this.createTagItem(tag));
     }
 
+    /** Re-render an existing tag card in place (e.g. after adjusting its clip). */
+    refreshTag(tag) {
+        const existing = document.getElementById(`tag-${tag.id}`);
+        if (existing) existing.replaceWith(this.createTagItem(tag));
+    }
+
     createTagItem(tag) {
         const item = document.createElement('div');
         item.className = 'tag-item';

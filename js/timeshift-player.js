@@ -845,10 +845,20 @@ class TimeshiftPlayer {
             },
             media: () => (this.kind === 'mjpeg' ? this.frame : this.video),
             seek,
-            saveTag: (t, change) => {
-                this.app.tagManager.adjustTag(t.id, change);
+            saveTag: async (t, change) => {
+                const saved = this.app.tagManager.adjustTag(t.id, change);
                 this.markersEl.dataset.key = ''; // drawn again at its new place
                 this.render();
+                if (change.begin !== undefined) {
+                    const recorder = this.app.videoRecorders.get(this.cameraId);
+                    if (recorder) {
+                        const result = await recorder.createClipFromCache(0, saved.clipId, from + change.begin * 1000, from + change.end * 1000);
+                        if (result.success) {
+                            const { duration, frameCount, thumbnail } = result;
+                            this.app.tagUI.refreshTag(this.app.tagManager.updateTag(saved.id, { duration, frameCount, thumbnail }));
+                        }
+                    }
+                }
             },
             deleteTag: async (t) => {
                 await this.app.tagUI.removeTag(t.id);

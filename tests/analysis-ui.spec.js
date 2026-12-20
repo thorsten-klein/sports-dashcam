@@ -2804,7 +2804,7 @@ test.describe('Studio', () => {
             await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         };
         await open();
-        await expect(page.locator('#analysisAdjustHint')).toHaveText('The scene moves along with the time of the event.');
+        await expect(page.locator('#analysisAdjustHint')).toHaveText('Drag Begin, Time or End independently.');
         await expect(page.locator('.analysis-adjust-rows .analysis-adjust-name')).toHaveText(['Begin', 'Time', 'End']);
         await expect(page.locator('#analysisAdjustEventRow')).toBeHidden();
         await page.locator('#analysisAdjustBegin').fill('18');
@@ -2814,26 +2814,29 @@ test.describe('Studio', () => {
         // Kept after a reload
         const saved = await page.evaluate(() => Analysis.load('fv_m').events.find(e => e.typeId === 'goal'));
         expect([saved.pre, saved.post]).toEqual([2, 1]);
-        // The begin does not go past the mark
+        // Begin cannot go past Time, End cannot go before Time, Time stays between Begin and End
         await open();
         await page.locator('#analysisAdjustBegin').fill('23');
         const value = (side) => page.locator(`#analysisAdjustDialog [data-side="${side}"] output`);
         const reset = (side) => page.locator(`#analysisAdjustDialog [data-side="${side}"] [data-reset]`);
         await expect(value('begin')).toHaveText('0:20.00');
-        await page.locator('#analysisAdjustEnd').fill('22');
-        // Reset: as far from the mark as before
+        await page.locator('#analysisAdjustEnd').fill('19');
+        await expect(value('end')).toHaveText('0:20.00');
+        // Reset restores each side independently
         await reset('begin').click();
         await reset('end').click();
         await expect(value('begin')).toHaveText('0:18.00');
         await expect(value('end')).toHaveText('0:21.00');
-        // Its time: the scene moves along; one undo
+        // Moving Time only changes Time (clamped to [Begin, End]); Begin and End do not move
         await page.locator('#analysisAdjustMark').fill('24');
-        await expect(value('begin')).toHaveText('0:22.00');
+        await expect(value('mark')).toHaveText('0:21.00');
+        await expect(value('begin')).toHaveText('0:18.00');
+        await expect(value('end')).toHaveText('0:21.00');
         await reset('mark').click();
         await expect(value('mark')).toHaveText('0:20.00');
-        await page.locator('#analysisAdjustMark').fill('24');
+        await page.locator('#analysisAdjustMark').fill('19');
         await page.locator('#analysisAdjustSave').click();
-        expect((await scenes(page))[2]).toEqual([22, 24, 25]);
+        expect((await scenes(page))[2]).toEqual([18, 19, 21]);
         await page.keyboard.press('Control+z');
         expect((await scenes(page))[2]).toEqual([18, 20, 21]);
     });

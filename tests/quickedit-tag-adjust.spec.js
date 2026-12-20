@@ -26,6 +26,7 @@ async function openFullVideo(page) {
         await app.cacheManager.storeClip('fullvideo_cam1_q', 'cam1', list,
             { type: 'mjpeg-full-video', frameCount: 20, duration: 10, startTime: start, endTime: start + 10000 });
         const b = app.tagManager.addTag('cam1', 'Cam', { filename: 'b', clipId: 'cb', label: 'B', preTagDuration: 2, postTagDuration: 2, tagTimestamp: start + 4000 });
+        app.tagUI.renderTag(b);
         const c2 = app.tagManager.addTag('cam1', 'Cam', { filename: 'c', clipId: 'cc', label: 'C', tagTimestamp: start + 8000 });
         await app.editorUI.open({ clipId: 'fullvideo_cam1_q', filename: 'Full', cameraName: 'Cam', timestamp: start });
         return { b: b.id, c: c2.id, start };
@@ -76,28 +77,46 @@ test.describe('QuickEdit: move or delete a tag', () => {
         await expect(page.locator('[data-side="begin"] output')).toHaveText(/0:02/);
         await expect(page.locator('[data-side="mark"] output')).toHaveText(/0:04/);
         await expect(page.locator('[data-side="end"] output')).toHaveText(/0:06/);
-        // 1 s later, saved: the scene moves along with the moment
+        // Moving Time only moves Time (between Begin and End); Begin and End stay fixed
         await page.locator('[data-side="mark"] [data-step="1"]').click();
+        await expect(page.locator('[data-side="begin"] output')).toHaveText(/0:02/);
+        await expect(page.locator('[data-side="mark"] output')).toHaveText(/0:05/);
+        await expect(page.locator('[data-side="end"] output')).toHaveText(/0:06/);
         await page.locator('#analysisAdjustSave').click();
         const moved = await page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id), info.b);
         expect(moved.tagTimestamp).toBe(info.start + 5000);
-        expect(moved.preTagDuration).toBe(2);
-        expect(moved.postTagDuration).toBe(2);
+        expect(moved.preTagDuration).toBe(3);
+        expect(moved.postTagDuration).toBe(1);
+        // Stored clip cb is [2s, 6s] (8 frames at 2 fps, 4.0 s) and its tag card is refreshed
+        await expect.poll(() => page.evaluate(async () => {
+            const clip = await window.sportsDashcamApp.cacheManager.getClip('cb');
+            return clip ? [clip.data.length, clip.metadata.duration] : null;
+        })).toEqual([8, 4]);
+        await expect(page.locator(`#tag-${info.b}`)).toContainText('4.0s (8 frames)');
         await expect(page.locator(`#editorMarkers [data-tag-id="${info.b}"]`)).toHaveAttribute('style', /left: 50%/);
 
-        // Long press on a tag circle in QuickEdit also opens its Adjust modal
+        // Long press on a tag circle in QuickEdit also opens its Adjust modal; Begin and End move independently
         await page.locator(`#editorMarkers [data-tag-id="${info.b}"]`).dispatchEvent('contextmenu');
         await expect(page.locator('#analysisAdjustDialog')).toHaveClass(/active/);
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
         await page.locator('[data-side="begin"] [data-step="-1"]').click();
         await page.locator('[data-side="end"] [data-step="1"]').click();
+        await expect(page.locator('[data-side="begin"] output')).toHaveText(/0:01/);
+        await expect(page.locator('[data-side="mark"] output')).toHaveText(/0:05/);
+        await expect(page.locator('[data-side="end"] output')).toHaveText(/0:07/);
         await page.locator('#analysisAdjustSave').click();
         const resized = await page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id), info.b);
         expect(resized.tagTimestamp).toBe(info.start + 5000);
-        expect(resized.preTagDuration).toBe(3);
-        expect(resized.postTagDuration).toBe(3);
+        expect(resized.preTagDuration).toBe(4);
+        expect(resized.postTagDuration).toBe(2);
+        // Stored clip cb is re-cut to [1s, 7s] (12 frames at 2 fps, 6.0 s)
+        await expect.poll(() => page.evaluate(async () => {
+            const clip = await window.sportsDashcamApp.cacheManager.getClip('cb');
+            return clip ? [clip.data.length, clip.metadata.duration] : null;
+        })).toEqual([12, 6]);
+        await expect(page.locator(`#tag-${info.b}`)).toContainText('6.0s (12 frames)');
         await page.locator(`#editorMarkers [data-tag-id="${info.b}"]`).click();
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(2, 0);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(1, 0);
         // QuickEdit shows the selected tag's time above its circle
         const moment = page.locator('#editorMarkerMoment');
         await expect(moment).toBeVisible();
@@ -286,8 +305,10 @@ test.describe('QuickEdit: move or delete a tag', () => {
             }), t);
             return pixelAt('#editorImage');
         };
+        const rgb1 = await waitImage(1);
         const rgb3 = await waitImage(3);
         const rgb4 = await waitImage(4);
+        const rgb7 = await waitImage(7);
         const rgb8 = await waitImage(8);
         expect(closeRgb(rgb3, rgb8)).toBe(false);
         expect(closeRgb(rgb4, rgb8)).toBe(false);
@@ -303,13 +324,22 @@ test.describe('QuickEdit: move or delete a tag', () => {
         await expect.poll(async () => closeRgb(await pixelAt('#analysisAdjustPicture'), rgb3), { timeout: 3000 }).toBe(true);
         await page.locator('#analysisAdjustCancel').click();
 
-        // 2. Select Tag B (moment at 4s, begin at 2s), move cursor to 8s, open Adjust -> picture must show frame 4s
+        // 2. Select Tag B (moment at 4s, begin at 2s, end at 6s), move cursor to 8s, open Adjust -> picture shows frame 4s;
+        //    clicking Begin/End/Time buttons or box labels previews that side's exact frame
         await page.locator(`#editorMarkers [data-tag-id="${info.b}"]`).click();
         await waitImage(8);
         await page.locator('#quickAdjust').click();
         await expect(page.locator('#analysisAdjustDialog')).toHaveClass(/active/);
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
         await expect.poll(async () => closeRgb(await pixelAt('#analysisAdjustPicture'), rgb4), { timeout: 3000 }).toBe(true);
+        await page.locator('[data-side="begin"] [data-step="-1"]').click();
+        await expect.poll(async () => closeRgb(await pixelAt('#analysisAdjustPicture'), rgb1), { timeout: 3000 }).toBe(true);
+        await page.locator('[data-side="end"] [data-step="1"]').click();
+        await expect.poll(async () => closeRgb(await pixelAt('#analysisAdjustPicture'), rgb7), { timeout: 3000 }).toBe(true);
+        await page.locator('[data-side="mark"] .analysis-adjust-name').click();
+        await expect.poll(async () => closeRgb(await pixelAt('#analysisAdjustPicture'), rgb4), { timeout: 3000 }).toBe(true);
+        await page.locator('[data-side="begin"] output').click();
+        await expect.poll(async () => closeRgb(await pixelAt('#analysisAdjustPicture'), rgb1), { timeout: 3000 }).toBe(true);
         await page.locator('#analysisAdjustCancel').click();
     });
 });

@@ -680,34 +680,61 @@ class SportsDashcamApp {
      * MJPEG, WebM and MP4 / MOV are cut at once. Other videos (like
      * fragmented MP4) are recorded again, which takes as long as the scene.
      */
-    async tagFullVideoScene(source, clip, label, { time, details } = {}) {
+    /** Cut [from, to] (s) out of a full-video clip (MJPEG, WebM, MP4). Returns { data, metadata, start, isMjpeg } or null. */
+    async cutSceneClip(clip, from, to, label) {
         const isMjpeg = clip.metadata.type === 'mjpeg-full-video';
+        if (isMjpeg) {
+            const frames = clip.data;
+            const fps = frames.length / clip.metadata.duration;
+            const first = Math.max(0, Math.floor(from * fps));
+            const last = Math.max(first + 1, Math.min(frames.length, Math.ceil(to * fps)));
+            const data = frames.slice(first, last);
+            const metadata = {
+                type: 'mjpeg-sequence',
+                frameCount: data.length,
+                duration: data.length / fps,
+                thumbnail: await this.tagUI.generateThumbnailFromFrame(data[0])
+            };
+            return { data, metadata, start: first / fps, isMjpeg };
+        }
+        const cut = String(clip.data.type).includes('webm')
+            ? await WebmJoin.cut(clip.data, from, to)
+            : await this.cutOrRecordScene(clip.data, from, to, label);
+        if (!cut) return null;
+        const metadata = {
+            type: 'video',
+            mimeType: cut.blob.type,
+            duration: cut.duration,
+            thumbnail: await Utils.thumbnailFromVideoBlob(cut.blob)
+        };
+        return { data: cut.blob, metadata, start: cut.start, isMjpeg };
+    }
+
+    /** Re-cut a tag's stored clip to [begin, end] (s) from its full-video clip. */
+    async recutTagClip(tag, sourceClip, begin, end) {
+        const result = await this.cutSceneClip(sourceClip, begin, end, tag.label);
+        if (!result) return;
+        const { data, metadata, isMjpeg } = result;
+        await this.cacheManager.storeClip(tag.clipId, sourceClip.cameraId, data, metadata);
+        const updated = this.tagManager.updateTag(tag.id, {
+            duration: Math.round(metadata.duration * 10) / 10,
+            size: isMjpeg ? data.reduce((sum, frame) => sum + frame.size, 0) : data.size,
+            isMjpeg,
+            frameCount: metadata.frameCount || 0,
+            thumbnail: metadata.thumbnail
+        });
+        this.tagUI.refreshTag(updated);
+    }
+
+    async tagFullVideoScene(source, clip, label, { time, details } = {}) {
         const controls = this.playerControls; // the cut can take a while: is it still open after?
         if (time === undefined) time = controls.player.time;
         const pre = this.settings.preTagDuration || 10;
         const post = this.settings.postTagDuration || 2;
-
-        let data, metadata, start, thumbnail;
-        if (isMjpeg) {
-            const frames = clip.data;
-            const fps = frames.length / clip.metadata.duration;
-            const first = Math.max(0, Math.floor((time - pre) * fps));
-            const last = Math.min(frames.length, Math.ceil((time + post) * fps));
-            data = frames.slice(first, last);
-            start = first / fps;
-            metadata = { type: 'mjpeg-sequence', frameCount: data.length, duration: data.length / fps };
-            thumbnail = await this.tagUI.generateThumbnailFromFrame(data[0]);
-        } else {
-            const cut = String(clip.data.type).includes('webm')
-                ? await WebmJoin.cut(clip.data, Math.max(0, time - pre), time + post)
-                : await this.cutOrRecordScene(clip.data, Math.max(0, time - pre), time + post, label);
-            if (!cut) return null;
-            data = cut.blob;
-            start = cut.start;
-            metadata = { type: 'video', mimeType: data.type, duration: cut.duration };
-            thumbnail = await Utils.thumbnailFromVideoBlob(data);
-        }
-        metadata.thumbnail = thumbnail;
+        const cut = await this.cutSceneClip(clip, Math.max(0, time - pre), time + post, label);
+        if (!cut) return null;
+        const { data, metadata, start, isMjpeg } = cut;
+        const { thumbnail } = metadata;
 
         // Real time of the scene: start of the full video + position
         const sceneStart = new Date(new Date(source.timestamp).getTime() + start * 1000);
@@ -951,7 +978,7 @@ class SportsDashcamApp {
                 player.seek(Math.max(0, time - (tag.preTagDuration ?? this.settings.preTagDuration)));
                 this.playerControls?.showTagMoment({ label, time }); // below the bar: before or after it
             });
-            ContextMenu.attach(mark, () => this.adjustPlayerTag({ tag, time }, () => this.renderPlayerTagMarkers(clip, duration)));
+            ContextMenu.attach(mark, () => this.adjustPlayerTag({ tag, time }, () => this.renderPlayerTagMarkers(clip, duration), clip));
             holder.appendChild(mark);
         });
     }
@@ -960,7 +987,7 @@ class SportsDashcamApp {
      * Long press on a tag marker of the player: the Adjust dialog. Move the
      * tag, delete it, or set its event. `redraw`: the markers again.
      */
-    adjustPlayerTag(place, redraw) {
+    adjustPlayerTag(place, redraw, clip) {
         const controls = this.playerControls;
         const { player } = controls;
         player.pause();
@@ -976,8 +1003,9 @@ class SportsDashcamApp {
                 player.seek(t);
             },
             saveTag: (tag, change) => {
-                this.tagManager.adjustTag(tag.id, change);
+                const saved = this.tagManager.adjustTag(tag.id, change);
                 done();
+                if (change.begin !== undefined) this.recutTagClip(saved, clip, change.begin, change.end);
             },
             deleteTag: async (tag) => {
                 await this.tagUI.removeTag(tag.id);

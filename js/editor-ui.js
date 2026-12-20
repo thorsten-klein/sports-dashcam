@@ -1125,11 +1125,15 @@ class EditorUI {
         this.analysis.adjust.open({ tag: place });
     }
 
-    /** Save a tag from the Adjust dialog: { seconds, details } (see TagManager.adjustTag). */
-    saveTag(tag, change) {
+    /** Save a tag from the Adjust dialog: { seconds, pre, post, begin, end, details } (see TagManager.adjustTag). */
+    async saveTag(tag, change) {
         const saved = this.app.tagManager.adjustTag(tag.id, change);
         if (this.item?.id === tag.id) Object.assign(this.item, saved);
         this.updateControls();
+        if (change.begin !== undefined && this.videoStart !== null) {
+            const source = await this.app.cacheManager.getClip(this.item.clipId);
+            await this.app.recutTagClip(saved, source, change.begin, change.end);
+        }
     }
 
     /** Delete a tag with its clip. Its own clip is open here: nothing left to show. */

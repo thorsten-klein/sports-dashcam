@@ -212,6 +212,7 @@ class CacheManager {
         if (!this.db) return Promise.reject(new Error('Database not initialized'));
 
         await this._putSafely({ id: clipId, cameraId, data, metadata, timestamp: Date.now() });
+        await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').delete(CacheManager.framesOf(clipId)));
         await this.deleteIndex(clipId);
     }
 

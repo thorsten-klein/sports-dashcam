@@ -7750,6 +7750,7 @@ span.analysis-player {
     font-size: 12px;
     font-weight: 600;
     text-align: center;
+    cursor: pointer;
 }
 
 .analysis-adjust-row output {
@@ -7757,6 +7758,7 @@ span.analysis-player {
     font-size: 14px;
     font-variant-numeric: tabular-nums;
     text-align: center;
+    cursor: pointer;
 }
 
 @media (pointer: coarse) {
