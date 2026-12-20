@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Sports-Dashcam: a camera films a ball on the court</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16213f"/>
+      <stop offset="1" stop-color="#080c18"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#818cf8"/>
+    </linearGradient>
+    <linearGradient id="court" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1e40af"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e0f2fe" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#e0f2fe" stop-opacity="0.08"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#cbd5e1"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Tile -->
+  <rect x="6" y="6" width="244" height="244" rx="56" fill="url(#bg)"/>
+
+  <!-- The court, seen from its side: the halfway line goes away from us -->
+  <path d="M70 120 H186 L230 214 H26 Z" fill="url(#court)"/>
+  <g fill="none" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" opacity="0.9">
+    <path d="M70 120 H186 L230 214 H26 Z"/>
+    <line x1="128" y1="120" x2="128" y2="214"/>
+    <ellipse cx="128" cy="167" rx="22" ry="10"/>
+    <path d="M60.6 140 H82 L60 196 H34.4"/>
+    <path d="M195.4 140 H174 L196 196 H221.6"/>
+  </g>
+
+  <!-- What the camera sees -->
+  <path d="M147 97 L62 156 L138 188 Z" fill="url(#beam)"/>
+
+  <!-- The ball, with its shadow -->
+  <ellipse cx="100" cy="178" rx="16" ry="4.5" fill="#0b1a4a" opacity="0.6"/>
+  <g transform="translate(100 161) scale(1.2)">
+    <circle r="14" fill="url(#ball)"/>
+    <path d="M0 -6 l5.7 4.1 -2.2 6.7 h-7 l-2.2 -6.7 Z" fill="#1e293b"/>
+    <g stroke="#1e293b" stroke-width="1.6" stroke-linecap="round">
+      <line x1="0" y1="-6" x2="0" y2="-13"/>
+      <line x1="5.7" y1="-1.9" x2="12.5" y2="-4"/>
+      <line x1="3.5" y1="4.8" x2="7.5" y2="10.5"/>
+      <line x1="-3.5" y1="4.8" x2="-7.5" y2="10.5"/>
+      <line x1="-5.7" y1="-1.9" x2="-12.5" y2="-4"/>
+    </g>
+  </g>
+
+  <!-- The camera on the right, tilted down to the ball -->
+  <g transform="translate(212 40) scale(-1 1) rotate(28)">
+    <rect x="0" y="0" width="60" height="40" rx="10" fill="url(#brand)"/>
+    <path d="M58 12 L80 1 Q84 -1 84 4 V36 Q84 41 80 39 L58 28 Z" fill="url(#brand)"/>
+    <circle cx="16" cy="13" r="5" fill="#ef4444"/>
+  </g>
+</svg>
