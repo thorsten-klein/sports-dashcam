@@ -59,6 +59,7 @@ class SportsDashcamApp {
         this.settings = this.settingsController.load();
         DevLog.show(this.settings.errorLogOnScreen);
         Utils.showDialogsInFullscreen();
+        this.tagDetails = new TagDetails(); // long press on a tag button
         this.wakeLock = null;
         this.tagUI = new TagUI(this);
         this.fullVideoUI = new FullVideoUI(this);

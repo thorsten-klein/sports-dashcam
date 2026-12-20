@@ -5071,6 +5071,26 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: pointer;
 }
 
+/* The Labels bar: the tags made live, each its letter in its color */
+.analysis-label-mark {
+    position: absolute;
+    top: 50%;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid #0f172a;
+    border-radius: 50%;
+    background: var(--tag-color);
+    color: var(--tag-text, #ffffff);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+    z-index: 2;
+}
+
 /* A drawing in the Drawings bar: a circle where it starts, and a half
    transparent bar for its duration, so others can be seen below it.
    No z-index or opacity on the button itself: then all circles are above all bars. */
@@ -8067,4 +8087,49 @@ span.analysis-player {
     justify-content: space-between;
     gap: 12px;
     margin-bottom: 8px;
+}
+
+/* Long press on a tag button: details for the Studio */
+.tag-details-title {
+    padding-left: 10px;
+    border-left: 4px solid var(--tag-color);
+}
+
+.tag-details-hint {
+    margin: 0 0 12px;
+    color: var(--on-surface-variant);
+    font-size: 13px;
+}
+
+.tag-details-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.tag-details-chips {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.tag-details-label {
+    flex: 0 0 80px;
+    padding-top: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--on-surface-variant);
+}
+
+#tagDetailsBody .analysis-jump-chip {
+    border-left: 4px solid var(--type-color);
+}
+
+#tagDetailsBody .analysis-jump-chip.active {
+    background: var(--type-color);
+    border-color: var(--type-color);
+    color: #0b1120;
 }

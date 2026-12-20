@@ -18,6 +18,7 @@
  *   in `groupId`). Only if set: name (shown instead of the type), and for
  *   moments pre / post (seconds of the scene before and after).
  * Lineups: { teamId, time, players }: who is on the court from `time` on.
+ * imported: ids of the live tags whose details are events now (see addTagged).
  * Times are in seconds of the video.
  */
 class Analysis {
@@ -196,6 +197,7 @@ class Analysis {
         // Only what was filled, created or changed: see allCollections(). hidden: one of a player that was deleted
         this.collections = (data.collections || []).map(c => ({ id: String(c.id), name: String(c.name || ''), events: (c.events || []).map(String), ...(c.hidden && { hidden: true }) }));
         this.filter = data.filter && data.filter.items ? data.filter : Analysis.emptyFilter();
+        this.imported = (data.imported || []).map(String);
         this.sort();
     }
 
@@ -257,6 +259,23 @@ class Analysis {
     addEvent(typeId, teamId, time) {
         const groupId = this.type(typeId).groupId;
         return this.insert({ id: Analysis.newId('ev'), typeId, teamId: teamId || null, time: Math.max(0, time), players: [], note: '' }, groupId);
+    }
+
+    /**
+     * The details of a live tag (long press) at `time`: its phase and its
+     * event, with the team. The players go to the event, else to the phase.
+     * Types this video does not have are left out. Returns the new events.
+     */
+    addTagged({ typeId = null, phaseId = null, teamId = null, players = [] }, time) {
+        const team = this.team(teamId) ? teamId : null;
+        const made = [];
+        const phase = this.type(phaseId);
+        if (phase && this.group(phase.groupId).kind === 'phase') made.push(this.addEvent(phase.id, team, time));
+        const type = this.type(typeId);
+        if (type && this.group(type.groupId).kind === 'moment') made.push(this.addEvent(type.id, team, time));
+        const last = made[made.length - 1];
+        if (last) last.players = players.map(String).filter(p => this.team(p.split(':')[0]));
+        return made;
     }
 
     /** End the phase of a bar at `time`. */
@@ -740,7 +759,8 @@ class Analysis {
             events: this.events,
             lineups: this.lineups,
             collections: this.collections,
-            filter: this.filter
+            filter: this.filter,
+            imported: this.imported
         };
     }
 

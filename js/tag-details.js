@@ -1,0 +1,138 @@
+/**
+ * TagDetails - after a long press on a tag button while recording: pick
+ * the event type, the phase, the team and players, all optional. The
+ * Studio makes events of them when it opens the video (Analysis.addTagged).
+ *
+ * The choices come from the Studio's setup for the next video (bars, event
+ * types, teams) and its saved players.
+ */
+class TagDetails {
+    constructor() {
+        this.dialog = document.getElementById('tagDetailsDialog');
+        this.title = document.getElementById('tagDetailsTitle');
+        this.body = document.getElementById('tagDetailsBody');
+        this.resolve = null;
+        document.getElementById('tagDetailsOk').addEventListener('click', () => this.finish(true));
+        document.getElementById('tagDetailsCancel').addEventListener('click', () => this.finish(false));
+        document.getElementById('tagDetailsClose').addEventListener('click', () => this.finish(false));
+        this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.finish(false); });
+        this.dialog.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') this.finish(false);
+            if (e.key === 'Enter' && !e.target.closest('button')) this.finish(true);
+        });
+    }
+
+    get isOpen() {
+        return this.dialog.classList.contains('active');
+    }
+
+    /**
+     * Open it for tag `label`. Resolves with { typeId, phaseId, teamId,
+     * players } (each may be empty) on "Tag", or null on Cancel.
+     */
+    open(label) {
+        if (this.resolve) this.finish(false);
+        this.setup = new Analysis({}); // the setup and players of the next video
+        this.picked = { typeId: null, phaseId: null, teamId: null, players: new Set() };
+        this.shownTeam = this.setup.teams[0]?.id || null;
+        this.title.textContent = `Tag ${label}: details`;
+        SportsDashcamApp.paintTag(this.title, label);
+        this.render();
+        this.dialog.classList.add('active');
+        document.getElementById('tagDetailsOk').focus({ preventScroll: true });
+        return new Promise(resolve => { this.resolve = resolve; });
+    }
+
+    finish(ok) {
+        if (!this.resolve) return;
+        const resolve = this.resolve;
+        this.resolve = null;
+        this.dialog.classList.remove('active');
+        const { typeId, phaseId, teamId, players } = this.picked;
+        resolve(ok ? { typeId, phaseId, teamId, players: [...players] } : null);
+    }
+
+    render() {
+        const a = this.setup;
+        const kinds = (kind) => a.types.filter(t => a.group(t.groupId)?.kind === kind);
+        const rows = [
+            this.row('Event', kinds('moment').map(t => this.chip(t.name, t.color, this.picked.typeId === t.id, () => this.pick('typeId', t.id), { type: t.id }))),
+            this.row('Phase', kinds('phase').map(t => this.chip(t.name, t.color, this.picked.phaseId === t.id, () => this.pick('phaseId', t.id), { phase: t.id }))),
+            this.row('Team', a.teams.map(t => this.chip(t.name, t.color, this.picked.teamId === t.id, () => {
+                this.shownTeam = t.id;
+                this.pick('teamId', t.id);
+            }, { team: t.id })))
+        ];
+        const team = a.team(this.shownTeam);
+        if (team) {
+            rows.push(this.row(`Players (${team.name})`, team.players.map(p => {
+                const key = `${team.id}:${p.number}`;
+                const chip = this.chip(p.name ? `${p.number} ${p.name}` : p.number, team.color, this.picked.players.has(key), () => this.togglePlayer(key, team.id), { player: key });
+                chip.classList.add('tag-details-player');
+                return chip;
+            })));
+        }
+        this.body.replaceChildren(...rows);
+    }
+
+    /** One choice of a kind, or none (tapped again). */
+    pick(field, id) {
+        this.picked[field] = this.picked[field] === id ? null : id;
+        this.render();
+    }
+
+    /** Players of one team only: a player of another team starts again. */
+    togglePlayer(key, teamId) {
+        const { players } = this.picked;
+        if (this.picked.teamId !== teamId) {
+            players.clear();
+            this.picked.teamId = teamId;
+        }
+        if (players.has(key)) players.delete(key);
+        else players.add(key);
+        this.render();
+    }
+
+    row(name, chips) {
+        const row = document.createElement('div');
+        row.className = 'tag-details-row';
+        const label = document.createElement('span');
+        label.className = 'tag-details-label';
+        label.textContent = name;
+        const box = document.createElement('div');
+        box.className = 'tag-details-chips';
+        box.append(...(chips.length ? chips : ['—']));
+        row.append(label, box);
+        return row;
+    }
+
+    chip(text, color, on, onClick, data) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'analysis-jump-chip';
+        button.textContent = text;
+        button.style.setProperty('--type-color', color);
+        button.classList.toggle('active', on);
+        button.setAttribute('aria-pressed', String(on));
+        Object.assign(button.dataset, data);
+        button.addEventListener('click', onClick);
+        return button;
+    }
+
+    /**
+     * Make `button` tag with details on a long press (or right click): the
+     * moment is when it was pressed. `tag(at, details)` tags; `moment()`
+     * gives the moment at the press (default: now).
+     */
+    static attach(app, button, label, tag, moment = () => Date.now()) {
+        let pressed = null;
+        button.addEventListener('pointerdown', () => { pressed = moment(); });
+        ContextMenu.attach(button, async () => {
+            if (app.tagDetails.isOpen) return; // Android: the hold and its own long press
+            const at = pressed ?? moment();
+            pressed = null;
+            const details = await app.tagDetails.open(label);
+            if (details) tag(at, details);
+        });
+    }
+}
