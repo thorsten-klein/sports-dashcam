@@ -4341,6 +4341,40 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     grid-column: 1 / -1;
 }
 
+/* After a jump to a tag: its moment under the progress bar, and how far the video is from it */
+.fsc-tag-moment {
+    position: relative;
+    grid-column: 1 / -1;
+    height: 22px;
+    margin: -4px 8px 0; /* like the progress: its thumb stays 8px from the ends */
+}
+
+.fsc-tag-moment.hidden {
+    display: none;
+}
+
+.fsc-tag-moment-label {
+    position: absolute;
+    top: 0;
+    max-width: 100%;
+    padding: 2px 8px;
+    border-left: 2px solid var(--tag-color);
+    border-radius: 0 4px 4px 0;
+    background: rgba(0, 0, 0, 0.6);
+    color: #ffffff;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* Near the right end: the label is left of the moment, its line on the right */
+.fsc-tag-moment-label.flip {
+    border-left: none;
+    border-right: 2px solid var(--tag-color);
+    border-radius: 4px 0 0 4px;
+    transform: translateX(-100%);
+}
+
 .fsc-track .player-tag-markers {
     position: absolute;
     right: 8px;
