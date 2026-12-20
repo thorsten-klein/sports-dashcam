@@ -305,6 +305,45 @@ test.describe('Fragmented MP4', () => {
         expect(texts[texts.length - 1]).toBe('Preparing the video 100%');
     });
 
+    test('QuickEdit and the Studio show how far an old MP4 is prepared', async ({ page }) => {
+        await build(page);
+        const result = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const cache = app.cacheManager;
+            const preparing = document.getElementById('editorPreparing');
+            const watch = async (open) => {
+                const seen = [];
+                const observer = new MutationObserver(() => {
+                    if (!preparing.classList.contains('hidden') && !seen.includes(preparing.textContent)) seen.push(preparing.textContent);
+                });
+                observer.observe(preparing, { subtree: true, childList: true, characterData: true, attributes: true });
+                await open();
+                observer.disconnect();
+                return { seen, hidden: preparing.classList.contains('hidden') };
+            };
+            const old = () => cache.storeClip('old_e', 'cam1', new Blob([window.__file], { type: 'video/mp4' }), { type: 'mp4' });
+            await old();
+            const quick = await watch(() => app.editorUI.open({ clipId: 'old_e', filename: 'old' }));
+            const tabQuick = app.activeTab;
+            await old();
+            const studio = await watch(() => app.editorUI.open({ clipId: 'old_e', filename: 'old' }, { tab: 'studio' }));
+            const tabStudio = app.activeTab;
+            // Not shown: opened in the background
+            await old();
+            app.switchTab('tags');
+            const hidden = await watch(() => app.editorUI.open({ clipId: 'old_e', filename: 'old' }, { show: false }));
+            return { quick, studio, tabQuick, tabStudio, hidden, tab: app.activeTab };
+        });
+        for (const { seen, hidden } of [result.quick, result.studio]) {
+            expect(seen.length).toBeGreaterThan(1);
+            expect(seen.every(t => /^Preparing the video \d+%$/.test(t))).toBe(true);
+            expect(seen[seen.length - 1]).toBe('Preparing the video 100%');
+            expect(hidden).toBe(true);
+        }
+        expect(result).toMatchObject({ tabQuick: 'editor', tabStudio: 'studio', tab: 'tags' });
+        expect(result.hidden.hidden).toBe(true);
+    });
+
     test('reading the boxes reads little of a big file', async ({ page }) => {
         const read = await page.evaluate(async () => {
             const { box, header, full, u32, tfdt, zeros } = window.__mp4;

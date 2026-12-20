@@ -72,6 +72,7 @@ class EditorUI {
         this.fullscreenBtn = document.getElementById('editorFullscreen');
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
         this.stage = document.getElementById('editorStage');
+        this.preparing = document.getElementById('editorPreparing');
         this.stageFullscreenBtn = document.getElementById('editorStageFullscreen');
         this.stageFullscreenBtn.addEventListener('click', () => this.toggleFullscreen(this.stage));
         // Player controls of the video fullscreen
@@ -255,7 +256,8 @@ class EditorUI {
     /** Open a tag or full video (the same object the video player gets) in the Editor or the Studio (`tab`). */
     async open(item, { show = true, tab = 'editor' } = {}) {
         this.close();
-        const clip = await this.app.cacheManager.getPlayableClip(item.clipId);
+        const clip = await this.app.cacheManager.getPlayableClip(item.clipId, (share) => this.showPreparing(share, show && tab));
+        this.preparing.classList.add('hidden');
         if (show) this.app.switchTab(tab);
         if (!clip) {
             this.saveItem(null);
@@ -293,6 +295,17 @@ class EditorUI {
         this.voices.load(item.clipId);
         this.analysis.load(item.clipId);
         this.updateControls();
+    }
+
+    /** An old MP4 gets its index before it opens: how far, in %, on the stage. `tab`: show that tab first. */
+    showPreparing(share, tab) {
+        if (this.preparing.classList.contains('hidden')) {
+            if (tab) this.app.switchTab(tab);
+            this.empty.classList.add('hidden');
+            this.main.classList.remove('hidden');
+            this.preparing.classList.remove('hidden');
+        }
+        this.preparing.lastElementChild.textContent = `Preparing the video ${Math.round(share * 100)}%`;
     }
 
     /** A player for this clip: MJPEG frames or a normal video. */

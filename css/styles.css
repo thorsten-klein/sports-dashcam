@@ -2934,6 +2934,26 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     to { transform: rotate(360deg); }
 }
 
+/* QuickEdit and Studio: an old MP4 gets its index before it opens */
+.editor-preparing {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: #000000;
+    color: #ffffff;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+.editor-preparing.hidden {
+    display: none;
+}
+
 /* Video player while it loads: an old MP4 shows how far its index is */
 .player-loading {
     display: flex;
