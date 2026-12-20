@@ -88,3 +88,34 @@ test('size not known: the shape stays as it is', async ({ page }) => {
     });
     expect(ratio).toBe('320 / 180');
 });
+
+test('Studio, more bars than room: all bars show, the page scrolls to them', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await page.goto('/');
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
+    await page.evaluate(async () => {
+        const app = window.sportsDashcamApp;
+        const c = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
+        const f = await new Promise(r => c.toBlob(r, 'image/jpeg'));
+        const start = Date.now() - 60000;
+        await app.cacheManager.storeClip('fv_bars', 'cam1', Array(20).fill(f), { type: 'mjpeg-full-video', frameCount: 20, duration: 10, startTime: start, endTime: start + 10000 });
+        app.tagManager.addTag('cam1', 'Cam', { filename: 'b', clipId: 'cb', label: 'B', preTagDuration: 2, tagTimestamp: start + 4000 }); // a Labels bar too
+        const video = app.fullVideoManager.addFullVideo('cam1', 'Cam', { sessionId: 'fv_bars', duration: 10, type: 'mjpeg-full-video', frameCount: 20 }, start);
+        await app.editorUI.open(app.fullVideoUI.playerItem(video), { tab: 'studio' });
+    });
+    const lanes = page.locator('#analysisLanes');
+    await expect(page.locator('#analysisLanes .analysis-lane')).toHaveCount(4);
+    const sizes = await page.evaluate(() => {
+        const lanes = document.getElementById('analysisLanes');
+        const host = document.getElementById('studioHost');
+        return { shown: lanes.clientHeight, needed: lanes.scrollHeight, scrolls: host.scrollHeight > host.clientHeight + 1, stage: document.getElementById('editorStage').getBoundingClientRect().height };
+    });
+    expect(sizes.shown).toBe(sizes.needed); // nothing cut off
+    expect(sizes.scrolls).toBe(true);
+    expect(sizes.stage).toBeGreaterThanOrEqual(160); // the video does not get smaller for them
+    // Scrolled down: the last bar is on the screen
+    await page.locator('#studioHost').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(page.locator('#analysisLanes .analysis-lane').last()).toBeInViewport();
+    await expect(lanes).toBeVisible();
+});

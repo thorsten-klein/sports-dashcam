@@ -6453,7 +6453,8 @@ span.analysis-player {
     .editor-main.studio > .editor-tools { grid-area: tools; }
     .editor-main.studio > .editor-stage-area { grid-area: stage; min-width: 0; }
     .editor-main.studio > .editor-timeline { grid-area: timeline; min-width: 0; }
-    .editor-main.studio > .analysis-lanes { grid-area: lanes; min-width: 0; overflow: hidden; }
+    /* All bars, also when they need more room than the screen: then the page scrolls */
+    .editor-main.studio > .analysis-lanes { grid-area: lanes; min-width: 0; min-height: max-content; overflow: hidden; }
     .editor-main.studio > .editor-controls { grid-area: controls; min-width: 0; }
 
     .editor-main.studio .editor-stage-area {
