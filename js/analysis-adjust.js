@@ -229,15 +229,16 @@ class AnalysisAdjust {
         document.getElementById('analysisAdjustLength').textContent = `Length: ${(this.end - this.begin).toFixed(1)} s.`;
     }
 
-    /** While it is open: copy the picture of the player once the sought frame is ready. */
+    /** While it is open: copy the picture of the player (or its instant scrub picture while dragging). */
     draw() {
         if (!this.isOpen) return;
-        const media = this.host.media();
-        const width = media.videoWidth || media.naturalWidth;
-        const height = media.videoHeight || media.naturalHeight;
+        const pic = this.player.overlay && !this.player.overlay.hidden ? this.player.overlay : null;
+        const media = pic || this.host.media();
+        const width = media.videoWidth || media.naturalWidth || media.width;
+        const height = media.videoHeight || media.naturalHeight || media.height;
         const time = this.player.time;
-        const ready = !media.seeking && media.complete !== false;
-        const frame = media.videoWidth ? media.currentTime : media.src;
+        const ready = Boolean(pic) || (!media.seeking && media.complete !== false);
+        const frame = pic ? `pic:${this.player.shownPicture}` : (media.videoWidth ? media.currentTime : media.src);
         if (width && height && ready && (this.player.playing || frame !== this.lastDrawn)) {
             this.lastDrawn = frame;
             const scale = Math.min(1, AnalysisAdjust.WIDTH / width);

@@ -147,6 +147,47 @@ test.describe('Scrubbing an MP4', () => {
         expect(result.capped).toBeLessThanOrEqual(result.max + 1);
     });
 
+    test('Adjust modal uses ScrubFrames pictures immediately while dragging a handle', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const ed = app.editorUI;
+            const { player } = ed;
+            await player.frames.ready;
+            const drawing = ed.board.addDrawing(1);
+            await ed.analysis.adjust.open({ drawing: drawing.time });
+            const pic = document.getElementById('analysisAdjustPicture');
+            const pixel = () => [...pic.getContext('2d').getImageData(pic.width >> 1, pic.height >> 1, 1, 1).data.slice(0, 3)];
+            await new Promise(r => setTimeout(r, 120));
+            const at1 = pixel();
+            // Dragging the handle to 3s shows the cached ScrubFrames picture right away, before video settles
+            const slider = document.getElementById('analysisAdjustMark');
+            slider.value = '3';
+            slider.dispatchEvent(new Event('input'));
+            await new Promise(r => setTimeout(r, 50));
+            const during = {
+                overlayShown: !player.overlay.hidden,
+                lastDrawn: ed.analysis.adjust.lastDrawn,
+                videoTime: document.getElementById('editorVideo').currentTime,
+                rgb: pixel()
+            };
+            // After settle, exact video frame replaces the preview picture
+            await new Promise(r => setTimeout(r, VideoEditorPlayer.SETTLE_MS + 200));
+            const after = {
+                overlayHidden: player.overlay.hidden,
+                lastDrawn: ed.analysis.adjust.lastDrawn,
+                videoTime: document.getElementById('editorVideo').currentTime
+            };
+            ed.analysis.adjust.cancel();
+            return { at1, during, after };
+        });
+        expect(result.during.overlayShown).toBe(true);
+        expect(String(result.during.lastDrawn)).toMatch(/^pic:/);
+        expect(result.during.videoTime).toBeCloseTo(1, 0); // video did not stall while dragging
+        expect(result.during.rgb).not.toEqual(result.at1); // Adjust canvas updated immediately!
+        expect(result.after.overlayHidden).toBe(true);
+        expect(result.after.videoTime).toBeCloseTo(3, 1);
+    });
+
     test('a new place while it seeks: one after the other; closed meanwhile: nothing more', async ({ page }) => {
         const result = await page.evaluate(async () => {
             const { player } = window.sportsDashcamApp.editorUI;
