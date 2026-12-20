@@ -1490,8 +1490,12 @@ class VideoEditorPlayer {
         this.url = URL.createObjectURL(blob);
         this.knownDuration = 0;
         this.onUpdate = onUpdate;
+        this.resumePlay = false;
         this.handlers = ['timeupdate', 'play', 'pause', 'seeked', 'loadedmetadata'].map(name => {
-            const fn = () => onUpdate(name === 'timeupdate');
+            const fn = () => {
+                if (name === 'pause' && this.resumePlay) return;
+                onUpdate(name === 'timeupdate');
+            };
             video.addEventListener(name, fn);
             return [name, fn];
         });
@@ -1507,9 +1511,15 @@ class VideoEditorPlayer {
             const { error } = video;
             console.warn(`The video could not play (${(blob.size / 1e6).toFixed(0)} MB):`, error?.code, error?.message);
         });
-        video.addEventListener('seeking', this.onSeeking = () => { this.seekStart = performance.now(); });
+        video.addEventListener('seeking', this.onSeeking = () => {
+            this.seekStart = performance.now();
+            this.frames?.pause();
+        });
         video.addEventListener('seeked', this.onSeeked = () => {
-            if (this.exact !== null && !video.seeking && this.pendingSeek == null) this.hidePicture(); // the real frame is there
+            if (!video.seeking && this.pendingSeek == null) {
+                if (this.exact !== null) this.hidePicture(); // the real frame is there
+                this.finishSeek();
+            }
             const ms = performance.now() - this.seekStart;
             if (ms > VideoEditorPlayer.SLOW_SEEK_MS) console.info(`Slow seek to ${video.currentTime.toFixed(1)} s: ${Math.round(ms)} ms`);
         });
@@ -1521,23 +1531,39 @@ class VideoEditorPlayer {
 
     get time() { return this.pendingSeek ?? this.previewTime ?? (this.video.currentTime || 0); }
     get duration() { return Number.isFinite(this.video.duration) ? this.video.duration : this.knownDuration; }
-    get playing() { return !this.video.paused; }
+    get playing() { return Boolean(this.resumePlay) || this.video.paused === false; }
     get atEnd() { return this.video.ended || (this.duration > 0 && this.time >= this.duration - 0.05); }
 
     play() {
         this.pendingSeek = null;
+        this.resumePlay = false;
         this.hidePicture();
         this.video.play().catch(() => {}); // not allowed, or closed while it starts
     }
     pause() {
+        const was = this.resumePlay;
         this.pendingSeek = null;
+        this.resumePlay = false;
         this.video.pause();
+        if (was) this.onUpdate();
     }
     seek(t) {
         clearTimeout(this.settle);
         this.pendingSeek = null;
         if (this.overlay && !this.overlay.hidden) this.exact = t; // the picture stays until the frame is there
+        // Seeks while playing are slow on a tablet: pause until the frame is there
+        if (this.playing) {
+            this.resumePlay = true;
+            this.video.pause();
+        }
+        this.frames?.pause();
         this.video.currentTime = t;
+        if (!this.video.seeking) this.finishSeek();
+    }
+
+    finishSeek() {
+        this.frames?.resume();
+        if (this.resumePlay) this.play();
     }
 
     /**

@@ -190,7 +190,7 @@ test.describe('Voice overlays', () => {
             rec.start();
             await new Promise(r => setTimeout(r, 2000));
             await new Promise(r => { rec.onstop = r; rec.stop(); });
-            const blob = await VoiceOverlays.seekable(new Blob(chunks, { type: rec.mimeType }));
+            const blob = await VoiceOverlays.seekable(new Blob(chunks, { type: rec.mimeType || chunks[0]?.type || 'audio/webm' }));
             await voices.cache.putVoice({ id: 'v2', clipId: 'fv_v', time: 4, duration: 2, freeze: false, blob });
             await voices.load('fv_v');
         });
@@ -234,7 +234,7 @@ test.describe('Voice overlays', () => {
             rec.start();
             await new Promise(r => setTimeout(r, 1000));
             await new Promise(r => { rec.onstop = r; rec.stop(); });
-            const blob = await VoiceOverlays.seekable(new Blob(chunks, { type: rec.mimeType }));
+            const blob = await VoiceOverlays.seekable(new Blob(chunks, { type: rec.mimeType || chunks[0]?.type || 'audio/webm' }));
             await voices.cache.putVoice({ id: 'v3', clipId: 'fv_v', time: 9, duration: 1, freeze: true, blob });
             await voices.load('fv_v');
         });

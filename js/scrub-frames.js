@@ -15,6 +15,7 @@ class ScrubFrames {
     static QUALITY = 0.7;
     static MAX = 1200;
     static BATCH = 10; // pictures per write
+    static YIELD_MS = 30; // ms between pictures: leaves the decoder free for playback and seeks
 
     /** `cache`: CacheManager; `clipId`: where the pictures are kept. */
     constructor(cache, clipId, blob) {
@@ -24,13 +25,32 @@ class ScrubFrames {
         this.times = []; // seconds with a picture, sorted
         this.pictures = new Map(); // seconds -> JPEG
         this.stopped = false;
+        this.paused = false;
+        this.wake = null;
         this.ready = this.load().then(() => this.make()).catch(error => {
             if (!this.stopped) console.info('No pictures for dragging:', error.message);
         });
     }
 
+    /** Pause while the video itself seeks: a second decoder slows seeks down. */
+    pause() {
+        this.paused = true;
+    }
+
+    resume() {
+        this.paused = false;
+        this.wake?.();
+        this.wake = null;
+    }
+
+    async wait() {
+        await new Promise(resolve => setTimeout(resolve, ScrubFrames.YIELD_MS));
+        while (this.paused) await new Promise(resolve => { this.wake = resolve; });
+    }
+
     stop() {
         this.stopped = true;
+        this.resume();
         if (this.maker) {
             this.maker.removeAttribute('src');
             this.maker.load();
@@ -109,6 +129,7 @@ class ScrubFrames {
         const ctx = canvas.getContext('2d');
         let batch = [];
         for (const time of todo) {
+            await this.wait();
             if (this.stopped) return;
             video.currentTime = time;
             await ScrubFrames.event(video, 'seeked');

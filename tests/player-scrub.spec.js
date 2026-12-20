@@ -85,4 +85,73 @@ test.describe('Full video player: moving through the video', () => {
         await expect(page.locator('#playerContent p')).toContainText('The video could not play');
         await expect.poll(() => logs.join('\n')).toContain('The video could not play (0 MB)');
     });
+
+    test('jumping between tag dots: pauses the video and background frame making while seeking', async ({ page }) => {
+        await openPlayer(page, '/tests/fixtures/camera.mp4');
+        const result = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const { player } = app.playerControls;
+            const v = document.getElementById('videoPlayer');
+            await new Promise(r => (v.readyState >= 2 ? r() : v.addEventListener('canplay', r, { once: true })));
+            // Add 3 tag dots at 1.5 s, 3.5 s, 5.5 s (preTagDuration 0.5 s -> starts 1, 3, 5 s)
+            const clip = await app.cacheManager.getClip('fullvideo_cam1_s');
+            const start = Number(clip.metadata.startTime);
+            for (const [label, sec] of [['A', 1.5], ['B', 3.5], ['C', 5.5]]) {
+                app.tagManager.addTag('cam1', 'Cam', {
+                    filename: `t_${label}`, clipId: `c_${label}`, label, preTagDuration: 0.5, tagTimestamp: start + sec * 1000
+                });
+            }
+            app.renderPlayerTagMarkers(clip, 6);
+            player.play();
+            await new Promise(r => (!v.paused ? r() : v.addEventListener('play', r, { once: true })));
+
+            const markers = Object.fromEntries([...document.querySelectorAll('#playerTagMarkers .player-tag-marker')].map(m => [m.textContent, m]));
+            const observations = [];
+            for (const label of ['C', 'A', 'B']) {
+                const during = {};
+                const onSeeking = () => {
+                    during.videoPaused = v.paused;
+                    during.playerPlaying = player.playing;
+                    during.framesPaused = Boolean(player.frames?.paused);
+                };
+                v.addEventListener('seeking', onSeeking, { once: true });
+                const done = new Promise(r => v.addEventListener('seeked', r, { once: true }));
+                markers[label].click();
+                await done;
+                await new Promise(r => setTimeout(r, 50));
+                observations.push({
+                    label,
+                    during,
+                    afterPaused: v.paused,
+                    afterFramesPaused: Boolean(player.frames?.paused),
+                    time: Math.round(v.currentTime)
+                });
+            }
+            // Pausing while a seek is in flight keeps it paused after seeked
+            const donePause = new Promise(r => v.addEventListener('seeked', r, { once: true }));
+            markers.C.click();
+            player.pause();
+            await donePause;
+            await new Promise(r => setTimeout(r, 50));
+            const stayedPaused = v.paused && !player.playing;
+            // Seeking to the same time while playing resumes immediately
+            player.play();
+            await new Promise(r => (!v.paused ? r() : v.addEventListener('play', r, { once: true })));
+            player.seek(v.currentTime);
+            await new Promise(r => setTimeout(r, 30));
+            const sameTimePlaying = !v.paused && player.playing;
+            return { observations, stayedPaused, sameTimePlaying };
+        });
+        for (const [i, expectedTime] of [[0, 5], [1, 1], [2, 3]]) {
+            const obs = result.observations[i];
+            expect(obs.during.videoPaused).toBe(true);
+            expect(obs.during.playerPlaying).toBe(true);
+            expect(obs.during.framesPaused).toBe(true);
+            expect(obs.afterPaused).toBe(false);
+            expect(obs.afterFramesPaused).toBe(false);
+            expect(obs.time).toBe(expectedTime);
+        }
+        expect(result.stayedPaused).toBe(true);
+        expect(result.sameTimePlaying).toBe(true);
+    });
 });

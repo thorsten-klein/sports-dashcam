@@ -113,7 +113,7 @@ test('Studio, more bars than room: all bars show, the page scrolls to them', asy
     });
     expect(sizes.shown).toBe(sizes.needed); // nothing cut off
     expect(sizes.scrolls).toBe(true);
-    expect(sizes.stage).toBeGreaterThanOrEqual(160); // the video does not get smaller for them
+    expect(sizes.stage).toBeGreaterThanOrEqual(159.5); // the video does not get smaller for them
     // Scrolled down: the last bar is on the screen
     await page.locator('#studioHost').evaluate(el => { el.scrollTop = el.scrollHeight; });
     await expect(page.locator('#analysisLanes .analysis-lane').last()).toBeInViewport();

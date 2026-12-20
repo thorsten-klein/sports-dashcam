@@ -139,11 +139,12 @@ test.describe('Rare paths: developer tools, storage, editor', () => {
         const out = await page.evaluate(() => {
             const handlers = [];
             const video = {
-                seeking: false, currentTime: 0,
+                seeking: false, paused: true, currentTime: 0,
                 addEventListener: (name, fn) => handlers.push(fn)
             };
             const player = Object.create(VideoEditorPlayer.prototype);
             player.video = video;
+            player.blob = new Blob([], { type: 'video/webm' });
             const speeds = [player.speed]; // no rate yet: 1
             video.playbackRate = 2;
             speeds.push(player.speed);

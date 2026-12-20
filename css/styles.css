@@ -6465,7 +6465,7 @@ span.analysis-player {
         --video-width: calc(var(--main-width) - var(--side-width) - var(--rail-width) - 24px);
         grid-template-columns: minmax(0, 1fr) auto var(--side-width) var(--rail-width);
         /* The video's row: at most as high as the video. Room that is left is at the bottom. */
-        grid-template-rows: auto minmax(160px, var(--video-height)) auto auto auto minmax(0, 1fr);
+        grid-template-rows: auto minmax(160px, var(--video-height)) auto auto max-content minmax(0, 1fr);
         /* Named areas: a hidden part (the title in fullscreen) moves nothing */
         grid-template-areas:
             "title tools panel rail"

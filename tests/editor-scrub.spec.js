@@ -83,7 +83,14 @@ test.describe('Scrubbing an MP4', () => {
             const app = window.sportsDashcamApp;
             const { player } = app.editorUI;
             const v = document.getElementById('editorVideo');
+            const origBatch = ScrubFrames.BATCH;
+            ScrubFrames.BATCH = 2; // also tests batched writes in make()
+            // Pause briefly while making pictures, then resume
+            player.frames.pause();
+            await new Promise(r => setTimeout(r, ScrubFrames.YIELD_MS + 20));
+            player.frames.resume();
             await player.frames.ready;
+            ScrubFrames.BATCH = origBatch;
             const made = player.frames.times.length;
             const stored = (await app.cacheManager.getFrames('scrub')).length;
             player.preview(2.2);
@@ -115,7 +122,7 @@ test.describe('Scrubbing an MP4', () => {
             await none.ready;
             await app.cacheManager.deleteClip('scrub');
             return { made, stored, during, after, jumped, played, broken, reloaded, left: (await app.cacheManager.getFrames('scrub')).length,
-                plan: ScrubFrames.plan(null, 4), capped: ScrubFrames.plan(Array.from({ length: 5000 }, (_, i) => i), 5000).length };
+                plan: ScrubFrames.plan(null, 4), capped: ScrubFrames.plan(Array.from({ length: 5000 }, (_, i) => i), 5000).length, max: ScrubFrames.MAX };
         });
         expect(result.made).toBeGreaterThanOrEqual(3);
         expect(result.stored).toBe(result.made);
@@ -130,7 +137,7 @@ test.describe('Scrubbing an MP4', () => {
         expect(result.reloaded).toBe(result.made);
         expect(result.left).toBe(0);
         expect(result.plan).toEqual([0, 4, 2, 1, 3]); // coarse first, then the gaps
-        expect(result.capped).toBeLessThanOrEqual(ScrubFrames.MAX + 1);
+        expect(result.capped).toBeLessThanOrEqual(result.max + 1);
     });
 
     test('a new place while it seeks: one after the other; closed meanwhile: nothing more', async ({ page }) => {

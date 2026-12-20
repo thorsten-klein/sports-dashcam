@@ -61,8 +61,10 @@ test.describe('Tag details', () => {
 
         await page.keyboard.press('x'); // closed: keys are not its own
         await expect(dialog(page)).not.toHaveClass(/active/);
-        // Keys: Escape cancels, Enter tags. A player of the other team: the picked ones start again.
+        // Keys: Escape cancels, Enter tags, other keys do nothing. A player of the other team: the picked ones start again.
         await page.locator('#testTag').dispatchEvent('contextmenu');
+        await page.keyboard.press('a');
+        await expect(dialog(page)).toHaveClass(/active/);
         await page.keyboard.press('Escape');
         await expect(dialog(page)).not.toHaveClass(/active/);
         await page.locator('#testTag').dispatchEvent('contextmenu');

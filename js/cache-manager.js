@@ -329,14 +329,8 @@ class CacheManager {
 
     /** Store pictures [{ time, blob }] of a video, in one write. */
     async putFrames(clipId, frames) {
-        const tx = this.db.transaction(['frames'], 'readwrite');
-        const store = tx.objectStore('frames');
-        frames.forEach(({ time, blob }) => store.put({ clipId, time, blob }));
-        await new Promise((resolve, reject) => {
-            tx.oncomplete = resolve;
-            tx.onerror = () => reject(tx.error);
-            tx.onabort = () => reject(tx.error);
-        });
+        const store = this.db.transaction(['frames'], 'readwrite').objectStore('frames');
+        await Promise.all(frames.map(({ time, blob }) => this._req(store.put({ clipId, time, blob }))));
     }
 
     async clearThumbnails() {

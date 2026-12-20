@@ -34,6 +34,8 @@ class TimeshiftPlayer {
         this.taps = 0;
         this.load = 0;          // number of the newest seek; older seeks are dropped
         this.session = 0;       // number of the shown playback; its loads stop when it ends
+        this.appendId = 0;      // number of the newest stream append; older ones stop
+        this.restreaming = false;
         this.kind = null;       // 'mjpeg', 'stream' (MediaSource) or 'file' (one video file)
         this.frames = [];       // MJPEG: loaded frames
         this.loaded = 0;        // time of the newest loaded chunk
@@ -502,26 +504,39 @@ class TimeshiftPlayer {
 
     /** Another place in the stream: what is loaded goes, the new pieces come. */
     async restream(pieces, time, session) {
-        await this.appending;
-        if (session !== this.session) return;
-        const ranges = this.buffer.buffered;
-        if (ranges.length) {
-            await new Promise(resolve => {
-                this.buffer.addEventListener('updateend', resolve, { once: true });
-                this.buffer.remove(0, ranges.end(ranges.length - 1));
-            });
+        this.appendId++;
+        this.restreaming = true;
+        try {
+            await this.appending;
+            if (session !== this.session) return;
+            const ranges = this.buffer.buffered;
+            if (ranges.length) {
+                await new Promise(resolve => {
+                    this.buffer.addEventListener('updateend', resolve, { once: true });
+                    this.buffer.remove(0, ranges.end(ranges.length - 1));
+                });
+            }
+            this.keys = [];
+            // First pieces enough to seek at once; the rest follows without holding up the jump
+            const split = pieces.findIndex((p, i) => i > 0 && p.timestamp > time + TimeshiftPlayer.SCRUB_AHEAD);
+            const head = split > 0 ? pieces.slice(0, split) : pieces;
+            const tail = split > 0 ? pieces.slice(split) : [];
+            await this.append(head, session, false);
+            if (session !== this.session) return;
+            this.video.currentTime = (time - this.base) / 1000;
+            this.skipGap();
+            if (tail.length) this.append(tail, session);
+        } finally {
+            this.restreaming = false;
         }
-        this.keys = [];
-        await this.append(pieces, session);
-        if (session !== this.session) return;
-        this.video.currentTime = (time - this.base) / 1000;
     }
 
     /** Add pieces to the stream, one after the other. */
-    append(pieces, session) {
+    append(pieces, session, trim = true) {
+        const id = this.appendId;
         this.appending = this.appending.then(async () => {
             for (const piece of pieces) {
-                if (session !== this.session) return;
+                if (session !== this.session || id !== this.appendId) return;
                 if (piece.stream !== this.stream) {
                     if (!piece.header) continue; // a new recording must start with its file start
                     this.stream = piece.stream;
@@ -534,7 +549,7 @@ class TimeshiftPlayer {
                 if (piece.key) this.keys.push((piece.timestamp - this.base) / 1000);
                 await this.appendData(piece.data, session);
             }
-            await this.trim(session);
+            if (trim) await this.trim(session);
         }).catch(error => console.warn('Timeshift playback failed:', error));
         return this.appending;
     }
@@ -598,7 +613,7 @@ class TimeshiftPlayer {
     }
 
     onVideoTime() {
-        if (this.live || this.kind === 'mjpeg' || this.base === undefined || this.base === null) return;
+        if (this.live || this.restreaming || this.kind === 'mjpeg' || this.base === undefined || this.base === null) return;
         this.position = this.base + this.video.currentTime * 1000;
     }
 
@@ -635,7 +650,7 @@ class TimeshiftPlayer {
     /** Every 250 ms: load more if needed, go live at the end, update the bar. */
     tick() {
         if (this.clockOn) this.placeClock(); // the screen may have turned
-        if (!this.live && this.playing && this.kind) {
+        if (!this.live && !this.restreaming && this.playing && this.kind) {
             if (this.kind === 'stream') this.skipGap();
             if (this.atEnd() && this.noMore) {
                 this.goLive();

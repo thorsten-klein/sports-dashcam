@@ -1093,6 +1093,91 @@ test.describe('Camera video fullscreen', () => {
         await expect.poll(() => video(page, v => v.readyState)).toBeGreaterThanOrEqual(2);
     });
 
+    test('jumping between tag dots: backward jump keeps its buffer and does not load everything in between', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
+        await page.evaluate(async (camId) => {
+            const app = window.sportsDashcamApp;
+            const now = Date.now();
+            const oldest = now - 95000;
+            app.recordingStartTimes.set(camId, oldest);
+            const type = 'video/mp4;codecs=avc1.42E01E';
+            const c = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
+            const x = c.getContext('2d');
+            let i = 0;
+            const timer = setInterval(() => { x.fillStyle = `hsl(${i++ * 9}, 80%, 50%)`; x.fillRect(0, 0, 160, 90); }, 33);
+            const rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoKeyFrameIntervalDuration: 1000 });
+            const raw = [];
+            rec.ondataavailable = e => raw.push(e.data);
+            rec.start(1000);
+            await new Promise(r => setTimeout(r, 3200));
+            await new Promise(r => { rec.onstop = r; rec.stop(); });
+            clearInterval(timer);
+            // 90 s of streamable MP4 pieces with 3 tag dots far apart
+            const joined = await Mp4Frag.join(Array(30).fill(new Blob(raw, { type })), type);
+            const parsed = await Mp4Frag.read(joined);
+            const header = new Blob([parsed.header], { type });
+            for (const p of parsed.pieces) {
+                await app.cacheManager.storeRecordingChunk(camId, new Blob([p.moof, p.mdat], { type }), Math.round(oldest + p.start), 'video-piece', {
+                    stream: 's1', t0: oldest, mimeType: type, key: p.key, end: Math.round(oldest + p.end),
+                    header: p.key ? header : undefined
+                });
+            }
+            for (const [label, sec] of [['A', 15], ['B', 50], ['C', 80]]) {
+                app.tagManager.addTag(camId, 'Cam', {
+                    filename: `t_${label}`, clipId: `c_${label}`, label, preTagDuration: 2, tagTimestamp: oldest + sec * 1000
+                });
+            }
+        }, id);
+        await enter(page);
+        const result = await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            p.render();
+            const byLabel = Object.fromEntries([...document.querySelectorAll('.timeshift-markers .player-tag-marker')].map(m => [m.textContent, m]));
+            let appends = 0;
+            const orig = p.appendData.bind(p);
+            p.appendData = (...args) => {
+                appends++;
+                // Mid-restream tick / timeupdate must not overwrite position or load everything in between
+                if (p.restreaming) { p.onVideoTime(); p.tick(); }
+                return orig(...args);
+            };
+
+            // Jump to the late tag C (start ~78 s)
+            byLabel.C.click();
+            await p.seeking;
+            await new Promise(r => setTimeout(r, 350));
+
+            // Jump back > 40 s to early tag A (start ~13 s)
+            appends = 0;
+            byLabel.A.click();
+            await p.seeking;
+            const afterA = {
+                ct: p.video.currentTime,
+                inBuf: p.inBuffer(p.video.currentTime),
+                appendsBeforeSeek: appends
+            };
+            await new Promise(r => setTimeout(r, 400));
+            const settledA = {
+                ct: p.video.currentTime,
+                bufEnd: p.video.buffered.length ? p.video.buffered.end(p.video.buffered.length - 1) : 0
+            };
+
+            // Rapid jump to B while tail may still be appending: cancels old tail, lands at B (~48 s)
+            byLabel.C.click();
+            byLabel.B.click();
+            await p.seeking;
+            const afterB = { ct: p.video.currentTime, inBuf: p.inBuffer(p.video.currentTime) };
+            return { afterA, settledA, afterB };
+        });
+        expect(result.afterA.ct).toBeCloseTo(13, 0);
+        expect(result.afterA.inBuf).toBe(true);
+        expect(result.afterA.appendsBeforeSeek).toBeLessThanOrEqual(8); // first fragment(s) before seek, not all 20 s
+        expect(result.settledA.ct).toBeLessThan(16); // stays at tag A, does not skip 20 s ahead
+        expect(result.settledA.bufEnd).toBeLessThan(45); // did not load all the way to tag C (80 s+)
+        expect(result.afterB.ct).toBeCloseTo(48, 0);
+        expect(result.afterB.inBuf).toBe(true);
+    });
+
     test('WebM: streams the recording, then live', async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
         await recordingSince(page, 500);
