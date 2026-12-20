@@ -165,7 +165,7 @@ class AnalysisAdjust {
         if (this.item.drawing !== undefined) return this.ui.editor.board.drawingLimits(this.point, duration - this.player.frame); // the last picture
         if (this.item.voiceId) return { min: 0, max: duration };
         if (this.kind === 'point') return analysis.pointLimits(this.point, duration);
-        const limits = analysis.sceneLimits(this.item.eventId, duration, this.mark)[side];
+        const limits = analysis.sceneLimits(this.item.eventId, duration)[side];
         // The scene keeps a length
         return side === 'begin'
             ? { min: limits.min, max: Math.min(limits.max, this.end - Analysis.SAME_TIME) }

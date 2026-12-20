@@ -390,17 +390,11 @@ class Analysis {
     }
 
     /**
-     * How far the begin and the end of a scene can move: { begin: { min, max }, end: { min, max } }.
-     * A phase stays between its neighbors. A moment has its mark (at `mark`) inside the scene.
+     * How far the begin and the end of a phase can move: { begin: { min, max }, end: { min, max } }.
+     * It stays between its neighbors. (Moments: see AnalysisAdjust.limits.)
      */
-    sceneLimits(id, duration, mark) {
+    sceneLimits(id, duration) {
         const event = this.event(id);
-        if (this.groupOf(event).kind !== 'phase') {
-            return {
-                begin: { min: Math.max(0, mark - Analysis.MAX_SECONDS), max: mark },
-                end: { min: mark, max: Math.min(duration, mark + Analysis.MAX_SECONDS) }
-            };
-        }
         const { previous, next } = this.neighbors(event);
         const after = next && this.neighbors(next).next;
         return {

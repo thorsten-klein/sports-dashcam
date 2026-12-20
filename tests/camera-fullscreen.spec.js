@@ -1049,7 +1049,7 @@ test.describe('Camera video fullscreen', () => {
         const tag = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0]);
         expect(tag.preTagDuration).toBeGreaterThanOrEqual(0.5);
         expect(tag.preTagDuration).toBeLessThan(2.5);
-        expect(tag.duration).toBeCloseTo(tag.preTagDuration + 2, 1);
+        expect(Math.abs(tag.duration - (tag.preTagDuration + 2))).toBeLessThan(0.2); // both rounded, a frame apart
         await page.locator('#startRecordingBtn').click();
     });
 
