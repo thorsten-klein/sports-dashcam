@@ -200,6 +200,7 @@ const Mp4Frag = {
         let sequence = 1;
         let offset = 0; // seconds: where the next file starts
         const parts = [];
+        const index = []; // for the sidx: { size, start (s), end (s), key, track } of each fragment
         for (const file of files) {
             header = header || file.header;
             // Each track of this file starts at `offset`
@@ -219,15 +220,55 @@ const Mp4Frag = {
                 }
                 if (piece.fragment.sequence !== null) view.setUint32(piece.fragment.sequence, sequence++);
                 parts.push(moof, piece.mdat);
+                const main = piece.fragment.parts.find(p => p.track.video) || piece.fragment.parts[0];
+                const start = main ? (main.base - first.get(main.id)) / main.track.timescale + offset : (index.at(-1)?.end ?? offset);
+                index.push({
+                    size: moof.length + piece.mdat.size,
+                    start,
+                    end: main ? start + main.length / main.track.timescale : start,
+                    key: Boolean(main?.key),
+                    track: main && { id: main.id, timescale: main.track.timescale }
+                });
             }
             offset = end;
         }
-        return [this.withDuration(header, offset), ...parts];
+        return [this.withDuration(header, offset), ...this.sidx(index), ...parts];
+    },
+
+    /**
+     * An index of all fragments (sidx box), right before the first one.
+     * Without it, Chrome reads every fragment before the video can play:
+     * a 15 minute part took 15 s to open on a tablet. With it: at once.
+     * Empty if there is nothing to index or too much for one box.
+     */
+    sidx(index) {
+        const track = index.find(f => f.track)?.track;
+        if (!track || index.length > 0xFFFF) return [];
+        const units = (seconds) => Math.max(0, Math.round(seconds * track.timescale));
+        const out = new Uint8Array(40 + 12 * index.length);
+        const view = this.view(out);
+        view.setUint32(0, out.length);
+        out.set([0x73, 0x69, 0x64, 0x78], 4); // 'sidx'
+        view.setUint32(8, 0x01000000); // version 1: 64-bit times
+        view.setUint32(12, track.id);
+        view.setUint32(16, track.timescale);
+        view.setBigUint64(20, BigInt(units(index[0].start))); // earliest time
+        view.setBigUint64(28, 0n); // the first fragment comes right after this box
+        view.setUint16(38, index.length);
+        index.forEach((f, i) => {
+            const pos = 40 + 12 * i;
+            const next = i + 1 < index.length ? index[i + 1].start : f.end;
+            view.setUint32(pos, f.size); // reference type 0: media
+            view.setUint32(pos + 4, Math.max(0, units(next) - units(f.start)));
+            view.setUint32(pos + 8, f.key ? 0x90000000 : 0); // starts with a key frame (SAP type 1)
+        });
+        return [out];
     },
 
     /** The file start with the length of the whole video in mvhd. */
     withDuration(header, seconds) {
-        const data = header.slice();
+        // Without an old index: joinFiles() writes a new one
+        const data = this.concat(this.boxes(header, 0, header.length).filter(b => b.type !== 'sidx').map(b => header.subarray(b.start, b.end)));
         const view = this.view(data);
         const moov = this.boxes(data, 0, data.length).find(b => b.type === 'moov');
         const mvhd = moov && this.child(data, moov, 'mvhd');
