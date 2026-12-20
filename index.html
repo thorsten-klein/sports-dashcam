@@ -45,6 +45,7 @@
     <script defer src="js/fullvideo-ui.js"></script>
     <script defer src="js/timeshift-player.js"></script>
     <script defer src="js/live-stats.js"></script>
+    <script defer src="js/video-gestures.js"></script>
     <script defer src="js/fullscreen-controls.js"></script>
     <script defer src="js/item-settings.js"></script>
     <script defer src="js/camera-controller.js"></script>
@@ -64,6 +65,7 @@
     <script defer src="js/analysis-export.js"></script>
     <script defer src="js/analysis-picker.js"></script>
     <script defer src="js/analysis-adjust.js"></script>
+    <script defer src="js/panel-float.js"></script>
     <script defer src="js/analysis-ui.js"></script>
     <script defer src="js/play-key.js"></script>
     <script defer src="js/camera-watch.js"></script>
@@ -522,6 +524,9 @@
                                 <div class="analysis-panel studio-only" id="analysisPanel">
                                     <button type="button" class="icon-button" id="analysisPanelPin" aria-pressed="true">
                                         <span class="material-icons">push_pin</span>
+                                    </button>
+                                    <button type="button" class="icon-button" id="analysisPanelDetach" title="Detach this tab: its own window, the other tabs stay here">
+                                        <span class="material-icons">open_in_new</span>
                                     </button>
                                     <!-- The drawing tools move here while the Studio is open (EditorUI.placeButtons) -->
                                     <div class="analysis-panel-draw hidden" id="analysisPanelDraw" role="tabpanel">

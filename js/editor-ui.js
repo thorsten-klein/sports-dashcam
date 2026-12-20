@@ -109,6 +109,7 @@ class EditorUI {
         // Studio: events on a timeline (shown only in the Studio tab)
         this.analysis = new AnalysisUI(this);
         this.analysis.init();
+        this.initGestures();
 
         // Reopen the video that was open before the reload
         const saved = this.loadItem();
@@ -146,6 +147,7 @@ class EditorUI {
         this.analysis.refresh();
         requestAnimationFrame(() => { // the tab is not visible yet
             this.analysis.updateRateOverflow();
+            if (studio) this.analysis.float.placeAll(); // the size of the Studio is known now
             this.board.render();
         });
         this.updateControls(); // the drawings are on this bar only in QuickEdit
@@ -657,6 +659,52 @@ class EditorUI {
         detection.follow().then(() => {
             if (runner.waiting === options) runner.play(options); // not stopped, moved or closed since
         });
+    }
+
+    /**
+     * Studio: taps and swipes on the video, as in the player: tap plays or pauses,
+     * more taps at a side jump 1, 5 or 15 s, a swipe moves. Not in the Draw sidebar:
+     * there a press draws.
+     */
+    initGestures() {
+        this.gestureFlash = document.createElement('div');
+        this.gestureFlash.className = 'fsc-flash hidden';
+        this.stage.append(this.gestureFlash);
+        const editor = this;
+        // Play and pause of the Studio: they keep the freezes of drawings and voices
+        const player = {
+            get time() { return editor.player.time; },
+            get duration() { return editor.player.duration; },
+            get playing() { return editor.runner.active; },
+            play() { if (!editor.runner.active) editor.togglePlay(); },
+            pause() { editor.pause(); },
+            seek(t) { editor.seek(t, true); },
+            preview(t) { editor.player.preview(t); }
+        };
+        this.gestures = new VideoGestures(this.board.canvas, {
+            player: () => player,
+            skip: (e) => !this.gesturesOn(e),
+            flash: (text) => {
+                this.gestureFlash.textContent = text;
+                this.gestureFlash.classList.remove('hidden');
+                clearTimeout(this.gestureFlashTimer);
+                this.gestureFlashTimer = setTimeout(() => this.gestureFlash.classList.add('hidden'), 800);
+            }
+        });
+    }
+
+    /**
+     * The Studio with a video, the Draw tab is not on the screen, and the press
+     * `e` is not for the drawing (a picked tool, a shape under it).
+     */
+    gesturesOn(e = null) {
+        if (!this.main.classList.contains('studio') || !this.player) return false;
+        if (e && this.board.wants(e)) return false;
+        // The Draw tab is on the screen: in the sidebar or in its own window.
+        // It has no box of its own (display: contents): the box it is in counts.
+        const draw = document.getElementById('analysisPanelDraw');
+        const box = draw.closest('.analysis-float, .analysis-panel');
+        return draw.classList.contains('hidden') || box.offsetWidth === 0;
     }
 
     /** Stop playing (e.g. when the user leaves the Editor tab or starts to draw). */
