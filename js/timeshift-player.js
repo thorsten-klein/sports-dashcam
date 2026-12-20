@@ -741,12 +741,14 @@ class TimeshiftPlayer {
             this.markersEl.innerHTML = '';
             tags.forEach(tag => {
                 const marker = document.createElement('button');
-                marker.className = 'timeshift-marker';
+                const label = tag.label || 'A';
+                marker.className = 'player-tag-marker timeshift-marker'; // looks like in the full video player
                 marker.dataset.time = tag.tagTimestamp;
-                marker.title = `Tag ${tag.label || 'A'}: jump to its start`;
-                SportsDashcamApp.paintTag(marker, tag.label || 'A');
+                marker.title = `Tag ${label}: jump to its start`;
+                marker.textContent = label;
+                SportsDashcamApp.paintTag(marker, label);
                 marker.addEventListener('click', () => {
-                    this.flash(`Tag ${tag.label || 'A'}`);
+                    this.flash(`Tag ${label}`);
                     this.seekTo(TimeshiftPlayer.tagStart(tag, this.app.settings));
                 });
                 this.markersEl.appendChild(marker);

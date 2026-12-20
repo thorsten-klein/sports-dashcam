@@ -815,7 +815,8 @@ class SportsDashcamApp {
 
     /** `view`: 'editor' (QuickEdit) or 'studio'. Closing its fullscreen goes back to the list. */
     async openIn(item, view, fullscreen) {
-        await this.closeVideoPlayer();
+        // Into the app's fullscreen again only without a fullscreen next: that would use up the click
+        await this.closeVideoPlayer({ backToAppFullscreen: !fullscreen });
         if (fullscreen) await this.editorUI.openFrom(item, item.isFullVideo ? 'fullVideos' : 'tags', null, view);
         else await this.editorUI.open(item, { tab: view });
     }
@@ -943,7 +944,7 @@ class SportsDashcamApp {
     }
 
     /** Stop the video and leave its fullscreen. The app's own fullscreen stays. */
-    async closeVideoPlayer() {
+    async closeVideoPlayer({ backToAppFullscreen = true } = {}) {
         const layer = this.playerLayer;
         if (layer.classList.contains('hidden')) return;
         this.endPlayer();
@@ -953,7 +954,7 @@ class SportsDashcamApp {
         document.body.appendChild(document.getElementById('toast'));
         if (document.fullscreenElement === layer) await document.exitFullscreen().catch(() => {});
         // The browser left all fullscreen at once (Back on Android): the app goes back in
-        if (this.playerInAppFullscreen && !document.fullscreenElement) {
+        if (backToAppFullscreen && this.playerInAppFullscreen && !document.fullscreenElement) {
             document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
         }
     }

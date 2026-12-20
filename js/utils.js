@@ -159,9 +159,16 @@ const Utils = {
         });
         let dark = null;
         try {
-            const loaded = wait('loadeddata');
+            let loaded = wait('loadeddata');
             video.src = url;
-            if (!await loaded || !video.videoWidth) {
+            if (!await loaded && !video.error && video.readyState < 2) {
+                // Android: while cameras record, a video may get no decoder until it plays
+                loaded = wait('loadeddata');
+                video.play().then(() => video.pause(), () => {});
+                await loaded;
+                video.pause();
+            }
+            if (video.readyState < 2 || !video.videoWidth) {
                 // In the background this is normal
                 if (!document.hidden) console.warn(`No thumbnail: ${video.error ? `the browser cannot open the video (${video.error.message})` : 'the video did not load in time'}`);
                 return null;

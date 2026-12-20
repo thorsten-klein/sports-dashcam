@@ -239,6 +239,35 @@ test.describe('"Open in ..."', () => {
         await expect(page.locator('#editorTab')).toHaveClass(/active/);
         await expect(page.locator('#editorTitle')).toHaveText('Scene');
     });
+
+    test('Studio (Fullscreen) asks for fullscreen at once, before the video loads', async ({ page }) => {
+        // Browsers allow fullscreen only right after the click: a slow load must not come first
+        await addTag(page, 'mjpeg', { full: true });
+        await page.evaluate(() => {
+            const cache = window.sportsDashcamApp.cacheManager;
+            const getClip = cache.getClip.bind(cache);
+            window.__order = [];
+            cache.getClip = async (id) => {
+                window.__order.push('load');
+                await new Promise(resolve => setTimeout(resolve, 300));
+                return getClip(id);
+            };
+            const request = Element.prototype.requestFullscreen;
+            Element.prototype.requestFullscreen = function (...args) {
+                window.__order.push(`fullscreen ${this.id}`);
+                return request.apply(this, args);
+            };
+        });
+        await page.locator('#fullVideosTab').click();
+        await page.locator('#fullVideosList .tag-item .tag-open-in').click();
+        await page.getByRole('menuitem', { name: /Studio \(Fullscreen\)$/ }).click();
+        await expect.poll(() => fullscreenId(page)).toBe('editorMain');
+        await expect(page.locator('#editorMain')).toHaveClass(/studio/);
+        expect(await page.evaluate(() => window.__order)).toEqual(['fullscreen editorMain', 'load']);
+        // Closing its fullscreen: back at the list
+        await page.evaluate(() => document.exitFullscreen());
+        await expect(page.locator('#fullVideosTab')).toHaveClass(/active/);
+    });
 });
 
 test.describe('Player on small screens', () => {

@@ -123,7 +123,9 @@ class RecordingController {
             const info = recorder && recorder.videoInfo ? recorder.videoInfo() : {};
             const saved = manager.updateInProgressToCompleted(video.id, { ...info, ...result });
             ui.updateFullVideoItem(saved);
-            if (!saved.thumbnail) this.app.tagUI.fillThumbnails(); // the app may be back from the background by now
+            // Try missing thumbnails again: the app may be back from the background,
+            // and after the recording the device has video decoders free (earlier parts)
+            if (!saved.thumbnail || !recorder?.isRecording) this.app.tagUI.fillThumbnails();
             await this.saveToFolder(saved);
         } else {
             console.error(`"${video.filename}" is lost: no video was stored`);
@@ -753,12 +755,11 @@ class RecordingController {
         const back = { tab: this.app.activeTab || 'cameras', cameraId: cameras.videoFullscreenId, time: TimeshiftPlayer.tagStart(tag, this.app.settings) };
         // The Editor cannot show over the camera fullscreen. The page stays in fullscreen.
         if (back.cameraId) cameras.leaveVideoFullscreen({ keepPage: true });
-        if (made) await made;
         await this.app.editorUI.openFrom(tag, back.tab, () => {
             if (!back.cameraId || !this.app.videoRecorders.has(back.cameraId)) return;
             cameras.enterVideoFullscreen(back.cameraId);
             cameras.ownsPageFullscreen = Boolean(document.fullscreenElement);
             cameras.timeshift.seekTo(back.time);
-        });
+        }, 'editor', made); // fullscreen at once, the video when its clip is cut
     }
 }

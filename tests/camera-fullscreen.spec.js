@@ -898,6 +898,8 @@ test.describe('Camera video fullscreen', () => {
             // A marker on the bar for each tag; a tap jumps to the start of the tag
             const markers = page.locator('.timeshift-marker');
             await expect(markers).toHaveCount(2);
+            // The same mark as in the full video player: a round badge with the letter
+            await expect(markers.filter({ hasText: 'C' })).toHaveClass(/player-tag-marker/);
             const jump = await page.evaluate(() => {
                 const player = window.sportsDashcamApp.cameraController.timeshift;
                 const tag = window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'C');

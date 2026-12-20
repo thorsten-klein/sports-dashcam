@@ -387,17 +387,31 @@ class EditorUI {
     /**
      * Open a video in the Editor, in fullscreen, from a list (`tab`, e.g.
      * 'tags'). When the Editor's fullscreen ends, the app goes back there.
-     * `view`: 'editor' (QuickEdit) or 'studio'.
+     * `view`: 'editor' (QuickEdit) or 'studio'. `ready`: wait for it before
+     * the video loads (e.g. its clip is still cut).
      */
-    async openFrom(item, tab, then = null, view = 'editor') {
+    async openFrom(item, tab, then = null, view = 'editor', ready = null) {
+        // Fullscreen first, at once: browsers allow it only right after a click.
+        // Loading the video first took too long on Windows: no fullscreen.
+        this.returnTab = null; // set once fullscreen began
+        this.returnThen = null;
+        this.app.switchTab(view);
+        this.empty.classList.add('hidden');
+        this.main.classList.remove('hidden');
+        const full = this.toggleFullscreen().then(() => {
+            // No fullscreen (not allowed): nothing to go back from
+            if (document.fullscreenElement !== this.main) return;
+            this.returnTab = tab;
+            this.returnThen = then; // after going back, e.g. into the camera fullscreen
+        });
+        await ready;
         await this.open(item, { tab: view });
-        this.returnTab = tab;
-        this.returnThen = then; // after going back, e.g. into the camera fullscreen
-        await this.toggleFullscreen();
-        // No fullscreen (not allowed): nothing to go back from
-        if (document.fullscreenElement !== this.main) {
+        await full;
+        // Not found: the message shows outside of fullscreen (and stays)
+        if (this.main.classList.contains('hidden') && document.fullscreenElement === this.main) {
             this.returnTab = null;
             this.returnThen = null;
+            await document.exitFullscreen().catch(() => {});
         }
     }
 
