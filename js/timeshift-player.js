@@ -72,11 +72,11 @@ class TimeshiftPlayer {
                     <div class="timeshift-track">
                         <input class="timeshift-progress" type="range" min="0" max="1" step="any" value="1" aria-label="Position">
                         <div class="timeshift-markers"></div>
+                        <div class="fsc-tag-moment timeshift-tag-moment hidden">
+                            <span class="fsc-tag-moment-label"><span class="timeshift-moment-text"></span><button class="timeshift-tag-adjust" title="Move it, delete it, or set its event"><span class="material-icons">tune</span></button></span>
+                        </div>
                     </div>
                     <button class="timeshift-live" title="Go to live">LIVE</button>
-                </div>
-                <div class="fsc-tag-moment timeshift-tag-moment hidden">
-                    <span class="fsc-tag-moment-label"><span class="timeshift-moment-text"></span><button class="timeshift-tag-adjust" title="Move it, delete it, or set its event"><span class="material-icons">tune</span></button></span>
                 </div>
                 <div class="fsc-left">
                     <button class="fsc-pin timeshift-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>

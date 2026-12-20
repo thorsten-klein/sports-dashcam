@@ -8255,6 +8255,20 @@ span.analysis-player {
     z-index: 3010;
 }
 
+/* Live view: above the tag dots (they are 24 px above the bar), like in the video player */
+.timeshift-track > .timeshift-tag-moment {
+    position: absolute;
+    right: 8px;
+    bottom: calc(100% + 36px);
+    left: 8px;
+    margin: 0;
+    pointer-events: none;
+}
+
+.timeshift-track > .timeshift-tag-moment .fsc-tag-moment-label {
+    pointer-events: auto; /* its Adjust button */
+}
+
 /* Live view: the button to adjust the tag, in its time label */
 .timeshift-tag-moment .fsc-tag-moment-label {
     display: flex;

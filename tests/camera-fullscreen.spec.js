@@ -336,7 +336,7 @@ test.describe('Camera video fullscreen', () => {
         await page.locator('#analysisAdjustDelete').click();
         await page.locator('#modalOk').click();
         await expect(dialog).not.toHaveClass(/active/);
-        expect(await tag()).toBeUndefined();
+        await expect.poll(tag).toBeUndefined(); // after its clip
         await expect(moment).toBeHidden();
         await expect(page.locator('.timeshift-markers .player-tag-marker')).toHaveCount(0);
     });

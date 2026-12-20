@@ -450,7 +450,7 @@ test.describe('Full video player: tag markers', () => {
         await page.locator('#analysisAdjustDelete').click();
         await page.locator('#modalOk').click();
         await expect(dialog).not.toHaveClass(/active/);
-        expect(await tag()).toBeUndefined();
+        await expect.poll(tag).toBeUndefined(); // after its clip
         await expect(page.locator('#playerTagMarkers .player-tag-marker')).toHaveCount(0);
     });
 
