@@ -188,6 +188,50 @@ test.describe('Scrubbing an MP4', () => {
         expect(result.after.videoTime).toBeCloseTo(3, 1);
     });
 
+    test('Adjust dialog: many pictures of its part, so the picture follows a drag at once', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const ed = window.sportsDashcamApp.editorUI;
+            const { player } = ed;
+            await player.frames.ready;
+            const stored = player.frames.times.length;
+            const drawing = ed.board.addDrawing(1);
+            await ed.analysis.adjust.open({ drawing: drawing.time });
+            // It plays its part once, hidden: about 15 pictures a second
+            const until = (fn) => new Promise(r => { const t = setInterval(() => { if (fn()) { clearInterval(t); r(); } }, 20); });
+            await until(() => player.frames.times.length >= stored + 20);
+            const dense = player.frames.times.length;
+            const slider = document.getElementById('analysisAdjustMark');
+            const shown = [];
+            for (const t of [1.3, 1.6, 1.9, 2.2]) {
+                slider.value = String(t);
+                slider.dispatchEvent(new Event('input'));
+                await until(() => player.shownPicture !== null && Math.abs(player.shownPicture - t) < 0.1);
+                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                shown.push(ed.analysis.adjust.lastDrawn);
+            }
+            // The same part again: not made twice
+            const before = player.frames.denseRun;
+            ed.analysis.adjust.fitView();
+            const same = player.frames.denseRun === before;
+            ed.analysis.adjust.cancel();
+            const after = player.frames.times.length;
+            // A short part, to its end; a broken file: none
+            await player.frames.dense(2, 2.5);
+            const short = player.frames.times.length - after;
+            player.frames.dropDense();
+            const broken = new ScrubFrames(window.sportsDashcamApp.cacheManager, 'none', new Blob(['x'], { type: 'video/mp4' }));
+            await broken.dense(0, 1);
+            return { stored, dense, shown, same, after, short, none: broken.times.length };
+        });
+        expect(result.dense).toBeGreaterThanOrEqual(result.stored + 20);
+        expect(new Set(result.shown).size).toBe(4); // a new picture for each place
+        result.shown.forEach(s => expect(String(s)).toMatch(/^pic:/));
+        expect(result.same).toBe(true);
+        expect(result.after).toBe(result.stored); // gone with the dialog
+        expect(result.short).toBeGreaterThanOrEqual(3);
+        expect(result.none).toBe(0);
+    });
+
     test('a new place while it seeks: one after the other; closed meanwhile: nothing more', async ({ page }) => {
         const result = await page.evaluate(async () => {
             const { player } = window.sportsDashcamApp.editorUI;

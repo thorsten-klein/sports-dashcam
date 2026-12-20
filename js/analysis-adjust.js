@@ -181,6 +181,8 @@ class AnalysisAdjust {
             slider.min = this.from;
             slider.max = this.to;
         });
+        const { frames } = this.player; // a video's ScrubFrames; an MJPEG player has its frames there
+        if (frames instanceof ScrubFrames) frames.dense(this.from, this.to); // many pictures of this part: a smooth drag
         this.render();
     }
 
@@ -252,6 +254,8 @@ class AnalysisAdjust {
 
     close() {
         cancelAnimationFrame(this.rafId);
+        const frames = this.host?.player?.frames;
+        if (frames instanceof ScrubFrames) frames.dropDense();
         this.lastDrawn = null;
         this.dialog.classList.remove('active');
     }
