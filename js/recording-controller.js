@@ -394,6 +394,8 @@ class RecordingController {
             button.innerHTML = `<span class="material-icons">bookmark</span><span class="tag-label">Tag ${label}</span>`;
             SportsDashcamApp.paintTag(button, label);
             button.addEventListener('click', () => this.tagAllRecordingCameras(label));
+            // Long press: pick event type, phase, team and players first
+            TagDetails.attach(this.app, button, label, (at, details) => this.tagAllRecordingCameras(label, at, { details }));
             bar.appendChild(button);
         });
     }
@@ -495,7 +497,7 @@ class RecordingController {
     }
 
     /** Tag the scene at `at` (ms): now, or an earlier moment (rewound in the timeshift). */
-    async saveVideoClip(cameraId, label = 'A', at = Date.now(), by = null) {
+    async saveVideoClip(cameraId, label = 'A', at = Date.now(), by = null, details = null) {
         const recorder = this.app.videoRecorders.get(cameraId);
         const camera = this.app.cameraManager.getCamera(cameraId);
 
@@ -541,7 +543,8 @@ class RecordingController {
                 isMjpeg: recorder.isMjpeg,
                 frameCount: 0,
                 label,
-                taggedBy: by || undefined // a remote control: its name
+                taggedBy: by || undefined, // a remote control: its name
+                details: details || undefined // picked after a long press: for the Studio
             };
 
             const tag = this.app.tagManager.addTag(cameraId, camera.name, tagData);
@@ -711,10 +714,11 @@ class RecordingController {
     /**
      * Tag all recording cameras. `at`: the moment (ms); default now.
      * `from`: a remote control: `by` (its name, kept on the tag) and
-     * `cameraId` (it tags only this camera; null: all).
+     * `cameraId` (it tags only this camera; null: all). `details`: event
+     * type, phase, team and players for the Studio (see TagDetails).
      * Returns how many cameras were tagged.
      */
-    async tagAllRecordingCameras(label = 'A', at = Date.now(), { by = null, cameraId: only = null } = {}) {
+    async tagAllRecordingCameras(label = 'A', at = Date.now(), { by = null, cameraId: only = null, details = null } = {}) {
         // Find all cameras that are currently recording
         const recordingCameras = [];
         this.app.videoRecorders.forEach((recorder, cameraId) => {
@@ -729,7 +733,7 @@ class RecordingController {
 
         // Save clips from all recording cameras with the specified label
         const results = await Promise.all(
-            recordingCameras.map(cameraId => this.saveVideoClip(cameraId, label, at, by))
+            recordingCameras.map(cameraId => this.saveVideoClip(cameraId, label, at, by, details))
         );
         // A toast with a button: open the new tag in the Editor. The camera in
         // fullscreen first, if it was tagged.

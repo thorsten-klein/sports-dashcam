@@ -4,7 +4,7 @@
 class CacheManager {
     constructor() {
         this.dbName = 'SportsDashcamDB';
-        this.version = 4; // 2: store "thumbnails"; 3: recordings by camera and time; 4: store "handles"
+        this.version = 6; // 2: store "thumbnails"; 3: recordings by camera and time; 4: store "handles"; 5: store "voices"; 6: store "frames"
         this.db = null;
     }
 
@@ -57,6 +57,16 @@ class CacheManager {
                 // Folders the user picked (they cannot go into localStorage)
                 if (!db.objectStoreNames.contains('handles')) {
                     db.createObjectStore('handles', { keyPath: 'key' });
+                }
+
+                // Voice overlays of the Studio: { id, clipId, time, duration, freeze, blob }
+                if (!db.objectStoreNames.contains('voices')) {
+                    db.createObjectStore('voices', { keyPath: 'id' }).createIndex('clipId', 'clipId', { unique: false });
+                }
+
+                // Pictures for dragging through a video (ScrubFrames): { clipId, time, blob }
+                if (!db.objectStoreNames.contains('frames')) {
+                    db.createObjectStore('frames', { keyPath: ['clipId', 'time'] });
                 }
 
             };
@@ -279,12 +289,48 @@ class CacheManager {
     }
 
     /** Store a whole clip record (used when opening a project). */
+    /**
+     * A clip to play. An MP4 without an index (made before there was one)
+     * gets it here, only in memory: then it loads much quicker. It is not
+     * saved so: writing a whole video makes all reads of the storage wait.
+     * `onProgress(share)`: how far the index is (0 to 1).
+     */
+    async getPlayableClip(clipId, onProgress) {
+        const clip = await this.getClip(clipId);
+        clip && (clip.data = await CacheManager.indexed(clip.data, onProgress));
+        return clip;
+    }
+
+    /** The video with the index, or as it is (already there, not an MP4, broken). */
+    static async indexed(blob, onProgress) {
+        if (!(blob instanceof Blob) || !blob.type.includes('mp4') || await Mp4Frag.hasIndex(blob).catch(() => true)) return blob;
+        return Mp4Frag.join([blob], blob.type, onProgress).catch(() => blob); // not a fragmented MP4
+    }
+
     async putClip(record) {
         await this._putSafely(record);
     }
 
     async clearClips() {
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').clear());
+        await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').clear()); // they belong to the clips
+        await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').clear());
+    }
+
+    /** All of a video's pictures for dragging (ScrubFrames). */
+    static framesOf(clipId) {
+        return IDBKeyRange.bound([clipId, -Infinity], [clipId, Infinity]);
+    }
+
+    async getFrames(clipId) {
+        if (!this.db) return [];
+        return this._req(this.db.transaction(['frames'], 'readonly').objectStore('frames').getAll(CacheManager.framesOf(clipId)));
+    }
+
+    /** Store pictures [{ time, blob }] of a video, in one write. */
+    async putFrames(clipId, frames) {
+        const store = this.db.transaction(['frames'], 'readwrite').objectStore('frames');
+        await Promise.all(frames.map(({ time, blob }) => this._req(store.put({ clipId, time, blob }))));
     }
 
     async clearThumbnails() {
@@ -334,5 +380,33 @@ class CacheManager {
         if (!this.db) throw new Error('Database not initialized');
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').delete(clipId));
         Analysis.remove(clipId); // its Studio events go with it
+        await this.deleteVoices(clipId); // and its voice overlays
+        await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').delete(CacheManager.framesOf(clipId))); // and its pictures
+    }
+
+    /** The voice overlays of a video, by time. */
+    async getVoices(clipId) {
+        if (!this.db) return [];
+        const voices = await this._req(this.db.transaction(['voices'], 'readonly').objectStore('voices').index('clipId').getAll(clipId));
+        return voices.sort((a, b) => a.time - b.time);
+    }
+
+    async getAllVoices() {
+        return this._req(this.db.transaction(['voices'], 'readonly').objectStore('voices').getAll());
+    }
+
+    async putVoice(voice) {
+        await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').put(voice));
+    }
+
+    async deleteVoice(id) {
+        await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').delete(id));
+    }
+
+    async deleteVoices(clipId) {
+        if (!this.db) return;
+        const store = this.db.transaction(['voices'], 'readwrite').objectStore('voices');
+        const keys = await this._req(store.index('clipId').getAllKeys(clipId));
+        await Promise.all(keys.map(key => this._req(store.delete(key))));
     }
 }

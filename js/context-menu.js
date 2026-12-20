@@ -128,7 +128,7 @@ const ContextMenu = {
             show(e.clientX, e.clientY);
         });
         element.addEventListener('click', (e) => {
-            if (held) e.stopPropagation();
+            if (held) e.stopImmediatePropagation(); // also the element's own click
             held = false;
         }, true);
     }

@@ -59,6 +59,7 @@ class SportsDashcamApp {
         this.settings = this.settingsController.load();
         DevLog.show(this.settings.errorLogOnScreen);
         Utils.showDialogsInFullscreen();
+        this.tagDetails = new TagDetails(); // long press on a tag button
         this.wakeLock = null;
         this.tagUI = new TagUI(this);
         this.fullVideoUI = new FullVideoUI(this);
@@ -677,7 +678,8 @@ class SportsDashcamApp {
      */
     async tagFullVideoScene(source, clip, label) {
         const isMjpeg = clip.metadata.type === 'mjpeg-full-video';
-        const time = this.playerControls.player.time;
+        const controls = this.playerControls; // the cut can take a while: is it still open after?
+        const time = controls.player.time;
         const pre = this.settings.preTagDuration || 10;
         const post = this.settings.postTagDuration || 2;
 
@@ -732,6 +734,8 @@ class SportsDashcamApp {
         this.tagManager.saveToStorage();
         this.tagUI.renderTag(tag);
         this.tagUI.updateTagsEmptyState();
+        // Its mark on the bar at once, not only when the video opens again
+        if (this.playerControls === controls) this.renderPlayerTagMarkers(clip, clip.metadata.duration || source.duration);
         this.showToast(`Tagged ${label}: ${filename}`);
         return tag;
     }
@@ -837,7 +841,7 @@ class SportsDashcamApp {
         const { signal } = this.playerEnd = new AbortController();
         const layer = this.playerLayer;
         this.playerItem = tag;
-        this.playerContent.innerHTML = '<div class="spinner"></div>';
+        this.playerContent.innerHTML = '<div class="player-loading"><div class="spinner"></div><span class="player-loading-text"></span></div>';
         document.getElementById('playerTagButtons').classList.add('hidden');
         layer.classList.remove('hidden');
         layer.classList.add('opening');
@@ -856,7 +860,11 @@ class SportsDashcamApp {
         this.enterPlayerFullscreen();
 
         try {
-            const clip = await this.cacheManager.getClip(tag.clipId);
+            // An old MP4 gets its index first: how far, in %
+            const loadingText = this.playerContent.querySelector('.player-loading-text');
+            const clip = await this.cacheManager.getPlayableClip(tag.clipId, (share) => {
+                loadingText.textContent = `Preparing the video ${Math.round(share * 100)}%`;
+            });
             if (signal.aborted) return; // closed, or another video opened
             if (!clip) {
                 this.showPlayerMessage('Clip not found in cache');
@@ -896,8 +904,12 @@ class SportsDashcamApp {
             ? '<img id="playerImage" alt="" draggable="false">'
             : '<video id="videoPlayer" playsinline></video>';
         const media = this.playerContent.firstChild;
-        const controls = new FullscreenControls(this.playerLayer, (onUpdate) => EditorUI.createPlayer(clip, media, media, onUpdate),
+        const controls = new FullscreenControls(this.playerLayer, (onUpdate) => EditorUI.createPlayer(clip, media, media, onUpdate, this.cacheManager),
             () => this.closeVideoPlayer());
+        // Not an endless wait: say it (the reason is in the console)
+        if (media.tagName === 'VIDEO') media.addEventListener('error', () => {
+            this.showPlayerMessage(`The video could not play: ${media.error?.message || 'error ' + media.error?.code}. Close it and open it again.`);
+        }, { signal });
         this.playerControls = controls;
         signal.addEventListener('abort', () => {
             this.playerControls = null;
@@ -926,15 +938,46 @@ class SportsDashcamApp {
             mark.className = 'player-tag-marker';
             mark.dataset.tagId = tag.id;
             mark.style.left = `${(time / duration) * 100}%`;
-            mark.title = `Tag ${label}: jump to its start`;
             mark.textContent = label;
             SportsDashcamApp.paintTag(mark, label);
+            mark.title = `Tag ${label}: jump to its start. Long press: adjust it`;
             mark.addEventListener('click', (e) => {
                 e.stopPropagation();
                 player.seek(Math.max(0, time - (tag.preTagDuration ?? this.settings.preTagDuration)));
                 this.playerControls?.showTagMoment({ label, time }); // below the bar: before or after it
             });
+            ContextMenu.attach(mark, () => this.adjustPlayerTag({ tag, time }, () => this.renderPlayerTagMarkers(clip, duration)));
             holder.appendChild(mark);
+        });
+    }
+
+    /**
+     * Long press on a tag marker of the player: the Adjust dialog. Move the
+     * tag, delete it, or set its event. `redraw`: the markers again.
+     */
+    adjustPlayerTag(place, redraw) {
+        const controls = this.playerControls;
+        const { player } = controls;
+        player.pause();
+        const done = () => {
+            controls.showTagMoment(null); // its time may be another now
+            redraw();
+        };
+        this.editorUI.analysis.adjust.open({ tag: place }, {
+            player,
+            media: () => this.playerContent.querySelector('video, img'),
+            seek: (t) => {
+                player.pause();
+                player.seek(t);
+            },
+            saveTag: (tag, change) => {
+                this.tagManager.adjustTag(tag.id, change);
+                done();
+            },
+            deleteTag: async (tag) => {
+                await this.tagUI.removeTag(tag.id);
+                done();
+            }
         });
     }
 

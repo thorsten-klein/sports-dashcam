@@ -2113,7 +2113,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 /* Confirm and message dialog: above all other dialogs */
 /* Player dialog when a tag plays in fullscreen: only the fullscreen video shows */
 #modalDialog {
-    z-index: 3000;
+    z-index: 3020; /* also above the tag dialogs over the camera fullscreen */
 }
 
 .modal-field {
@@ -2260,6 +2260,11 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .export-buttons .btn {
     justify-content: center;
+}
+
+/* Adjust a tag: Delete on the left, away from Save */
+.analysis-adjust-delete {
+    margin-right: auto;
 }
 
 .dialog-actions {
@@ -2927,6 +2932,44 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 @keyframes spin {
     to { transform: rotate(360deg); }
+}
+
+/* Settings → Developer: how far "Reload app" is */
+.reload-app-status {
+    margin-left: 12px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* QuickEdit and Studio: an old MP4 gets its index before it opens */
+.editor-preparing {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: #000000;
+    color: #ffffff;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+
+.editor-preparing.hidden {
+    display: none;
+}
+
+/* Video player while it loads: an old MP4 shows how far its index is */
+.player-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    color: #ffffff;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
 }
 
 /* Tag Buttons Container (Bottom Center) */
@@ -4300,16 +4343,21 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     inset: -14px -6px 0 -12px; /* the circle too */
 }
 
-/* A tag of a full video: a pin in its colour above the bar. A tap jumps to its start. */
+/* A tag of a full video: a circle with its letter above the bar (like in the video player). A tap jumps to its start. */
 .editor-tag-marker {
     position: absolute;
     bottom: 2px;
-    width: 12px;
-    height: 16px;
+    width: 22px;
+    height: 22px;
     padding: 0;
     border: 2px solid #ffffff;
-    border-radius: 3px 3px 50% 50%;
+    border-radius: 50%;
     background: var(--tag-color);
+    color: var(--tag-text, #ffffff);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
     transform: translateX(-50%);
     cursor: pointer;
     z-index: 1;
@@ -4346,6 +4394,16 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .fsc-tag-moment.hidden {
     display: none;
+}
+
+/* Video player: above the tag dots (they are above the progress: 24 px and 6 px apart) */
+.fsc-track > .fsc-tag-moment {
+    position: absolute;
+    right: 8px;
+    bottom: calc(100% + 34px);
+    left: 8px;
+    margin: 0;
+    pointer-events: none;
 }
 
 .fsc-tag-moment-label {
@@ -4396,6 +4454,24 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     line-height: 18px;
     transform: translateX(-50%);
     cursor: pointer;
+}
+
+/* A larger place to tap than it looks: a finger next to it hit the video (play/pause) */
+.player-tag-marker::after {
+    content: '';
+    position: absolute;
+    inset: -10px -12px; /* from inside its border: 10 px beside it */
+}
+
+@media (pointer: coarse) {
+    .player-tag-marker::after {
+        inset: -14px -16px -10px;
+    }
+
+    /* QuickEdit and Studio: a finger next to it moved the cursor there, not to the tag */
+    .editor-tag-marker::after {
+        inset: -16px -14px -8px;
+    }
 }
 
 /* In the Jump to dialog */
@@ -5085,6 +5161,93 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     padding: 0;
     border: none;
     cursor: pointer;
+}
+
+/* The Labels bar: the tags made live, each its letter in its color */
+.analysis-label-mark {
+    position: absolute;
+    top: 50%;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid #0f172a;
+    border-radius: 50%;
+    background: var(--tag-color);
+    color: var(--tag-text, #ffffff);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+    z-index: 2;
+}
+
+/* The Voice bar: a microphone button at its start, a bar per voice overlay.
+   Freeze on (the video stands still): stripes. */
+.analysis-voices .analysis-lane-label {
+    left: calc(28px + var(--scroll, 0px));
+}
+
+.analysis-voice-record {
+    position: absolute;
+    left: calc(2px + var(--scroll, 0px));
+    top: 50%;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 20px;
+    padding: 0 3px;
+    border: none;
+    border-radius: 10px;
+    background: rgba(77, 208, 225, 0.25);
+    color: #ffffff;
+    transform: translateY(-50%);
+    cursor: pointer;
+    z-index: 3;
+}
+
+.analysis-voice-record .material-icons {
+    font-size: 16px;
+}
+
+.analysis-voice-record.recording {
+    background: #e53935;
+    animation: analysis-voice-pulse 1s ease-in-out infinite alternate;
+}
+
+.analysis-voice-time {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.analysis-voice-time:empty {
+    display: none;
+}
+
+.analysis-voices:has(.recording) .analysis-lane-label {
+    left: calc(60px + var(--scroll, 0px));
+}
+
+@keyframes analysis-voice-pulse {
+    to { background: #b71c1c; }
+}
+
+.analysis-voice {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    min-width: 4px;
+    padding: 0;
+    border: none;
+    border-left: 3px solid #4DD0E1;
+    border-radius: 0 3px 3px 0;
+    background: rgba(77, 208, 225, 0.45);
+    cursor: pointer;
+}
+
+.analysis-voice.freeze {
+    background: repeating-linear-gradient(135deg, rgba(77, 208, 225, 0.65) 0 4px, rgba(77, 208, 225, 0.3) 4px 8px);
 }
 
 /* A drawing in the Drawings bar: a circle where it starts, and a half
@@ -6300,14 +6463,16 @@ span.analysis-player {
 /* Wide screens (laptop, tablet across): video/bars left, sidebar next to it, 6-button rail on the right edge. */
 @media (min-width: 1000px) and (orientation: landscape) {
     .editor-main.studio {
-        flex: 1 1 auto;
+        flex: 1 1 0;
+        min-height: 0;
+        overflow-y: auto;
         /* --panel-width: set by dragging the line at the left of the panel */
         --side-width: var(--panel-width, clamp(300px, 30vw, 440px));
         --rail-width: 64px;
         --video-width: calc(var(--main-width) - var(--side-width) - var(--rail-width) - 24px);
         grid-template-columns: minmax(0, 1fr) auto var(--side-width) var(--rail-width);
         /* The video's row: at most as high as the video. Room that is left is at the bottom. */
-        grid-template-rows: auto minmax(160px, var(--video-height)) auto auto auto minmax(0, 1fr);
+        grid-template-rows: auto minmax(160px, var(--video-height)) auto auto max-content minmax(0, 1fr);
         /* Named areas: a hidden part (the title in fullscreen) moves nothing */
         grid-template-areas:
             "title tools panel rail"
@@ -6323,7 +6488,8 @@ span.analysis-player {
     .editor-main.studio > .editor-tools { grid-area: tools; }
     .editor-main.studio > .editor-stage-area { grid-area: stage; min-width: 0; }
     .editor-main.studio > .editor-timeline { grid-area: timeline; min-width: 0; }
-    .editor-main.studio > .analysis-lanes { grid-area: lanes; min-width: 0; overflow: hidden; }
+    /* All bars, also when they need more room than the screen: then the page scrolls */
+    .editor-main.studio > .analysis-lanes { grid-area: lanes; min-width: 0; min-height: max-content; overflow: hidden; }
     .editor-main.studio > .editor-controls { grid-area: controls; min-width: 0; }
 
     .editor-main.studio .editor-stage-area {
@@ -6429,6 +6595,17 @@ span.analysis-player {
 @media (min-width: 1000px) and (orientation: landscape) {
     #studioTabContent .editor {
         padding-right: 0;
+        overflow: hidden;
+        container-type: size; /* cqw and cqh: the visible room of the Studio */
+    }
+
+    /* Pinned sidebar, its resizer and the rail stay in place while the Studio scrolls */
+    .editor-main.studio:not(.panel-unpinned) > :is(.analysis-panel, .analysis-panel-resizer),
+    .editor-main.studio > .analysis-openers {
+        position: sticky;
+        top: 0;
+        align-self: start;
+        height: 100cqh;
     }
 
     .editor-main.studio > .analysis-openers {
@@ -7657,9 +7834,14 @@ span.analysis-player {
 }
 
 @media (min-width: 1000px) and (orientation: landscape) {
-    /* Wide fullscreen: the video fills its row */
+    /* Wide fullscreen: the video fills its row; pinned sidebar stays in place when it scrolls */
     .editor-main.studio:fullscreen .editor-stage-area {
         height: auto;
+    }
+
+    .editor-main.studio:fullscreen:not(.panel-unpinned) > :is(.analysis-panel, .analysis-panel-resizer),
+    .editor-main.studio:fullscreen > .analysis-openers {
+        height: calc(100dvh - 16px);
     }
 }
 
@@ -8083,4 +8265,109 @@ span.analysis-player {
     justify-content: space-between;
     gap: 12px;
     margin-bottom: 8px;
+}
+
+/* Long press on a tag button: details for the Studio */
+/* Over the camera fullscreen (2500): the dialogs of a tag in the live view.
+   Details open from Adjust; the question (#modalDialog) is above both. */
+#analysisAdjustDialog {
+    z-index: 3000;
+}
+
+#tagDetailsDialog {
+    z-index: 3010;
+}
+
+/* Live view: above the tag dots (they are 24 px above the bar), like in the video player */
+.timeshift-track > .timeshift-tag-moment {
+    position: absolute;
+    right: 8px;
+    bottom: calc(100% + 36px);
+    left: 8px;
+    margin: 0;
+    pointer-events: none;
+}
+
+.timeshift-track > .timeshift-tag-moment .fsc-tag-moment-label {
+    pointer-events: auto; /* its Adjust button */
+}
+
+/* Live view: the button to adjust the tag, in its time label */
+.timeshift-tag-moment .fsc-tag-moment-label {
+    display: flex;
+    align-items: center;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.timeshift-tag-adjust {
+    display: inline-flex;
+    height: 20px;
+    margin-left: 6px;
+    padding: 0 2px;
+    border: none;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.15);
+    color: #ffffff;
+    align-items: center;
+    cursor: pointer;
+}
+
+.timeshift-tag-adjust .material-icons {
+    font-size: 16px;
+}
+
+
+.tag-details-title {
+    padding-left: 10px;
+    border-left: 4px solid var(--tag-color);
+}
+
+.tag-details-hint {
+    margin: 0 0 12px;
+    color: var(--on-surface-variant);
+    font-size: 13px;
+}
+
+.tag-details-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.tag-details-chips {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.tag-details-label {
+    flex: 0 0 80px;
+    padding-top: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--on-surface-variant);
+}
+
+#tagDetailsBody .analysis-jump-chip {
+    border-left: 4px solid var(--type-color);
+}
+
+#tagDetailsBody .analysis-jump-chip.active {
+    background: var(--type-color);
+    border-color: var(--type-color);
+    color: #0b1120;
+}
+
+/* While dragging: a stored picture over the video, the same size (ScrubFrames) */
+.scrub-picture {
+    position: absolute;
+    pointer-events: none;
+}
+
+.scrub-picture[hidden] {
+    display: none;
 }

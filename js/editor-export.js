@@ -4,7 +4,8 @@
  *
  * Plays a hidden copy of the video in real time. Each frame is drawn on a
  * canvas with the shapes of that moment. At a drawing the picture
- * stands still for the freeze time. A canvas recorder makes the file.
+ * stands still for the freeze time. Voice overlays are mixed into the
+ * sound, at their place. A canvas recorder makes the file.
  * So the export takes as long as the video plus all freeze times.
  */
 class EditorExport {
@@ -36,6 +37,7 @@ class EditorExport {
         let audio = null;
         let runner = null;
         let recorder = null;
+        let voices = null;
         const chunks = [];
         try {
             await this.ready(media);
@@ -51,18 +53,27 @@ class EditorExport {
             const rect = { x: 0, y: 0, w: canvas.width, h: canvas.height };
 
             stream = canvas.captureStream(30);
-            if (media === video) {
-                // Sound of the video. While it stands still it is silent.
+            const voiceItems = this.editor.voices.items;
+            if (media === video || voiceItems.length) {
+                // Sound of the video (while it stands still it is silent), and the voices
                 audio = new AudioContext();
                 const destination = audio.createMediaStreamDestination();
-                audio.createMediaElementSource(video).connect(destination);
+                // Silence from the start: without any sound the recorder drops most of the picture
+                const silence = audio.createConstantSource();
+                silence.offset.value = 0;
+                silence.connect(destination);
+                silence.start();
+                if (media === video) audio.createMediaElementSource(video).connect(destination);
+                voices = new VoicePlayback((element) => audio.createMediaElementSource(element).connect(destination));
+                voices.setItems(voiceItems);
                 destination.stream.getAudioTracks().forEach(track => stream.addTrack(track));
             }
 
             recorder = new MediaRecorder(stream, { mimeType: EditorExport.mimeType(stream, this.format) });
             recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
 
-            const freezes = this.editor.board.effectiveFreezes();
+            const freezes = EditorUI.mergeFreezes([...this.editor.board.effectiveFreezes(), ...this.editor.voices.freezes()]);
+            const startOf = (voice) => voice.time + freezes.filter(f => f.time < voice.time - 0.001).reduce((sum, f) => sum + f.duration, 0);
             const total = player.duration + freezes.reduce((sum, f) => sum + f.duration, 0);
             runner = new FreezeRunner(player, () => freezes);
             const startedAt = performance.now();
@@ -74,6 +85,7 @@ class EditorExport {
                     if (this.cancelled) return resolve();
                     ctx.drawImage(media, 0, 0, canvas.width, canvas.height);
                     this.editor.board.drawAll(ctx, rect, player.time, true);
+                    if (voices) voices.sync(startOf, runner.shownTime(freezes), runner.active, 1);
                     this.onProgress(Math.min(1, (performance.now() - startedAt) / 1000 / total));
                     if (!runner.active && player.atEnd) return resolve();
                     requestAnimationFrame(draw);
@@ -87,6 +99,7 @@ class EditorExport {
             await new Promise(resolve => { recorder.onstop = resolve; recorder.stop(); });
         } finally {
             if (runner) runner.stop();
+            if (voices) voices.destroy();
             if (stream) stream.getTracks().forEach(track => track.stop());
             if (audio) audio.close();
             player.destroy();

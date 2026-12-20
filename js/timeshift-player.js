@@ -21,6 +21,7 @@ class TimeshiftPlayer {
     static FRAME = 1000 / 30;   // ms of one step in a video
     static NEWEST = 4000;       // ms; the newest video is not stored yet: go back at least this far
     static AHEAD = 20000;       // ms of video to have loaded ahead
+    static SCRUB_AHEAD = 1500;  // ms while the slider moves: one picture is enough, more comes when it plays
     static KEEP = 30000;        // ms of played video to keep in memory
     static FREE_STEP = 10000;   // ms; free played video in steps this big
 
@@ -33,6 +34,8 @@ class TimeshiftPlayer {
         this.taps = 0;
         this.load = 0;          // number of the newest seek; older seeks are dropped
         this.session = 0;       // number of the shown playback; its loads stop when it ends
+        this.appendId = 0;      // number of the newest stream append; older ones stop
+        this.restreaming = false;
         this.kind = null;       // 'mjpeg', 'stream' (MediaSource) or 'file' (one video file)
         this.frames = [];       // MJPEG: loaded frames
         this.loaded = 0;        // time of the newest loaded chunk
@@ -72,6 +75,9 @@ class TimeshiftPlayer {
                     <div class="timeshift-track">
                         <input class="timeshift-progress" type="range" min="0" max="1" step="any" value="1" aria-label="Position">
                         <div class="timeshift-markers"></div>
+                        <div class="fsc-tag-moment timeshift-tag-moment hidden">
+                            <span class="fsc-tag-moment-label"><span class="timeshift-moment-text"></span><button class="timeshift-tag-adjust" title="Move it, delete it, or set its event"><span class="material-icons">tune</span></button></span>
+                        </div>
                     </div>
                     <button class="timeshift-live" title="Go to live">LIVE</button>
                 </div>
@@ -97,6 +103,9 @@ class TimeshiftPlayer {
         this.titleEl = this.layer.querySelector('.timeshift-title');
         this.tagsEl = this.layer.querySelector('.timeshift-tags');
         this.markersEl = this.layer.querySelector('.timeshift-markers');
+        this.momentEl = this.layer.querySelector('.timeshift-tag-moment');
+        this.momentId = null; // the tag jumped to: its time is shown below the bar
+        this.layer.querySelector('.timeshift-tag-adjust').addEventListener('click', () => this.adjustTag());
         // Like the Record button of the top bar (hidden in fullscreen): all cameras
         this.recordBtn.addEventListener('click', () => this.app.recordingController.toggleRecordingAll());
         this.clockBtn.addEventListener('click', () => this.setTimeOfDay(!this.clockOn));
@@ -115,7 +124,11 @@ class TimeshiftPlayer {
         });
         this.pinBtn.addEventListener('click', () => this.setPinned(!this.pinned));
         this.setPinned(this.pinned);
-        this.progress.addEventListener('input', () => this.seekTo(Number(this.progress.value)));
+        this.progress.addEventListener('input', () => {
+            this.scrubbing = true;
+            this.seekTo(Number(this.progress.value));
+        });
+        this.progress.addEventListener('change', () => { this.scrubbing = false; });
         this.video.addEventListener('timeupdate', () => this.onVideoTime());
         this.video.addEventListener('ended', () => this.onFileEnd());
 
@@ -178,7 +191,9 @@ class TimeshiftPlayer {
             const taps = this.taps;
             this.taps = 0;
             if (taps === 1) {
-                this.toggleControls();
+                // Like a video player: play or pause (nothing recorded yet: the controls)
+                if (this.oldest !== null) this.togglePlay();
+                else this.toggleControls();
             } else {
                 this.seekBy(direction * (taps === 2 ? 5 : 15));
             }
@@ -327,9 +342,8 @@ class TimeshiftPlayer {
         const now = Date.now();
         const from = wasLive ? now : this.position;
         const time = from + seconds * 1000;
-        const jump = this.seekTo(seconds < 0 && this.playing ? Math.min(time, now - TimeshiftPlayer.NEWEST) : time);
-        this.lastJump = jump;
-        await jump;
+        const jump = this.lastJump = (this.lastJump || 0) + 1;
+        await this.seekTo(seconds < 0 && this.playing ? Math.min(time, now - TimeshiftPlayer.NEWEST) : time);
         if (this.lastJump !== jump) return; // a newer jump shows its own
         const moved = Math.round((this.position - from) / 1000);
         if (this.live) {
@@ -352,8 +366,31 @@ class TimeshiftPlayer {
         this.showControls();
     }
 
-    /** Show the picture at time `time` (ms). Near the end: live. */
-    async seekTo(time) {
+    /**
+     * Show the picture at time `time` (ms). One load at a time: while one
+     * runs, only the newest place waits (a drag asks for many). Before, each
+     * move started its own load: 89 in a 2 s drag, and few pictures showed.
+     */
+    seekTo(time) {
+        this.wanted = time;
+        if (!this.seeking) {
+            this.seeking = (async () => {
+                try {
+                    while (this.wanted !== undefined) {
+                        const next = this.wanted;
+                        this.wanted = undefined;
+                        await this.seekOnce(next);
+                    }
+                } finally {
+                    this.seeking = null;
+                }
+            })();
+        }
+        return this.seeking;
+    }
+
+    /** Near the end: live. */
+    async seekOnce(time) {
         if (time >= Date.now() - 1000 && this.playing) {
             this.goLive();
             return;
@@ -367,10 +404,12 @@ class TimeshiftPlayer {
         // Start at a key frame (video) or at the frame shown at `time` (MJPEG).
         // Only this recording: older data in the cache is from an earlier one.
         const cache = this.app.cacheManager;
-        await this.app.videoRecorders.get(this.cameraId)?.flush(); // also the newest frames
+        const ahead = this.scrubbing ? TimeshiftPlayer.SCRUB_AHEAD : TimeshiftPlayer.AHEAD;
+        // The newest frames are not stored yet: only needed near now
+        if (time + ahead > Date.now() - TimeshiftPlayer.AHEAD) await this.app.videoRecorders.get(this.cameraId)?.flush();
         const first = await cache.getRecordingStart(this.cameraId, time, this.oldest);
         const from = first && !(first.type === 'mjpeg-frame' && time - first.timestamp > 1000) ? first.timestamp : time;
-        const chunks = await cache.getRecordingChunks(this.cameraId, from, time + TimeshiftPlayer.AHEAD);
+        const chunks = await cache.getRecordingChunks(this.cameraId, from, time + ahead);
         if (load !== this.load) return; // a newer seek came
         if (chunks.length === 0) {
             this.goLive();
@@ -382,6 +421,16 @@ class TimeshiftPlayer {
             time = this.position = last.timestamp;
         }
 
+        // Streaming already: the new pieces into the same stream. No new
+        // player and decoder for each place of a drag.
+        if (this.kind === 'stream' && chunks[0].t0 >= this.base) {
+            this.position = time;
+            this.loaded = last.timestamp;
+            this.noMore = false;
+            await this.restream(chunks, time, this.session);
+            this.render();
+            return;
+        }
         this.stopPlayback();
         const session = this.session;
         this.position = time;
@@ -453,15 +502,46 @@ class TimeshiftPlayer {
         if (this.playing) this.video.play().catch(() => {});
     }
 
+    /** Another place in the stream: what is loaded goes, the new pieces come. */
+    async restream(pieces, time, session) {
+        this.appendId++;
+        this.restreaming = true;
+        try {
+            await this.appending;
+            if (session !== this.session) return;
+            const ranges = this.buffer.buffered;
+            if (ranges.length) {
+                await new Promise(resolve => {
+                    this.buffer.addEventListener('updateend', resolve, { once: true });
+                    this.buffer.remove(0, ranges.end(ranges.length - 1));
+                });
+            }
+            this.keys = [];
+            // First pieces enough to seek at once; the rest follows without holding up the jump
+            const split = pieces.findIndex((p, i) => i > 0 && p.timestamp > time + TimeshiftPlayer.SCRUB_AHEAD);
+            const head = split > 0 ? pieces.slice(0, split) : pieces;
+            const tail = split > 0 ? pieces.slice(split) : [];
+            await this.append(head, session, false);
+            if (session !== this.session) return;
+            this.video.currentTime = (time - this.base) / 1000;
+            this.skipGap();
+            if (tail.length) this.append(tail, session);
+        } finally {
+            this.restreaming = false;
+        }
+    }
+
     /** Add pieces to the stream, one after the other. */
-    append(pieces, session) {
+    append(pieces, session, trim = true) {
+        const id = this.appendId;
         this.appending = this.appending.then(async () => {
             for (const piece of pieces) {
-                if (session !== this.session) return;
+                if (session !== this.session || id !== this.appendId) return;
                 if (piece.stream !== this.stream) {
                     if (!piece.header) continue; // a new recording must start with its file start
                     this.stream = piece.stream;
-                    if (this.base === null) this.base = piece.t0;
+                    // Time 0: the start of the recording, so later places fit into this stream
+                    if (this.base === null) this.base = Math.min(piece.t0, this.oldest ?? piece.t0);
                     // Recordings follow each other in real time
                     this.buffer.timestampOffset = (piece.t0 - this.base) / 1000;
                     await this.appendData(piece.header, session);
@@ -469,7 +549,7 @@ class TimeshiftPlayer {
                 if (piece.key) this.keys.push((piece.timestamp - this.base) / 1000);
                 await this.appendData(piece.data, session);
             }
-            await this.trim(session);
+            if (trim) await this.trim(session);
         }).catch(error => console.warn('Timeshift playback failed:', error));
         return this.appending;
     }
@@ -533,7 +613,7 @@ class TimeshiftPlayer {
     }
 
     onVideoTime() {
-        if (this.live || this.kind === 'mjpeg' || this.base === undefined || this.base === null) return;
+        if (this.live || this.restreaming || this.kind === 'mjpeg' || this.base === undefined || this.base === null) return;
         this.position = this.base + this.video.currentTime * 1000;
     }
 
@@ -570,7 +650,7 @@ class TimeshiftPlayer {
     /** Every 250 ms: load more if needed, go live at the end, update the bar. */
     tick() {
         if (this.clockOn) this.placeClock(); // the screen may have turned
-        if (!this.live && this.playing && this.kind) {
+        if (!this.live && !this.restreaming && this.playing && this.kind) {
             if (this.kind === 'stream') this.skipGap();
             if (this.atEnd() && this.noMore) {
                 this.goLive();
@@ -638,6 +718,8 @@ class TimeshiftPlayer {
     }
 
     goLive() {
+        this.momentId = null;
+        this.wanted = undefined; // a place that still waits: not after this
         this.load++;
         this.position = null;
         this.playing = true;
@@ -711,6 +793,7 @@ class TimeshiftPlayer {
         const oldest = this.oldest;
         TimeshiftPlayer.setProp(this.progress, 'disabled', oldest === null);
         this.renderMarkers(oldest, now);
+        this.renderTagMoment(oldest, now);
         if (oldest === null) {
             TimeshiftPlayer.setProp(this.progress, 'min', '0');
             TimeshiftPlayer.setProp(this.progress, 'max', '1');
@@ -720,6 +803,60 @@ class TimeshiftPlayer {
         this.progress.min = oldest;
         this.progress.max = now;
         this.progress.value = this.live ? now : this.position;
+    }
+
+    /**
+     * Below the bar, after a jump to a tag: "Tag B · 2.0 s before", at the
+     * tag's place on the bar, with a button to adjust it.
+     */
+    renderTagMoment(oldest, now) {
+        const tag = this.momentId && this.app.tagManager.getTag(this.momentId);
+        const shown = Boolean(tag) && oldest !== null && tag.tagTimestamp >= oldest;
+        this.momentEl.classList.toggle('hidden', !shown);
+        if (!shown) return;
+        const label = tag.label || 'A';
+        // Its time like the time of the bar: from the start of the recording
+        TimeshiftPlayer.setText(this.momentEl.querySelector('.timeshift-moment-text'), `Tag ${label}: ${FullscreenControls.format((tag.tagTimestamp - oldest) / 1000)}`);
+        SportsDashcamApp.paintTag(this.momentEl, label);
+        const share = (tag.tagTimestamp - oldest) / Math.max(1, now - oldest);
+        const box = this.momentEl.firstElementChild;
+        TimeshiftPlayer.setProp(box.style, 'left', `${(share * 100).toFixed(3)}%`);
+        box.classList.toggle('flip', share > 0.6); // else it runs off the right end
+    }
+
+    /**
+     * The Adjust dialog for the tag below the bar: move it, delete it, set
+     * its event. Its time line: seconds from the oldest moment to now.
+     */
+    adjustTag() {
+        const tag = this.app.tagManager.getTag(this.momentId);
+        const from = this.oldest;
+        const span = Date.now() - from;
+        if (this.playing) this.togglePlay(); // it stands still for the dialog
+        const seek = (seconds) => this.seekTo(from + seconds * 1000);
+        const player = this;
+        const host = {
+            player: {
+                duration: span / 1000,
+                frame: TimeshiftPlayer.FRAME / 1000,
+                playing: false,
+                get time() { return ((player.position ?? from + span) - from) / 1000; },
+                seek
+            },
+            media: () => (this.kind === 'mjpeg' ? this.frame : this.video),
+            seek,
+            saveTag: (t, change) => {
+                this.app.tagManager.adjustTag(t.id, change);
+                this.markersEl.dataset.key = ''; // drawn again at its new place
+                this.render();
+            },
+            deleteTag: async (t) => {
+                await this.app.tagUI.removeTag(t.id);
+                this.momentId = null;
+                this.render();
+            }
+        };
+        this.app.editorUI.analysis.adjust.open({ tag: { tag, time: (tag.tagTimestamp - from) / 1000 } }, host);
     }
 
     /** Where a tag's scene starts (ms): the time before the tag, before its moment. */
@@ -749,6 +886,7 @@ class TimeshiftPlayer {
                 SportsDashcamApp.paintTag(marker, label);
                 marker.addEventListener('click', () => {
                     this.flash(`Tag ${label}`);
+                    this.momentId = tag.id;
                     this.seekTo(TimeshiftPlayer.tagStart(tag, this.app.settings));
                 });
                 this.markersEl.appendChild(marker);
@@ -818,6 +956,11 @@ class TimeshiftPlayer {
                     this.flash(`Tagged ${label} at −${TimeshiftPlayer.format(Date.now() - this.position)}`);
                 }
             });
+            // Long press: pick event type, phase, team and players first. The moment of the press.
+            TagDetails.attach(this.app, button, label, (at, details) => {
+                this.app.recordingController.tagAllRecordingCameras(label, at, { details });
+                this.flash(`Tagged ${label}`);
+            }, () => (this.live ? Date.now() : this.position));
             this.tagsEl.appendChild(button);
         });
     }

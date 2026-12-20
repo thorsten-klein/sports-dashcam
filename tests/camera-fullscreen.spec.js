@@ -220,6 +220,15 @@ test.describe('Camera video fullscreen', () => {
         await expect(page.locator('.timeshift-time')).toHaveText('LIVE');
         await expect(page.locator('.timeshift-progress')).toBeDisabled();
 
+        // A tap: nothing to pause, only the controls hide and show
+        const container = page.locator(`#video-container-${id}`);
+        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+        await tap(page, 'left', 1);
+        await expect(container).toHaveClass(/timeshift-controls-hidden/);
+        expect((await player(page)).playing).toBe(true);
+        await tap(page, 'left', 1);
+        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+
         // A toast in the player: start recording first
         const toast = page.locator('.timeshift #toast');
         await page.locator('.timeshift-play').click();
@@ -261,6 +270,79 @@ test.describe('Camera video fullscreen', () => {
             const el = document.getElementById('toast');
             return el.parentNode === document.body && !el.classList.contains('timeshift-toast');
         })).toBe(true);
+    });
+
+    test('a tag in the live view: its time above its dot; adjusted: moved, its event, deleted', async ({ page }) => {
+        await addFrames(page, Array.from({ length: 101 }, (_, k) => 40000 - k * 1000));
+        await recordingSince(page, 40500);
+        const tagId = await page.evaluate((id) => window.sportsDashcamApp.tagManager.addTag(id, 'Cam',
+            { filename: 't', clipId: 'ct', label: 'B', preTagDuration: 2, postTagDuration: 2, tagTimestamp: Date.now() - 20000 }).id, id);
+        const tag = () => page.evaluate((tagId) => window.sportsDashcamApp.tagManager.getTag(tagId), tagId);
+        const before = (await tag()).tagTimestamp;
+        await enter(page);
+        const moment = page.locator('.timeshift-tag-moment');
+        await expect(moment).toBeHidden();
+
+        // A tap on its marker: its start, and above its dot the tag and its time
+        await page.locator('.timeshift-markers .player-tag-marker', { hasText: 'B' }).click();
+        await expect(moment).toBeVisible();
+        const expected = await page.evaluate((tagId) => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            return `Tag B: ${FullscreenControls.format((window.sportsDashcamApp.tagManager.getTag(tagId).tagTimestamp - p.oldest) / 1000)}`;
+        }, tagId);
+        await expect(moment.locator('.timeshift-moment-text')).toHaveText(expected);
+
+        // Adjust: over the fullscreen, with its event and Delete
+        await page.locator('.timeshift-tag-adjust').click();
+        const dialog = page.locator('#analysisAdjustDialog');
+        await expect(dialog).toHaveClass(/active/);
+        expect(await page.evaluate(() => {
+            const box = document.querySelector('#analysisAdjustDialog .dialog').getBoundingClientRect();
+            return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('#analysisAdjustDialog') !== null;
+        })).toBe(true);
+        expect((await player(page)).playing).toBe(false); // it stands still for it
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
+        await expect(page.locator('#analysisAdjustEvent')).toHaveText('None');
+        await expect(page.locator('#analysisAdjustDelete')).toBeVisible();
+
+        // 1 s later, and an event: Goal of team B, one player. Cancel there keeps it.
+        await page.locator('[data-side="mark"] [data-step="1"]').click();
+        await page.locator('#analysisAdjustEvent').click();
+        await expect(page.locator('#tagDetailsOk')).toHaveText('OK');
+        await page.locator('#tagDetailsCancel').click();
+        await expect(page.locator('#analysisAdjustEvent')).toHaveText('None');
+        await page.locator('#analysisAdjustEvent').click();
+        await page.locator('#tagDetailsBody [data-type="goal"]').click();
+        await page.locator('#tagDetailsBody [data-team="team-b"]').click();
+        await page.locator('#tagDetailsBody [data-player="team-b:7"]').click();
+        await page.locator('#tagDetailsOk').click();
+        await expect(page.locator('#analysisAdjustEvent')).toHaveText(/^Goal · .+ · 1 player$/);
+        await page.locator('#analysisAdjustSave').click();
+        let saved = await tag();
+        expect(saved.tagTimestamp - before).toBe(1000);
+        expect(saved.details).toEqual({ typeId: 'goal', teamId: 'team-b', players: ['team-b:7'] });
+
+        // Again: its event is there; two players. Only the event changed: saved too.
+        await page.locator('.timeshift-tag-adjust').click();
+        await expect(page.locator('#analysisAdjustEvent')).toHaveText(/^Goal/);
+        await page.locator('#analysisAdjustEvent').click();
+        await expect(page.locator('#tagDetailsBody [data-type="goal"]')).toHaveClass(/active/);
+        await page.locator('#tagDetailsBody [data-player="team-b:3"]').click();
+        await page.locator('#tagDetailsOk').click();
+        await expect(page.locator('#analysisAdjustEvent')).toHaveText(/2 players$/);
+        await page.locator('#analysisAdjustSave').click();
+        saved = await tag();
+        expect(saved.tagTimestamp - before).toBe(1000);
+        expect(saved.details.players).toEqual(['team-b:7', 'team-b:3']);
+
+        // Delete: asked, then gone with its time below the bar
+        await page.locator('.timeshift-tag-adjust').click();
+        await page.locator('#analysisAdjustDelete').click();
+        await page.locator('#modalOk').click();
+        await expect(dialog).not.toHaveClass(/active/);
+        await expect.poll(tag).toBeUndefined(); // after its clip
+        await expect(moment).toBeHidden();
+        await expect(page.locator('.timeshift-markers .player-tag-marker')).toHaveCount(0);
     });
 
     test('MJPEG: taps rewind and go forward, pause, live', async ({ page }) => {
@@ -337,15 +419,17 @@ test.describe('Camera video fullscreen', () => {
         expect((await player(page)).live).toBe(false);
         await page.locator('.timeshift-live').click();
 
-        // A tap hides and shows the controls; while playing they hide by themselves
+        // A tap pauses and plays, like a video player; the controls show then.
+        // While playing they hide by themselves.
         const container = page.locator(`#video-container-${id}`);
-        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.showControls());
-        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
-        await tap(page, 'left', 1);
-        await expect(container).toHaveClass(/timeshift-controls-hidden/);
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.taps)).toBe(0);
         await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls());
+        await expect(container).toHaveClass(/timeshift-controls-hidden/);
+        await tap(page, 'left', 1);
+        await expect.poll(async () => (await player(page)).playing).toBe(false);
         await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+        await tap(page, 'right', 1);
+        await expect.poll(async () => (await player(page)).playing).toBe(true);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.taps)).toBe(0);
         await page.evaluate(() => {
             TimeshiftPlayer.HIDE_AFTER = 300;
             window.sportsDashcamApp.cameraController.timeshift.showControls();
@@ -913,6 +997,15 @@ test.describe('Camera video fullscreen', () => {
             await expect(page.locator('.timeshift-flash')).toHaveText('Tag C');
         }
 
+        // A long press on a tag: its details first (shown in the fullscreen), then the tag
+        await page.evaluate(() => { window.sportsDashcamApp.cameraController.timeshift.position = null; });
+        await tags.nth(3).dispatchEvent('contextmenu');
+        await expect(page.locator('#tagDetailsDialog')).toHaveClass(/active/);
+        await page.locator('#tagDetailsBody [data-type="goal"]').click();
+        await page.locator('#tagDetailsOk').click();
+        await expect(page.locator('.timeshift-flash')).toHaveText('Tagged D');
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'D')?.details?.typeId)).toBe('goal');
+
         // The toast after a tag has a button: open the tag in the Editor
         await expect(page.locator('#toastAction')).toHaveText('Open in QuickEdit (Fullscreen)');
 
@@ -970,6 +1063,120 @@ test.describe('Camera video fullscreen', () => {
     });
 
     const video = (page, fn) => page.locator('.timeshift-video').evaluate(fn);
+
+    test('a drag: only a little is loaded; another place goes into the same stream', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
+        await recordingSince(page, 500);
+        await recordWebm(page, 4000);
+        await enter(page);
+        const result = await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            p.playing = false;
+            const range = document.querySelector('.timeshift-progress');
+            const drag = (time) => {
+                range.value = String(time);
+                range.dispatchEvent(new Event('input'));
+                return p.seeking;
+            };
+            await drag(p.oldest + 300);
+            const src = p.video.src;
+            const first = p.loaded - p.oldest; // 1.5 s ahead, not 20 s
+            await drag(p.oldest + 3600); // after what is loaded
+            range.dispatchEvent(new Event('change'));
+            return { kind: p.kind, same: p.video.src === src, first, at: p.position - p.oldest, scrubbing: p.scrubbing };
+        });
+        expect(result.kind).toBe('stream');
+        expect(result.same).toBe(true);
+        expect(result.first).toBeLessThan(3000);
+        expect(result.at).toBeCloseTo(3600, -2);
+        expect(result.scrubbing).toBe(false);
+        await expect.poll(() => video(page, v => v.readyState)).toBeGreaterThanOrEqual(2);
+    });
+
+    test('jumping between tag dots: backward jump keeps its buffer and does not load everything in between', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
+        await page.evaluate(async (camId) => {
+            const app = window.sportsDashcamApp;
+            const now = Date.now();
+            const oldest = now - 95000;
+            app.recordingStartTimes.set(camId, oldest);
+            const type = 'video/mp4;codecs=avc1.42E01E';
+            const c = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
+            const x = c.getContext('2d');
+            let i = 0;
+            const timer = setInterval(() => { x.fillStyle = `hsl(${i++ * 9}, 80%, 50%)`; x.fillRect(0, 0, 160, 90); }, 33);
+            const rec = new MediaRecorder(c.captureStream(30), { mimeType: type, videoKeyFrameIntervalDuration: 1000 });
+            const raw = [];
+            rec.ondataavailable = e => raw.push(e.data);
+            rec.start(1000);
+            await new Promise(r => setTimeout(r, 3200));
+            await new Promise(r => { rec.onstop = r; rec.stop(); });
+            clearInterval(timer);
+            // 90 s of streamable MP4 pieces with 3 tag dots far apart
+            const joined = await Mp4Frag.join(Array(30).fill(new Blob(raw, { type })), type);
+            const parsed = await Mp4Frag.read(joined);
+            const header = new Blob([parsed.header], { type });
+            for (const p of parsed.pieces) {
+                await app.cacheManager.storeRecordingChunk(camId, new Blob([p.moof, p.mdat], { type }), Math.round(oldest + p.start), 'video-piece', {
+                    stream: 's1', t0: oldest, mimeType: type, key: p.key, end: Math.round(oldest + p.end),
+                    header: p.key ? header : undefined
+                });
+            }
+            for (const [label, sec] of [['A', 15], ['B', 50], ['C', 80]]) {
+                app.tagManager.addTag(camId, 'Cam', {
+                    filename: `t_${label}`, clipId: `c_${label}`, label, preTagDuration: 2, tagTimestamp: oldest + sec * 1000
+                });
+            }
+        }, id);
+        await enter(page);
+        const result = await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            p.render();
+            const byLabel = Object.fromEntries([...document.querySelectorAll('.timeshift-markers .player-tag-marker')].map(m => [m.textContent, m]));
+            let appends = 0;
+            const orig = p.appendData.bind(p);
+            p.appendData = (...args) => {
+                appends++;
+                // Mid-restream tick / timeupdate must not overwrite position or load everything in between
+                if (p.restreaming) { p.onVideoTime(); p.tick(); }
+                return orig(...args);
+            };
+
+            // Jump to the late tag C (start ~78 s)
+            byLabel.C.click();
+            await p.seeking;
+            await new Promise(r => setTimeout(r, 350));
+
+            // Jump back > 40 s to early tag A (start ~13 s)
+            appends = 0;
+            byLabel.A.click();
+            await p.seeking;
+            const afterA = {
+                ct: p.video.currentTime,
+                inBuf: p.inBuffer(p.video.currentTime),
+                appendsBeforeSeek: appends
+            };
+            await new Promise(r => setTimeout(r, 400));
+            const settledA = {
+                ct: p.video.currentTime,
+                bufEnd: p.video.buffered.length ? p.video.buffered.end(p.video.buffered.length - 1) : 0
+            };
+
+            // Rapid jump to B while tail may still be appending: cancels old tail, lands at B (~48 s)
+            byLabel.C.click();
+            byLabel.B.click();
+            await p.seeking;
+            const afterB = { ct: p.video.currentTime, inBuf: p.inBuffer(p.video.currentTime) };
+            return { afterA, settledA, afterB };
+        });
+        expect(result.afterA.ct).toBeCloseTo(13, 0);
+        expect(result.afterA.inBuf).toBe(true);
+        expect(result.afterA.appendsBeforeSeek).toBeLessThanOrEqual(8); // first fragment(s) before seek, not all 20 s
+        expect(result.settledA.ct).toBeLessThan(16); // stays at tag A, does not skip 20 s ahead
+        expect(result.settledA.bufEnd).toBeLessThan(45); // did not load all the way to tag C (80 s+)
+        expect(result.afterB.ct).toBeCloseTo(48, 0);
+        expect(result.afterB.inBuf).toBe(true);
+    });
 
     test('WebM: streams the recording, then live', async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');

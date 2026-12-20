@@ -32,10 +32,10 @@ class FullscreenControls {
         this.bar.className = 'fsc-bar';
         this.bar.innerHTML = `
             <div class="fsc-track">
+                <div class="fsc-tag-moment hidden"><span class="fsc-tag-moment-label"></span></div>
                 <div class="player-tag-markers hidden" id="playerTagMarkers"></div>
                 <input class="fsc-progress" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position">
             </div>
-            <div class="fsc-tag-moment hidden"><span class="fsc-tag-moment-label"></span></div>
             <div class="fsc-left">
                 <button class="fsc-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
                 <span class="fsc-time"></span>
@@ -65,6 +65,7 @@ class FullscreenControls {
         this.repeatBtn.addEventListener('click', () => this.setRepeat(!this.repeat));
         this.playBtn.addEventListener('click', () => this.togglePlay());
         this.progress.addEventListener('input', () => this.moveTo(Number(this.progress.value)));
+        this.progress.addEventListener('change', () => this.endScrub());
         this.bar.querySelectorAll('[data-jump]').forEach(button => {
             button.addEventListener('click', () => this.jump(Number(button.dataset.jump)));
         });
@@ -192,14 +193,11 @@ class FullscreenControls {
 
     renderTagMoment() {
         const moment = this.tagMoment;
-        const { duration, time } = this.player;
+        const { duration } = this.player;
         this.tagMomentEl.classList.toggle('hidden', !moment || !duration);
         if (!moment || !duration) return;
         const label = this.tagMomentEl.firstElementChild;
-        const away = time - moment.time;
-        const where = Math.abs(away) < 0.05 ? 'at the tag'
-            : `${Math.abs(away).toFixed(1)} s ${away < 0 ? 'before' : 'after'}`;
-        label.textContent = `Tag ${moment.label} ${FullscreenControls.format(moment.time)} · ${where}`;
+        label.textContent = `Tag ${moment.label}: ${FullscreenControls.format(moment.time)}`;
         const share = Math.min(1, Math.max(0, moment.time / duration));
         label.style.left = `${(share * 100).toFixed(3)}%`;
         label.classList.toggle('flip', share > 0.6); // else it runs off the right end
@@ -249,6 +247,7 @@ class FullscreenControls {
     up(e) {
         const start = this.start;
         this.start = null;
+        if (start?.swiping) this.endScrub();
         if (!start || start.swiping) return;
         const box = this.wrapper.getBoundingClientRect();
         const x = (e.clientX - box.left) / box.width;
@@ -280,11 +279,28 @@ class FullscreenControls {
         this.taps = 0;
     }
 
-    /** Go to a time while the finger moves. A video shows pictures on the way (`preview`). */
+    /**
+     * Go to a time while the finger moves. A video shows pictures on the way
+     * (`preview`). It pauses meanwhile: seeks while it plays are slow on a tablet.
+     */
     moveTo(time) {
         const t = Math.min(this.player.duration, Math.max(0, time));
+        if (!this.scrub) {
+            this.scrub = { playing: this.player.playing };
+            if (this.scrub.playing) this.player.pause();
+        }
+        this.scrub.time = t;
         if (this.player.preview) this.player.preview(t);
         else this.player.seek(t);
+    }
+
+    /** The finger is up: the exact place, and it plays again if it played. */
+    endScrub() {
+        const scrub = this.scrub;
+        this.scrub = null;
+        if (!scrub) return;
+        this.player.seek(scrub.time);
+        if (scrub.playing) this.player.play();
     }
 
     jump(seconds, from = this.player.time) {

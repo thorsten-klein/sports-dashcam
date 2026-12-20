@@ -24,6 +24,11 @@ class AnalysisAdjust {
         $('analysisAdjustClose').addEventListener('click', () => this.cancel());
         $('analysisAdjustCancel').addEventListener('click', () => this.cancel());
         $('analysisAdjustSave').addEventListener('click', () => this.save());
+        this.deleteBtn = $('analysisAdjustDelete');
+        this.deleteBtn.addEventListener('click', () => this.deleteTag());
+        this.eventRow = $('analysisAdjustEventRow');
+        this.eventBtn = $('analysisAdjustEvent');
+        this.eventBtn.addEventListener('click', () => this.pickEvent());
         this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.cancel(); });
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.isOpen) this.cancel(); });
         Object.keys(this.sliders).forEach(side => {
@@ -54,11 +59,17 @@ class AnalysisAdjust {
     }
 
     get isOpen() { return this.dialog.classList.contains('active'); }
-    get player() { return this.ui.editor.player; }
+    /** The player the dialog works on: the Studio's, or another one (a tag in the live view). */
+    get player() { return this.host.player; }
 
-    /** `item`: { eventId }, { teamId, time } or { drawing: time }, like AnalysisUI.selected. */
-    async open(item) {
+    /**
+     * `item`: { eventId }, { teamId, time } or { drawing: time }, like AnalysisUI.selected.
+     * Or { tag: { tag, time } } (see EditorUI.tagHere), with `host` for another player
+     * (like EditorUI: player, media(), seek(), saveTag(), deleteTag()).
+     */
+    async open(item, host = this.ui.editor) {
         const { editor, analysis } = this.ui;
+        this.host = host;
         const drawing = item.drawing !== undefined && editor.board.drawings.find(f => f.time === item.drawing);
         if (drawing && !(await editor.mayMove(drawing, { title: 'Adjust drawing', action: 'Changing its time', ok: 'Continue' }))) return;
         const { duration } = this.player;
@@ -83,6 +94,13 @@ class AnalysisAdjust {
             Object.assign(this, analysis.secondsAround(scene.event, this.ui.defaults()));
             this.mark = scene.start;
             hint = 'The scene moves along with the time of the event.';
+        } else if (item.tag) {
+            this.point = item.tag.tag;
+            this.mark = item.tag.time;
+            title = `Tag ${this.point.label || 'A'}`;
+            hint = 'Its clip stays as it is: the moment of the tag moves.';
+            this.details = this.point.details;
+            this.renderEvent();
         } else if (item.drawing !== undefined) {
             this.point = drawing;
             this.mark = item.drawing;
@@ -107,8 +125,10 @@ class AnalysisAdjust {
             this.dialog.querySelector(`[data-side="${side}"]`).classList.toggle('hidden', !sides.includes(side));
         });
         document.getElementById('analysisAdjustLength').classList.toggle('hidden', this.kind === 'point');
+        this.deleteBtn.classList.toggle('hidden', !item.tag);
+        this.eventRow.classList.toggle('hidden', !item.tag);
         this.dialog.classList.add('active');
-        editor.seek(this.kind === 'point' ? this.mark : this.begin); // also pauses
+        host.seek(this.kind === 'point' ? this.mark : this.begin); // also pauses
         this.fitView();
         this.draw();
     }
@@ -124,6 +144,7 @@ class AnalysisAdjust {
     limits(side) {
         const { analysis } = this.ui;
         const { duration } = this.player;
+        if (this.item.tag) return { min: 0, max: duration };
         if (this.item.drawing !== undefined) return this.ui.editor.board.drawingLimits(this.point, duration - this.player.frame); // the last picture
         if (this.kind === 'point') return analysis.pointLimits(this.point, duration);
         if (side === 'mark') return { min: 0, max: duration };
@@ -202,7 +223,7 @@ class AnalysisAdjust {
     /** While it is open: copy the picture of the player. */
     draw() {
         if (!this.isOpen) return;
-        const media = this.ui.editor.media();
+        const media = this.host.media();
         const width = media.videoWidth || media.naturalWidth;
         const height = media.videoHeight || media.naturalHeight;
         const time = this.player.time;
@@ -225,13 +246,19 @@ class AnalysisAdjust {
 
     cancel() {
         this.close();
-        this.ui.editor.seek(this.back);
+        this.host.seek(this.back);
     }
 
     save() {
         this.close();
         const { item, begin, end, mark } = this;
         const changed = !AnalysisAdjust.SIDES[this.kind].every(side => this.unchanged(side));
+        if (item.tag) {
+            if (changed || this.details !== this.point.details) {
+                this.host.saveTag(this.point, { seconds: changed ? mark - this.before.mark : 0, details: this.details });
+            }
+            return;
+        }
         if (item.drawing !== undefined) {
             if (changed) this.ui.editor.board.moveDrawing(this.point, mark); // open() has asked
             this.ui.editor.openDrawing(this.point);
@@ -245,6 +272,30 @@ class AnalysisAdjust {
             });
         }
         this.ui.select(item.teamId ? { teamId: item.teamId, time: mark } : item, true);
+    }
+
+    /** A tag: delete it, after a question. */
+    async deleteTag() {
+        const tag = this.point;
+        if (!(await Modal.confirm(`Delete tag ${tag.label || 'A'} and its clip?`, { ok: 'Delete', danger: true }))) return;
+        this.close();
+        await this.host.deleteTag(tag);
+    }
+
+    /** A tag: pick its event, team and players (TagDetails). Saved with Save. */
+    async pickEvent() {
+        const details = await this.ui.editor.app.tagDetails.open(this.point.label || 'A', { details: this.details, ok: 'OK' });
+        if (!details) return;
+        this.details = details;
+        this.renderEvent();
+    }
+
+    /** "Goal · Team B · 2 players", or "None". */
+    renderEvent() {
+        const setup = new Analysis({});
+        const { typeId, teamId, players = [] } = this.details || {};
+        const parts = [setup.type(typeId)?.name, setup.team(teamId)?.name, players.length ? `${players.length} player${players.length > 1 ? 's' : ''}` : null];
+        this.eventBtn.textContent = parts.filter(Boolean).join(' · ') || 'None';
     }
 
     /** What changed of an event (or the end of a phase). The seconds only if they were changed: else its type has them. */

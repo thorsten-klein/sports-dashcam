@@ -134,6 +134,7 @@ const Utils = {
     },
 
     THUMB_WAIT: 5000, // ms: the longest wait for the video
+    THUMB_HEAD: 3, // s: of an MP4, only this start is loaded for its thumbnail
     THUMB_TIMES: [0, 0.1, 0.1, 0.5, 1, 2], // seconds: where to take the picture, one after the other (0: no seek, the quickest)
 
     /**
@@ -149,6 +150,10 @@ const Utils = {
         video.muted = true;
         video.playsInline = true;
         video.preload = 'auto';
+        if (videoBlob.type.includes('mp4')) {
+            // Its start is enough: quick also for long old files (made before the index)
+            videoBlob = await Mp4Frag.head(videoBlob, Utils.THUMB_HEAD).catch(() => videoBlob);
+        }
         const url = URL.createObjectURL(videoBlob);
         // True when the event came, false after an error or a long wait
         const wait = (event) => new Promise(resolve => {
@@ -170,7 +175,7 @@ const Utils = {
             }
             if (video.readyState < 2 || !video.videoWidth) {
                 // In the background this is normal
-                if (!document.hidden) console.warn(`No thumbnail: ${video.error ? `the browser cannot open the video (${video.error.message})` : 'the video did not load in time'}`);
+                if (!document.hidden) console.info(`No thumbnail now: ${video.error ? `the browser cannot open the video (${video.error.message})` : 'the video did not load in time'}`);
                 return null;
             }
             for (const time of Utils.THUMB_TIMES) {

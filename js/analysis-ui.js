@@ -91,6 +91,9 @@ class AnalysisUI {
         const $ = (id) => document.getElementById(id);
         this.lanes = $('analysisLanesContent');
         this.lanesScroll = $('analysisLanesScroll');
+        // Its width, kept: reading it after the page changed makes the browser lay it out (slow while dragging)
+        this.lanesSize = null;
+        new ResizeObserver(() => { this.lanesSize = null; }).observe(this.lanes);
         this.showLanes(localStorage.getItem(AnalysisUI.LANES_KEY) !== '1');
         $('analysisLanesToggle').addEventListener('click', () => {
             const show = $('analysisLanes').classList.contains('closed');
@@ -394,6 +397,7 @@ class AnalysisUI {
         this.item = null;
         this.clipId = clipId;
         this.analysis = clipId ? Analysis.load(clipId) : null;
+        if (clipId) this.importTagged();
         this.jumpTypes.clear();
         this.jumpTeams.clear();
         this.jumpWho = null;
@@ -408,6 +412,21 @@ class AnalysisUI {
         if (clipId) this.findParts(clipId);
         this.refresh();
         this.updateRateOverflow();
+    }
+
+    /**
+     * Tags made live with details (long press): their events,
+     * once. Deleted ones do not come back.
+     */
+    importTagged() {
+        const a = this.analysis;
+        const fresh = this.editor.taggedMoments().filter(({ tag }) => !a.imported.includes(tag.id));
+        if (!fresh.length) return;
+        fresh.forEach(({ tag, time }) => {
+            a.addTagged(tag.details, time);
+            a.imported.push(tag.id);
+        });
+        a.save(this.clipId);
     }
 
     /** Save and show the changes. */
@@ -737,12 +756,15 @@ class AnalysisUI {
         const a = this.analysis;
         const { board } = this.editor;
         const drawings = board.drawings.map(f => [f.time, board.drawingDuration(f), Boolean(f.off), f.freeze, board.visible(f.time).length]);
-        const key = JSON.stringify([this.editor.totalTime(), this.editor.drawingsOn, drawings, this.eventsKey(), this.selected]);
+        const tags = this.editor.videoTags().map(({ tag, time }) => [tag.id, tag.label, time]);
+        const key = JSON.stringify([this.editor.totalTime(), this.editor.drawingsOn, drawings, tags, this.editor.voices.key(), this.eventsKey(), this.selected]);
         if (key !== this.lanesKey) {
             this.lanesKey = key;
             this.lanes.innerHTML = '';
             const scenes = a.scenes(this.editor.player.duration);
             if (board.drawings.length) this.lanes.appendChild(this.renderDrawingsLane());
+            if (tags.length) this.lanes.appendChild(this.renderLabelsLane());
+            this.lanes.appendChild(this.renderVoicesLane());
             a.groups.forEach(group => this.lanes.appendChild(this.renderLane(group, scenes)));
             if (a.lineups.length) this.lanes.appendChild(this.renderSubstitutionsLane());
             const total = this.editor.totalTime();
@@ -760,7 +782,8 @@ class AnalysisUI {
             this.lanes.appendChild(this.playhead);
         }
         // On a whole pixel: the bars scroll by whole pixels, so nothing shakes
-        const width = this.lanes.offsetWidth;
+        this.lanesSize = this.lanesSize ?? this.lanes.offsetWidth;
+        const width = this.lanesSize;
         if (width !== this.lanesWidth) { // CSS: the names of the phases stay in view
             this.lanesWidth = width;
             this.lanes.style.setProperty('--lanes-width', `${width}px`);
@@ -787,7 +810,7 @@ class AnalysisUI {
         this.zoom = next;
         this.lanes.style.width = `${next * 100}%`;
         document.getElementById('analysisZoomValue').textContent = `${next}×`;
-        this.lanesWidth = this.lanes.offsetWidth;
+        this.lanesWidth = this.lanesSize = this.lanes.offsetWidth;
         this.lanes.style.setProperty('--lanes-width', `${this.lanesWidth}px`);
         view.scrollLeft = part * this.lanesWidth - viewX;
         this.keepLabels();
@@ -1563,6 +1586,112 @@ class AnalysisUI {
             track.appendChild(mark);
         });
         return lane;
+    }
+
+    /**
+     * The bar of the tags made live (a full video): each letter in its color
+     * at its moment. A tap goes to the start of the tag, like its mark.
+     */
+    renderLabelsLane() {
+        const { editor } = this;
+        const lane = document.createElement('div');
+        lane.className = 'analysis-lane analysis-labels';
+        lane.innerHTML = '<span class="analysis-lane-label">Labels</span><div class="analysis-lane-track"></div>';
+        const track = lane.querySelector('.analysis-lane-track');
+        const total = editor.totalTime();
+        if (!total) return lane;
+        editor.videoTags().sort((a, b) => a.time - b.time).forEach(({ tag, time }) => {
+            const label = tag.label || 'A';
+            const start = Math.max(0, time - (tag.preTagDuration ?? editor.app.settings.preTagDuration));
+            const mark = document.createElement('button');
+            mark.type = 'button';
+            mark.className = 'analysis-label-mark';
+            mark.dataset.tagId = tag.id;
+            mark.textContent = label;
+            mark.style.left = `${(editor.shownAt(time) / total) * 100}%`;
+            mark.title = `Tag ${label} at ${EditorUI.clock(editor.shownAt(time))}: go to its start`;
+            SportsDashcamApp.paintTag(mark, label);
+            mark.addEventListener('click', (e) => {
+                e.stopPropagation();
+                editor.seek(start);
+            });
+            track.appendChild(mark);
+        });
+        return lane;
+    }
+
+    /**
+     * The bar of the voice overlays. The microphone button at its start
+     * records one at the current moment (again: stop). A tap on a voice:
+     * play it, freeze on or off, delete.
+     */
+    renderVoicesLane() {
+        const { voices } = this.editor;
+        const lane = document.createElement('div');
+        lane.className = 'analysis-lane analysis-voices';
+        lane.innerHTML = '<span class="analysis-lane-label">Voice</span><div class="analysis-lane-track"></div>';
+        const record = document.createElement('button');
+        record.type = 'button';
+        record.className = 'analysis-voice-record';
+        record.classList.toggle('recording', Boolean(voices.recording));
+        record.title = voices.recording ? 'Stop recording' : 'Record a voice overlay here (paused: the video stands still for it)';
+        record.innerHTML = `<span class="material-icons">${voices.recording ? 'stop' : 'mic'}</span><span class="analysis-voice-time"></span>`;
+        record.addEventListener('click', (e) => {
+            e.stopPropagation();
+            voices.toggleRecording();
+        });
+        lane.prepend(record);
+        this.showRecorded(record);
+        const track = lane.querySelector('.analysis-lane-track');
+        const total = this.editor.totalTime();
+        if (!total) return lane;
+        voices.items.forEach((voice, i) => {
+            const mark = document.createElement('button');
+            mark.type = 'button';
+            mark.className = 'analysis-voice';
+            mark.classList.toggle('freeze', voice.freeze);
+            mark.dataset.id = voice.id;
+            mark.style.left = `${(this.editor.shownStart(voice) / total) * 100}%`;
+            mark.style.width = `${(voice.duration / total) * 100}%`;
+            mark.title = `Voice ${i + 1} at ${EditorUI.clock(voice.time)}, ${voice.duration.toFixed(1)}s${voice.freeze ? ' (the video stands still)' : ''}`;
+            mark.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.voiceMenu(voice, mark);
+            });
+            track.appendChild(mark);
+        });
+        return lane;
+    }
+
+    /** While recording: the seconds so far on the button. */
+    showRecorded(button) {
+        clearInterval(this.recordTimer);
+        const { voices } = this.editor;
+        if (!voices.recording) return;
+        const time = button.querySelector('.analysis-voice-time');
+        const show = () => {
+            if (!voices.recording || !button.isConnected) return clearInterval(this.recordTimer);
+            time.textContent = `${voices.recorded().toFixed(0)}s`;
+        };
+        show();
+        this.recordTimer = setInterval(show, 250);
+    }
+
+    voiceMenu(voice, mark) {
+        const { voices } = this.editor;
+        const { left, bottom } = mark.getBoundingClientRect();
+        ContextMenu.open([
+            { icon: 'play_arrow', text: 'Play from here', run: () => {
+                this.editor.seek(voice.time);
+                this.editor.play({ holdHere: true }); // a freeze right here is held first
+            } },
+            {
+                icon: voice.freeze ? 'check_box' : 'check_box_outline_blank',
+                text: 'Freeze: the video stands still',
+                run: () => voices.setFreeze(voice, !voice.freeze)
+            },
+            { icon: 'delete', text: 'Delete', run: () => voices.remove(voice) }
+        ], left, bottom + 4, mark);
     }
 
     /** "#1 Paul, #7 Tom, #10" or "nobody". */

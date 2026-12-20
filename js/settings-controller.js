@@ -93,6 +93,8 @@ class SettingsController {
         this.analysisInputs = ['analysisMomentPre', 'analysisMomentPost', 'analysisPhasePre', 'analysisPhasePost', 'analysisReaction']
             .map(id => document.getElementById(id));
         // Developer tab
+        document.getElementById('reloadApp').addEventListener('click', () => this.reloadApp());
+        document.getElementById('appLoadedAt').textContent = `This version was loaded at ${new Date().toLocaleString()}.`;
         this.debugInput = document.getElementById('debugMode');
         this.renderEventToggles();
         this.keepScreenFastInput = document.getElementById('keepScreenFast');
@@ -533,6 +535,33 @@ class SettingsController {
 
     eventInputs() {
         return [...document.querySelectorAll('#debugEventToggles input')];
+    }
+
+    /** Get all script and style files new from the server (not from the cache), then reload. Asked first while recording. */
+    async reloadApp() {
+        const recording = [...this.app.videoRecorders.values()].some(r => r.isRecording);
+        if (recording && !(await Modal.confirm('A recording is running. It stops when the app reloads.', { ok: 'Reload', danger: true }))) return;
+        const urls = [...document.querySelectorAll('script[src], link[rel="stylesheet"][href]')].map(el => el.src || el.href);
+        const status = document.getElementById('reloadAppStatus');
+        const button = document.getElementById('reloadApp');
+        button.disabled = true;
+        let done = 0;
+        let failed = 0;
+        const show = () => { status.textContent = `Loading files: ${done} of ${urls.length}${failed ? `, ${failed} failed` : ''}`; };
+        show();
+        await Promise.all(urls.map(url => fetch(url, { cache: 'reload' })
+            .then(response => { if (!response.ok) failed++; }, () => { failed++; })
+            .finally(() => { done++; show(); })));
+        status.textContent = `${urls.length - failed} of ${urls.length} files new${failed ? ` (${failed} failed)` : ''}. Starting again ...`;
+        // Long enough to read it
+        await new Promise(resolve => setTimeout(resolve, SettingsController.RELOAD_PAUSE));
+        SettingsController.reload();
+    }
+
+    static RELOAD_PAUSE = 1000; // ms: the result shows this long before the reload
+
+    static reload() {
+        location.reload();
     }
 
     /** All collected warnings and errors, newest first. */

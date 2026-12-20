@@ -34,7 +34,8 @@ class TagManager extends LocalStorageRepository {
             tagTimestamp: clipData.tagTimestamp,
             thumbnail: clipData.thumbnail,
             label: clipData.label,
-            taggedBy: clipData.taggedBy // the remote control that tagged (none: tagged here)
+            taggedBy: clipData.taggedBy, // the remote control that tagged (none: tagged here)
+            details: clipData.details // for the Studio: { typeId, teamId, players } (long press)
         };
 
         // Add to beginning of array (newest first)
@@ -75,6 +76,21 @@ class TagManager extends LocalStorageRepository {
             return this.tags[index];
         }
         return null;
+    }
+
+    /**
+     * Save a tag from the Adjust dialog: moved by `seconds`, new `details`.
+     * Its clip stays as it is: the moment moves in it.
+     */
+    adjustTag(tagId, { seconds = 0, details }) {
+        const tag = this.getTag(tagId);
+        const changes = { details };
+        if (seconds) {
+            changes.tagTimestamp = EditorUI.tagMoment(tag) + seconds * 1000;
+            changes.preTagDuration = Math.max(0, (tag.preTagDuration ?? 0) + seconds);
+            if (tag.postTagDuration != null) changes.postTagDuration = Math.max(0, tag.postTagDuration - seconds);
+        }
+        return this.updateTag(tagId, changes);
     }
 
     /**

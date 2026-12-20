@@ -2794,7 +2794,8 @@ test.describe('Studio', () => {
         };
         await open();
         await expect(page.locator('#analysisAdjustHint')).toHaveText('The scene moves along with the time of the event.');
-        await expect(page.locator('.analysis-adjust-name')).toHaveText(['Begin', 'Time', 'End']);
+        await expect(page.locator('.analysis-adjust-rows .analysis-adjust-name')).toHaveText(['Begin', 'Time', 'End']);
+        await expect(page.locator('#analysisAdjustEventRow')).toBeHidden();
         await page.locator('#analysisAdjustBegin').fill('18');
         await page.locator('#analysisAdjustEnd').fill('21');
         await page.locator('#analysisAdjustSave').click();

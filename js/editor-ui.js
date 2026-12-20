@@ -38,6 +38,7 @@ class EditorUI {
         this.playBtn = document.getElementById('editorPlay');
         this.speed = document.getElementById('editorSpeed');
         this.board = new EditorDrawing(this);
+        this.voices = new VoiceOverlays(this);
         this.detection = new PlayerDetection(this);
         this.board.init();
         this.detection.init();
@@ -71,6 +72,7 @@ class EditorUI {
         this.fullscreenBtn = document.getElementById('editorFullscreen');
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
         this.stage = document.getElementById('editorStage');
+        this.preparing = document.getElementById('editorPreparing');
         this.stageFullscreenBtn = document.getElementById('editorStageFullscreen');
         this.stageFullscreenBtn.addEventListener('click', () => this.toggleFullscreen(this.stage));
         // Player controls of the video fullscreen
@@ -254,7 +256,8 @@ class EditorUI {
     /** Open a tag or full video (the same object the video player gets) in the Editor or the Studio (`tab`). */
     async open(item, { show = true, tab = 'editor' } = {}) {
         this.close();
-        const clip = await this.app.cacheManager.getClip(item.clipId);
+        const clip = await this.app.cacheManager.getPlayableClip(item.clipId, (share) => this.showPreparing(share, show && tab));
+        this.preparing.classList.add('hidden');
         if (show) this.app.switchTab(tab);
         if (!clip) {
             this.saveItem(null);
@@ -264,6 +267,8 @@ class EditorUI {
 
         // A full video: its tags get markers on the timeline
         this.videoStart = /full-video$/.test(clip.metadata?.type || '') ? Number(clip.metadata.startTime ?? item.timestamp) : null;
+        const end = Number(clip.metadata?.endTime ?? this.videoStart + (clip.metadata?.duration || 0) * 1000);
+        this.videoEnd = this.videoStart !== null && end > this.videoStart ? end : null; // null: not known
         this.videoCamera = clip.cameraId;
         this.item = {
             clipId: item.clipId,
@@ -278,7 +283,8 @@ class EditorUI {
         this.main.classList.remove('hidden');
         this.setSpeed(1);
 
-        this.player = EditorUI.createPlayer(clip, this.video, this.image, () => this.updateControls());
+        // While dragging, the video's own events come often too: drawn once a frame
+        this.player = EditorUI.createPlayer(clip, this.video, this.image, () => (this.drag ? this.requestControls() : this.updateControls()), this.app.cacheManager);
         this.runner = new FreezeRunner(this.player, () => this.timelineFreezes(), (freeze, holding) => {
             this.freezeBadge.classList.toggle('hidden', !holding);
             this.updateControls(); // the ticker moves the time on while it stands still
@@ -287,15 +293,28 @@ class EditorUI {
         this.video.classList.toggle('hidden', this.player instanceof MjpegEditorPlayer);
         this.image.classList.toggle('hidden', !(this.player instanceof MjpegEditorPlayer));
         this.board.load(item.clipId);
+        this.voices.load(item.clipId);
         this.analysis.load(item.clipId);
         this.updateControls();
     }
 
+    /** An old MP4 gets its index before it opens: how far, in %, on the stage. `tab`: show that tab first. */
+    showPreparing(share, tab) {
+        if (this.preparing.classList.contains('hidden')) {
+            if (tab) this.app.switchTab(tab);
+            this.empty.classList.add('hidden');
+            this.main.classList.remove('hidden');
+            this.preparing.classList.remove('hidden');
+        }
+        this.preparing.lastElementChild.textContent = `Preparing the video ${Math.round(share * 100)}%`;
+    }
+
     /** A player for this clip: MJPEG frames or a normal video. */
-    static createPlayer(clip, video, image, onUpdate) {
+    /** `cache`: with it, a video gets stored pictures for dragging (ScrubFrames). */
+    static createPlayer(clip, video, image, onUpdate, cache = null) {
         return Array.isArray(clip.data)
             ? new MjpegEditorPlayer(image, clip.data, clip.metadata.duration, onUpdate)
-            : new VideoEditorPlayer(video, clip.data, onUpdate);
+            : new VideoEditorPlayer(video, clip.data, onUpdate, cache && new ScrubFrames(cache, clip.id, clip.data));
     }
 
     close() {
@@ -303,6 +322,7 @@ class EditorUI {
         this.tickFrame = null;
         if (this.runner) this.runner.stop();
         if (this.player) this.player.destroy();
+        this.voices.stop();
         this.player = null;
         this.runner = null;
         this.item = null;
@@ -332,6 +352,7 @@ class EditorUI {
 
     showEmpty(text) {
         this.board.load(null);
+        this.voices.load(null);
         this.analysis.load(null);
         this.emptyText.textContent = text;
         this.empty.classList.remove('hidden');
@@ -641,8 +662,18 @@ class EditorUI {
 
     /** The drawings where the video stops, in time order, with their durations (s). */
     timelineFreezes() {
-        if (!this.drawingsOn) return [];
-        return this.board.effectiveFreezes().sort((a, b) => a.time - b.time);
+        return EditorUI.mergeFreezes([...(this.drawingsOn ? this.board.effectiveFreezes() : []), ...this.voices.freezes()]);
+    }
+
+    /** Freezes by time. Two at the same moment (a drawing and a voice): one, as long as the longer. */
+    static mergeFreezes(freezes) {
+        const merged = [];
+        [...freezes].sort((a, b) => a.time - b.time).forEach(f => {
+            const last = merged[merged.length - 1];
+            if (last && Math.abs(last.time - f.time) < 0.001) last.duration = Math.max(last.duration, f.duration);
+            else merged.push({ time: f.time, duration: f.duration });
+        });
+        return merged;
     }
 
     /** Video length plus all freeze times. */
@@ -795,7 +826,17 @@ class EditorUI {
         if (this.drag && this.player.preview) this.player.preview(time);
         else this.player.seek(time);
         this.pendingInto = inFreeze ? { time, into } : null;
-        this.updateControls();
+        if (this.drag) this.requestControls(); // many moves a frame: drawn once
+        else this.updateControls();
+    }
+
+    /** Draw the controls once, at the next frame (many calls in one frame, e.g. while dragging). */
+    requestControls() {
+        if (this.controlsFrame) return;
+        this.controlsFrame = requestAnimationFrame(() => {
+            this.controlsFrame = null;
+            if (this.player) this.updateControls();
+        });
     }
 
     endDrag(shown) {
@@ -868,6 +909,7 @@ class EditorUI {
         this.renderDrawingOff();
         this.renderMarkers();
         this.board.render();
+        this.voices.sync(this.shownTime(), active);
         this.analysis.update(tick);
     }
 
@@ -895,6 +937,8 @@ class EditorUI {
             this.updateControls();
         }));
         document.getElementById('quickExport').addEventListener('click', () => this.exportDialog.open());
+        this.quickTag = document.getElementById('quickTag');
+        this.quickTag.addEventListener('click', () => this.adjustTag(this.tagHere()));
         // Another width, or the player tools come and go
         const observer = new ResizeObserver(() => this.fitDrawingMore());
         ['editorTools', 'quickPlayers'].forEach(id => observer.observe(document.getElementById(id)));
@@ -931,6 +975,11 @@ class EditorUI {
         const text = drawing ? `${this.board.drawingDuration(drawing).toFixed(1)} s` : '–';
         const value = this.quickDuration.querySelector('output');
         if (value.textContent !== text) value.textContent = text;
+        const tag = this.tagHere()?.tag;
+        this.quickTag.disabled = !tag;
+        const name = tag ? `Tag ${tag.label || 'A'}` : 'Tag';
+        const small = this.quickTag.firstElementChild;
+        if (small.textContent !== name) small.textContent = name;
     }
 
     /** QuickEdit, no room for the buttons (see fitDrawingMore): the menu of the "…" button: Player Detection, freeze & duration of the drawing here, and the export. */
@@ -944,12 +993,14 @@ class EditorUI {
         toggle.addEventListener('change', () => detection.toggle.click());
         toggle.before(detection.progress);
         const drawing = board.drawingAt(this.player.time);
+        const here = this.tagHere();
         const { left, bottom } = this.drawingMoreBtn.getBoundingClientRect();
         ContextMenu.open([
             ...(drawing ? [this.freezeRow(drawing)] : []),
             players,
             detection.info,
             ...(drawing ? [this.durationRow(drawing)] : []),
+            ...(here ? [{ icon: 'sell', text: `Tag ${here.tag.label || 'A'}: move or delete ...`, run: () => this.adjustTag(here) }] : []),
             { icon: 'movie', text: 'Export video ...', run: () => this.exportDialog.open() }
         ], left, bottom + 4, this.drawingMoreBtn);
     }
@@ -1003,6 +1054,60 @@ class EditorUI {
             .filter(tag => tag.cameraId === this.videoCamera)
             .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - this.videoStart) / 1000 }))
             .filter(({ time }) => time >= 0 && this.videoStart + time * 1000 <= end);
+    }
+
+    /**
+     * The tag here: { tag, time } with `time` (s) in the video, or null.
+     * A tag's own clip: that tag. A full video: its tag nearest to where the video stands.
+     */
+    tagHere() {
+        if (this.videoStart === null) {
+            const own = this.app.tagManager.getAllTags().find(t => t.clipId === this.item?.clipId);
+            return own ? { tag: own, time: own.preTagDuration ?? 0 } : null;
+        }
+        const now = this.player.time;
+        return this.videoTags().reduce((best, place) => (!best || Math.abs(place.time - now) < Math.abs(best.time - now) ? place : best), null);
+    }
+
+    /** The "Adjust" dialog for a tag: move it or delete it. */
+    adjustTag(place) {
+        this.pause();
+        this.analysis.adjust.open({ tag: place });
+    }
+
+    /** Save a tag from the Adjust dialog: { seconds, details } (see TagManager.adjustTag). */
+    saveTag(tag, change) {
+        const saved = this.app.tagManager.adjustTag(tag.id, change);
+        if (this.item?.id === tag.id) Object.assign(this.item, saved);
+        this.updateControls();
+    }
+
+    /** Delete a tag with its clip. Its own clip is open here: nothing left to show. */
+    async deleteTag(tag) {
+        await this.app.tagUI.removeTag(tag.id);
+        if (!tag.clipId || tag.clipId !== this.item?.clipId) {
+            this.updateControls();
+            return;
+        }
+        this.close();
+        this.showEmpty('The tag was deleted.');
+        if (document.fullscreenElement === this.main) document.exitFullscreen().catch(() => {});
+    }
+
+    /**
+     * Tags with details (long press while recording) of the open video, and
+     * where they are in it (s): in a full video all of its camera and time,
+     * in a tag's own clip that tag.
+     */
+    taggedMoments() {
+        const tags = this.app.tagManager.getAllTags().filter(t => t.details);
+        if (this.videoStart === null) {
+            const own = tags.find(t => t.clipId === this.item?.clipId);
+            return own ? [{ tag: own, time: own.preTagDuration ?? 0 }] : [];
+        }
+        return tags.filter(t => t.cameraId === this.videoCamera)
+            .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - this.videoStart) / 1000 }))
+            .filter(({ time }) => time >= 0 && (this.videoEnd === null || this.videoStart + time * 1000 <= this.videoEnd));
     }
 
     /** Where video time `time` (s) is on the shown timeline (with the freezes before it). */
@@ -1059,6 +1164,7 @@ class EditorUI {
                 mark.className = 'editor-tag-marker';
                 mark.dataset.tagId = tag.id;
                 mark.style.left = `${(this.shownAt(time) / duration) * 100}%`;
+                mark.textContent = label;
                 mark.title = `Tag ${label} at ${EditorUI.clock(this.shownAt(time))}: jump to its start`;
                 SportsDashcamApp.paintTag(mark, label);
                 mark.addEventListener('click', () => this.seek(start));
@@ -1272,6 +1378,17 @@ class FreezeRunner {
         }, left * 1000);
     }
 
+    /** The shown time (with the freezes before, and the one held now) at the video's time. */
+    shownTime(freezes) {
+        const time = this.player.time;
+        const same = (a, b) => a !== null && Math.abs(a - b) < 0.001;
+        return freezes.reduce((shown, f) => {
+            if (f.time < time - 0.001 || same(this.doneTime, f.time)) return shown + f.duration;
+            if (same(this.holdTime, f.time)) return shown + Math.min(this.held(), f.duration);
+            return shown;
+        }, time);
+    }
+
     /** The video moved by hand: the last held freeze is not "done" any more. */
     moved() {
         this.doneTime = null;
@@ -1359,13 +1476,27 @@ class VideoEditorPlayer {
 
     get frame() { return VideoEditorPlayer.FRAME; }
 
-    constructor(video, blob, onUpdate) {
+    static SETTLE_MS = 120; // dragging stopped this long: the exact picture
+
+    static NEAR = 2; // s; a stored picture this near shows while dragging
+
+    /** `frames`: stored pictures to show while dragging (ScrubFrames), or null. */
+    constructor(video, blob, onUpdate, frames = null) {
         this.video = video;
+        this.blob = blob;
+        this.frames = frames;
+        this.previewTime = null; // where a drag is, while a stored picture shows it
+        this.exact = null; // the exact seek after a stored picture: it goes when done
+        this.keys = null; // times (s) of the key frames: quick to show. Read at the first drag.
         this.url = URL.createObjectURL(blob);
         this.knownDuration = 0;
         this.onUpdate = onUpdate;
+        this.resumePlay = false;
         this.handlers = ['timeupdate', 'play', 'pause', 'seeked', 'loadedmetadata'].map(name => {
-            const fn = () => onUpdate(name === 'timeupdate');
+            const fn = () => {
+                if (name === 'pause' && this.resumePlay) return;
+                onUpdate(name === 'timeupdate');
+            };
             video.addEventListener(name, fn);
             return [name, fn];
         });
@@ -1376,43 +1507,187 @@ class VideoEditorPlayer {
                 onUpdate();
             }
         });
+        // For a look in the console: why it did not play, and slow seeks
+        video.addEventListener('error', this.onError = () => {
+            const { error } = video;
+            console.warn(`The video could not play (${(blob.size / 1e6).toFixed(0)} MB):`, error?.code, error?.message);
+        });
+        video.addEventListener('seeking', this.onSeeking = () => {
+            this.seekStart = performance.now();
+            this.frames?.pause();
+        });
+        video.addEventListener('seeked', this.onSeeked = () => {
+            if (!video.seeking && this.pendingSeek == null) {
+                if (this.exact !== null) this.hidePicture(); // the real frame is there
+                this.finishSeek();
+            }
+            const ms = performance.now() - this.seekStart;
+            if (ms > VideoEditorPlayer.SLOW_SEEK_MS) console.info(`Slow seek to ${video.currentTime.toFixed(1)} s: ${Math.round(ms)} ms`);
+        });
         video.playbackRate = 1;
         video.src = this.url;
     }
 
-    get time() { return this.pendingSeek ?? (this.video.currentTime || 0); }
+    static SLOW_SEEK_MS = 1000;
+
+    get time() { return this.pendingSeek ?? this.previewTime ?? (this.video.currentTime || 0); }
     get duration() { return Number.isFinite(this.video.duration) ? this.video.duration : this.knownDuration; }
-    get playing() { return !this.video.paused; }
+    get playing() { return Boolean(this.resumePlay) || this.video.paused === false; }
     get atEnd() { return this.video.ended || (this.duration > 0 && this.time >= this.duration - 0.05); }
 
     play() {
         this.pendingSeek = null;
+        this.resumePlay = false;
+        this.hidePicture();
         this.video.play().catch(() => {}); // not allowed, or closed while it starts
     }
     pause() {
+        const was = this.resumePlay;
         this.pendingSeek = null;
+        this.resumePlay = false;
         this.video.pause();
+        if (was) this.onUpdate();
     }
     seek(t) {
+        clearTimeout(this.settle);
         this.pendingSeek = null;
+        if (this.overlay && !this.overlay.hidden) this.exact = t; // the picture stays until the frame is there
+        // Seeks while playing are slow on a tablet: pause until the frame is there
+        if (this.playing) {
+            this.resumePlay = true;
+            this.video.pause();
+        }
+        this.frames?.pause();
         this.video.currentTime = t;
+        if (!this.video.seeking) this.finishSeek();
+    }
+
+    finishSeek() {
+        this.frames?.resume();
+        if (this.resumePlay) this.play();
     }
 
     /**
-     * Seek while the slider is dragged. A new seek during a running one
-     * stops the old one, so no picture shows until the drag stops. So:
-     * one seek at a time, and on 'seeked' the newest slider place.
+     * Seek while the slider is dragged. An MP4 shows the key frame before
+     * `t` while it moves: one frame to decode, not up to a second of them.
+     * When the drag rests a moment: the exact picture.
      */
     preview(t) {
+        clearTimeout(this.settle);
+        // A stored picture: shown at once, no decoding. The exact frame when it rests.
+        const picture = this.frames?.near(t);
+        if (picture && Math.abs(picture.time - t) <= VideoEditorPlayer.NEAR) {
+            this.previewTime = t;
+            this.exact = null; // still moving: an older exact seek does not hide it
+            this.showPicture(picture);
+            this.settle = setTimeout(() => {
+                this.exact = t;
+                this.queueSeek(t);
+            }, VideoEditorPlayer.SETTLE_MS);
+            return;
+        }
+        this.hidePicture();
+        this.readKeys();
+        const key = this.keys && this.keyBefore(t);
+        if (key === null || key === undefined || t - key < VideoEditorPlayer.FRAME) {
+            this.queueSeek(t);
+            return;
+        }
+        this.queueSeek(key);
+        this.settle = setTimeout(() => this.queueSeek(t), VideoEditorPlayer.SETTLE_MS);
+    }
+
+    /** Draw a stored picture over the video. One at a time; the newest wins. */
+    async showPicture(picture) {
+        this.wantPicture = picture;
+        if (this.drawing || this.shownPicture === picture.time) return;
+        this.drawing = true;
+        try {
+            while (this.wantPicture && this.shownPicture !== this.wantPicture.time) {
+                const want = this.wantPicture;
+                const image = await createImageBitmap(want.blob);
+                if (!this.wantPicture) {
+                    image.close();
+                    break; // hidden meanwhile
+                }
+                const canvas = this.pictureCanvas();
+                canvas.width = image.width;
+                canvas.height = image.height;
+                canvas.getContext('2d').drawImage(image, 0, 0);
+                image.close();
+                canvas.hidden = false;
+                this.shownPicture = want.time;
+            }
+        } catch (error) {
+            this.hidePicture(); // a broken picture: the video shows
+        } finally {
+            this.drawing = false;
+        }
+    }
+
+    /** The canvas over the video, the same size and place. */
+    pictureCanvas() {
+        if (!this.overlay) {
+            this.overlay = document.createElement('canvas');
+            this.overlay.className = 'scrub-picture';
+            this.video.after(this.overlay);
+        }
+        const { style } = this.overlay;
+        const v = this.video;
+        style.left = `${v.offsetLeft}px`;
+        style.top = `${v.offsetTop}px`;
+        style.width = `${v.offsetWidth}px`;
+        style.height = `${v.offsetHeight}px`;
+        style.objectFit = getComputedStyle(v).objectFit;
+        return this.overlay;
+    }
+
+    hidePicture() {
+        this.wantPicture = null;
+        this.shownPicture = null;
+        this.previewTime = null;
+        this.exact = null;
+        if (this.overlay) this.overlay.hidden = true;
+    }
+
+    /**
+     * The key frames of an MP4, once, from its index (sidx). Not by reading
+     * all fragments: in a long video that took thousands of reads, and the
+     * video waited for them. No index: exact seeks only.
+     */
+    readKeys() {
+        if (this.keysRead || !this.blob.type.includes('mp4')) return;
+        this.keysRead = true;
+        Mp4Frag.keys(this.blob)
+            .then(keys => { this.keys = keys?.length ? keys : null; })
+            .catch(() => {}); // not an MP4 as expected
+    }
+
+    /** The last key frame time at or before `t`, or null. */
+    keyBefore(t) {
+        let found = null;
+        for (const key of this.keys) {
+            if (key > t + 0.001) break;
+            found = key;
+        }
+        return found;
+    }
+
+    /**
+     * One seek at a time: a new seek during a running one stops the old
+     * one, so no picture would show until the drag stops. On 'seeked': the newest place.
+     */
+    queueSeek(t) {
         if (!this.video.seeking) {
-            this.seek(t);
+            this.pendingSeek = null;
+            this.video.currentTime = t;
             return;
         }
         if (this.pendingSeek === null || this.pendingSeek === undefined) {
             this.video.addEventListener('seeked', () => {
                 const next = this.pendingSeek;
                 this.pendingSeek = null;
-                if (next !== null && next !== undefined) this.preview(next);
+                if (next !== null && next !== undefined) this.queueSeek(next);
             }, { once: true });
         }
         this.pendingSeek = t;
@@ -1426,9 +1701,15 @@ class VideoEditorPlayer {
     }
 
     destroy() {
+        clearTimeout(this.settle);
+        this.frames?.stop();
+        this.overlay?.remove();
         this.pause();
         this.handlers.forEach(([name, fn]) => this.video.removeEventListener(name, fn));
         this.video.removeEventListener('loadedmetadata', this.onMeta);
+        this.video.removeEventListener('error', this.onError);
+        this.video.removeEventListener('seeking', this.onSeeking);
+        this.video.removeEventListener('seeked', this.onSeeked);
         this.video.removeAttribute('src');
         this.video.load();
         URL.revokeObjectURL(this.url);

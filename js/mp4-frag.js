@@ -11,6 +11,7 @@
  */
 const Mp4Frag = {
     NON_SYNC: 0x10000, // sample flag: not a key frame
+    READ_WINDOW: 16 * 1024, // bytes: enough for a fragment's moof. Its mdat is skipped, not read.
 
     /** The box at `pos`: { type, start, dataStart, end }, or null if not all there yet. */
     box(bytes, pos, end) {
@@ -157,9 +158,10 @@ const Mp4Frag = {
      * The fragments of a fragmented MP4, read a little at a time:
      * { header, tracks, pieces: [{ start, end, key, moof, fragment, mdat }] }.
      * moof: its bytes (small). mdat: a slice of the blob (not read).
+     * `untilMs`: stop once the pieces reach it.
      */
-    async read(blob, onProgress) {
-        const reader = new BlobReader(blob);
+    async read(blob, onProgress, untilMs = Infinity, skipTo = 0) {
+        const reader = new BlobReader(blob, this.READ_WINDOW);
         const size = blob.size;
         // The box at `pos`, from its first bytes; positions in the blob
         const boxAt = async (pos) => {
@@ -180,6 +182,10 @@ const Mp4Frag = {
                 const moov = this.boxes(file.header, 0, file.header.length).find(b => b.type === 'moov');
                 if (!moov) throw new Error('Not a fragmented MP4 file');
                 file.tracks = this.tracks(file.header, moov);
+                if (skipTo > pos) {
+                    pos = skipTo; // the fragments before it are not needed
+                    continue;
+                }
             }
             const mdat = await boxAt(box.end);
             if (!mdat || mdat.end > size) break;
@@ -189,9 +195,62 @@ const Mp4Frag = {
             file.pieces.push({ ...this.timing(fragment), moof, fragment, mdat: blob.slice(mdat.start, mdat.end) });
             pos = mdat.end;
             onProgress?.(pos);
+            if (file.pieces[file.pieces.length - 1].end >= untilMs) break;
         }
         if (!file.header) throw new Error('Not a fragmented MP4 file');
         return file;
+    },
+
+    /** Has the file an index (sidx) before its first fragment? */
+    async hasIndex(blob) {
+        const reader = new BlobReader(blob);
+        for (let pos = 0; pos < blob.size;) {
+            const box = this.box(await reader.view(pos, pos + 16), 0, blob.size - pos);
+            if (!box || box.type === 'moof') return false;
+            if (box.type === 'sidx') return true;
+            pos += box.end;
+        }
+        return false;
+    },
+
+    /**
+     * The fragments from the index (sidx): [{ pos (byte), time (s), key }].
+     * A few small reads, not one per fragment. No index: null.
+     */
+    async index(blob) {
+        const reader = new BlobReader(blob);
+        for (let pos = 0; pos < blob.size;) {
+            const box = this.box(await reader.view(pos, pos + 16), 0, blob.size - pos);
+            if (!box || box.type === 'moof') return null;
+            if (box.type === 'sidx') return this.sidxEntries(new Uint8Array(await blob.slice(pos, pos + box.end).arrayBuffer()), pos);
+            pos += box.end;
+        }
+        return null;
+    },
+
+    /** The times (s) of the fragments that start with a key frame. No index: null. */
+    async keys(blob) {
+        const entries = await this.index(blob);
+        return entries && entries.filter(e => e.key).map(e => e.time);
+    },
+
+    /** The fragments in a sidx box (version 0 or 1) at byte `at` of the file. */
+    sidxEntries(bytes, at = 0) {
+        const view = this.view(bytes);
+        const wide = bytes[8] === 1;
+        const timescale = view.getUint32(16);
+        let time = Number(wide ? view.getBigUint64(20) : view.getUint32(20));
+        const head = wide ? 36 : 28; // after the earliest time
+        let pos = at + bytes.length + Number(wide ? view.getBigUint64(28) : view.getUint32(24)); // the first fragment
+        const count = view.getUint16(head + 2);
+        const entries = [];
+        for (let i = 0; i < count; i++) {
+            const ref = head + 4 + 12 * i;
+            entries.push({ pos, time: time / timescale, key: Boolean(view.getUint32(ref + 8) & 0x80000000) });
+            pos += view.getUint32(ref) & 0x7FFFFFFF;
+            time += view.getUint32(ref + 4);
+        }
+        return entries;
     },
 
     /** Join files from read(). Returns the parts of the new file (bytes and Blobs). */
@@ -288,7 +347,11 @@ const Mp4Frag = {
      * Returns { blob, start, duration } in seconds, like WebmJoin.cut.
      */
     async cut(blob, fromSeconds, toSeconds) {
-        const file = await this.read(blob);
+        // With an index: read from the key frame before the scene to its end.
+        // Not all fragments of a long video (thousands of reads on a tablet).
+        const entries = await this.index(blob);
+        const key = entries?.filter(e => e.key && e.time <= fromSeconds).at(-1);
+        const file = await this.read(blob, null, toSeconds * 1000, key?.pos);
         const pieces = file.pieces;
         if (pieces.length === 0) throw new Error('Not a fragmented MP4 file');
         const from = fromSeconds * 1000;
@@ -303,6 +366,15 @@ const Mp4Frag = {
             start,
             duration: Math.max(...picked.map(p => p.end)) / 1000 - start
         };
+    },
+
+    /**
+     * Only the first `seconds` of a fragmented MP4, as a small file. For a
+     * thumbnail: a long file without an index loads slowly (15 s on tablets).
+     */
+    async head(blob, seconds) {
+        const file = await this.read(blob, null, seconds * 1000);
+        return new Blob(this.joinFiles([file]), { type: blob.type });
     },
 
     concat(parts) {

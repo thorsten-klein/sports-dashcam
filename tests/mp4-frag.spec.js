@@ -220,4 +220,136 @@ test.describe('Fragmented MP4', () => {
         });
         expect(result).toEqual({ start: 100, joined: true, pieces: 4 });
     });
+
+    test('head: only the first seconds, for a quick thumbnail', async ({ page }) => {
+        await build(page);
+        const result = await page.evaluate(async () => {
+            const blob = new Blob([window.__file], { type: 'video/mp4' });
+            const head = await Mp4Frag.head(blob, 0.07); // the 2nd piece reaches 0.07 s
+            const read = await Mp4Frag.read(head);
+            // A thumbnail takes only the start (here it cannot be shown: no picture in it)
+            const taken = [];
+            const real = Mp4Frag.head.bind(Mp4Frag);
+            Mp4Frag.head = (b, s) => { taken.push(s); return real(b, s); };
+            const none = await Utils.thumbnailFromVideoBlob(blob);
+            // Not a fragmented MP4: the whole file, as it is
+            const other = await Utils.thumbnailFromVideoBlob(new Blob(['x'], { type: 'video/mp4' }));
+            Mp4Frag.head = real;
+            return { pieces: read.pieces.length, all: (await Mp4Frag.read(blob)).pieces.length, smaller: head.size < blob.size, taken, none, other };
+        });
+        expect(result).toEqual({ pieces: 2, all: 4, smaller: true, taken: [3, 3], none: null, other: null });
+    });
+
+    test('an old MP4 without an index: indexed to play, not saved', async ({ page }) => {
+        await build(page);
+        const result = await page.evaluate(async () => {
+            const cache = window.sportsDashcamApp.cacheManager;
+            const store = (id, data) => cache.storeClip(id, 'cam1', data, { type: 'mp4' });
+            await store('old', new Blob([window.__file], { type: 'video/mp4' }));
+            await store('broken', new Blob(['xxxxxxxxxxxxxxxxxxxx'], { type: 'video/mp4' }));
+            await store('webm', new Blob(['x'], { type: 'video/webm' }));
+            await store('mjpeg', [new Blob(['x'])]);
+            await store('empty', new Blob([], { type: 'video/mp4' }));
+            await store('plain', new Blob([window.__mp4.box('ftyp', window.__mp4.zeros(8)), window.__mp4.box('mdat', window.__mp4.zeros(8))], { type: 'video/mp4' }));
+            const opened = (await cache.getPlayableClip('old')).data;
+            // The others: as they are
+            const same = async (id) => (await cache.getPlayableClip(id)).data.size === (await cache.getClip(id)).data.size;
+            return {
+                opened: await Mp4Frag.hasIndex(opened),
+                pieces: (await Mp4Frag.read(opened)).pieces.length,
+                saved: await Mp4Frag.hasIndex((await cache.getClip('old')).data),
+                again: await Mp4Frag.hasIndex((await cache.getPlayableClip('old')).data),
+                others: await Promise.all(['broken', 'webm', 'mjpeg', 'empty', 'plain'].map(same)),
+                missing: await cache.getPlayableClip('nothing')
+            };
+        });
+        expect(result).toEqual({ opened: true, pieces: 4, saved: false, again: true, others: [true, true, true, true, true], missing: undefined });
+    });
+
+    test('the video player shows how far an old MP4 is prepared', async ({ page }) => {
+        await build(page);
+        const texts = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            await app.cacheManager.storeClip('old_p', 'cam1', new Blob([window.__file], { type: 'video/mp4' }), { type: 'mp4' });
+            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'old', clipId: 'old_p', label: 'A' });
+            const seen = [];
+            const observer = new MutationObserver(() => {
+                const text = document.querySelector('.player-loading-text')?.textContent;
+                if (text && !seen.includes(text)) seen.push(text);
+            });
+            observer.observe(app.playerContent, { subtree: true, childList: true, characterData: true });
+            await app.openVideoPlayer(tag);
+            observer.disconnect();
+            await app.closeVideoPlayer();
+            return seen;
+        });
+        expect(texts.length).toBeGreaterThan(1);
+        expect(texts.every(t => /^Preparing the video \d+%$/.test(t))).toBe(true);
+        expect(texts[texts.length - 1]).toBe('Preparing the video 100%');
+    });
+
+    test('QuickEdit and the Studio show how far an old MP4 is prepared', async ({ page }) => {
+        await build(page);
+        const result = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const cache = app.cacheManager;
+            const preparing = document.getElementById('editorPreparing');
+            const watch = async (open) => {
+                const seen = [];
+                const observer = new MutationObserver(() => {
+                    if (!preparing.classList.contains('hidden') && !seen.includes(preparing.textContent)) seen.push(preparing.textContent);
+                });
+                observer.observe(preparing, { subtree: true, childList: true, characterData: true, attributes: true });
+                await open();
+                observer.disconnect();
+                return { seen, hidden: preparing.classList.contains('hidden') };
+            };
+            const old = () => cache.storeClip('old_e', 'cam1', new Blob([window.__file], { type: 'video/mp4' }), { type: 'mp4' });
+            await old();
+            const quick = await watch(() => app.editorUI.open({ clipId: 'old_e', filename: 'old' }));
+            const tabQuick = app.activeTab;
+            await old();
+            const studio = await watch(() => app.editorUI.open({ clipId: 'old_e', filename: 'old' }, { tab: 'studio' }));
+            const tabStudio = app.activeTab;
+            // Not shown: opened in the background
+            await old();
+            app.switchTab('tags');
+            const hidden = await watch(() => app.editorUI.open({ clipId: 'old_e', filename: 'old' }, { show: false }));
+            return { quick, studio, tabQuick, tabStudio, hidden, tab: app.activeTab };
+        });
+        for (const { seen, hidden } of [result.quick, result.studio]) {
+            expect(seen.length).toBeGreaterThan(1);
+            expect(seen.every(t => /^Preparing the video \d+%$/.test(t))).toBe(true);
+            expect(seen[seen.length - 1]).toBe('Preparing the video 100%');
+            expect(hidden).toBe(true);
+        }
+        expect(result).toMatchObject({ tabQuick: 'editor', tabStudio: 'studio', tab: 'tags' });
+        expect(result.hidden.hidden).toBe(true);
+    });
+
+    test('reading the boxes reads little of a big file', async ({ page }) => {
+        const read = await page.evaluate(async () => {
+            const { box, header, full, u32, tfdt, zeros } = window.__mp4;
+            // 20 fragments of 1 MB
+            const parts = [header()];
+            for (let i = 0; i < 20; i++) {
+                parts.push(box('moof', full('mfhd', 0, 0, u32(i + 1)), box('traf', full('tfhd', 0, 0, u32(1)), tfdt(i * 30000, true), full('trun', 0, 0x100, u32(1), u32(30000)))));
+                parts.push(box('mdat', zeros(1024 * 1024)));
+            }
+            const blob = new Blob(parts, { type: 'video/mp4' });
+            let bytes = 0;
+            const slice = Blob.prototype.slice;
+            Blob.prototype.slice = function (...args) {
+                const part = slice.apply(this, args);
+                const buffer = part.arrayBuffer.bind(part);
+                part.arrayBuffer = () => { bytes += part.size; return buffer(); };
+                return part;
+            };
+            const file = await Mp4Frag.read(blob);
+            Blob.prototype.slice = slice;
+            return { pieces: file.pieces.length, share: bytes / blob.size };
+        });
+        expect(read.pieces).toBe(20);
+        expect(read.share).toBeLessThan(0.1); // was all of it
+    });
 });
