@@ -75,6 +75,9 @@ class TimeshiftPlayer {
                     </div>
                     <button class="timeshift-live" title="Go to live">LIVE</button>
                 </div>
+                <div class="fsc-tag-moment timeshift-tag-moment hidden">
+                    <span class="fsc-tag-moment-label"><span class="timeshift-moment-text"></span><button class="timeshift-tag-adjust" title="Move it, delete it, or set its event"><span class="material-icons">tune</span></button></span>
+                </div>
                 <div class="fsc-left">
                     <button class="fsc-pin timeshift-pin" title="Pin: the controls stay"><span class="material-icons">push_pin</span></button>
                     <span class="fsc-time timeshift-time"><span class="timeshift-place">LIVE</span><small class="timeshift-behind"></small></span>
@@ -97,6 +100,9 @@ class TimeshiftPlayer {
         this.titleEl = this.layer.querySelector('.timeshift-title');
         this.tagsEl = this.layer.querySelector('.timeshift-tags');
         this.markersEl = this.layer.querySelector('.timeshift-markers');
+        this.momentEl = this.layer.querySelector('.timeshift-tag-moment');
+        this.momentId = null; // the tag jumped to: its time is shown below the bar
+        this.layer.querySelector('.timeshift-tag-adjust').addEventListener('click', () => this.adjustTag());
         // Like the Record button of the top bar (hidden in fullscreen): all cameras
         this.recordBtn.addEventListener('click', () => this.app.recordingController.toggleRecordingAll());
         this.clockBtn.addEventListener('click', () => this.setTimeOfDay(!this.clockOn));
@@ -178,7 +184,9 @@ class TimeshiftPlayer {
             const taps = this.taps;
             this.taps = 0;
             if (taps === 1) {
-                this.toggleControls();
+                // Like a video player: play or pause (nothing recorded yet: the controls)
+                if (this.oldest !== null) this.togglePlay();
+                else this.toggleControls();
             } else {
                 this.seekBy(direction * (taps === 2 ? 5 : 15));
             }
@@ -638,6 +646,7 @@ class TimeshiftPlayer {
     }
 
     goLive() {
+        this.momentId = null;
         this.load++;
         this.position = null;
         this.playing = true;
@@ -711,6 +720,7 @@ class TimeshiftPlayer {
         const oldest = this.oldest;
         TimeshiftPlayer.setProp(this.progress, 'disabled', oldest === null);
         this.renderMarkers(oldest, now);
+        this.renderTagMoment(oldest, now);
         if (oldest === null) {
             TimeshiftPlayer.setProp(this.progress, 'min', '0');
             TimeshiftPlayer.setProp(this.progress, 'max', '1');
@@ -720,6 +730,61 @@ class TimeshiftPlayer {
         this.progress.min = oldest;
         this.progress.max = now;
         this.progress.value = this.live ? now : this.position;
+    }
+
+    /**
+     * Below the bar, after a jump to a tag: "Tag B · 2.0 s before", at the
+     * tag's place on the bar, with a button to adjust it.
+     */
+    renderTagMoment(oldest, now) {
+        const tag = this.momentId && this.app.tagManager.getTag(this.momentId);
+        const shown = Boolean(tag) && oldest !== null && tag.tagTimestamp >= oldest;
+        this.momentEl.classList.toggle('hidden', !shown);
+        if (!shown) return;
+        const label = tag.label || 'A';
+        const away = ((this.live ? now : this.position) - tag.tagTimestamp) / 1000;
+        const where = Math.abs(away) < 0.05 ? 'at the tag' : `${Math.abs(away).toFixed(1)} s ${away < 0 ? 'before' : 'after'}`;
+        TimeshiftPlayer.setText(this.momentEl.querySelector('.timeshift-moment-text'), `Tag ${label} · ${where}`);
+        SportsDashcamApp.paintTag(this.momentEl, label);
+        const share = (tag.tagTimestamp - oldest) / Math.max(1, now - oldest);
+        const box = this.momentEl.firstElementChild;
+        TimeshiftPlayer.setProp(box.style, 'left', `${(share * 100).toFixed(3)}%`);
+        box.classList.toggle('flip', share > 0.6); // else it runs off the right end
+    }
+
+    /**
+     * The Adjust dialog for the tag below the bar: move it, delete it, set
+     * its event. Its time line: seconds from the oldest moment to now.
+     */
+    adjustTag() {
+        const tag = this.app.tagManager.getTag(this.momentId);
+        const from = this.oldest;
+        const span = Date.now() - from;
+        if (this.playing) this.togglePlay(); // it stands still for the dialog
+        const seek = (seconds) => this.seekTo(from + seconds * 1000);
+        const player = this;
+        const host = {
+            player: {
+                duration: span / 1000,
+                frame: TimeshiftPlayer.FRAME / 1000,
+                playing: false,
+                get time() { return ((player.position ?? from + span) - from) / 1000; },
+                seek
+            },
+            media: () => (this.kind === 'mjpeg' ? this.frame : this.video),
+            seek,
+            saveTag: (t, change) => {
+                this.app.tagManager.adjustTag(t.id, change);
+                this.markersEl.dataset.key = ''; // drawn again at its new place
+                this.render();
+            },
+            deleteTag: async (t) => {
+                await this.app.tagUI.removeTag(t.id);
+                this.momentId = null;
+                this.render();
+            }
+        };
+        this.app.editorUI.analysis.adjust.open({ tag: { tag, time: (tag.tagTimestamp - from) / 1000 } }, host);
     }
 
     /** Where a tag's scene starts (ms): the time before the tag, before its moment. */
@@ -749,6 +814,7 @@ class TimeshiftPlayer {
                 SportsDashcamApp.paintTag(marker, label);
                 marker.addEventListener('click', () => {
                     this.flash(`Tag ${label}`);
+                    this.momentId = tag.id;
                     this.seekTo(TimeshiftPlayer.tagStart(tag, this.app.settings));
                 });
                 this.markersEl.appendChild(marker);

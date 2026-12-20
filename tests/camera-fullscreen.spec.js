@@ -220,6 +220,15 @@ test.describe('Camera video fullscreen', () => {
         await expect(page.locator('.timeshift-time')).toHaveText('LIVE');
         await expect(page.locator('.timeshift-progress')).toBeDisabled();
 
+        // A tap: nothing to pause, only the controls hide and show
+        const container = page.locator(`#video-container-${id}`);
+        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+        await tap(page, 'left', 1);
+        await expect(container).toHaveClass(/timeshift-controls-hidden/);
+        expect((await player(page)).playing).toBe(true);
+        await tap(page, 'left', 1);
+        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+
         // A toast in the player: start recording first
         const toast = page.locator('.timeshift #toast');
         await page.locator('.timeshift-play').click();
@@ -261,6 +270,75 @@ test.describe('Camera video fullscreen', () => {
             const el = document.getElementById('toast');
             return el.parentNode === document.body && !el.classList.contains('timeshift-toast');
         })).toBe(true);
+    });
+
+    test('a tag in the live view: its time below the bar; adjusted: moved, its event, deleted', async ({ page }) => {
+        await addFrames(page, Array.from({ length: 101 }, (_, k) => 40000 - k * 1000));
+        await recordingSince(page, 40500);
+        const tagId = await page.evaluate((id) => window.sportsDashcamApp.tagManager.addTag(id, 'Cam',
+            { filename: 't', clipId: 'ct', label: 'B', preTagDuration: 2, postTagDuration: 2, tagTimestamp: Date.now() - 20000 }).id, id);
+        const tag = () => page.evaluate((tagId) => window.sportsDashcamApp.tagManager.getTag(tagId), tagId);
+        const before = (await tag()).tagTimestamp;
+        await enter(page);
+        const moment = page.locator('.timeshift-tag-moment');
+        await expect(moment).toBeHidden();
+
+        // A tap on its marker: its start, and below the bar how far from the tag
+        await page.locator('.timeshift-markers .player-tag-marker', { hasText: 'B' }).click();
+        await expect(moment).toBeVisible();
+        await expect(moment.locator('.timeshift-moment-text')).toHaveText(/^Tag B · \d+\.\d s (before|after)$|^Tag B · at the tag$/);
+
+        // Adjust: over the fullscreen, with its event and Delete
+        await page.locator('.timeshift-tag-adjust').click();
+        const dialog = page.locator('#analysisAdjustDialog');
+        await expect(dialog).toHaveClass(/active/);
+        expect(await page.evaluate(() => {
+            const box = document.querySelector('#analysisAdjustDialog .dialog').getBoundingClientRect();
+            return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('#analysisAdjustDialog') !== null;
+        })).toBe(true);
+        expect((await player(page)).playing).toBe(false); // it stands still for it
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
+        await expect(page.locator('#analysisAdjustEvent')).toHaveText('None');
+        await expect(page.locator('#analysisAdjustDelete')).toBeVisible();
+
+        // 1 s later, and an event: Goal of team B, one player. Cancel there keeps it.
+        await page.locator('[data-side="mark"] [data-step="1"]').click();
+        await page.locator('#analysisAdjustEvent').click();
+        await expect(page.locator('#tagDetailsOk')).toHaveText('OK');
+        await page.locator('#tagDetailsCancel').click();
+        await expect(page.locator('#analysisAdjustEvent')).toHaveText('None');
+        await page.locator('#analysisAdjustEvent').click();
+        await page.locator('#tagDetailsBody [data-type="goal"]').click();
+        await page.locator('#tagDetailsBody [data-team="team-b"]').click();
+        await page.locator('#tagDetailsBody [data-player="team-b:7"]').click();
+        await page.locator('#tagDetailsOk').click();
+        await expect(page.locator('#analysisAdjustEvent')).toHaveText(/^Goal · .+ · 1 player$/);
+        await page.locator('#analysisAdjustSave').click();
+        let saved = await tag();
+        expect(saved.tagTimestamp - before).toBe(1000);
+        expect(saved.details).toEqual({ typeId: 'goal', teamId: 'team-b', players: ['team-b:7'] });
+
+        // Again: its event is there; two players. Only the event changed: saved too.
+        await page.locator('.timeshift-tag-adjust').click();
+        await expect(page.locator('#analysisAdjustEvent')).toHaveText(/^Goal/);
+        await page.locator('#analysisAdjustEvent').click();
+        await expect(page.locator('#tagDetailsBody [data-type="goal"]')).toHaveClass(/active/);
+        await page.locator('#tagDetailsBody [data-player="team-b:3"]').click();
+        await page.locator('#tagDetailsOk').click();
+        await expect(page.locator('#analysisAdjustEvent')).toHaveText(/2 players$/);
+        await page.locator('#analysisAdjustSave').click();
+        saved = await tag();
+        expect(saved.tagTimestamp - before).toBe(1000);
+        expect(saved.details.players).toEqual(['team-b:7', 'team-b:3']);
+
+        // Delete: asked, then gone with its time below the bar
+        await page.locator('.timeshift-tag-adjust').click();
+        await page.locator('#analysisAdjustDelete').click();
+        await page.locator('#modalOk').click();
+        await expect(dialog).not.toHaveClass(/active/);
+        expect(await tag()).toBeUndefined();
+        await expect(moment).toBeHidden();
+        await expect(page.locator('.timeshift-markers .player-tag-marker')).toHaveCount(0);
     });
 
     test('MJPEG: taps rewind and go forward, pause, live', async ({ page }) => {
@@ -337,15 +415,17 @@ test.describe('Camera video fullscreen', () => {
         expect((await player(page)).live).toBe(false);
         await page.locator('.timeshift-live').click();
 
-        // A tap hides and shows the controls; while playing they hide by themselves
+        // A tap pauses and plays, like a video player; the controls show then.
+        // While playing they hide by themselves.
         const container = page.locator(`#video-container-${id}`);
-        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.showControls());
-        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
-        await tap(page, 'left', 1);
-        await expect(container).toHaveClass(/timeshift-controls-hidden/);
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.taps)).toBe(0);
         await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls());
+        await expect(container).toHaveClass(/timeshift-controls-hidden/);
+        await tap(page, 'left', 1);
+        await expect.poll(async () => (await player(page)).playing).toBe(false);
         await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+        await tap(page, 'right', 1);
+        await expect.poll(async () => (await player(page)).playing).toBe(true);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.taps)).toBe(0);
         await page.evaluate(() => {
             TimeshiftPlayer.HIDE_AFTER = 300;
             window.sportsDashcamApp.cameraController.timeshift.showControls();

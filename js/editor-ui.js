@@ -1050,15 +1050,10 @@ class EditorUI {
         this.analysis.adjust.open({ tag: place });
     }
 
-    /** Move a tag by `seconds`. Its clip stays as it is: the moment moves in it. */
-    moveTag(tag, seconds) {
-        const changes = {
-            tagTimestamp: EditorUI.tagMoment(tag) + seconds * 1000,
-            preTagDuration: Math.max(0, (tag.preTagDuration ?? 0) + seconds)
-        };
-        if (tag.postTagDuration != null) changes.postTagDuration = Math.max(0, tag.postTagDuration - seconds);
-        this.app.tagManager.updateTag(tag.id, changes);
-        if (this.item?.id === tag.id) Object.assign(this.item, changes);
+    /** Save a tag from the Adjust dialog: { seconds, details } (see TagManager.adjustTag). */
+    saveTag(tag, change) {
+        const saved = this.app.tagManager.adjustTag(tag.id, change);
+        if (this.item?.id === tag.id) Object.assign(this.item, saved);
         this.updateControls();
     }
 

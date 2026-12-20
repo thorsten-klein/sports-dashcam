@@ -33,13 +33,15 @@ class TagDetails {
 
     /**
      * Open it for tag `label`. Resolves with { typeId, teamId, players }
-     * (each may be empty) on "Tag", or null on Cancel.
+     * (each may be empty) on "Tag" (or `ok`), or null on Cancel.
+     * `details`: the ones picked before (a tag adjusted later).
      */
-    open(label) {
+    open(label, { details = null, ok = 'Tag' } = {}) {
         if (this.resolve) this.finish(false);
         this.setup = new Analysis({}); // the setup and players of the next video
-        this.picked = { typeId: null, teamId: null, players: new Set() };
-        this.shownTeam = this.setup.teams[0]?.id || null;
+        this.picked = { typeId: details?.typeId ?? null, teamId: details?.teamId ?? null, players: new Set(details?.players) };
+        this.shownTeam = this.picked.teamId || this.setup.teams[0]?.id || null;
+        document.getElementById('tagDetailsOk').textContent = ok;
         this.title.textContent = `Tag ${label}: details`;
         SportsDashcamApp.paintTag(this.title, label);
         this.render();

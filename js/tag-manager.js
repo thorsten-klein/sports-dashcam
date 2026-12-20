@@ -79,6 +79,21 @@ class TagManager extends LocalStorageRepository {
     }
 
     /**
+     * Save a tag from the Adjust dialog: moved by `seconds`, new `details`.
+     * Its clip stays as it is: the moment moves in it.
+     */
+    adjustTag(tagId, { seconds = 0, details }) {
+        const tag = this.getTag(tagId);
+        const changes = { details };
+        if (seconds) {
+            changes.tagTimestamp = EditorUI.tagMoment(tag) + seconds * 1000;
+            changes.preTagDuration = Math.max(0, (tag.preTagDuration ?? 0) + seconds);
+            if (tag.postTagDuration != null) changes.postTagDuration = Math.max(0, tag.postTagDuration - seconds);
+        }
+        return this.updateTag(tagId, changes);
+    }
+
+    /**
      * Get all tags
      */
     getAllTags() {

@@ -2113,7 +2113,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 /* Confirm and message dialog: above all other dialogs */
 /* Player dialog when a tag plays in fullscreen: only the fullscreen video shows */
 #modalDialog {
-    z-index: 3000;
+    z-index: 3020; /* also above the tag dialogs over the camera fullscreen */
 }
 
 .modal-field {
@@ -8178,10 +8178,41 @@ span.analysis-player {
 }
 
 /* Long press on a tag button: details for the Studio */
-/* Long press on a tag button: details for the Studio. Also over the camera fullscreen (2500). */
-#tagDetailsDialog {
+/* Over the camera fullscreen (2500): the dialogs of a tag in the live view.
+   Details open from Adjust; the question (#modalDialog) is above both. */
+#analysisAdjustDialog {
     z-index: 3000;
 }
+
+#tagDetailsDialog {
+    z-index: 3010;
+}
+
+/* Live view: the button to adjust the tag, in its time label */
+.timeshift-tag-moment .fsc-tag-moment-label {
+    display: flex;
+    align-items: center;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.timeshift-tag-adjust {
+    display: inline-flex;
+    height: 20px;
+    margin-left: 6px;
+    padding: 0 2px;
+    border: none;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.15);
+    color: #ffffff;
+    align-items: center;
+    cursor: pointer;
+}
+
+.timeshift-tag-adjust .material-icons {
+    font-size: 16px;
+}
+
 
 .tag-details-title {
     padding-left: 10px;
