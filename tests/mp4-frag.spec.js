@@ -240,10 +240,11 @@ test.describe('Fragmented MP4', () => {
         expect(result).toEqual({ pieces: 2, all: 4, smaller: true, taken: [3, 3], none: null, other: null });
     });
 
-    test('an old MP4 without an index gets it once, when opened', async ({ page }) => {
+    test('an old MP4 without an index: indexed to play, saved so later, while nothing plays', async ({ page }) => {
         await build(page);
         const result = await page.evaluate(async () => {
-            const cache = window.sportsDashcamApp.cacheManager;
+            const app = window.sportsDashcamApp;
+            const cache = app.cacheManager;
             const store = (id, data) => cache.storeClip(id, 'cam1', data, { type: 'mp4' });
             await store('old', new Blob([window.__file], { type: 'video/mp4' }));
             await store('broken', new Blob(['xxxxxxxxxxxxxxxxxxxx'], { type: 'video/mp4' }));
@@ -251,30 +252,60 @@ test.describe('Fragmented MP4', () => {
             await store('mjpeg', [new Blob(['x'])]);
             await store('empty', new Blob([], { type: 'video/mp4' }));
             await store('plain', new Blob([window.__mp4.box('ftyp', window.__mp4.zeros(8)), window.__mp4.box('mdat', window.__mp4.zeros(8))], { type: 'video/mp4' }));
-            const before = await Mp4Frag.hasIndex((await cache.getClip('old')).data);
-            const opened = await cache.getPlayableClip('old');
-            await new Promise(r => setTimeout(r, 200)); // saved in the background
-            const saved = await cache.getClip('old');
-            const same = async (id) => (await cache.getPlayableClip(id)).data === (await cache.getClip(id)).data
-                || (await cache.getPlayableClip(id)).data.size === (await cache.getClip(id)).data.size;
-            return {
-                before,
-                opened: await Mp4Frag.hasIndex(opened.data),
-                saved: await Mp4Frag.hasIndex(saved.data),
-                pieces: (await Mp4Frag.read(saved.data)).pieces.length,
-                others: await Promise.all(['broken', 'webm', 'mjpeg', 'empty', 'plain'].map(same)),
-                missing: await cache.getPlayableClip('nothing'),
-                // Not saved (e.g. the storage is full): it still plays, with the index
-                full: await (async () => {
-                    await store('old2', new Blob([window.__file], { type: 'video/mp4' }));
-                    cache.putClip = () => Promise.reject(new Error('full'));
-                    const clip = await cache.getPlayableClip('old2');
-                    delete cache.putClip;
-                    await new Promise(r => setTimeout(r, 50));
-                    return [await Mp4Frag.hasIndex(clip.data), await Mp4Frag.hasIndex((await cache.getClip('old2')).data)];
-                })()
-            };
+            const has = async (id) => Mp4Frag.hasIndex((await cache.getClip(id)).data);
+
+            // Opened: with the index, but not saved (the saving would slow the playing)
+            const opened = await Mp4Frag.hasIndex((await cache.getPlayableClip('old')).data);
+            const notYet = await has('old');
+            // The others: as they are
+            const same = async (id) => (await cache.getPlayableClip(id)).data.size === (await cache.getClip(id)).data.size;
+            const others = await Promise.all(['broken', 'webm', 'mjpeg', 'empty', 'plain'].map(same));
+
+            // Later, while nothing plays: saved with it, once
+            const videos = [{ id: 'old' }, { id: 'v2', sessionId: 'webm' }, { id: 'rec', isRecording: true }, { id: 'lost', type: 'lost' }, { id: 'gone' }];
+            app.fullVideoManager.getAllFullVideos = () => videos;
+            app.playerControls = {}; // a video plays: it waits
+            await app.tagUI.indexOldVideos();
+            const waited = !(await has('old'));
+            app.playerControls = null;
+            const twice = Promise.all([app.tagUI.indexOldVideos(), app.tagUI.indexOldVideos()]);
+            await twice;
+            const saved = await has('old');
+            const again = await cache.indexClip('old');
+            // Not saved (e.g. the storage is full): a warning, the next one goes on
+            await store('old2', new Blob([window.__file], { type: 'video/mp4' }));
+            videos.push({ id: 'old2' });
+            cache.putClip = () => Promise.reject(new Error('full'));
+            await app.tagUI.indexOldVideos();
+            delete cache.putClip;
+            return { opened, notYet, others, waited, saved, again, full: await has('old2'), pieces: (await Mp4Frag.read((await cache.getClip('old')).data)).pieces.length };
         });
-        expect(result).toEqual({ before: false, opened: true, saved: true, pieces: 4, others: [true, true, true, true, true], missing: undefined, full: [true, false] });
+        expect(result).toEqual({ opened: true, notYet: false, others: [true, true, true, true, true], waited: true, saved: true, again: false, full: false, pieces: 4 });
+    });
+
+    test('reading the boxes reads little of a big file', async ({ page }) => {
+        const read = await page.evaluate(async () => {
+            const { box, header, full, u32, tfdt, zeros } = window.__mp4;
+            // 20 fragments of 1 MB
+            const parts = [header()];
+            for (let i = 0; i < 20; i++) {
+                parts.push(box('moof', full('mfhd', 0, 0, u32(i + 1)), box('traf', full('tfhd', 0, 0, u32(1)), tfdt(i * 30000, true), full('trun', 0, 0x100, u32(1), u32(30000)))));
+                parts.push(box('mdat', zeros(1024 * 1024)));
+            }
+            const blob = new Blob(parts, { type: 'video/mp4' });
+            let bytes = 0;
+            const slice = Blob.prototype.slice;
+            Blob.prototype.slice = function (...args) {
+                const part = slice.apply(this, args);
+                const buffer = part.arrayBuffer.bind(part);
+                part.arrayBuffer = () => { bytes += part.size; return buffer(); };
+                return part;
+            };
+            const file = await Mp4Frag.read(blob);
+            Blob.prototype.slice = slice;
+            return { pieces: file.pieces.length, share: bytes / blob.size };
+        });
+        expect(read.pieces).toBe(20);
+        expect(read.share).toBeLessThan(0.1); // was all of it
     });
 });

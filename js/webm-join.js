@@ -351,8 +351,9 @@ const WebmJoin = {
 class BlobReader {
     static WINDOW = 1024 * 1024; // bytes read at once (more only for a bigger element)
 
-    constructor(blob) {
+    constructor(blob, window = BlobReader.WINDOW) {
         this.blob = blob;
+        this.window = window;
         this.start = 0; // where the window starts in the blob
         this.bytes = new Uint8Array(0);
     }
@@ -361,7 +362,7 @@ class BlobReader {
     async view(start, end) {
         end = Math.min(end, this.blob.size);
         if (start < this.start || end > this.start + this.bytes.length) {
-            const stop = Math.min(this.blob.size, Math.max(end, start + BlobReader.WINDOW));
+            const stop = Math.min(this.blob.size, Math.max(end, start + this.window));
             this.bytes = new Uint8Array(await this.blob.slice(start, stop).arrayBuffer());
             this.start = start;
         }

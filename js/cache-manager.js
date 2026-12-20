@@ -286,19 +286,28 @@ class CacheManager {
     /** Store a whole clip record (used when opening a project). */
     /**
      * A clip to play. An MP4 without an index (made before there was one)
-     * gets it, and is saved so, once: then it loads much quicker.
+     * gets it here, only in memory: then it loads much quicker.
+     * Saving it so is for later (indexClip), when nothing plays.
      */
     async getPlayableClip(clipId) {
         const clip = await this.getClip(clipId);
-        const blob = clip?.data;
-        if (!(blob instanceof Blob) || !blob.type.includes('mp4') || await Mp4Frag.hasIndex(blob).catch(() => true)) return clip; // broken: as it is
-        try {
-            clip.data = await Mp4Frag.join([blob], blob.type);
-        } catch (error) {
-            return clip; // not a fragmented MP4: as it is
-        }
-        this.putClip(clip).catch(error => console.warn('The video index was not saved:', error));
+        clip && (clip.data = await CacheManager.indexed(clip.data));
         return clip;
+    }
+
+    /** Save an old MP4 clip with the index (see getPlayableClip). True if it was done. */
+    async indexClip(clipId) {
+        const clip = await this.getClip(clipId);
+        const data = await CacheManager.indexed(clip?.data);
+        if (data === clip?.data) return false;
+        await this.putClip({ ...clip, data });
+        return true;
+    }
+
+    /** The video with the index, or as it is (already there, not an MP4, broken). */
+    static async indexed(blob) {
+        if (!(blob instanceof Blob) || !blob.type.includes('mp4') || await Mp4Frag.hasIndex(blob).catch(() => true)) return blob;
+        return Mp4Frag.join([blob], blob.type).catch(() => blob); // not a fragmented MP4
     }
 
     async putClip(record) {

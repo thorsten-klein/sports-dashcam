@@ -11,6 +11,7 @@
  */
 const Mp4Frag = {
     NON_SYNC: 0x10000, // sample flag: not a key frame
+    READ_WINDOW: 64 * 1024, // bytes: enough for a fragment's moof. Its mdat is skipped, not read.
 
     /** The box at `pos`: { type, start, dataStart, end }, or null if not all there yet. */
     box(bytes, pos, end) {
@@ -160,7 +161,7 @@ const Mp4Frag = {
      * `untilMs`: stop once the pieces reach it.
      */
     async read(blob, onProgress, untilMs = Infinity) {
-        const reader = new BlobReader(blob);
+        const reader = new BlobReader(blob, this.READ_WINDOW);
         const size = blob.size;
         // The box at `pos`, from its first bytes; positions in the blob
         const boxAt = async (pos) => {
