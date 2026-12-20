@@ -1391,6 +1391,105 @@ class CameraController {
         if (el && this.app.videoRecorders.get(cameraId) === recorder) el.textContent = label;
     }
 
+    /**
+     * Connect an MJPEG camera with a fresh <img>, so its load event comes for sure.
+     * Ready on load, on a picture size, or when the stream answers.
+     */
+    connectMjpeg(camera, videoElement, overlay, streamStatus) {
+        const cameraId = camera.id;
+        const url = new URL(camera.url);
+        url.searchParams.set('_t', Date.now());
+
+        const img = document.createElement('img');
+        img.className = 'camera-video';
+        img.id = `video-${camera.id}`;
+        img.style.width = '100%';
+        img.style.height = '100%';
+        img.style.objectFit = 'contain';
+        img.crossOrigin = 'anonymous';
+
+        // The old picture stops: its stream closes (Firefox has only 6 per server)
+        videoElement.onload = videoElement.onerror = null;
+        videoElement.removeAttribute('src');
+        videoElement.parentNode.replaceChild(img, videoElement);
+        const recorder = this.app.videoRecorders.get(cameraId);
+        if (recorder) recorder.videoElement = img;
+
+        const onMjpegReady = () => {
+            if (this.app.cameraReady.get(cameraId)) return;
+            this.app.cameraErrors.set(cameraId, false);
+            this.app.cameraReady.set(cameraId, true);
+            if (overlay) overlay.classList.add('hidden');
+            if (streamStatus) streamStatus.textContent = 'Connected (MJPEG)';
+            this.app.updateTagButtonVisibility();
+            this.onCameraReady(cameraId);
+        };
+
+        img.onload = onMjpegReady;
+
+        // Polling fallback: Chromium doesn't fire img.onload for MJPEG streams
+        const pollInterval = setInterval(() => {
+            if (this.app.cameraConnections.get(cameraId) === false || !this.app.cameraManager.getCamera(cameraId)) {
+                clearInterval(pollInterval);
+                return;
+            }
+            if (this.app.cameraReady.get(cameraId)) {
+                clearInterval(pollInterval);
+                return;
+            }
+            if (img.naturalWidth > 0) {
+                clearInterval(pollInterval);
+                onMjpegReady();
+            }
+        }, 100);
+
+        // Streaming probe to confirm the reconnected stream is live.
+        // On Chromium, reader.read() returns bytes immediately.
+        // On WebKit, multipart body streaming throws "Load failed", but resp.ok
+        // (200 OK with multipart Content-Type) is itself confirmation the server
+        // is alive, so we fire onMjpegReady in that case too.
+        const probeController = new AbortController();
+        (async () => {
+            try {
+                const resp = await fetch(url.toString(), {
+                    cache: 'no-cache',
+                    signal: probeController.signal
+                });
+                if (!resp.ok) return;
+                let dataConfirmed = false;
+                if (resp.body) {
+                    try {
+                        const reader = resp.body.getReader();
+                        const { done, value } = await reader.read();
+                        reader.cancel().catch(() => {});
+                        dataConfirmed = !done && value && value.length > 0;
+                    } catch (_) {
+                        // WebKit cannot stream multipart — resp.ok is confirmation.
+                        dataConfirmed = true;
+                    }
+                } else {
+                    dataConfirmed = true;
+                }
+                if (dataConfirmed) {
+                    clearInterval(pollInterval);
+                    onMjpegReady();
+                }
+            } catch (e) {
+                // AbortError on disconnect; other errors ignored.
+            }
+        })();
+
+        img.onerror = () => {
+            clearInterval(pollInterval);
+            probeController.abort();
+        };
+
+        img.src = url.toString();
+
+        // Re-apply rotation/mirroring to the new element
+        this.applyRotation(cameraId, camera.rotation || 0);
+    }
+
     reloadVideoStream(cameraId) {
         const camera = this.app.cameraManager.getCamera(cameraId);
         if (!camera) return;
@@ -1430,10 +1529,7 @@ class CameraController {
 
         // Reload the stream
         if (videoElement.tagName === 'IMG') {
-            // MJPEG - force reload by adding timestamp
-            const url = new URL(camera.url);
-            url.searchParams.set('_t', Date.now());
-            videoElement.src = url.toString();
+            this.connectMjpeg(camera, videoElement, overlay, streamStatus);
         } else {
             // Regular video - reload
             videoElement.load();
@@ -1575,94 +1671,7 @@ class CameraController {
         // Reconnect the stream
         if (videoElement) {
             if (videoElement.tagName === 'IMG') {
-                // MJPEG - create a fresh img element to ensure onload fires reliably
-                const url = new URL(camera.url);
-                url.searchParams.set('_t', Date.now());
-
-                const img = document.createElement('img');
-                img.className = 'camera-video';
-                img.id = `video-${camera.id}`;
-                img.style.width = '100%';
-                img.style.height = '100%';
-                img.style.objectFit = 'contain';
-                img.crossOrigin = 'anonymous';
-
-                videoElement.parentNode.replaceChild(img, videoElement);
-                const recorder = this.app.videoRecorders.get(cameraId);
-                if (recorder) recorder.videoElement = img;
-
-                const onMjpegReady = () => {
-                    if (this.app.cameraReady.get(cameraId)) return;
-                    this.app.cameraErrors.set(cameraId, false);
-                    this.app.cameraReady.set(cameraId, true);
-                    if (overlay) overlay.classList.add('hidden');
-                    if (streamStatus) streamStatus.textContent = 'Connected (MJPEG)';
-                    this.app.updateTagButtonVisibility();
-                };
-
-                img.onload = onMjpegReady;
-
-                // Polling fallback: Chromium doesn't fire img.onload for MJPEG streams
-                const pollInterval = setInterval(() => {
-                    if (this.app.cameraConnections.get(cameraId) === false || !this.app.cameraManager.getCamera(cameraId)) {
-                        clearInterval(pollInterval);
-                        return;
-                    }
-                    if (this.app.cameraReady.get(cameraId)) {
-                        clearInterval(pollInterval);
-                        return;
-                    }
-                    if (img.naturalWidth > 0) {
-                        clearInterval(pollInterval);
-                        onMjpegReady();
-                    }
-                }, 100);
-
-                // Streaming probe to confirm the reconnected stream is live.
-                // On Chromium, reader.read() returns bytes immediately.
-                // On WebKit, multipart body streaming throws "Load failed", but resp.ok
-                // (200 OK with multipart Content-Type) is itself confirmation the server
-                // is alive, so we fire onMjpegReady in that case too.
-                const probeController = new AbortController();
-                (async () => {
-                    try {
-                        const resp = await fetch(url.toString(), {
-                            cache: 'no-cache',
-                            signal: probeController.signal
-                        });
-                        if (!resp.ok) return;
-                        let dataConfirmed = false;
-                        if (resp.body) {
-                            try {
-                                const reader = resp.body.getReader();
-                                const { done, value } = await reader.read();
-                                reader.cancel().catch(() => {});
-                                dataConfirmed = !done && value && value.length > 0;
-                            } catch (_) {
-                                // WebKit cannot stream multipart — resp.ok is confirmation.
-                                dataConfirmed = true;
-                            }
-                        } else {
-                            dataConfirmed = true;
-                        }
-                        if (dataConfirmed) {
-                            clearInterval(pollInterval);
-                            onMjpegReady();
-                        }
-                    } catch (e) {
-                        // AbortError on disconnect; other errors ignored.
-                    }
-                })();
-
-                img.onerror = () => {
-                    clearInterval(pollInterval);
-                    probeController.abort();
-                };
-
-                img.src = url.toString();
-
-                // Re-apply rotation/mirroring to the new element
-                this.applyRotation(cameraId, camera.rotation || 0);
+                this.connectMjpeg(camera, videoElement, overlay, streamStatus);
             } else {
                 // Regular video - reload
                 videoElement.src = camera.url;
