@@ -932,6 +932,7 @@ class SportsDashcamApp {
             mark.addEventListener('click', (e) => {
                 e.stopPropagation();
                 player.seek(Math.max(0, time - (tag.preTagDuration ?? this.settings.preTagDuration)));
+                this.playerControls?.showTagMoment({ label, time }); // below the bar: before or after it
             });
             holder.appendChild(mark);
         });

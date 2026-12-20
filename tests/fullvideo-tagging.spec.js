@@ -379,8 +379,17 @@ test.describe('Full video player: tag markers', () => {
         await expect(markers).toHaveCount(1);
         await expect(markers).toHaveText('B');
         await expect(markers).toHaveAttribute('style', /left: 50%/);
+        const moment = page.locator('.fsc-tag-moment');
+        await expect(moment).toBeHidden();
         await page.locator(`#playerTagMarkers [data-tag-id="${id}"]`).click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.playerControls.player.time)).toBeCloseTo(3, 0);
+        // Below the bar: the tag's moment and how far the video is from it
+        await expect(moment).toHaveText('Tag B 0:05.00 · 2.0 s before');
+        await expect(moment.locator('.fsc-tag-moment-label')).toHaveAttribute('style', /left: 50%/);
+        await page.evaluate(() => window.sportsDashcamApp.playerControls.player.seek(6));
+        await expect(moment).toHaveText('Tag B 0:05.00 · 1.0 s after');
+        await page.evaluate(() => window.sportsDashcamApp.playerControls.player.seek(5));
+        await expect(moment).toHaveText('Tag B 0:05.00 · at the tag');
     });
 
     test('MP4 full video: a marker on the bar; a tap jumps to the tag start', async ({ page }) => {
