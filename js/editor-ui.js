@@ -881,6 +881,8 @@ class EditorUI {
             this.updateControls();
         }));
         document.getElementById('quickExport').addEventListener('click', () => this.exportDialog.open());
+        this.quickTag = document.getElementById('quickTag');
+        this.quickTag.addEventListener('click', () => this.adjustTag(this.tagHere()));
         // Another width, or the player tools come and go
         const observer = new ResizeObserver(() => this.fitDrawingMore());
         ['editorTools', 'quickPlayers'].forEach(id => observer.observe(document.getElementById(id)));
@@ -917,6 +919,11 @@ class EditorUI {
         const text = drawing ? `${this.board.drawingDuration(drawing).toFixed(1)} s` : '–';
         const value = this.quickDuration.querySelector('output');
         if (value.textContent !== text) value.textContent = text;
+        const tag = this.tagHere()?.tag;
+        this.quickTag.disabled = !tag;
+        const name = tag ? `Tag ${tag.label || 'A'}` : 'Tag';
+        const small = this.quickTag.firstElementChild;
+        if (small.textContent !== name) small.textContent = name;
     }
 
     /** QuickEdit, no room for the buttons (see fitDrawingMore): the menu of the "…" button: Player Detection, freeze & duration of the drawing here, and the export. */
@@ -930,12 +937,14 @@ class EditorUI {
         toggle.addEventListener('change', () => detection.toggle.click());
         toggle.before(detection.progress);
         const drawing = board.drawingAt(this.player.time);
+        const here = this.tagHere();
         const { left, bottom } = this.drawingMoreBtn.getBoundingClientRect();
         ContextMenu.open([
             ...(drawing ? [this.freezeRow(drawing)] : []),
             players,
             detection.info,
             ...(drawing ? [this.durationRow(drawing)] : []),
+            ...(here ? [{ icon: 'sell', text: `Tag ${here.tag.label || 'A'}: move or delete ...`, run: () => this.adjustTag(here) }] : []),
             { icon: 'movie', text: 'Export video ...', run: () => this.exportDialog.open() }
         ], left, bottom + 4, this.drawingMoreBtn);
     }
@@ -989,6 +998,49 @@ class EditorUI {
             .filter(tag => tag.cameraId === this.videoCamera)
             .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - this.videoStart) / 1000 }))
             .filter(({ time }) => time >= 0 && this.videoStart + time * 1000 <= end);
+    }
+
+    /**
+     * The tag here: { tag, time } with `time` (s) in the video, or null.
+     * A tag's own clip: that tag. A full video: its tag nearest to where the video stands.
+     */
+    tagHere() {
+        if (this.videoStart === null) {
+            const own = this.app.tagManager.getAllTags().find(t => t.clipId === this.item?.clipId);
+            return own ? { tag: own, time: own.preTagDuration ?? 0 } : null;
+        }
+        const now = this.player.time;
+        return this.videoTags().reduce((best, place) => (!best || Math.abs(place.time - now) < Math.abs(best.time - now) ? place : best), null);
+    }
+
+    /** The "Adjust" dialog for a tag: move it or delete it. */
+    adjustTag(place) {
+        this.pause();
+        this.analysis.adjust.open({ tag: place });
+    }
+
+    /** Move a tag by `seconds`. Its clip stays as it is: the moment moves in it. */
+    moveTag(tag, seconds) {
+        const changes = {
+            tagTimestamp: EditorUI.tagMoment(tag) + seconds * 1000,
+            preTagDuration: Math.max(0, (tag.preTagDuration ?? 0) + seconds)
+        };
+        if (tag.postTagDuration != null) changes.postTagDuration = Math.max(0, tag.postTagDuration - seconds);
+        this.app.tagManager.updateTag(tag.id, changes);
+        if (this.item?.id === tag.id) Object.assign(this.item, changes);
+        this.updateControls();
+    }
+
+    /** Delete a tag with its clip. Its own clip is open here: nothing left to show. */
+    async deleteTag(tag) {
+        await this.app.tagUI.removeTag(tag.id);
+        if (!tag.clipId || tag.clipId !== this.item?.clipId) {
+            this.updateControls();
+            return;
+        }
+        this.close();
+        this.showEmpty('The tag was deleted.');
+        if (document.fullscreenElement === this.main) document.exitFullscreen().catch(() => {});
     }
 
     /** Where video time `time` (s) is on the shown timeline (with the freezes before it). */

@@ -2280,6 +2280,11 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     justify-content: center;
 }
 
+/* Adjust a tag: Delete on the left, away from Save */
+.analysis-adjust-delete {
+    margin-right: auto;
+}
+
 .dialog-actions {
     padding: 16px 24px;
     display: flex;

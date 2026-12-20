@@ -24,6 +24,8 @@ class AnalysisAdjust {
         $('analysisAdjustClose').addEventListener('click', () => this.cancel());
         $('analysisAdjustCancel').addEventListener('click', () => this.cancel());
         $('analysisAdjustSave').addEventListener('click', () => this.save());
+        this.deleteBtn = $('analysisAdjustDelete');
+        this.deleteBtn.addEventListener('click', () => this.deleteTag());
         this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.cancel(); });
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.isOpen) this.cancel(); });
         Object.keys(this.sliders).forEach(side => {
@@ -56,7 +58,7 @@ class AnalysisAdjust {
     get isOpen() { return this.dialog.classList.contains('active'); }
     get player() { return this.ui.editor.player; }
 
-    /** `item`: { eventId }, { teamId, time } or { drawing: time }, like AnalysisUI.selected. */
+    /** `item`: { eventId }, { teamId, time } or { drawing: time }, like AnalysisUI.selected. Or { tag: { tag, time } } (see EditorUI.tagHere). */
     async open(item) {
         const { editor, analysis } = this.ui;
         const drawing = item.drawing !== undefined && editor.board.drawings.find(f => f.time === item.drawing);
@@ -83,6 +85,11 @@ class AnalysisAdjust {
             Object.assign(this, analysis.secondsAround(scene.event, this.ui.defaults()));
             this.mark = scene.start;
             hint = 'The scene moves along with the time of the event.';
+        } else if (item.tag) {
+            this.point = item.tag.tag;
+            this.mark = item.tag.time;
+            title = `Tag ${this.point.label || 'A'}`;
+            hint = 'Its clip stays as it is: the moment of the tag moves.';
         } else if (item.drawing !== undefined) {
             this.point = drawing;
             this.mark = item.drawing;
@@ -107,6 +114,7 @@ class AnalysisAdjust {
             this.dialog.querySelector(`[data-side="${side}"]`).classList.toggle('hidden', !sides.includes(side));
         });
         document.getElementById('analysisAdjustLength').classList.toggle('hidden', this.kind === 'point');
+        this.deleteBtn.classList.toggle('hidden', !item.tag);
         this.dialog.classList.add('active');
         editor.seek(this.kind === 'point' ? this.mark : this.begin); // also pauses
         this.fitView();
@@ -124,6 +132,7 @@ class AnalysisAdjust {
     limits(side) {
         const { analysis } = this.ui;
         const { duration } = this.player;
+        if (this.item.tag) return { min: 0, max: duration };
         if (this.item.drawing !== undefined) return this.ui.editor.board.drawingLimits(this.point, duration - this.player.frame); // the last picture
         if (this.kind === 'point') return analysis.pointLimits(this.point, duration);
         if (side === 'mark') return { min: 0, max: duration };
@@ -232,6 +241,10 @@ class AnalysisAdjust {
         this.close();
         const { item, begin, end, mark } = this;
         const changed = !AnalysisAdjust.SIDES[this.kind].every(side => this.unchanged(side));
+        if (item.tag) {
+            if (changed) this.ui.editor.moveTag(this.point, mark - this.before.mark);
+            return;
+        }
         if (item.drawing !== undefined) {
             if (changed) this.ui.editor.board.moveDrawing(this.point, mark); // open() has asked
             this.ui.editor.openDrawing(this.point);
@@ -245,6 +258,14 @@ class AnalysisAdjust {
             });
         }
         this.ui.select(item.teamId ? { teamId: item.teamId, time: mark } : item, true);
+    }
+
+    /** A tag: delete it, after a question. */
+    async deleteTag() {
+        const tag = this.point;
+        if (!(await Modal.confirm(`Delete tag ${tag.label || 'A'} and its clip?`, { ok: 'Delete', danger: true }))) return;
+        this.close();
+        await this.ui.editor.deleteTag(tag);
     }
 
     /** What changed of an event (or the end of a phase). The seconds only if they were changed: else its type has them. */

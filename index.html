@@ -339,6 +339,10 @@
                                                     <button type="button" data-step="0.2" title="0.2 s longer">+</button>
                                                 </span>
                                             </div>
+                                            <button type="button" class="quick-field" id="quickTag" title="Move or delete the tag nearest to here">
+                                                <small>Tag</small>
+                                                <span class="material-icons">sell</span>
+                                            </button>
                                             <button type="button" class="quick-field" id="quickExport" title="Download or share the video with its drawings">
                                                 <small>Export video</small>
                                                 <span class="material-icons">movie</span>
@@ -919,6 +923,7 @@
                 <p class="form-hint analysis-adjust-hint"><span id="analysisAdjustLength"></span> <span id="analysisAdjustHint"></span></p>
             </div>
             <div class="dialog-actions">
+                <button class="btn btn-danger analysis-adjust-delete hidden" id="analysisAdjustDelete">Delete</button>
                 <button class="btn btn-secondary" id="analysisAdjustCancel">Cancel</button>
                 <button class="btn btn-primary" id="analysisAdjustSave">Save</button>
             </div>
