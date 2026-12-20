@@ -412,7 +412,7 @@ class AnalysisUI {
     }
 
     /**
-     * Tags made live with details (long press): their events and phases,
+     * Tags made live with details (long press): their events,
      * once. Deleted ones do not come back.
      */
     importTagged() {

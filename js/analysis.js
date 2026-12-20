@@ -262,20 +262,15 @@ class Analysis {
     }
 
     /**
-     * The details of a live tag (long press) at `time`: its phase and its
-     * event, with the team. The players go to the event, else to the phase.
-     * Types this video does not have are left out. Returns the new events.
+     * The details of a live tag (long press) at `time`: its event, with the
+     * team and players. A type this video does not have: none. Returns the event or null.
      */
-    addTagged({ typeId = null, phaseId = null, teamId = null, players = [] }, time) {
-        const team = this.team(teamId) ? teamId : null;
-        const made = [];
-        const phase = this.type(phaseId);
-        if (phase && this.group(phase.groupId).kind === 'phase') made.push(this.addEvent(phase.id, team, time));
+    addTagged({ typeId = null, teamId = null, players = [] }, time) {
         const type = this.type(typeId);
-        if (type && this.group(type.groupId).kind === 'moment') made.push(this.addEvent(type.id, team, time));
-        const last = made[made.length - 1];
-        if (last) last.players = players.map(String).filter(p => this.team(p.split(':')[0]));
-        return made;
+        if (!type || this.group(type.groupId).kind !== 'moment') return null;
+        const event = this.addEvent(type.id, this.team(teamId) ? teamId : null, time);
+        event.players = players.map(String).filter(p => this.team(p.split(':')[0]));
+        return event;
     }
 
     /** End the phase of a bar at `time`. */

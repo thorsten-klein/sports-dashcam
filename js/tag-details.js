@@ -1,6 +1,6 @@
 /**
  * TagDetails - after a long press on a tag button while recording: pick
- * the event type, the phase, the team and players, all optional. The
+ * the event type, the team and players, all optional. The
  * Studio makes events of them when it opens the video (Analysis.addTagged).
  *
  * The choices come from the Studio's setup for the next video (bars, event
@@ -32,13 +32,13 @@ class TagDetails {
     }
 
     /**
-     * Open it for tag `label`. Resolves with { typeId, phaseId, teamId,
-     * players } (each may be empty) on "Tag", or null on Cancel.
+     * Open it for tag `label`. Resolves with { typeId, teamId, players }
+     * (each may be empty) on "Tag", or null on Cancel.
      */
     open(label) {
         if (this.resolve) this.finish(false);
         this.setup = new Analysis({}); // the setup and players of the next video
-        this.picked = { typeId: null, phaseId: null, teamId: null, players: new Set() };
+        this.picked = { typeId: null, teamId: null, players: new Set() };
         this.shownTeam = this.setup.teams[0]?.id || null;
         this.title.textContent = `Tag ${label}: details`;
         SportsDashcamApp.paintTag(this.title, label);
@@ -53,16 +53,15 @@ class TagDetails {
         const resolve = this.resolve;
         this.resolve = null;
         this.dialog.classList.remove('active');
-        const { typeId, phaseId, teamId, players } = this.picked;
-        resolve(ok ? { typeId, phaseId, teamId, players: [...players] } : null);
+        const { typeId, teamId, players } = this.picked;
+        resolve(ok ? { typeId, teamId, players: [...players] } : null);
     }
 
     render() {
         const a = this.setup;
-        const kinds = (kind) => a.types.filter(t => a.group(t.groupId)?.kind === kind);
+        const events = a.types.filter(t => a.group(t.groupId)?.kind === 'moment'); // phases: in the Studio
         const rows = [
-            this.row('Event', kinds('moment').map(t => this.chip(t.name, t.color, this.picked.typeId === t.id, () => this.pick('typeId', t.id), { type: t.id }))),
-            this.row('Phase', kinds('phase').map(t => this.chip(t.name, t.color, this.picked.phaseId === t.id, () => this.pick('phaseId', t.id), { phase: t.id }))),
+            this.row('Event', events.map(t => this.chip(t.name, t.color, this.picked.typeId === t.id, () => this.pick('typeId', t.id), { type: t.id }))),
             this.row('Team', a.teams.map(t => this.chip(t.name, t.color, this.picked.teamId === t.id, () => {
                 this.shownTeam = t.id;
                 this.pick('teamId', t.id);
