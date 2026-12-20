@@ -112,16 +112,42 @@ test.describe('Fragmented MP4', () => {
                 const mfhd = Mp4Frag.child(joined, moof, 'mfhd');
                 return mfhd ? view.getUint32(mfhd.dataStart + 4) : null;
             });
+            // The index (sidx) before the first fragment: the size, length and key frame of each
+            const top = Mp4Frag.boxes(joined, 0, joined.length);
+            const sidx = top.find(b => b.type === 'sidx');
+            const count = view.getUint16(sidx.dataStart + 30);
+            const entries = Array.from({ length: count }, (_, i) => {
+                const pos = sidx.dataStart + 32 + 12 * i;
+                return [view.getUint32(pos), view.getUint32(pos + 4), view.getUint32(pos + 8) >>> 28];
+            });
+            const sizes = top.filter(b => b.type === 'moof').map(moof => {
+                const mdat = top[top.indexOf(moof) + 1];
+                return mdat.end - moof.start;
+            });
+            // A joined file cut again: one new index, not the old one too
+            const cut = await Mp4Frag.cut(new Blob([joined]), 0, 1);
+            const cutBytes = new Uint8Array(await cut.blob.arrayBuffer());
             return {
                 starts: out.pieces.map(p => Math.round(p.start)),
                 duration: view.getUint32(mvhd.dataStart + 16),
-                sequences
+                sequences,
+                order: top.map(b => b.type).slice(0, 4),
+                index: { track: view.getUint32(sidx.dataStart + 4), scale: view.getUint32(sidx.dataStart + 8), entries, sizes },
+                cutIndexes: Mp4Frag.boxes(cutBytes, 0, cutBytes.length).filter(b => b.type === 'sidx').length
             };
         });
         // File 1 from 0 to 100 ms (with the second fragment of 2 frames), file 2 right after
         expect(result.starts).toEqual([0, 67, 100, 167]);
         expect(result.duration).toBe(200);
         expect(result.sequences).toEqual([1, null, 2, null]);
+        expect(result.order).toEqual(['ftyp', 'moov', 'sidx', 'moof']);
+        // Video track 1, 30000 per second: 2 frames (2000), 1 frame (1000) each; key: 9 (SAP, type 1), else 0
+        expect(result.index.track).toBe(1);
+        expect(result.index.scale).toBe(30000);
+        expect(result.index.entries.map(e => e[0])).toEqual(result.index.sizes);
+        expect(result.index.entries.map(e => e[1])).toEqual([2000, 1000, 2000, 1000]);
+        expect(result.index.entries.map(e => e[2])).toEqual([9, 9, 9, 9]);
+        expect(result.cutIndexes).toBe(1);
     });
 
     test('cut: from the key frame before the start; a wide mvhd; errors', async ({ page }) => {
@@ -177,8 +203,8 @@ test.describe('Fragmented MP4', () => {
             const joined = Mp4Frag.joinFiles([await Mp4Frag.read(new Blob([soundOnly]))]);
             return { piece: [out.pieces[0].start, out.pieces[0].end, out.pieces[0].key], parts: joined.length };
         });
-        // The file start, the moof and its media data
-        expect(result).toEqual({ piece: [100, 110, true], parts: 3 });
+        // The file start, the index, the moof and its media data
+        expect(result).toEqual({ piece: [100, 110, true], parts: 4 });
     });
 
     test('a scene of a recorded full video is cut from the MP4; the jobs join MP4', async ({ page }) => {

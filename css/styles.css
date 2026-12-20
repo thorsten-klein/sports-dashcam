@@ -1692,28 +1692,10 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     pointer-events: none; /* the bar under it still works */
 }
 
-/* A tag: a small mark in its colour above the bar. A tap jumps to its start. */
-.timeshift-marker {
-    position: absolute;
-    top: -14px;
-    width: 12px;
-    height: 16px;
-    padding: 0;
-    border: 2px solid #ffffff;
-    border-radius: 3px 3px 50% 50%;
-    background: var(--tag-color);
-    transform: translateX(-50%);
-    cursor: pointer;
+/* A tag: the same mark as in the full video player, above the bar. A tap jumps to its start. */
+.timeshift-markers .player-tag-marker {
+    top: -24px;
     pointer-events: auto;
-}
-
-/* Bigger to hit on touch screens */
-@media (pointer: coarse) {
-    .timeshift-marker {
-        top: -20px;
-        width: 18px;
-        height: 22px;
-    }
 }
 
 .timeshift-live {
