@@ -38,6 +38,7 @@ class EditorUI {
         this.playBtn = document.getElementById('editorPlay');
         this.speed = document.getElementById('editorSpeed');
         this.board = new EditorDrawing(this);
+        this.voices = new VoiceOverlays(this);
         this.detection = new PlayerDetection(this);
         this.board.init();
         this.detection.init();
@@ -287,6 +288,7 @@ class EditorUI {
         this.video.classList.toggle('hidden', this.player instanceof MjpegEditorPlayer);
         this.image.classList.toggle('hidden', !(this.player instanceof MjpegEditorPlayer));
         this.board.load(item.clipId);
+        this.voices.load(item.clipId);
         this.analysis.load(item.clipId);
         this.updateControls();
     }
@@ -303,6 +305,7 @@ class EditorUI {
         this.tickFrame = null;
         if (this.runner) this.runner.stop();
         if (this.player) this.player.destroy();
+        this.voices.stop();
         this.player = null;
         this.runner = null;
         this.item = null;
@@ -332,6 +335,7 @@ class EditorUI {
 
     showEmpty(text) {
         this.board.load(null);
+        this.voices.load(null);
         this.analysis.load(null);
         this.emptyText.textContent = text;
         this.empty.classList.remove('hidden');
@@ -627,8 +631,18 @@ class EditorUI {
 
     /** The drawings where the video stops, in time order, with their durations (s). */
     timelineFreezes() {
-        if (!this.drawingsOn) return [];
-        return this.board.effectiveFreezes().sort((a, b) => a.time - b.time);
+        return EditorUI.mergeFreezes([...(this.drawingsOn ? this.board.effectiveFreezes() : []), ...(this.voices?.freezes() || [])]);
+    }
+
+    /** Freezes by time. Two at the same moment (a drawing and a voice): one, as long as the longer. */
+    static mergeFreezes(freezes) {
+        const merged = [];
+        [...freezes].sort((a, b) => a.time - b.time).forEach(f => {
+            const last = merged[merged.length - 1];
+            if (last && Math.abs(last.time - f.time) < 0.001) last.duration = Math.max(last.duration, f.duration);
+            else merged.push({ time: f.time, duration: f.duration });
+        });
+        return merged;
     }
 
     /** Video length plus all freeze times. */
@@ -854,6 +868,7 @@ class EditorUI {
         this.renderDrawingOff();
         this.renderMarkers();
         this.board.render();
+        this.voices.sync(this.shownTime(), active);
         this.analysis.update(tick);
     }
 
@@ -1256,6 +1271,17 @@ class FreezeRunner {
             this.watch();
             this.onFreeze(freeze, false);
         }, left * 1000);
+    }
+
+    /** The shown time (with the freezes before, and the one held now) at the video's time. */
+    shownTime(freezes) {
+        const time = this.player.time;
+        const same = (a, b) => a !== null && Math.abs(a - b) < 0.001;
+        return freezes.reduce((shown, f) => {
+            if (f.time < time - 0.001 || same(this.doneTime, f.time)) return shown + f.duration;
+            if (same(this.holdTime, f.time)) return shown + Math.min(this.held(), f.duration);
+            return shown;
+        }, time);
     }
 
     /** The video moved by hand: the last held freeze is not "done" any more. */

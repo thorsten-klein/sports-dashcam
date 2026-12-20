@@ -5071,6 +5071,73 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: pointer;
 }
 
+/* The Voice bar: a microphone button at its start, a bar per voice overlay.
+   Freeze on (the video stands still): stripes. */
+.analysis-voices .analysis-lane-label {
+    left: calc(28px + var(--scroll, 0px));
+}
+
+.analysis-voice-record {
+    position: absolute;
+    left: calc(2px + var(--scroll, 0px));
+    top: 50%;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 20px;
+    padding: 0 3px;
+    border: none;
+    border-radius: 10px;
+    background: rgba(77, 208, 225, 0.25);
+    color: #ffffff;
+    transform: translateY(-50%);
+    cursor: pointer;
+    z-index: 3;
+}
+
+.analysis-voice-record .material-icons {
+    font-size: 16px;
+}
+
+.analysis-voice-record.recording {
+    background: #e53935;
+    animation: analysis-voice-pulse 1s ease-in-out infinite alternate;
+}
+
+.analysis-voice-time {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.analysis-voice-time:empty {
+    display: none;
+}
+
+.analysis-voices:has(.recording) .analysis-lane-label {
+    left: calc(60px + var(--scroll, 0px));
+}
+
+@keyframes analysis-voice-pulse {
+    to { background: #b71c1c; }
+}
+
+.analysis-voice {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    min-width: 4px;
+    padding: 0;
+    border: none;
+    border-left: 3px solid #4DD0E1;
+    border-radius: 0 3px 3px 0;
+    background: rgba(77, 208, 225, 0.45);
+    cursor: pointer;
+}
+
+.analysis-voice.freeze {
+    background: repeating-linear-gradient(135deg, rgba(77, 208, 225, 0.65) 0 4px, rgba(77, 208, 225, 0.3) 4px 8px);
+}
+
 /* A drawing in the Drawings bar: a circle where it starts, and a half
    transparent bar for its duration, so others can be seen below it.
    No z-index or opacity on the button itself: then all circles are above all bars. */
