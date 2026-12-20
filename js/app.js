@@ -888,11 +888,11 @@ class SportsDashcamApp {
 
         // The app may be fullscreen already. It stays so after the video.
         this.playerInAppFullscreen = document.fullscreenElement === document.documentElement;
-        let entered = document.fullscreenElement === layer;
+        this.playerEntered = document.fullscreenElement === layer;
         document.addEventListener('fullscreenchange', () => {
             // Left with Back or Escape: close
-            if (document.fullscreenElement === layer) entered = true;
-            else if (entered) this.closeVideoPlayer();
+            if (document.fullscreenElement === layer) this.playerEntered = true;
+            else if (this.playerEntered) this.closeVideoPlayer();
         }, { signal });
         this.enterPlayerFullscreen();
 
@@ -926,6 +926,8 @@ class SportsDashcamApp {
             await layer.requestFullscreen({ navigationUI: 'hide' });
             // Closed before fullscreen began
             if (layer.classList.contains('hidden')) await document.exitFullscreen();
+            // In fullscreen now, also if its event comes late (Firefox: with the exit at once)
+            else this.playerEntered = true;
         } catch (error) {
             console.warn('No fullscreen, the player fills the page:', error.message);
         }

@@ -266,7 +266,8 @@ test.describe('"Open in ..."', () => {
         await expect.poll(() => fullscreenId(page)).toBe('editorMain');
         await expect(page.locator('#editorMain')).toHaveClass(/studio/);
         expect(await page.evaluate(() => window.__order)).toEqual(['fullscreen editorMain', 'load']);
-        // Closing its fullscreen: back at the list
+        // Closing its fullscreen: back at the list (it knows the list once its fullscreen began)
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.returnTab)).toBe('fullVideos');
         await page.evaluate(() => document.exitFullscreen());
         await expect(page.locator('#fullVideosTab')).toHaveClass(/active/);
     });
