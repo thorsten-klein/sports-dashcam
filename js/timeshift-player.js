@@ -816,6 +816,11 @@ class TimeshiftPlayer {
                     this.flash(`Tagged ${label} at −${TimeshiftPlayer.format(Date.now() - this.position)}`);
                 }
             });
+            // Long press: pick event type, phase, team and players first. The moment of the press.
+            TagDetails.attach(this.app, button, label, (at, details) => {
+                this.app.recordingController.tagAllRecordingCameras(label, at, { details });
+                this.flash(`Tagged ${label}`);
+            }, () => (this.live ? Date.now() : this.position));
             this.tagsEl.appendChild(button);
         });
     }

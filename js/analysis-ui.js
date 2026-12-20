@@ -394,6 +394,7 @@ class AnalysisUI {
         this.item = null;
         this.clipId = clipId;
         this.analysis = clipId ? Analysis.load(clipId) : null;
+        if (clipId) this.importTagged();
         this.jumpTypes.clear();
         this.jumpTeams.clear();
         this.jumpWho = null;
@@ -408,6 +409,21 @@ class AnalysisUI {
         if (clipId) this.findParts(clipId);
         this.refresh();
         this.updateRateOverflow();
+    }
+
+    /**
+     * Tags made live with details (long press): their events,
+     * once. Deleted ones do not come back.
+     */
+    importTagged() {
+        const a = this.analysis;
+        const fresh = this.editor.taggedMoments().filter(({ tag }) => !a.imported.includes(tag.id));
+        if (!fresh.length) return;
+        fresh.forEach(({ tag, time }) => {
+            a.addTagged(tag.details, time);
+            a.imported.push(tag.id);
+        });
+        a.save(this.clipId);
     }
 
     /** Save and show the changes. */
@@ -737,12 +753,14 @@ class AnalysisUI {
         const a = this.analysis;
         const { board } = this.editor;
         const drawings = board.drawings.map(f => [f.time, board.drawingDuration(f), Boolean(f.off), f.freeze, board.visible(f.time).length]);
-        const key = JSON.stringify([this.editor.totalTime(), this.editor.drawingsOn, drawings, this.eventsKey(), this.selected]);
+        const tags = this.editor.videoTags().map(({ tag, time }) => [tag.id, tag.label, time]);
+        const key = JSON.stringify([this.editor.totalTime(), this.editor.drawingsOn, drawings, tags, this.eventsKey(), this.selected]);
         if (key !== this.lanesKey) {
             this.lanesKey = key;
             this.lanes.innerHTML = '';
             const scenes = a.scenes(this.editor.player.duration);
             if (board.drawings.length) this.lanes.appendChild(this.renderDrawingsLane());
+            if (tags.length) this.lanes.appendChild(this.renderLabelsLane());
             a.groups.forEach(group => this.lanes.appendChild(this.renderLane(group, scenes)));
             if (a.lineups.length) this.lanes.appendChild(this.renderSubstitutionsLane());
             const total = this.editor.totalTime();
@@ -1529,6 +1547,38 @@ class AnalysisUI {
             mark.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.editor.openDrawing(drawing);
+            });
+            track.appendChild(mark);
+        });
+        return lane;
+    }
+
+    /**
+     * The bar of the tags made live (a full video): each letter in its color
+     * at its moment. A tap goes to the start of the tag, like its mark.
+     */
+    renderLabelsLane() {
+        const { editor } = this;
+        const lane = document.createElement('div');
+        lane.className = 'analysis-lane analysis-labels';
+        lane.innerHTML = '<span class="analysis-lane-label">Labels</span><div class="analysis-lane-track"></div>';
+        const track = lane.querySelector('.analysis-lane-track');
+        const total = editor.totalTime();
+        if (!total) return lane;
+        editor.videoTags().sort((a, b) => a.time - b.time).forEach(({ tag, time }) => {
+            const label = tag.label || 'A';
+            const start = Math.max(0, time - (tag.preTagDuration ?? editor.app.settings.preTagDuration));
+            const mark = document.createElement('button');
+            mark.type = 'button';
+            mark.className = 'analysis-label-mark';
+            mark.dataset.tagId = tag.id;
+            mark.textContent = label;
+            mark.style.left = `${(editor.shownAt(time) / total) * 100}%`;
+            mark.title = `Tag ${label} at ${EditorUI.clock(editor.shownAt(time))}: go to its start`;
+            SportsDashcamApp.paintTag(mark, label);
+            mark.addEventListener('click', (e) => {
+                e.stopPropagation();
+                editor.seek(start);
             });
             track.appendChild(mark);
         });

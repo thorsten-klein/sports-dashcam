@@ -34,7 +34,8 @@ class TagManager extends LocalStorageRepository {
             tagTimestamp: clipData.tagTimestamp,
             thumbnail: clipData.thumbnail,
             label: clipData.label,
-            taggedBy: clipData.taggedBy // the remote control that tagged (none: tagged here)
+            taggedBy: clipData.taggedBy, // the remote control that tagged (none: tagged here)
+            details: clipData.details // for the Studio: { typeId, teamId, players } (long press)
         };
 
         // Add to beginning of array (newest first)

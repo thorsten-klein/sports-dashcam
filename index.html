@@ -49,6 +49,7 @@
     <script defer src="js/item-settings.js"></script>
     <script defer src="js/camera-controller.js"></script>
     <script defer src="js/hotkey-controller.js"></script>
+    <script defer src="js/tag-details.js"></script>
     <script defer src="js/recording-controller.js"></script>
     <script defer src="js/editor-field.js"></script>
     <script defer src="js/player-finder.js"></script>
@@ -758,6 +759,26 @@
     </div>
 
     <!-- Studio: pick players (substitution, lineup, involved) -->
+    <!-- Long press on a tag button while recording: details for the Studio (js/tag-details.js) -->
+    <div class="dialog-overlay" id="tagDetailsDialog">
+        <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="tagDetailsTitle">
+            <div class="dialog-header">
+                <h2 id="tagDetailsTitle" class="tag-details-title"></h2>
+                <button class="icon-button" id="tagDetailsClose" title="Cancel (Esc)">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <p class="tag-details-hint">All optional. The Studio makes events of them when it opens the video.</p>
+                <div id="tagDetailsBody"></div>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="tagDetailsCancel">Cancel</button>
+                <button class="btn btn-primary" id="tagDetailsOk">Tag</button>
+            </div>
+        </div>
+    </div>
+
     <div class="dialog-overlay" id="analysisPickerDialog">
         <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="analysisPickerTitle">
             <div class="dialog-header">

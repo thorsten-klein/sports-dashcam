@@ -18,6 +18,7 @@
  *   in `groupId`). Only if set: name (shown instead of the type), and for
  *   moments pre / post (seconds of the scene before and after).
  * Lineups: { teamId, time, players }: who is on the court from `time` on.
+ * imported: ids of the live tags whose details are events now (see addTagged).
  * Times are in seconds of the video.
  */
 class Analysis {
@@ -196,6 +197,7 @@ class Analysis {
         // Only what was filled, created or changed: see allCollections(). hidden: one of a player that was deleted
         this.collections = (data.collections || []).map(c => ({ id: String(c.id), name: String(c.name || ''), events: (c.events || []).map(String), ...(c.hidden && { hidden: true }) }));
         this.filter = data.filter && data.filter.items ? data.filter : Analysis.emptyFilter();
+        this.imported = (data.imported || []).map(String);
         this.sort();
     }
 
@@ -257,6 +259,18 @@ class Analysis {
     addEvent(typeId, teamId, time) {
         const groupId = this.type(typeId).groupId;
         return this.insert({ id: Analysis.newId('ev'), typeId, teamId: teamId || null, time: Math.max(0, time), players: [], note: '' }, groupId);
+    }
+
+    /**
+     * The details of a live tag (long press) at `time`: its event, with the
+     * team and players. A type this video does not have: none. Returns the event or null.
+     */
+    addTagged({ typeId = null, teamId = null, players = [] }, time) {
+        const type = this.type(typeId);
+        if (!type || this.group(type.groupId).kind !== 'moment') return null;
+        const event = this.addEvent(type.id, this.team(teamId) ? teamId : null, time);
+        event.players = players.map(String).filter(p => this.team(p.split(':')[0]));
+        return event;
     }
 
     /** End the phase of a bar at `time`. */
@@ -740,7 +754,8 @@ class Analysis {
             events: this.events,
             lineups: this.lineups,
             collections: this.collections,
-            filter: this.filter
+            filter: this.filter,
+            imported: this.imported
         };
     }
 

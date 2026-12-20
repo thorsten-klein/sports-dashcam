@@ -264,6 +264,8 @@ class EditorUI {
 
         // A full video: its tags get markers on the timeline
         this.videoStart = /full-video$/.test(clip.metadata?.type || '') ? Number(clip.metadata.startTime ?? item.timestamp) : null;
+        const end = Number(clip.metadata?.endTime ?? this.videoStart + (clip.metadata?.duration || 0) * 1000);
+        this.videoEnd = this.videoStart !== null && end > this.videoStart ? end : null; // null: not known
         this.videoCamera = clip.cameraId;
         this.item = {
             clipId: item.clipId,
@@ -1041,6 +1043,22 @@ class EditorUI {
         this.close();
         this.showEmpty('The tag was deleted.');
         if (document.fullscreenElement === this.main) document.exitFullscreen().catch(() => {});
+    }
+
+    /**
+     * Tags with details (long press while recording) of the open video, and
+     * where they are in it (s): in a full video all of its camera and time,
+     * in a tag's own clip that tag.
+     */
+    taggedMoments() {
+        const tags = this.app.tagManager.getAllTags().filter(t => t.details);
+        if (this.videoStart === null) {
+            const own = tags.find(t => t.clipId === this.item?.clipId);
+            return own ? [{ tag: own, time: own.preTagDuration ?? 0 }] : [];
+        }
+        return tags.filter(t => t.cameraId === this.videoCamera)
+            .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - this.videoStart) / 1000 }))
+            .filter(({ time }) => time >= 0 && (this.videoEnd === null || this.videoStart + time * 1000 <= this.videoEnd));
     }
 
     /** Where video time `time` (s) is on the shown timeline (with the freezes before it). */
