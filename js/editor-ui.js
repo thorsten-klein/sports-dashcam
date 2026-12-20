@@ -1535,13 +1535,17 @@ class VideoEditorPlayer {
         this.settle = setTimeout(() => this.queueSeek(t), VideoEditorPlayer.SETTLE_MS);
     }
 
-    /** The key frames of an MP4, once (from its fragments: each starts with one). */
+    /**
+     * The key frames of an MP4, once, from its index (sidx). Not by reading
+     * all fragments: in a long video that took thousands of reads, and the
+     * video waited for them. No index: exact seeks only.
+     */
     readKeys() {
         if (this.keysRead || !this.blob.type.includes('mp4')) return;
         this.keysRead = true;
-        Mp4Frag.read(this.blob)
-            .then(file => { this.keys = file.pieces.filter(p => p.key).map(p => p.start / 1000); })
-            .catch(() => {}); // not a fragmented MP4: exact seeks only
+        Mp4Frag.keys(this.blob)
+            .then(keys => { this.keys = keys?.length ? keys : null; })
+            .catch(() => {}); // not an MP4 as expected
     }
 
     /** The last key frame time at or before `t`, or null. */

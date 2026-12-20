@@ -209,6 +209,38 @@ const Mp4Frag = {
         return false;
     },
 
+    /**
+     * The times (s) of the fragments that start with a key frame, from the
+     * index (sidx). Two small reads, not one per fragment. No index: null.
+     */
+    async keys(blob) {
+        const reader = new BlobReader(blob);
+        for (let pos = 0; pos < blob.size;) {
+            const box = this.box(await reader.view(pos, pos + 16), 0, blob.size - pos);
+            if (!box || box.type === 'moof') return null;
+            if (box.type === 'sidx') return this.sidxKeys(new Uint8Array(await blob.slice(pos, pos + box.end).arrayBuffer()));
+            pos += box.end;
+        }
+        return null;
+    },
+
+    /** The key frame times (s) in a sidx box (version 0 or 1). */
+    sidxKeys(bytes) {
+        const view = this.view(bytes);
+        const wide = bytes[8] === 1;
+        const timescale = view.getUint32(16);
+        let time = Number(wide ? view.getBigUint64(20) : view.getUint32(20));
+        const at = wide ? 36 : 28; // after the earliest time and the first offset
+        const count = view.getUint16(at + 2);
+        const keys = [];
+        for (let i = 0; i < count; i++) {
+            const pos = at + 4 + 12 * i;
+            if (view.getUint32(pos + 8) & 0x80000000) keys.push(time / timescale);
+            time += view.getUint32(pos + 4);
+        }
+        return keys;
+    },
+
     /** Join files from read(). Returns the parts of the new file (bytes and Blobs). */
     joinFiles(files) {
         let header = null;

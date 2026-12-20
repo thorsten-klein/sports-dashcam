@@ -99,6 +99,38 @@ test.describe('Scrubbing an MP4', () => {
         expect(result.closed).toBe(true);
     });
 
+    test('key frames: from the index, in 2 reads; no index: none', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const clip = await window.sportsDashcamApp.cacheManager.getClip('scrub');
+            const blob = clip.data ?? clip.blob;
+            let reads = 0;
+            const slice = Blob.prototype.slice;
+            Blob.prototype.slice = function (...args) { reads++; return slice.apply(this, args); };
+            const keys = await Mp4Frag.keys(blob);
+            Blob.prototype.slice = slice;
+            // The same file without its index (sidx): no key frames
+            const file = await Mp4Frag.read(blob);
+            const none = await Mp4Frag.keys(new Blob([Mp4Frag.withDuration(file.header, 4), file.pieces[0].moof]));
+            // Version 0 (32-bit times): 2 fragments of 1 s, the second without a key frame
+            const v0 = new Uint8Array(32 + 24);
+            const view = new DataView(v0.buffer);
+            view.setUint32(0, v0.length);
+            v0.set([0x73, 0x69, 0x64, 0x78], 4);
+            view.setUint32(16, 1000); // timescale
+            view.setUint32(20, 500); // the first at 0.5 s
+            view.setUint16(30, 2);
+            view.setUint32(36, 1000); view.setUint32(40, 0x90000000);
+            view.setUint32(48, 1000); view.setUint32(52, 0);
+            return { count: keys.length, first: keys[0], reads, none, v0: Mp4Frag.sidxKeys(v0), empty: await Mp4Frag.keys(new Blob([])) };
+        });
+        expect(result.count).toBeGreaterThanOrEqual(3);
+        expect(result.first).toBe(0);
+        expect(result.reads).toBeLessThanOrEqual(4);
+        expect(result.none).toBeNull();
+        expect(result.v0).toEqual([0.5]);
+        expect(result.empty).toBeNull();
+    });
+
     test('not a fragmented MP4: exact places only', async ({ page }) => {
         const keys = await page.evaluate(async () => {
             const player = new VideoEditorPlayer(document.createElement('video'), new Blob(['xxxxxxxxxxxxxxxx'], { type: 'video/mp4' }), () => {});
