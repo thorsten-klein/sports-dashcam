@@ -4,7 +4,7 @@
 class CacheManager {
     constructor() {
         this.dbName = 'SportsDashcamDB';
-        this.version = 4; // 2: store "thumbnails"; 3: recordings by camera and time; 4: store "handles"
+        this.version = 5; // 2: store "thumbnails"; 3: recordings by camera and time; 4: store "handles"; 5: store "voices"
         this.db = null;
     }
 
@@ -57,6 +57,11 @@ class CacheManager {
                 // Folders the user picked (they cannot go into localStorage)
                 if (!db.objectStoreNames.contains('handles')) {
                     db.createObjectStore('handles', { keyPath: 'key' });
+                }
+
+                // Voice overlays of the Studio: { id, clipId, time, duration, freeze, blob }
+                if (!db.objectStoreNames.contains('voices')) {
+                    db.createObjectStore('voices', { keyPath: 'id' }).createIndex('clipId', 'clipId', { unique: false });
                 }
 
             };
@@ -285,6 +290,7 @@ class CacheManager {
 
     async clearClips() {
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').clear());
+        await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').clear()); // they belong to the clips
     }
 
     async clearThumbnails() {
@@ -334,5 +340,32 @@ class CacheManager {
         if (!this.db) throw new Error('Database not initialized');
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').delete(clipId));
         Analysis.remove(clipId); // its Studio events go with it
+        await this.deleteVoices(clipId); // and its voice overlays
+    }
+
+    /** The voice overlays of a video, by time. */
+    async getVoices(clipId) {
+        if (!this.db) return [];
+        const voices = await this._req(this.db.transaction(['voices'], 'readonly').objectStore('voices').index('clipId').getAll(clipId));
+        return voices.sort((a, b) => a.time - b.time);
+    }
+
+    async getAllVoices() {
+        return this._req(this.db.transaction(['voices'], 'readonly').objectStore('voices').getAll());
+    }
+
+    async putVoice(voice) {
+        await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').put(voice));
+    }
+
+    async deleteVoice(id) {
+        await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').delete(id));
+    }
+
+    async deleteVoices(clipId) {
+        if (!this.db) return;
+        const store = this.db.transaction(['voices'], 'readwrite').objectStore('voices');
+        const keys = await this._req(store.index('clipId').getAllKeys(clipId));
+        await Promise.all(keys.map(key => this._req(store.delete(key))));
     }
 }

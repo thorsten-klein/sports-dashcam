@@ -5,6 +5,7 @@
  *   project.json             settings, cameras, tags, full videos, list of videos
  *   videos/<id>.webm         one file per video (.mp4 etc. for other types)
  *   videos/<id>/00001.jpg    MJPEG videos: one image per frame
+ *   voices/<id>.webm         voice overlays of the Studio (.mp4 etc. for other types)
  * Not included: the short recording buffer, per-browser conveniences.
  */
 const ProjectFile = {
@@ -45,7 +46,13 @@ const ProjectFile = {
             return { id: clip.id, cameraId: clip.cameraId, metadata: clip.metadata, timestamp: clip.timestamp, frames, files: names };
         });
 
-        const project = { version: this.VERSION, exported: new Date().toISOString(), storage, clips };
+        const voices = (await cacheManager.getAllVoices()).map(({ blob, ...voice }) => {
+            const file = `voices/${voice.id}.${this.extension(blob.type)}`;
+            files.push({ name: file, blob });
+            return { ...voice, file, type: blob.type };
+        });
+
+        const project = { version: this.VERSION, exported: new Date().toISOString(), storage, clips, voices };
         const json = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
         const blob = await Zip.create([{ name: 'project.json', blob: json }, ...files]);
         return { blob, clips: clips.length };
@@ -76,6 +83,11 @@ const ProjectFile = {
                 timestamp: clip.timestamp,
                 data: clip.frames ? blobs : blobs[0]
             });
+        }
+
+        // Older projects have no voices
+        for (const { file, type, ...voice } of project.voices || []) {
+            if (files[file]) await cacheManager.putVoice({ ...voice, blob: new Blob([files[file]], { type }) });
         }
 
         this.projectKeys().forEach(key => localStorage.removeItem(key));
