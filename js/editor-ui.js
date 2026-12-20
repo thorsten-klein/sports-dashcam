@@ -1495,9 +1495,21 @@ class VideoEditorPlayer {
                 onUpdate();
             }
         });
+        // For a look in the console: why it did not play, and slow seeks
+        video.addEventListener('error', this.onError = () => {
+            const { error } = video;
+            console.warn(`The video could not play (${(blob.size / 1e6).toFixed(0)} MB):`, error?.code, error?.message);
+        });
+        video.addEventListener('seeking', this.onSeeking = () => { this.seekStart = performance.now(); });
+        video.addEventListener('seeked', this.onSeeked = () => {
+            const ms = performance.now() - this.seekStart;
+            if (ms > VideoEditorPlayer.SLOW_SEEK_MS) console.info(`Slow seek to ${video.currentTime.toFixed(1)} s: ${Math.round(ms)} ms`);
+        });
         video.playbackRate = 1;
         video.src = this.url;
     }
+
+    static SLOW_SEEK_MS = 1000;
 
     get time() { return this.pendingSeek ?? (this.video.currentTime || 0); }
     get duration() { return Number.isFinite(this.video.duration) ? this.video.duration : this.knownDuration; }
@@ -1590,6 +1602,9 @@ class VideoEditorPlayer {
         this.pause();
         this.handlers.forEach(([name, fn]) => this.video.removeEventListener(name, fn));
         this.video.removeEventListener('loadedmetadata', this.onMeta);
+        this.video.removeEventListener('error', this.onError);
+        this.video.removeEventListener('seeking', this.onSeeking);
+        this.video.removeEventListener('seeked', this.onSeeked);
         this.video.removeAttribute('src');
         this.video.load();
         URL.revokeObjectURL(this.url);

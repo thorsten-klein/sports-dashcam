@@ -65,6 +65,7 @@ class FullscreenControls {
         this.repeatBtn.addEventListener('click', () => this.setRepeat(!this.repeat));
         this.playBtn.addEventListener('click', () => this.togglePlay());
         this.progress.addEventListener('input', () => this.moveTo(Number(this.progress.value)));
+        this.progress.addEventListener('change', () => this.endScrub());
         this.bar.querySelectorAll('[data-jump]').forEach(button => {
             button.addEventListener('click', () => this.jump(Number(button.dataset.jump)));
         });
@@ -249,6 +250,7 @@ class FullscreenControls {
     up(e) {
         const start = this.start;
         this.start = null;
+        if (start?.swiping) this.endScrub();
         if (!start || start.swiping) return;
         const box = this.wrapper.getBoundingClientRect();
         const x = (e.clientX - box.left) / box.width;
@@ -280,11 +282,28 @@ class FullscreenControls {
         this.taps = 0;
     }
 
-    /** Go to a time while the finger moves. A video shows pictures on the way (`preview`). */
+    /**
+     * Go to a time while the finger moves. A video shows pictures on the way
+     * (`preview`). It pauses meanwhile: seeks while it plays are slow on a tablet.
+     */
     moveTo(time) {
         const t = Math.min(this.player.duration, Math.max(0, time));
+        if (!this.scrub) {
+            this.scrub = { playing: this.player.playing };
+            if (this.scrub.playing) this.player.pause();
+        }
+        this.scrub.time = t;
         if (this.player.preview) this.player.preview(t);
         else this.player.seek(t);
+    }
+
+    /** The finger is up: the exact place, and it plays again if it played. */
+    endScrub() {
+        const scrub = this.scrub;
+        this.scrub = null;
+        if (!scrub) return;
+        this.player.seek(scrub.time);
+        if (scrub.playing) this.player.play();
     }
 
     jump(seconds, from = this.player.time) {

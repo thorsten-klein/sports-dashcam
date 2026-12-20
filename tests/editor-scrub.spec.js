@@ -121,14 +121,36 @@ test.describe('Scrubbing an MP4', () => {
             view.setUint16(30, 2);
             view.setUint32(36, 1000); view.setUint32(40, 0x90000000);
             view.setUint32(48, 1000); view.setUint32(52, 0);
-            return { count: keys.length, first: keys[0], reads, none, v0: Mp4Frag.sidxKeys(v0), empty: await Mp4Frag.keys(new Blob([])) };
+            return { count: keys.length, first: keys[0], reads, none, v0: Mp4Frag.sidxEntries(v0, 100), empty: await Mp4Frag.keys(new Blob([])) };
         });
         expect(result.count).toBeGreaterThanOrEqual(3);
         expect(result.first).toBe(0);
         expect(result.reads).toBeLessThanOrEqual(4);
         expect(result.none).toBeNull();
-        expect(result.v0).toEqual([0.5]);
+        expect(result.v0).toEqual([{ pos: 156, time: 0.5, key: true }, { pos: 156, time: 1.5, key: false }]);
         expect(result.empty).toBeNull();
+    });
+
+    test('a scene cut: with the index, only its fragments are read; the same scene as without', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const clip = await window.sportsDashcamApp.cacheManager.getClip('scrub');
+            const blob = clip.data ?? clip.blob;
+            const file = await Mp4Frag.read(blob);
+            const plain = new Blob([Mp4Frag.withDuration(file.header, 4), ...file.pieces.flatMap(p => [p.moof, p.mdat])], { type: blob.type });
+            let reads = 0;
+            const slice = Blob.prototype.slice;
+            Blob.prototype.slice = function (...args) { reads++; return slice.apply(this, args); };
+            const fast = await Mp4Frag.cut(blob, 2.5, 2.8);
+            const fastReads = reads;
+            reads = 0;
+            const slow = await Mp4Frag.cut(plain, 2.5, 2.8);
+            const slowReads = reads;
+            Blob.prototype.slice = slice;
+            return { fast: [fast.start, fast.duration, fast.blob.size], slow: [slow.start, slow.duration, slow.blob.size], fastReads, slowReads };
+        });
+        expect(result.fast).toEqual(result.slow);
+        expect(result.fast[0]).toBeGreaterThan(1);
+        expect(result.fastReads).toBeLessThan(result.slowReads);
     });
 
     test('not a fragmented MP4: exact places only', async ({ page }) => {

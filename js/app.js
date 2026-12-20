@@ -678,7 +678,8 @@ class SportsDashcamApp {
      */
     async tagFullVideoScene(source, clip, label) {
         const isMjpeg = clip.metadata.type === 'mjpeg-full-video';
-        const time = this.playerControls.player.time;
+        const controls = this.playerControls; // the cut can take a while: is it still open after?
+        const time = controls.player.time;
         const pre = this.settings.preTagDuration || 10;
         const post = this.settings.postTagDuration || 2;
 
@@ -733,6 +734,8 @@ class SportsDashcamApp {
         this.tagManager.saveToStorage();
         this.tagUI.renderTag(tag);
         this.tagUI.updateTagsEmptyState();
+        // Its mark on the bar at once, not only when the video opens again
+        if (this.playerControls === controls) this.renderPlayerTagMarkers(clip, clip.metadata.duration || source.duration);
         this.showToast(`Tagged ${label}: ${filename}`);
         return tag;
     }
@@ -903,6 +906,10 @@ class SportsDashcamApp {
         const media = this.playerContent.firstChild;
         const controls = new FullscreenControls(this.playerLayer, (onUpdate) => EditorUI.createPlayer(clip, media, media, onUpdate),
             () => this.closeVideoPlayer());
+        // Not an endless wait: say it (the reason is in the console)
+        if (media.tagName === 'VIDEO') media.addEventListener('error', () => {
+            this.showPlayerMessage(`The video could not play: ${media.error?.message || 'error ' + media.error?.code}. Close it and open it again.`);
+        }, { signal });
         this.playerControls = controls;
         signal.addEventListener('abort', () => {
             this.playerControls = null;

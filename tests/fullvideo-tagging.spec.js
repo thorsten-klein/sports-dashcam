@@ -454,6 +454,34 @@ test.describe('Full video player: tag markers', () => {
         await expect(page.locator('#playerTagMarkers .player-tag-marker')).toHaveCount(0);
     });
 
+    test('a scene tagged in the player: its circle shows at once', async ({ page }) => {
+        await page.goto('/');
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const c = document.createElement('canvas');
+            c.width = 160;
+            c.height = 90;
+            const frames = [];
+            for (let i = 0; i < 100; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            const start = Date.now() - 60000;
+            await app.cacheManager.storeClip('fullvideo_cam1_n', 'cam1', frames,
+                { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });
+            const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
+                { sessionId: 'fullvideo_cam1_n', type: 'mjpeg-full-video', duration: 10, frameCount: 100 }, start);
+            await app.fullVideoUI.openFullVideoPlayer(video);
+            app.playerControls.player.pause();
+            app.playerControls.player.seek(4);
+        });
+        const markers = page.locator('#playerTagMarkers .player-tag-marker');
+        await expect(markers).toHaveCount(0);
+        await page.locator('#playerTagButtons button', { hasText: 'C' }).click();
+        await expect(markers).toHaveCount(1);
+        await expect(markers).toHaveText('C');
+        await expect(markers).toHaveAttribute('style', /left: 40%/);
+    });
+
     test('MP4 full video: a marker on the bar; a tap jumps to the tag start', async ({ page }) => {
         await page.goto('/');
         await page.waitForFunction(() => window.sportsDashcamApp);
