@@ -8338,3 +8338,13 @@ span.analysis-player {
     border-color: var(--type-color);
     color: #0b1120;
 }
+
+/* While dragging: a stored picture over the video, the same size (ScrubFrames) */
+.scrub-picture {
+    position: absolute;
+    pointer-events: none;
+}
+
+.scrub-picture[hidden] {
+    display: none;
+}

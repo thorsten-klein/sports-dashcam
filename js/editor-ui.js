@@ -284,7 +284,7 @@ class EditorUI {
         this.setSpeed(1);
 
         // While dragging, the video's own events come often too: drawn once a frame
-        this.player = EditorUI.createPlayer(clip, this.video, this.image, () => (this.drag ? this.requestControls() : this.updateControls()));
+        this.player = EditorUI.createPlayer(clip, this.video, this.image, () => (this.drag ? this.requestControls() : this.updateControls()), this.app.cacheManager);
         this.runner = new FreezeRunner(this.player, () => this.timelineFreezes(), (freeze, holding) => {
             this.freezeBadge.classList.toggle('hidden', !holding);
             this.updateControls(); // the ticker moves the time on while it stands still
@@ -310,10 +310,11 @@ class EditorUI {
     }
 
     /** A player for this clip: MJPEG frames or a normal video. */
-    static createPlayer(clip, video, image, onUpdate) {
+    /** `cache`: with it, a video gets stored pictures for dragging (ScrubFrames). */
+    static createPlayer(clip, video, image, onUpdate, cache = null) {
         return Array.isArray(clip.data)
             ? new MjpegEditorPlayer(image, clip.data, clip.metadata.duration, onUpdate)
-            : new VideoEditorPlayer(video, clip.data, onUpdate);
+            : new VideoEditorPlayer(video, clip.data, onUpdate, cache && new ScrubFrames(cache, clip.id, clip.data));
     }
 
     close() {
@@ -1476,9 +1477,15 @@ class VideoEditorPlayer {
 
     static SETTLE_MS = 120; // dragging stopped this long: the exact picture
 
-    constructor(video, blob, onUpdate) {
+    static NEAR = 2; // s; a stored picture this near shows while dragging
+
+    /** `frames`: stored pictures to show while dragging (ScrubFrames), or null. */
+    constructor(video, blob, onUpdate, frames = null) {
         this.video = video;
         this.blob = blob;
+        this.frames = frames;
+        this.previewTime = null; // where a drag is, while a stored picture shows it
+        this.exact = null; // the exact seek after a stored picture: it goes when done
         this.keys = null; // times (s) of the key frames: quick to show. Read at the first drag.
         this.url = URL.createObjectURL(blob);
         this.knownDuration = 0;
@@ -1502,6 +1509,7 @@ class VideoEditorPlayer {
         });
         video.addEventListener('seeking', this.onSeeking = () => { this.seekStart = performance.now(); });
         video.addEventListener('seeked', this.onSeeked = () => {
+            if (this.exact !== null && !video.seeking && this.pendingSeek == null) this.hidePicture(); // the real frame is there
             const ms = performance.now() - this.seekStart;
             if (ms > VideoEditorPlayer.SLOW_SEEK_MS) console.info(`Slow seek to ${video.currentTime.toFixed(1)} s: ${Math.round(ms)} ms`);
         });
@@ -1511,13 +1519,14 @@ class VideoEditorPlayer {
 
     static SLOW_SEEK_MS = 1000;
 
-    get time() { return this.pendingSeek ?? (this.video.currentTime || 0); }
+    get time() { return this.pendingSeek ?? this.previewTime ?? (this.video.currentTime || 0); }
     get duration() { return Number.isFinite(this.video.duration) ? this.video.duration : this.knownDuration; }
     get playing() { return !this.video.paused; }
     get atEnd() { return this.video.ended || (this.duration > 0 && this.time >= this.duration - 0.05); }
 
     play() {
         this.pendingSeek = null;
+        this.hidePicture();
         this.video.play().catch(() => {}); // not allowed, or closed while it starts
     }
     pause() {
@@ -1527,6 +1536,7 @@ class VideoEditorPlayer {
     seek(t) {
         clearTimeout(this.settle);
         this.pendingSeek = null;
+        if (this.overlay && !this.overlay.hidden) this.exact = t; // the picture stays until the frame is there
         this.video.currentTime = t;
     }
 
@@ -1537,6 +1547,19 @@ class VideoEditorPlayer {
      */
     preview(t) {
         clearTimeout(this.settle);
+        // A stored picture: shown at once, no decoding. The exact frame when it rests.
+        const picture = this.frames?.near(t);
+        if (picture && Math.abs(picture.time - t) <= VideoEditorPlayer.NEAR) {
+            this.previewTime = t;
+            this.exact = null; // still moving: an older exact seek does not hide it
+            this.showPicture(picture);
+            this.settle = setTimeout(() => {
+                this.exact = t;
+                this.queueSeek(t);
+            }, VideoEditorPlayer.SETTLE_MS);
+            return;
+        }
+        this.hidePicture();
         this.readKeys();
         const key = this.keys && this.keyBefore(t);
         if (key === null || key === undefined || t - key < VideoEditorPlayer.FRAME) {
@@ -1545,6 +1568,59 @@ class VideoEditorPlayer {
         }
         this.queueSeek(key);
         this.settle = setTimeout(() => this.queueSeek(t), VideoEditorPlayer.SETTLE_MS);
+    }
+
+    /** Draw a stored picture over the video. One at a time; the newest wins. */
+    async showPicture(picture) {
+        this.wantPicture = picture;
+        if (this.drawing || this.shownPicture === picture.time) return;
+        this.drawing = true;
+        try {
+            while (this.wantPicture && this.shownPicture !== this.wantPicture.time) {
+                const want = this.wantPicture;
+                const image = await createImageBitmap(want.blob);
+                if (!this.wantPicture) {
+                    image.close();
+                    break; // hidden meanwhile
+                }
+                const canvas = this.pictureCanvas();
+                canvas.width = image.width;
+                canvas.height = image.height;
+                canvas.getContext('2d').drawImage(image, 0, 0);
+                image.close();
+                canvas.hidden = false;
+                this.shownPicture = want.time;
+            }
+        } catch (error) {
+            this.hidePicture(); // a broken picture: the video shows
+        } finally {
+            this.drawing = false;
+        }
+    }
+
+    /** The canvas over the video, the same size and place. */
+    pictureCanvas() {
+        if (!this.overlay) {
+            this.overlay = document.createElement('canvas');
+            this.overlay.className = 'scrub-picture';
+            this.video.after(this.overlay);
+        }
+        const { style } = this.overlay;
+        const v = this.video;
+        style.left = `${v.offsetLeft}px`;
+        style.top = `${v.offsetTop}px`;
+        style.width = `${v.offsetWidth}px`;
+        style.height = `${v.offsetHeight}px`;
+        style.objectFit = getComputedStyle(v).objectFit;
+        return this.overlay;
+    }
+
+    hidePicture() {
+        this.wantPicture = null;
+        this.shownPicture = null;
+        this.previewTime = null;
+        this.exact = null;
+        if (this.overlay) this.overlay.hidden = true;
     }
 
     /**
@@ -1599,6 +1675,8 @@ class VideoEditorPlayer {
 
     destroy() {
         clearTimeout(this.settle);
+        this.frames?.stop();
+        this.overlay?.remove();
         this.pause();
         this.handlers.forEach(([name, fn]) => this.video.removeEventListener(name, fn));
         this.video.removeEventListener('loadedmetadata', this.onMeta);

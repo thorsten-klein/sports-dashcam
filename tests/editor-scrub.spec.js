@@ -37,6 +37,8 @@ test.describe('Scrubbing an MP4', () => {
         const result = await page.evaluate(async () => {
             const ed = window.sportsDashcamApp.editorUI;
             const { player } = ed;
+            player.frames.stop();
+            player.frames = null; // no stored pictures: the key frames
             const v = document.getElementById('editorVideo');
             const seeked = () => new Promise(r => v.addEventListener('seeked', r, { once: true }));
             // The first one: exact (the key frames are read meanwhile)
@@ -74,6 +76,61 @@ test.describe('Scrubbing an MP4', () => {
         expect(result.resting).toBeCloseTo(result.between, 1);
         expect(result.onKey).toBeCloseTo(result.key2, 1);
         expect(result.draws).toBe(1);
+    });
+
+    test('stored pictures: made once, shown while dragging over the video, the exact frame after', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const { player } = app.editorUI;
+            const v = document.getElementById('editorVideo');
+            await player.frames.ready;
+            const made = player.frames.times.length;
+            const stored = (await app.cacheManager.getFrames('scrub')).length;
+            player.preview(2.2);
+            await new Promise(r => setTimeout(r, 50));
+            const canvas = document.querySelector('#editorStage .scrub-picture');
+            const during = { shown: !canvas.hidden, time: player.time, video: v.currentTime };
+            player.preview(2.3); // still moving: shown
+            await new Promise(r => v.addEventListener('seeked', r, { once: true }));
+            const after = { hidden: canvas.hidden, video: v.currentTime };
+            // A jump while it shows: it goes when the frame is there; play: at once
+            player.preview(1);
+            await new Promise(r => setTimeout(r, 30));
+            player.seek(3);
+            await new Promise(r => v.addEventListener('seeked', r, { once: true }));
+            const jumped = canvas.hidden;
+            player.preview(1);
+            await new Promise(r => setTimeout(r, 30));
+            player.play();
+            const played = canvas.hidden;
+            player.pause();
+            // A broken picture: the video shows
+            await player.showPicture({ time: 99, blob: new Blob(['x']) });
+            const broken = canvas.hidden;
+            // Opened again: from the store, nothing made
+            const again = new ScrubFrames(app.cacheManager, 'scrub', new Blob(['x'], { type: 'video/mp4' }));
+            await again.ready;
+            const reloaded = again.times.length;
+            const none = new ScrubFrames(app.cacheManager, 'none', new Blob(['x'], { type: 'video/mp4' }));
+            await none.ready;
+            await app.cacheManager.deleteClip('scrub');
+            return { made, stored, during, after, jumped, played, broken, reloaded, left: (await app.cacheManager.getFrames('scrub')).length,
+                plan: ScrubFrames.plan(null, 4), capped: ScrubFrames.plan(Array.from({ length: 5000 }, (_, i) => i), 5000).length };
+        });
+        expect(result.made).toBeGreaterThanOrEqual(3);
+        expect(result.stored).toBe(result.made);
+        expect(result.during.shown).toBe(true);
+        expect(result.during.time).toBeCloseTo(2.2, 5);
+        expect(result.during.video).toBeLessThan(0.1); // no seek while moving
+        expect(result.after.hidden).toBe(true);
+        expect(result.after.video).toBeCloseTo(2.3, 1);
+        expect(result.jumped).toBe(true);
+        expect(result.played).toBe(true);
+        expect(result.broken).toBe(true);
+        expect(result.reloaded).toBe(result.made);
+        expect(result.left).toBe(0);
+        expect(result.plan).toEqual([0, 4, 2, 1, 3]); // coarse first, then the gaps
+        expect(result.capped).toBeLessThanOrEqual(ScrubFrames.MAX + 1);
     });
 
     test('a new place while it seeks: one after the other; closed meanwhile: nothing more', async ({ page }) => {

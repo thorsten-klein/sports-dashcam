@@ -904,7 +904,7 @@ class SportsDashcamApp {
             ? '<img id="playerImage" alt="" draggable="false">'
             : '<video id="videoPlayer" playsinline></video>';
         const media = this.playerContent.firstChild;
-        const controls = new FullscreenControls(this.playerLayer, (onUpdate) => EditorUI.createPlayer(clip, media, media, onUpdate),
+        const controls = new FullscreenControls(this.playerLayer, (onUpdate) => EditorUI.createPlayer(clip, media, media, onUpdate, this.cacheManager),
             () => this.closeVideoPlayer());
         // Not an endless wait: say it (the reason is in the console)
         if (media.tagName === 'VIDEO') media.addEventListener('error', () => {

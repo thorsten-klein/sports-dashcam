@@ -4,7 +4,7 @@
 class CacheManager {
     constructor() {
         this.dbName = 'SportsDashcamDB';
-        this.version = 5; // 2: store "thumbnails"; 3: recordings by camera and time; 4: store "handles"; 5: store "voices"
+        this.version = 6; // 2: store "thumbnails"; 3: recordings by camera and time; 4: store "handles"; 5: store "voices"; 6: store "frames"
         this.db = null;
     }
 
@@ -62,6 +62,11 @@ class CacheManager {
                 // Voice overlays of the Studio: { id, clipId, time, duration, freeze, blob }
                 if (!db.objectStoreNames.contains('voices')) {
                     db.createObjectStore('voices', { keyPath: 'id' }).createIndex('clipId', 'clipId', { unique: false });
+                }
+
+                // Pictures for dragging through a video (ScrubFrames): { clipId, time, blob }
+                if (!db.objectStoreNames.contains('frames')) {
+                    db.createObjectStore('frames', { keyPath: ['clipId', 'time'] });
                 }
 
             };
@@ -309,6 +314,29 @@ class CacheManager {
     async clearClips() {
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').clear());
         await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').clear()); // they belong to the clips
+        await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').clear());
+    }
+
+    /** All of a video's pictures for dragging (ScrubFrames). */
+    static framesOf(clipId) {
+        return IDBKeyRange.bound([clipId, -Infinity], [clipId, Infinity]);
+    }
+
+    async getFrames(clipId) {
+        if (!this.db) return [];
+        return this._req(this.db.transaction(['frames'], 'readonly').objectStore('frames').getAll(CacheManager.framesOf(clipId)));
+    }
+
+    /** Store pictures [{ time, blob }] of a video, in one write. */
+    async putFrames(clipId, frames) {
+        const tx = this.db.transaction(['frames'], 'readwrite');
+        const store = tx.objectStore('frames');
+        frames.forEach(({ time, blob }) => store.put({ clipId, time, blob }));
+        await new Promise((resolve, reject) => {
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error);
+        });
     }
 
     async clearThumbnails() {
@@ -359,6 +387,7 @@ class CacheManager {
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').delete(clipId));
         Analysis.remove(clipId); // its Studio events go with it
         await this.deleteVoices(clipId); // and its voice overlays
+        await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').delete(CacheManager.framesOf(clipId))); // and its pictures
     }
 
     /** The voice overlays of a video, by time. */
