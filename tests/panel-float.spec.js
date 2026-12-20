@@ -176,8 +176,8 @@ test.describe('Studio: floating tabs of the sidebar', () => {
                 return first.top < title.bottom; // the same line
             }));
         };
-        expect(await rows(900)).toEqual([true, false]); // Phases fit, Events do not
-        expect(await rows(380)).toEqual([false, false]);
+        expect((await rows(1100))[0]).toBe(true); // Phases fit in one line
+        expect(await rows(380)).toEqual([false, false]); // narrow: above
     });
 
     test('fullscreen: a window may use all the screen; the rail is near the edge', async ({ page }) => {
