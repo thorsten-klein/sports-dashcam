@@ -27,15 +27,13 @@
   <!-- Tile -->
   <rect x="6" y="6" width="244" height="244" rx="56" fill="url(#bg)"/>
 
-  <!-- The court, seen from its side: the halfway line goes away from us. It runs off the tile. -->
+  <!-- The court, seen from its side: the halfway line goes away from us. Wider than the tile: its ends are not seen. -->
   <g clip-path="url(#tile)">
-    <path d="M44 98 H212 L250 246 H6 Z" fill="url(#court)"/>
+    <path d="M-40 98 H296 L344 260 H-88 Z" fill="url(#court)"/>
     <g fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" opacity="0.9">
-      <path d="M44 98 H212 L250 246 H6 Z"/>
-      <line x1="128" y1="98" x2="128" y2="246"/>
+      <line x1="-40" y1="98" x2="296" y2="98"/>
+      <line x1="128" y1="98" x2="128" y2="260"/>
       <ellipse cx="128" cy="172" rx="30" ry="14"/>
-      <path d="M37.3 124 H66 L43 220 H12.7"/>
-      <path d="M218.7 124 H190 L213 220 H243.3"/>
     </g>
   </g>
 
