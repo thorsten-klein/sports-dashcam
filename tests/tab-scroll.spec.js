@@ -4,6 +4,9 @@ test.describe('Settings tabs on a phone', () => {
     test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width: 375, height: 700 });
         await page.goto('/');
+        // The app is ready (slow machines: else the click comes too early)
+        await page.waitForFunction(() => window.sportsDashcamApp && window.sportsDashcamApp.ready);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
         await page.click('#settingsBtn');
         await expect(page.locator('.settings-tabs')).toBeVisible();
     });
