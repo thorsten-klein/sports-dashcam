@@ -1633,7 +1633,8 @@ class VideoEditorPlayer {
         clearTimeout(this.settle);
         // A stored picture: shown at once, no decoding. The exact frame when it rests.
         const picture = this.frames?.near(t);
-        if (picture && Math.abs(picture.time - t) <= VideoEditorPlayer.NEAR) {
+        const near = Math.min(VideoEditorPlayer.NEAR, Math.max(0.25, this.duration / 24));
+        if (picture && Math.abs(picture.time - t) <= near) {
             this.previewTime = t;
             this.exact = null; // still moving: an older exact seek does not hide it
             this.showPicture(picture);

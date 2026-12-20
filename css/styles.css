@@ -4216,9 +4216,14 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     top: -28px;
     left: 0;
     right: 0;
+    height: 22px;
     margin: 0;
     pointer-events: none;
     z-index: 4;
+}
+
+.editor-marker-moment.hidden {
+    display: none;
 }
 
 .editor-markers {
@@ -4459,7 +4464,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     pointer-events: none;
 }
 
-.fsc-tag-moment-label {
+.fsc-tag-moment-label,
+.editor-marker-moment-label {
     position: absolute;
     top: 0;
     max-width: 100%;
@@ -4474,7 +4480,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 /* Near the right end: the label is left of the moment, its line on the right */
-.fsc-tag-moment-label.flip {
+.fsc-tag-moment-label.flip,
+.editor-marker-moment-label.flip {
     border-left: none;
     border-right: 2px solid var(--tag-color);
     border-radius: 4px 0 0 4px;

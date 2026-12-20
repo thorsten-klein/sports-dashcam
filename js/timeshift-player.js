@@ -127,8 +127,12 @@ class TimeshiftPlayer {
         this.progress.addEventListener('input', () => {
             this.scrubbing = true;
             this.seekTo(Number(this.progress.value));
+            this.showControls();
         });
-        this.progress.addEventListener('change', () => { this.scrubbing = false; });
+        this.progress.addEventListener('change', () => {
+            this.scrubbing = false;
+            this.showControls();
+        });
         this.video.addEventListener('timeupdate', () => this.onVideoTime());
         this.video.addEventListener('ended', () => this.onFileEnd());
 
@@ -294,7 +298,7 @@ class TimeshiftPlayer {
         this.container.classList.remove('timeshift-controls-hidden');
         this.render();
         clearTimeout(this.hideTimer);
-        if (this.playing && !this.pinned) {
+        if (this.playing && !this.pinned && !this.scrubbing) {
             this.hideTimer = setTimeout(() => this.container.classList.add('timeshift-controls-hidden'),
                 TimeshiftPlayer.HIDE_AFTER);
         }
@@ -718,6 +722,7 @@ class TimeshiftPlayer {
     }
 
     goLive() {
+        this.scrubbing = false;
         this.momentId = null;
         this.wanted = undefined; // a place that still waits: not after this
         this.load++;

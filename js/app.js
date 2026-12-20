@@ -954,33 +954,38 @@ class SportsDashcamApp {
      * Full video player: a marker for each tag in the video, above its bar.
      * A tap jumps to the start of the tag.
      */
-    renderPlayerTagMarkers(clip, duration) {
+    renderPlayerTagMarkers(clip, fallbackDuration) {
         const { markers: holder, player } = this.playerControls;
         const start = Number(clip.metadata.startTime);
-        if (!duration || !Number.isFinite(start)) return;
-        const tags = this.tagManager.getAllTags()
-            .filter(tag => tag.cameraId === clip.cameraId)
-            .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - start) / 1000 }))
-            .filter(({ time }) => time >= 0 && time <= duration);
-        holder.innerHTML = '';
-        holder.classList.toggle('hidden', tags.length === 0);
-        tags.forEach(({ tag, time }) => {
-            const label = tag.label || 'A';
-            const mark = document.createElement('button');
-            mark.className = 'player-tag-marker';
-            mark.dataset.tagId = tag.id;
-            mark.style.left = `${(time / duration) * 100}%`;
-            mark.textContent = label;
-            SportsDashcamApp.paintTag(mark, label);
-            mark.title = `Tag ${label}: jump to its start. Long press: adjust it`;
-            mark.addEventListener('click', (e) => {
-                e.stopPropagation();
-                player.seek(Math.max(0, time - (tag.preTagDuration ?? this.settings.preTagDuration)));
-                this.playerControls?.showTagMoment({ label, time }); // below the bar: before or after it
+        const draw = () => {
+            const duration = player.duration || fallbackDuration;
+            if (!duration || !Number.isFinite(start)) return;
+            const tags = this.tagManager.getAllTags()
+                .filter(tag => tag.cameraId === clip.cameraId)
+                .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - start) / 1000 }))
+                .filter(({ time }) => time >= 0 && time <= duration);
+            holder.innerHTML = '';
+            holder.classList.toggle('hidden', tags.length === 0);
+            tags.forEach(({ tag, time }) => {
+                const label = tag.label || 'A';
+                const mark = document.createElement('button');
+                mark.className = 'player-tag-marker';
+                mark.dataset.tagId = tag.id;
+                mark.style.left = `${(time / duration) * 100}%`;
+                mark.textContent = label;
+                SportsDashcamApp.paintTag(mark, label);
+                mark.title = `Tag ${label}: jump to its start. Long press: adjust it`;
+                mark.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    player.seek(Math.max(0, time - (tag.preTagDuration ?? this.settings.preTagDuration)));
+                    this.playerControls?.showTagMoment({ label, time }); // below the bar: before or after it
+                });
+                ContextMenu.attach(mark, () => this.adjustPlayerTag({ tag, time }, () => this.renderPlayerTagMarkers(clip, fallbackDuration), clip));
+                holder.appendChild(mark);
             });
-            ContextMenu.attach(mark, () => this.adjustPlayerTag({ tag, time }, () => this.renderPlayerTagMarkers(clip, duration), clip));
-            holder.appendChild(mark);
-        });
+        };
+        this.playerControls.onDuration = draw;
+        draw();
     }
 
     /**

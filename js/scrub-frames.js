@@ -14,6 +14,8 @@ class ScrubFrames {
     static WIDTH = 960;
     static QUALITY = 0.7;
     static MAX = 1200;
+    static MIN_PICTURES = 60; // short clips (e.g. tags): denser than sparse key frames
+    static MIN_STEP = 0.2; // s: at most 5 pictures per second
     static BATCH = 10; // pictures per write
     static YIELD_MS = 30; // ms between pictures: leaves the decoder free for playback and seeks
 
@@ -87,9 +89,16 @@ class ScrubFrames {
         return { time, blob: this.pictures.get(time) };
     }
 
-    /** The places to have a picture of: the key frames, at most MAX, coarse to fine. */
+    /** The places to have a picture of: key frames for long videos, denser for short clips, at most MAX, coarse to fine. */
     static plan(keys, duration) {
-        let times = keys?.length ? keys : Array.from({ length: Math.floor(duration) + 1 }, (_, i) => i);
+        const want = Math.min(ScrubFrames.MIN_PICTURES, Math.floor(duration / ScrubFrames.MIN_STEP));
+        let times;
+        if (keys?.length >= want && keys.length > 0) {
+            times = keys;
+        } else {
+            const step = Math.max(ScrubFrames.MIN_STEP, duration / ScrubFrames.MIN_PICTURES);
+            times = Array.from({ length: Math.floor(duration / step) + 1 }, (_, i) => Math.round(i * step * 100) / 100);
+        }
         const gap = duration / ScrubFrames.MAX;
         if (gap > 0) {
             const kept = [];

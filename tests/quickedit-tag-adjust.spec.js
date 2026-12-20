@@ -121,7 +121,7 @@ test.describe('QuickEdit: move or delete a tag', () => {
         const moment = page.locator('#editorMarkerMoment');
         await expect(moment).toBeVisible();
         await expect(moment).toHaveText('Tag B: 0:05.00');
-        await expect(moment.locator('.fsc-tag-moment-label')).not.toHaveClass(/flip/);
+        await expect(moment.locator('.editor-marker-moment-label')).not.toHaveClass(/flip/);
 
         // Cancel: nothing changes
         await openTagAdjust(page);
@@ -149,7 +149,7 @@ test.describe('QuickEdit: move or delete a tag', () => {
         // Near the right end (Tag C at 8 s): flips to the left of the circle
         await page.locator(`#editorMarkers [data-tag-id="${info.c}"]`).click();
         await expect(moment).toHaveText('Tag C: 0:08.00');
-        await expect(moment.locator('.fsc-tag-moment-label')).toHaveClass(/flip/);
+        await expect(moment.locator('.editor-marker-moment-label')).toHaveClass(/flip/);
 
         // The row button: the tag left (C) opens too
         await page.evaluate(() => {
