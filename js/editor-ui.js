@@ -1165,9 +1165,10 @@ class EditorUI {
                 mark.dataset.tagId = tag.id;
                 mark.style.left = `${(this.shownAt(time) / duration) * 100}%`;
                 mark.textContent = label;
-                mark.title = `Tag ${label} at ${EditorUI.clock(this.shownAt(time))}: jump to its start`;
+                mark.title = `Tag ${label} at ${EditorUI.clock(this.shownAt(time))}: jump to its start. Long press: adjust it`;
                 SportsDashcamApp.paintTag(mark, label);
                 mark.addEventListener('click', () => this.seek(start));
+                ContextMenu.attach(mark, () => this.adjustTag({ tag, time }));
                 markers.appendChild(mark);
             });
         }

@@ -4,7 +4,7 @@
 class CacheManager {
     constructor() {
         this.dbName = 'SportsDashcamDB';
-        this.version = 6; // 2: store "thumbnails"; 3: recordings by camera and time; 4: store "handles"; 5: store "voices"; 6: store "frames"
+        this.version = 7; // 2: thumbnails; 3: cameraTime; 4: handles; 5: voices; 6: frames; 7: indices
         this.db = null;
     }
 
@@ -67,6 +67,11 @@ class CacheManager {
                 // Pictures for dragging through a video (ScrubFrames): { clipId, time, blob }
                 if (!db.objectStoreNames.contains('frames')) {
                     db.createObjectStore('frames', { keyPath: ['clipId', 'time'] });
+                }
+
+                // Sidecar fragment indices (sidx) for old MP4s: { clipId, header, sidx, moofStart }
+                if (!db.objectStoreNames.contains('indices')) {
+                    db.createObjectStore('indices', { keyPath: 'clipId' });
                 }
 
             };
@@ -207,6 +212,7 @@ class CacheManager {
         if (!this.db) return Promise.reject(new Error('Database not initialized'));
 
         await this._putSafely({ id: clipId, cameraId, data, metadata, timestamp: Date.now() });
+        await this.deleteIndex(clipId);
     }
 
     /**
@@ -288,23 +294,40 @@ class CacheManager {
         return this._req(this.db.transaction(['clips'], 'readonly').objectStore('clips').getAllKeys());
     }
 
-    /** Store a whole clip record (used when opening a project). */
     /**
      * A clip to play. An MP4 without an index (made before there was one)
-     * gets it here, only in memory: then it loads much quicker. It is not
-     * saved so: writing a whole video makes all reads of the storage wait.
+     * gets a small sidecar index (~12 KB) stored once in "indices" and wrapped
+     * around the existing blob without rewriting the video.
      * `onProgress(share)`: how far the index is (0 to 1).
      */
     async getPlayableClip(clipId, onProgress) {
         const clip = await this.getClip(clipId);
-        clip && (clip.data = await CacheManager.indexed(clip.data, onProgress));
+        if (!clip) return clip;
+        const blob = clip.data;
+        if (!(blob instanceof Blob) || !blob.type.includes('mp4') || await Mp4Frag.hasIndex(blob).catch(() => true)) return clip;
+        const cached = await this.getIndex(clipId);
+        if (cached) {
+            clip.data = Mp4Frag.applyIndex(blob, cached);
+            return clip;
+        }
+        const built = await Mp4Frag.buildIndex(blob, onProgress).catch(() => null);
+        if (built) {
+            await this.putIndex(clipId, built);
+            clip.data = Mp4Frag.applyIndex(blob, built);
+        }
         return clip;
     }
 
-    /** The video with the index, or as it is (already there, not an MP4, broken). */
-    static async indexed(blob, onProgress) {
-        if (!(blob instanceof Blob) || !blob.type.includes('mp4') || await Mp4Frag.hasIndex(blob).catch(() => true)) return blob;
-        return Mp4Frag.join([blob], blob.type, onProgress).catch(() => blob); // not a fragmented MP4
+    getIndex(clipId) {
+        return this._req(this.db.transaction(['indices'], 'readonly').objectStore('indices').get(clipId));
+    }
+
+    putIndex(clipId, index) {
+        return this._req(this.db.transaction(['indices'], 'readwrite').objectStore('indices').put({ clipId, ...index }));
+    }
+
+    deleteIndex(clipId) {
+        return this._req(this.db.transaction(['indices'], 'readwrite').objectStore('indices').delete(clipId));
     }
 
     async putClip(record) {
@@ -315,6 +338,14 @@ class CacheManager {
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').clear());
         await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').clear()); // they belong to the clips
         await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').clear());
+        await this._req(this.db.transaction(['indices'], 'readwrite').objectStore('indices').clear());
+    }
+
+    /** Clear all regenerable caches (recording buffer, scrub previews, MP4 indices). Saved videos stay. */
+    async clearCache() {
+        await this.clearRecordings();
+        await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').clear());
+        await this._req(this.db.transaction(['indices'], 'readwrite').objectStore('indices').clear());
     }
 
     /** All of a video's pictures for dragging (ScrubFrames). */
@@ -349,10 +380,10 @@ class CacheManager {
         return 8;
     }
 
-    /** How much each store holds: { recordings, clips, thumbnails } with { count, bytes }. */
+    /** How much each store holds: { recordings, clips, thumbnails, frames, indices } with { count, bytes }. */
     async storageStats() {
         const stats = {};
-        for (const name of ['recordings', 'clips', 'thumbnails']) {
+        for (const name of ['recordings', 'clips', 'thumbnails', 'frames', 'indices']) {
             stats[name] = await new Promise((resolve, reject) => {
                 const result = { count: 0, bytes: 0 };
                 const request = this.db.transaction([name], 'readonly').objectStore(name).openCursor();
@@ -382,6 +413,7 @@ class CacheManager {
         Analysis.remove(clipId); // its Studio events go with it
         await this.deleteVoices(clipId); // and its voice overlays
         await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').delete(CacheManager.framesOf(clipId))); // and its pictures
+        await this.deleteIndex(clipId); // and its sidecar index
     }
 
     /** The voice overlays of a video, by time. */

@@ -130,9 +130,14 @@ const Mp4Frag = {
         return { parts, sequence: mfhd ? mfhd.dataStart + 4 : null };
     },
 
+    /** Video track part of a fragment, else its first part. */
+    mainPart(fragment) {
+        return fragment.parts.find(p => p.track.video) || fragment.parts[0];
+    },
+
     /** Start, end (ms) and key of a fragment: from its video track, else its first track. */
     timing(fragment) {
-        const main = fragment.parts.find(p => p.track.video) || fragment.parts[0];
+        const main = this.mainPart(fragment);
         if (!main) return { start: 0, end: 0, key: false }; // no frames
         const ms = (units) => (units / main.track.timescale) * 1000;
         return { start: ms(main.base), end: ms(main.base + main.length), key: main.key };
@@ -192,7 +197,7 @@ const Mp4Frag = {
             if (mdat.type !== 'mdat') throw new Error('No media data after a fragment');
             const moof = await reader.copy(box.start, box.end);
             const fragment = this.fragment(moof, this.box(moof, 0, moof.length), file.tracks);
-            file.pieces.push({ ...this.timing(fragment), moof, fragment, mdat: blob.slice(mdat.start, mdat.end) });
+            file.pieces.push({ ...this.timing(fragment), pos: box.start, moof, fragment, mdat: blob.slice(mdat.start, mdat.end) });
             pos = mdat.end;
             onProgress?.(pos);
             if (file.pieces[file.pieces.length - 1].end >= untilMs) break;
@@ -279,7 +284,7 @@ const Mp4Frag = {
                 }
                 if (piece.fragment.sequence !== null) view.setUint32(piece.fragment.sequence, sequence++);
                 parts.push(moof, piece.mdat);
-                const main = piece.fragment.parts.find(p => p.track.video) || piece.fragment.parts[0];
+                const main = this.mainPart(piece.fragment);
                 const start = main ? (main.base - first.get(main.id)) / main.track.timescale + offset : (index.at(-1)?.end ?? offset);
                 index.push({
                     size: moof.length + piece.mdat.size,
@@ -292,6 +297,37 @@ const Mp4Frag = {
             offset = end;
         }
         return [this.withDuration(header, offset), ...this.sidx(index), ...parts];
+    },
+
+    /**
+     * Build just the header and fragment index (sidx) of an old MP4 without
+     * rewriting its fragments, so the tiny sidecar (~12 KB) can be cached
+     * separately from the large video blob.
+     */
+    async buildIndex(blob, onProgress) {
+        const file = await this.read(blob, (pos) => onProgress?.(pos / blob.size));
+        const index = file.pieces.map((piece, i) => {
+            const main = this.mainPart(piece.fragment);
+            const endPos = i + 1 < file.pieces.length ? file.pieces[i + 1].pos : blob.size;
+            return {
+                size: endPos - piece.pos,
+                start: piece.start / 1000,
+                end: piece.end / 1000,
+                key: piece.key,
+                track: { id: main.id, timescale: main.track.timescale }
+            };
+        });
+        const duration = Math.max(...index.map(f => f.end)) - index[0].start;
+        return {
+            header: this.withDuration(file.header, duration),
+            sidx: this.sidx(index),
+            moofStart: file.header.length
+        };
+    },
+
+    /** Wrap an unindexed MP4 blob with its cached sidecar index (zero copy of media data). */
+    applyIndex(blob, { header, sidx, moofStart }) {
+        return new Blob([header, ...sidx, blob.slice(moofStart)], { type: blob.type });
     },
 
     /**

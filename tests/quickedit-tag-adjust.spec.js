@@ -74,8 +74,10 @@ test.describe('QuickEdit: move or delete a tag', () => {
         expect(moved.postTagDuration).toBe(2);
         await expect(page.locator(`#editorMarkers [data-tag-id="${info.b}"]`)).toHaveAttribute('style', /left: 50%/);
 
-        // Adjust time before (Begin -1 s -> 3 s) and after (End +1 s -> 3 s)
-        await openTagAdjust(page);
+        // Long press on a tag circle in QuickEdit also opens its Adjust modal
+        await page.locator(`#editorMarkers [data-tag-id="${info.b}"]`).dispatchEvent('contextmenu');
+        await expect(page.locator('#analysisAdjustDialog')).toHaveClass(/active/);
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
         await page.locator('[data-side="begin"] [data-step="-1"]').click();
         await page.locator('[data-side="end"] [data-step="1"]').click();
         await page.locator('#analysisAdjustSave').click();

@@ -240,7 +240,7 @@ test.describe('Fragmented MP4', () => {
         expect(result).toEqual({ pieces: 2, all: 4, smaller: true, taken: [3, 3], none: null, other: null });
     });
 
-    test('an old MP4 without an index: indexed to play, not saved', async ({ page }) => {
+    test('an old MP4 without an index: indexed once in a sidecar cache, reused on reopen', async ({ page }) => {
         await build(page);
         const result = await page.evaluate(async () => {
             const cache = window.sportsDashcamApp.cacheManager;
@@ -251,19 +251,51 @@ test.describe('Fragmented MP4', () => {
             await store('mjpeg', [new Blob(['x'])]);
             await store('empty', new Blob([], { type: 'video/mp4' }));
             await store('plain', new Blob([window.__mp4.box('ftyp', window.__mp4.zeros(8)), window.__mp4.box('mdat', window.__mp4.zeros(8))], { type: 'video/mp4' }));
-            const opened = (await cache.getPlayableClip('old')).data;
+            let firstProgress = 0;
+            const opened = (await cache.getPlayableClip('old', () => firstProgress++)).data;
+            const cachedIndex = await cache.getIndex('old');
+            // Reopening uses the cached sidecar without rescanning
+            let secondProgress = 0;
+            const again = (await cache.getPlayableClip('old', () => secondProgress++)).data;
+            const entries = await Mp4Frag.index(again);
+            // Clearing the cache removes the sidecar while keeping the video
+            await cache.clearCache();
+            const afterClear = await cache.getIndex('old');
+            const rebuilt = (await cache.getPlayableClip('old')).data;
+            // Deleting the clip removes its sidecar too
+            await cache.deleteClip('old');
+            const afterDelete = await cache.getIndex('old');
+            // Already indexed MP4: returned as-is without creating a sidecar
+            await store('indexed', opened);
+            const already = (await cache.getPlayableClip('indexed')).data;
+            const alreadySidecar = await cache.getIndex('indexed');
             // The others: as they are
             const same = async (id) => (await cache.getPlayableClip(id)).data.size === (await cache.getClip(id)).data.size;
             return {
                 opened: await Mp4Frag.hasIndex(opened),
                 pieces: (await Mp4Frag.read(opened)).pieces.length,
-                saved: await Mp4Frag.hasIndex((await cache.getClip('old')).data),
-                again: await Mp4Frag.hasIndex((await cache.getPlayableClip('old')).data),
+                savedOnClip: await Mp4Frag.hasIndex((await cache.getClip('indexed')).data),
+                hasSidecar: Boolean(cachedIndex),
+                firstProgress: firstProgress > 0,
+                secondProgress,
+                again: await Mp4Frag.hasIndex(again),
+                entryCount: entries.length,
+                afterClear: Boolean(afterClear),
+                rebuilt: await Mp4Frag.hasIndex(rebuilt),
+                afterDelete: Boolean(afterDelete),
+                alreadySame: already.size === opened.size,
+                alreadySidecar: Boolean(alreadySidecar),
                 others: await Promise.all(['broken', 'webm', 'mjpeg', 'empty', 'plain'].map(same)),
                 missing: await cache.getPlayableClip('nothing')
             };
         });
-        expect(result).toEqual({ opened: true, pieces: 4, saved: false, again: true, others: [true, true, true, true, true], missing: undefined });
+        expect(result).toEqual({
+            opened: true, pieces: 4, savedOnClip: true, hasSidecar: true,
+            firstProgress: true, secondProgress: 0, again: true, entryCount: 4,
+            afterClear: false, rebuilt: true, afterDelete: false,
+            alreadySame: true, alreadySidecar: false,
+            others: [true, true, true, true, true], missing: undefined
+        });
     });
 
     test('the video player shows how far an old MP4 is prepared', async ({ page }) => {

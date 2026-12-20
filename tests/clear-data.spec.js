@@ -11,14 +11,16 @@ test.describe('Clear Data', () => {
         await page.evaluate(() => window.sportsDashcamApp.ready);
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            await app.cacheManager.clearRecordings();
+            await app.cacheManager.clearCache();
             await app.cacheManager.clearClips();
             await app.cacheManager.clearThumbnails();
-            // 3 recorded pieces of 1000 bytes, one saved video of 5000 bytes
+            // 3 recorded pieces of 1000 bytes, 1 scrub preview, 1 sidecar index, 1 saved video of 5000 bytes
             for (let i = 0; i < 3; i++) {
                 await app.cacheManager.storeRecordingChunk('cam1', new Blob([new Uint8Array(1000)]), Date.now() + i, 'blob');
             }
             await app.cacheManager.storeClip('clip_cd', 'cam1', new Blob([new Uint8Array(5000)]), { duration: 1 });
+            await app.cacheManager.putFrames('clip_cd', [{ time: 0, blob: new Blob([new Uint8Array(500)]) }]);
+            await app.cacheManager.putIndex('clip_cd', { header: new Uint8Array(100), sidx: [new Uint8Array(52)], moofStart: 100 });
             window.__reloads = 0;
             app.reloadPage = () => { window.__reloads++; };
         });
@@ -32,7 +34,7 @@ test.describe('Clear Data', () => {
 
     test('shows how much is stored', async ({ page }) => {
         await openProject(page);
-        await expect(page.locator('#storageRecordings')).toHaveText(/^\d.* · 3 pieces$/);
+        await expect(page.locator('#storageRecordings')).toHaveText(/^\d.* · 5 items$/);
         await expect(page.locator('#storageClips')).toHaveText(/^\d.* · 1 video$/);
         await expect(page.locator('#storageThumbnails')).toHaveText('0 B · 0');
         await expect(page.locator('#storageSettings')).toHaveText(/\d+(\.\d)? (B|KB)/);
@@ -48,12 +50,15 @@ test.describe('Clear Data', () => {
         // At least the bytes stored (records may hold more than the blob)
         const stats = await page.evaluate(() => window.sportsDashcamApp.cacheManager.storageStats());
         expect(stats.recordings.bytes).toBeGreaterThanOrEqual(3000);
+        expect(stats.frames.bytes).toBeGreaterThanOrEqual(500);
+        expect(stats.indices.bytes).toBeGreaterThanOrEqual(152);
         expect(stats.clips.bytes).toBeGreaterThanOrEqual(5000);
     });
 
-    test('Clear recording cache: the videos stay; not while recording; Cancel does nothing', async ({ page }) => {
+    test('Clear cache: removes recordings, scrub previews and indices; videos stay; not while recording', async ({ page }) => {
         await openProject(page);
-        await expect(page.locator('#storageRecordings')).toHaveText(/3 pieces/);
+        await expect(page.locator('#clearRecordingCache')).toContainText('Clear cache');
+        await expect(page.locator('#storageRecordings')).toHaveText(/5 items/);
 
         // While recording: refused
         await page.evaluate(() => window.sportsDashcamApp.videoRecorders.set('x', { isRecording: true, stop() {} }));
@@ -65,13 +70,16 @@ test.describe('Clear Data', () => {
         // Cancel
         await page.locator('#clearRecordingCache').click();
         await page.locator('#modalCancel').click();
-        await expect(page.locator('#storageRecordings')).toHaveText(/3 pieces/);
+        await expect(page.locator('#storageRecordings')).toHaveText(/5 items/);
 
         await page.locator('#clearRecordingCache').click();
         await expect(page.locator('#modalOk')).toHaveClass(/btn-danger/);
         await page.locator('#modalOk').click();
-        await expect(page.locator('#storageRecordings')).toHaveText('0 B · 0 pieces');
+        await expect(page.locator('#toast')).toContainText('Cache cleared');
+        await expect(page.locator('#storageRecordings')).toHaveText('0 B · 0 items');
         await expect(page.locator('#storageClips')).toHaveText(/1 video$/);
+        const stats = await page.evaluate(() => window.sportsDashcamApp.cacheManager.storageStats());
+        expect([stats.recordings.count, stats.frames.count, stats.indices.count, stats.clips.count]).toEqual([0, 0, 0, 1]);
         expect(await page.evaluate(() => window.__reloads)).toBe(0);
     });
 
