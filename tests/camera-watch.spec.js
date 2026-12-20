@@ -338,7 +338,12 @@ test.describe('Saving a recording', () => {
     test('progress of a join on the page (no worker): WebM and MP4', async ({ page }) => {
         const id = await addDemo(page);
         await toggle(page, id);
-        await page.waitForTimeout(2500);
+        // A key piece and some after it are stored (a slow machine needs longer than 2.5 s)
+        await expect.poll(() => page.evaluate(async (i) => {
+            const chunks = await window.sportsDashcamApp.cacheManager.getRecordingChunks(i, 0, Date.now());
+            const first = chunks.findIndex(c => c.key);
+            return first < 0 ? 0 : chunks.length - first;
+        }, id), { timeout: 15000 }).toBeGreaterThanOrEqual(3);
         const result = await page.evaluate(async (i) => {
             const chunks = await window.sportsDashcamApp.cacheManager.getRecordingChunks(i, 0, Date.now());
             const first = chunks.findIndex(c => c.key);

@@ -329,8 +329,12 @@ test.describe('Phone camera (PC side)', () => {
         await expect.poll(startOf).toBeGreaterThan(start);
         await expect(label).toHaveText('Stop');
         start = await startOf();
-        // Long enough for some data (slow CI machines need more): else nothing is saved
-        await page.waitForTimeout(2500);
+        // Until the new recording has data (else nothing is saved): slow CI machines need longer
+        await expect.poll(() => page.evaluate(async ({ id, start }) => {
+            const app = window.sportsDashcamApp;
+            await app.videoRecorders.get(id)?.flush();
+            return (await app.cacheManager.getRecordingChunks(id, start, Date.now())).length;
+        }, { id: camera.id, start }), { timeout: 15000 }).toBeGreaterThanOrEqual(2);
 
         // New frame rate only: no new size, the new recording starts after 2 s
         await settings('720', '60');
