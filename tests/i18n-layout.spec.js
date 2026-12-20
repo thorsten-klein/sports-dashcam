@@ -43,6 +43,17 @@ function overflow(page, selector, axis = 'x') {
     }, [selector, axis]);
 }
 
+/** Buttons in `selector` that stick out of it, e.g. into the padding of the dialog. */
+function buttonsOutside(page, selector) {
+    return page.evaluate((selector) => {
+        const box = document.querySelector(selector);
+        const right = box.getBoundingClientRect().right;
+        return [...box.querySelectorAll('button, .btn, select')]
+            .filter(b => b.getClientRects().length && b.getBoundingClientRect().right > right + 0.5)
+            .map(b => b.id || b.textContent.trim());
+    }, selector);
+}
+
 async function expectNoScroll(page, where) {
     expect(await overflow(page, 'page', 'x'), `${where}: the page is too wide`).toBeLessThanOrEqual(0);
     expect(await overflow(page, 'page', 'y'), `${where}: the page is too high`).toBeLessThanOrEqual(0);
@@ -64,6 +75,7 @@ for (const lang of ['en', 'de']) {
                 for (const tab of ['app', 'general', 'hotkey', 'remote', 'project', 'editor', 'developer']) {
                     await page.evaluate((t) => window.sportsDashcamApp.switchSettingsTab(t), tab);
                     expect(await overflow(page, '#settingsDialog.active .dialog-content'), `Settings → ${tab}`).toBeLessThanOrEqual(0);
+                    expect(await buttonsOutside(page, '#settingsDialog.active .settings-tab-content:not(.hidden)'), `Settings → ${tab}: buttons stick out`).toEqual([]);
                 }
                 await page.evaluate(() => window.sportsDashcamApp.closeSettingsDialog());
                 await page.locator('#infoBtn').click();

@@ -8699,7 +8699,7 @@ span.analysis-player {
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
 }
 
-/* A row of buttons that wraps on narrow screens */
-.wrap-row {
+/* Rows of buttons in Settings wrap on narrow screens (longer words in German) */
+#settingsDialog .rotation-controls {
     flex-wrap: wrap;
 }
