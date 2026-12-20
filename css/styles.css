@@ -2934,6 +2934,13 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     to { transform: rotate(360deg); }
 }
 
+/* Settings → Developer: how far "Reload app" is */
+.reload-app-status {
+    margin-left: 12px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
 /* QuickEdit and Studio: an old MP4 gets its index before it opens */
 .editor-preparing {
     position: absolute;

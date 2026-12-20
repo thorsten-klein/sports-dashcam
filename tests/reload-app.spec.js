@@ -24,6 +24,10 @@ test.describe('Reload app', () => {
     test('gets each script and style new, then reloads; shows when it was loaded', async ({ page }) => {
         await expect(page.locator('#appLoadedAt')).toContainText('This version was loaded at');
         await page.locator('#reloadApp').click();
+        // How far, then the result: it shows a moment before the reload
+        await expect(page.locator('#reloadAppStatus')).toHaveText(/^(\d+) of \1 files new\. Starting again \.\.\.$/);
+        await expect(page.locator('#reloadApp')).toBeDisabled();
+        expect(await page.evaluate(() => window.__reloads)).toBe(0);
         await expect.poll(() => page.evaluate(() => window.__reloads)).toBe(1);
         const fetched = await page.evaluate(() => window.__fetched);
         const scripts = await page.evaluate(() => document.querySelectorAll('script[src]').length);
@@ -36,7 +40,11 @@ test.describe('Reload app', () => {
         await page.evaluate(() => {
             window.sportsDashcamApp.videoRecorders.set('cam_x', { isRecording: true });
             const fetch = window.fetch;
-            window.fetch = (url, options) => (String(url).endsWith('utils.js') ? Promise.reject(new Error('offline')) : fetch(url, options));
+            window.fetch = (url, options) => {
+                if (String(url).endsWith('utils.js')) return Promise.reject(new Error('offline'));
+                if (String(url).endsWith('app.js')) return Promise.resolve(new Response('', { status: 404 }));
+                return fetch(url, options);
+            };
         });
         await page.locator('#reloadApp').click();
         await expect(page.locator('#modalOk')).toHaveText('Reload');
@@ -44,6 +52,7 @@ test.describe('Reload app', () => {
         expect(await page.evaluate(() => window.__reloads)).toBe(0);
         await page.locator('#reloadApp').click();
         await page.locator('#modalOk').click();
+        await expect(page.locator('#reloadAppStatus')).toHaveText(/^\d+ of \d+ files new \(2 failed\)\. Starting again \.\.\.$/);
         await expect.poll(() => page.evaluate(() => window.__reloads)).toBe(1);
         await page.evaluate(() => window.sportsDashcamApp.videoRecorders.delete('cam_x'));
     });

@@ -542,9 +542,23 @@ class SettingsController {
         const recording = [...this.app.videoRecorders.values()].some(r => r.isRecording);
         if (recording && !(await Modal.confirm('A recording is running. It stops when the app reloads.', { ok: 'Reload', danger: true }))) return;
         const urls = [...document.querySelectorAll('script[src], link[rel="stylesheet"][href]')].map(el => el.src || el.href);
-        await Promise.all(urls.map(url => fetch(url, { cache: 'reload' }).catch(() => null)));
+        const status = document.getElementById('reloadAppStatus');
+        const button = document.getElementById('reloadApp');
+        button.disabled = true;
+        let done = 0;
+        let failed = 0;
+        const show = () => { status.textContent = `Loading files: ${done} of ${urls.length}${failed ? `, ${failed} failed` : ''}`; };
+        show();
+        await Promise.all(urls.map(url => fetch(url, { cache: 'reload' })
+            .then(response => { if (!response.ok) failed++; }, () => { failed++; })
+            .finally(() => { done++; show(); })));
+        status.textContent = `${urls.length - failed} of ${urls.length} files new${failed ? ` (${failed} failed)` : ''}. Starting again ...`;
+        // Long enough to read it
+        await new Promise(resolve => setTimeout(resolve, SettingsController.RELOAD_PAUSE));
         SettingsController.reload();
     }
+
+    static RELOAD_PAUSE = 1000; // ms: the result shows this long before the reload
 
     static reload() {
         location.reload();
