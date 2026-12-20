@@ -93,6 +93,8 @@ class SettingsController {
         this.analysisInputs = ['analysisMomentPre', 'analysisMomentPost', 'analysisPhasePre', 'analysisPhasePost', 'analysisReaction']
             .map(id => document.getElementById(id));
         // Developer tab
+        document.getElementById('reloadApp').addEventListener('click', () => this.reloadApp());
+        document.getElementById('appLoadedAt').textContent = `This version was loaded at ${new Date().toLocaleString()}.`;
         this.debugInput = document.getElementById('debugMode');
         this.renderEventToggles();
         this.keepScreenFastInput = document.getElementById('keepScreenFast');
@@ -533,6 +535,19 @@ class SettingsController {
 
     eventInputs() {
         return [...document.querySelectorAll('#debugEventToggles input')];
+    }
+
+    /** Get all script and style files new from the server (not from the cache), then reload. Asked first while recording. */
+    async reloadApp() {
+        const recording = [...this.app.videoRecorders.values()].some(r => r.isRecording);
+        if (recording && !(await Modal.confirm('A recording is running. It stops when the app reloads.', { ok: 'Reload', danger: true }))) return;
+        const urls = [...document.querySelectorAll('script[src], link[rel="stylesheet"][href]')].map(el => el.src || el.href);
+        await Promise.all(urls.map(url => fetch(url, { cache: 'reload' }).catch(() => null)));
+        SettingsController.reload();
+    }
+
+    static reload() {
+        location.reload();
     }
 
     /** All collected warnings and errors, newest first. */
