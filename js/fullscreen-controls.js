@@ -18,10 +18,11 @@ class FullscreenControls {
     static PIN_KEY = 'sportsDashcam_playerPinned';
     static REPEAT_KEY = 'sportsDashcam_playerRepeat';
     static HIDE_AFTER = 3000;
-    static TAP_WINDOW = 300; // ms: the next tap this soon belongs to the last one
-    static TAP_SIDE = 0.25;  // the part of the width at each side where more taps jump
-    static TAP_JUMPS = { 2: 1, 3: 5, 4: 15 }; // taps: seconds
-    static SWIPE = 15;       // px: a move this far is a swipe, not a tap
+    // The numbers of the taps (VideoGestures reads them here; tests change them)
+    static TAP_WINDOW = VideoGestures.TAP_WINDOW;
+    static TAP_SIDE = VideoGestures.TAP_SIDE;
+    static TAP_JUMPS = VideoGestures.TAP_JUMPS;
+    static SWIPE = VideoGestures.SWIPE;
     static SPEEDS = [0.1, 0.25, 0.5, 1, 1.5, 2];
 
     /** `createPlayer(onUpdate)` gives a player of the Editor (video or MJPEG). */
@@ -78,12 +79,15 @@ class FullscreenControls {
         $('.fsc-speed').addEventListener('change', (e) => this.player.setSpeed(Number(e.target.value)));
         $('.fsc-leave').addEventListener('click', onLeave);
 
-        this.taps = 0;
         this.end = new AbortController(); // ends the listeners on the wrapper
-        const { signal } = this.end;
-        wrapper.addEventListener('pointerdown', (e) => this.down(e), { signal });
-        wrapper.addEventListener('pointermove', (e) => this.move(e), { signal });
-        wrapper.addEventListener('pointerup', (e) => this.up(e), { signal });
+        this.gestures = new VideoGestures(wrapper, {
+            rules: FullscreenControls,
+            player: () => this.player,
+            skip: (e) => this.notGesture(e),
+            show: () => this.show(),
+            flash: (text) => this.flash(text),
+            changed: () => this.update()
+        }, this.end.signal);
 
         this.wasPlaying = false;
         this.lastDuration = 0;
@@ -222,101 +226,34 @@ class FullscreenControls {
         return Boolean(e.target.closest('.fsc-bar, button, .context-menu, .dialog-overlay, .toast'));
     }
 
-    down(e) {
+    /** A press that is no tap or swipe on the picture. */
+    notGesture(e) {
         if (this.onControl(e)) {
             this.show(); // in use: do not hide now
-            return;
+            return true;
         }
-        if (e === ContextMenu.closedBy) return; // it only closed the menu
-        if (this.wrapper.classList.contains('opening')) return; // the second click of a double click
-        this.start = { x: e.clientX, y: e.clientY, time: this.player.time, swiping: false };
+        if (e === ContextMenu.closedBy) return true; // it only closed the menu
+        return this.wrapper.classList.contains('opening'); // the second click of a double click
     }
 
-    /** Swipe: move through the video, the screen width is all of it. */
-    move(e) {
-        const start = this.start;
-        if (!start) return;
-        const dx = e.clientX - start.x;
-        if (!start.swiping && Math.abs(dx) < FullscreenControls.SWIPE) return;
-        start.swiping = true;
-        const delta = (dx / this.wrapper.clientWidth) * this.player.duration;
-        this.moveTo(start.time + delta);
-        this.flash(`${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)} s`);
-        this.show();
+    get scrub() {
+        return this.gestures.scrub;
     }
 
-    /**
-     * In the center there are no jumps: a tap plays or pauses at once.
-     * At the sides more taps can come (a jump). The first one pauses at once,
-     * but it plays only when no second one came. With the second one it plays
-     * (or stays paused) as before, and jumps from where the first tap was.
-     */
-    up(e) {
-        const start = this.start;
-        this.start = null;
-        if (start?.swiping) this.endScrub();
-        if (!start || start.swiping) return;
-        const box = this.wrapper.getBoundingClientRect();
-        const x = (e.clientX - box.left) / box.width;
-        const side = x < FullscreenControls.TAP_SIDE ? -1 : Number(x > 1 - FullscreenControls.TAP_SIDE);
-        if (side !== this.tapSide) this.endTaps(); // a tap somewhere else is a new one
-        this.tapSide = side;
-        if (side === 0) {
-            this.togglePlay();
-            this.show();
-            return;
-        }
-        clearTimeout(this.tapTimer);
-        this.tapTimer = setTimeout(() => this.endTaps(), FullscreenControls.TAP_WINDOW);
-        this.taps = Math.min(this.taps + 1, 4);
-        if (this.taps === 1) {
-            this.before = { time: start.time, playing: this.player.playing };
-            if (this.before.playing) this.player.pause();
-            this.show();
-            return;
-        }
-        if (this.before.playing && !this.player.playing) this.player.play();
-        this.jump(side * FullscreenControls.TAP_JUMPS[this.taps], this.before.time);
-    }
-
-    /** No more taps came. Only one, and the video stood still: play. */
-    endTaps() {
-        clearTimeout(this.tapTimer);
-        if (this.taps === 1 && !this.before.playing) this.player.play();
-        this.taps = 0;
-    }
-
-    /**
-     * Go to a time while the finger moves. A video shows pictures on the way
-     * (`preview`). It pauses meanwhile: seeks while it plays are slow on a tablet.
-     */
     moveTo(time) {
-        const t = Math.min(this.player.duration, Math.max(0, time));
-        if (!this.scrub) {
-            this.scrub = { playing: this.player.playing };
-            if (this.scrub.playing) this.player.pause();
-        }
-        this.scrub.time = t;
-        this.show(); // keep the unpinned bar visible while dragging
-        if (this.player.preview) this.player.preview(t);
-        else this.player.seek(t);
-        this.update();
+        this.gestures.moveTo(time);
     }
 
-    /** The finger is up: the exact place, and it plays again if it played. */
+    endTaps() {
+        this.gestures.endTaps();
+    }
+
     endScrub() {
-        const scrub = this.scrub;
-        this.scrub = null;
-        if (!scrub) return;
-        this.player.seek(scrub.time);
-        if (scrub.playing) this.player.play();
-        this.show();
+        this.gestures.endScrub();
     }
 
-    jump(seconds, from = this.player.time) {
-        this.player.seek(Math.min(this.player.duration, Math.max(0, from + seconds)));
-        this.flash(`${seconds > 0 ? '+' : '−'}${Math.abs(seconds)} s`);
-        this.show();
+    jump(seconds, from) {
+        this.gestures.jump(seconds, from);
     }
 
     flash(text) {
@@ -332,7 +269,7 @@ class FullscreenControls {
         this.player = null; // its last updates do nothing
         player.destroy();
         clearTimeout(this.hideTimer);
-        clearTimeout(this.tapTimer);
+        this.gestures.stop();
         clearTimeout(this.flashTimer);
         this.flashEl.remove();
         this.bar.remove();

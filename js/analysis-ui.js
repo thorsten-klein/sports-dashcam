@@ -106,6 +106,7 @@ class AnalysisUI {
             localStorage.setItem(AnalysisUI.PANEL_HIDDEN_KEY, show ? '0' : '1');
             this.showPanel(show);
         };
+        this.setPanel = setPanel;
         this.pinPanel(localStorage.getItem(AnalysisUI.PANEL_UNPINNED_KEY) !== '1');
         $('analysisPanelPin').addEventListener('click', () => {
             const pin = this.editor.main.classList.contains('panel-unpinned');
@@ -118,8 +119,9 @@ class AnalysisUI {
         // The pin is only there while the sidebar is open and can lie over the video.
         document.addEventListener('pointerdown', (e) => {
             if (!this.editor.main.classList.contains('panel-unpinned') || !$('analysisPanelPin').offsetWidth) return;
-            if (!$('analysisPanelDraw').classList.contains('hidden')) return;
-            const inside = '#analysisPanel, #analysisPanelResizer, #analysisOpeners, .dialog-overlay, .toast, .context-menu';
+            const draw = $('analysisPanelDraw');
+            if (this.panel.contains(draw) && !draw.classList.contains('hidden')) return;
+            const inside = '#analysisPanel, #analysisPanelResizer, #analysisOpeners, .analysis-float, .dialog-overlay, .toast, .context-menu';
             if (!e.target.closest(inside)) setPanel(false);
         }, true);
         // The tabs of the sidebar, and the buttons on the video that open it
@@ -128,11 +130,19 @@ class AnalysisUI {
         this.listTabs = $('analysisListTabs');
         this.listFilters = $('analysisListFilters');
         [this.listTabs, $('analysisJumpTabs')].forEach(box => this.watchTabs(box));
+        // Tabs can float in their own windows (PanelFloat); the sidebar shows one of the others
+        this.panel = $('analysisPanel');
+        this.float = new PanelFloat(this);
         const savedTab = localStorage.getItem(AnalysisUI.PANEL_TAB_KEY);
-        this.showPanelTab(AnalysisUI.PANEL_TABS.includes(savedTab) ? savedTab : 'tag');
+        this.showPanelTab(this.float.docked(AnalysisUI.PANEL_TABS.includes(savedTab) ? savedTab : 'tag'));
         this.keepOpenersVisible();
         this.watchRateOverflow();
         const openTab = (tab, show) => {
+            // In its own window: that window shows
+            if (this.float.isFloating(tab)) {
+                this.float.show(tab, true);
+                return;
+            }
             localStorage.setItem(AnalysisUI.PANEL_TAB_KEY, tab);
             this.showPanelTab(tab);
             if (!show) return;
@@ -141,6 +151,11 @@ class AnalysisUI {
         };
         this.openTab = openTab;
         document.querySelectorAll('[data-panel-tab]').forEach(button => button.addEventListener('click', () => {
+            // In its own window: show or hide that window
+            if (this.float.isFloating(button.dataset.panelTab)) {
+                this.float.toggle(button.dataset.panelTab);
+                return;
+            }
             const onVideo = button.classList.contains('analysis-opener');
             // On the video, its tab is open already: hide the sidebar
             if (onVideo && button.classList.contains('active') && !this.editor.main.classList.contains('panel-closed')) {
@@ -956,14 +971,23 @@ class AnalysisUI {
 
     /** Show a tab of the sidebar: 'info' (the selected item), 'draw' (the tools), 'tag' (set events), 'list' (all events and phases), 'collections' or 'settings'. */
     showPanelTab(tab) {
-        document.querySelectorAll('[data-panel-tab]').forEach(button => {
-            button.classList.toggle('active', button.dataset.panelTab === tab);
-        });
+        this.panelTab = tab; // null: all tabs float
         AnalysisUI.PANEL_TABS.forEach(name => {
-            const panel = document.getElementById(`analysisPanel${name[0].toUpperCase()}${name.slice(1)}`);
-            panel.classList.toggle('hidden', name !== tab);
+            if (this.float?.isFloating(name)) return; // its window shows it
+            PanelFloat.tabElement(name).classList.toggle('hidden', name !== tab);
         });
+        this.markOpeners();
         this.update(); // the list is only drawn while it is shown
+    }
+
+    /** Active: the tab open in the sidebar. Floating: its window is shown. */
+    markOpeners() {
+        document.querySelectorAll('[data-panel-tab]').forEach(button => {
+            const tab = button.dataset.panelTab;
+            const floating = Boolean(this.float?.isFloating(tab));
+            button.classList.toggle('active', !floating && tab === this.panelTab);
+            button.classList.toggle('floating', floating && this.float.isShown(tab));
+        });
     }
 
     /** A line of tabs that scrolls sideways: also with the mouse wheel. */
@@ -1902,11 +1926,14 @@ class AnalysisUI {
         this.buttons.innerHTML = '';
         a.groups.forEach(group => {
             const row = document.createElement('section');
-            row.className = 'analysis-section analysis-group';
+            row.className = 'analysis-section analysis-inline';
             const name = document.createElement('h3');
             name.className = 'analysis-section-title';
             name.textContent = group.name;
-            row.appendChild(name);
+            // The buttons in their own box: all in one line, the title is left of them (CSS)
+            const buttons = document.createElement('div');
+            buttons.className = 'analysis-group';
+            row.append(name, buttons);
             // Only a phase bar has a phase going on now
             const current = group.kind === 'phase' ? a.phaseAt(group.id, time) : null;
             a.typesOf(group.id).forEach(type => {
@@ -1920,7 +1947,7 @@ class AnalysisUI {
                 button.title = `${type.name}: now${type.key ? ` (key ${type.key.toUpperCase()})` : ''}. Hold: for the other team.`;
                 button.classList.toggle('active', current !== null && current.typeId === type.id);
                 this.holdable(button, () => this.addEvent(type.id), (heldAt) => this.addEvent(type.id, heldAt, this.otherTeam()), group.kind === 'phase');
-                row.appendChild(button);
+                buttons.appendChild(button);
             });
             if (group.kind === 'phase') {
                 const end = document.createElement('button');
@@ -1931,7 +1958,7 @@ class AnalysisUI {
                 end.innerHTML = `${AnalysisUI.kbd(group.endKey)}<span class="material-icons">stop</span>End`;
                 end.disabled = current === null;
                 end.addEventListener('click', () => this.endPhase(group.id));
-                row.appendChild(end);
+                buttons.appendChild(end);
             }
             this.buttons.appendChild(row);
         });
