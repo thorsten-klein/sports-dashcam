@@ -196,6 +196,18 @@ const Mp4Frag = {
         return file;
     },
 
+    /** Has the file an index (sidx) before its first fragment? */
+    async hasIndex(blob) {
+        const reader = new BlobReader(blob);
+        for (let pos = 0; pos < blob.size;) {
+            const box = this.box(await reader.view(pos, pos + 16), 0, blob.size - pos);
+            if (!box || box.type === 'moof') return false;
+            if (box.type === 'sidx') return true;
+            pos += box.end;
+        }
+        return false;
+    },
+
     /** Join files from read(). Returns the parts of the new file (bytes and Blobs). */
     joinFiles(files) {
         let header = null;

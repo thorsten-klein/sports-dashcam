@@ -857,7 +857,7 @@ class SportsDashcamApp {
         this.enterPlayerFullscreen();
 
         try {
-            const clip = await this.cacheManager.getClip(tag.clipId);
+            const clip = await this.cacheManager.getPlayableClip(tag.clipId);
             if (signal.aborted) return; // closed, or another video opened
             if (!clip) {
                 this.showPlayerMessage('Clip not found in cache');

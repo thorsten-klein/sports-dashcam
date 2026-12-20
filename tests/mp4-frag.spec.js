@@ -239,4 +239,42 @@ test.describe('Fragmented MP4', () => {
         });
         expect(result).toEqual({ pieces: 2, all: 4, smaller: true, taken: [3, 3], none: null, other: null });
     });
+
+    test('an old MP4 without an index gets it once, when opened', async ({ page }) => {
+        await build(page);
+        const result = await page.evaluate(async () => {
+            const cache = window.sportsDashcamApp.cacheManager;
+            const store = (id, data) => cache.storeClip(id, 'cam1', data, { type: 'mp4' });
+            await store('old', new Blob([window.__file], { type: 'video/mp4' }));
+            await store('broken', new Blob(['xxxxxxxxxxxxxxxxxxxx'], { type: 'video/mp4' }));
+            await store('webm', new Blob(['x'], { type: 'video/webm' }));
+            await store('mjpeg', [new Blob(['x'])]);
+            await store('empty', new Blob([], { type: 'video/mp4' }));
+            await store('plain', new Blob([window.__mp4.box('ftyp', window.__mp4.zeros(8)), window.__mp4.box('mdat', window.__mp4.zeros(8))], { type: 'video/mp4' }));
+            const before = await Mp4Frag.hasIndex((await cache.getClip('old')).data);
+            const opened = await cache.getPlayableClip('old');
+            await new Promise(r => setTimeout(r, 200)); // saved in the background
+            const saved = await cache.getClip('old');
+            const same = async (id) => (await cache.getPlayableClip(id)).data === (await cache.getClip(id)).data
+                || (await cache.getPlayableClip(id)).data.size === (await cache.getClip(id)).data.size;
+            return {
+                before,
+                opened: await Mp4Frag.hasIndex(opened.data),
+                saved: await Mp4Frag.hasIndex(saved.data),
+                pieces: (await Mp4Frag.read(saved.data)).pieces.length,
+                others: await Promise.all(['broken', 'webm', 'mjpeg', 'empty', 'plain'].map(same)),
+                missing: await cache.getPlayableClip('nothing'),
+                // Not saved (e.g. the storage is full): it still plays, with the index
+                full: await (async () => {
+                    await store('old2', new Blob([window.__file], { type: 'video/mp4' }));
+                    cache.putClip = () => Promise.reject(new Error('full'));
+                    const clip = await cache.getPlayableClip('old2');
+                    delete cache.putClip;
+                    await new Promise(r => setTimeout(r, 50));
+                    return [await Mp4Frag.hasIndex(clip.data), await Mp4Frag.hasIndex((await cache.getClip('old2')).data)];
+                })()
+            };
+        });
+        expect(result).toEqual({ before: false, opened: true, saved: true, pieces: 4, others: [true, true, true, true, true], missing: undefined, full: [true, false] });
+    });
 });

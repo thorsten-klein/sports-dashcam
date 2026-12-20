@@ -284,6 +284,23 @@ class CacheManager {
     }
 
     /** Store a whole clip record (used when opening a project). */
+    /**
+     * A clip to play. An MP4 without an index (made before there was one)
+     * gets it, and is saved so, once: then it loads much quicker.
+     */
+    async getPlayableClip(clipId) {
+        const clip = await this.getClip(clipId);
+        const blob = clip?.data;
+        if (!(blob instanceof Blob) || !blob.type.includes('mp4') || await Mp4Frag.hasIndex(blob).catch(() => true)) return clip; // broken: as it is
+        try {
+            clip.data = await Mp4Frag.join([blob], blob.type);
+        } catch (error) {
+            return clip; // not a fragmented MP4: as it is
+        }
+        this.putClip(clip).catch(error => console.warn('The video index was not saved:', error));
+        return clip;
+    }
+
     async putClip(record) {
         await this._putSafely(record);
     }

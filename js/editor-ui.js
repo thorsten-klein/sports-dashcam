@@ -255,7 +255,7 @@ class EditorUI {
     /** Open a tag or full video (the same object the video player gets) in the Editor or the Studio (`tab`). */
     async open(item, { show = true, tab = 'editor' } = {}) {
         this.close();
-        const clip = await this.app.cacheManager.getClip(item.clipId);
+        const clip = await this.app.cacheManager.getPlayableClip(item.clipId);
         if (show) this.app.switchTab(tab);
         if (!clip) {
             this.saveItem(null);
