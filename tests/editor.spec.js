@@ -1741,6 +1741,10 @@ test.describe('Editor: tag markers on a full video', () => {
         await expect(rows).toHaveText([/0:04.*Tag B/, /0:08.*Tag C/]);
         await rows.first().click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(2, 0);
+        // The same in its menu
+        await rows.last().locator('xpath=..').locator('.analysis-list-menu').click();
+        await page.locator('.context-menu-item', { hasText: 'Go to its start' }).click();
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(5, 0);
     });
 
     test('a tag clip has no tag markers', async ({ page }) => {
