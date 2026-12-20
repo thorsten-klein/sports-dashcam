@@ -27,24 +27,24 @@
   <rect x="6" y="6" width="244" height="244" rx="56" fill="url(#bg)"/>
 
   <!-- The court, seen from its side: the halfway line goes away from us -->
-  <path d="M70 120 H186 L230 214 H26 Z" fill="url(#court)"/>
-  <g fill="none" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" opacity="0.9">
-    <path d="M70 120 H186 L230 214 H26 Z"/>
-    <line x1="128" y1="120" x2="128" y2="214"/>
-    <ellipse cx="128" cy="167" rx="22" ry="10"/>
-    <path d="M60.6 140 H82 L60 196 H34.4"/>
-    <path d="M195.4 140 H174 L196 196 H221.6"/>
+  <path d="M60 108 H196 L234 222 H22 Z" fill="url(#court)"/>
+  <g fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round" opacity="0.9">
+    <path d="M60 108 H196 L234 222 H22 Z"/>
+    <line x1="128" y1="108" x2="128" y2="222"/>
+    <ellipse cx="128" cy="165" rx="26" ry="12"/>
+    <path d="M52 132 H78 L56 198 H30"/>
+    <path d="M204 132 H178 L200 198 H226"/>
   </g>
 
   <!-- What the camera sees -->
-  <path d="M147 97 L62 156 L138 188 Z" fill="url(#beam)"/>
+  <path d="M156 79 L62 150 L136 194 Z" fill="url(#beam)"/>
 
   <!-- The ball, with its shadow -->
-  <ellipse cx="100" cy="178" rx="16" ry="4.5" fill="#0b1a4a" opacity="0.6"/>
-  <g transform="translate(100 161) scale(1.2)">
+  <ellipse cx="96" cy="183" rx="19" ry="5" fill="#0b1a4a" opacity="0.6"/>
+  <g transform="translate(96 162) scale(1.45)">
     <circle r="14" fill="url(#ball)"/>
     <path d="M0 -6 l5.7 4.1 -2.2 6.7 h-7 l-2.2 -6.7 Z" fill="#1e293b"/>
-    <g stroke="#1e293b" stroke-width="1.6" stroke-linecap="round">
+    <g stroke="#1e293b" stroke-width="1.5" stroke-linecap="round">
       <line x1="0" y1="-6" x2="0" y2="-13"/>
       <line x1="5.7" y1="-1.9" x2="12.5" y2="-4"/>
       <line x1="3.5" y1="4.8" x2="7.5" y2="10.5"/>
@@ -54,7 +54,7 @@
   </g>
 
   <!-- The camera on the right, tilted down to the ball -->
-  <g transform="translate(212 40) scale(-1 1) rotate(28)">
+  <g transform="translate(214 28) scale(-0.9 0.9) rotate(28)">
     <rect x="0" y="0" width="60" height="40" rx="10" fill="url(#brand)"/>
     <path d="M58 12 L80 1 Q84 -1 84 4 V36 Q84 41 80 39 L58 28 Z" fill="url(#brand)"/>
     <circle cx="16" cy="13" r="5" fill="#ef4444"/>
