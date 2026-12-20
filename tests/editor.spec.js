@@ -1225,6 +1225,21 @@ test.describe('Editor tools and keys', () => {
         expect(result).toEqual({ returnTab: null, returnThen: null });
     });
 
+    test('openFrom a video that is gone: out of fullscreen, its message stays, no way back', async ({ page }) => {
+        const exits = await page.evaluate(async () => {
+            let count = 0;
+            const exit = document.exitFullscreen.bind(document);
+            document.exitFullscreen = () => { count++; return exit(); };
+            await window.sportsDashcamApp.editorUI.openFrom({ clipId: 'gone', filename: 'Gone' }, 'tags', () => {});
+            document.exitFullscreen = exit;
+            return count;
+        });
+        expect(exits).toBe(1); // it was fullscreen, and left it
+        await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+        await expect(page.locator('#editorEmptyText')).toContainText('not found');
+        expect(await page.evaluate(() => [window.sportsDashcamApp.editorUI.returnTab, window.sportsDashcamApp.activeTab])).toEqual([null, 'editor']);
+    });
+
     test('fullscreen button on the picture: only the video; a tap or Space plays and pauses, no drawing', async ({ page }) => {
         // A drawing to keep, and the Line tool: a tap must not draw
         await page.keyboard.press('l');
