@@ -1074,6 +1074,14 @@ test.describe('Camera video fullscreen', () => {
         const state = await player(page);
         expect(state.now - state.position).toBeLessThan(11000);
 
+        // Just after the last frame (pause while live): its frame is shown
+        await page.evaluate((t0) => window.sportsDashcamApp.cameraController.timeshift.seekTo(t0 - 9500), t0);
+        const shown = await player(page);
+        expect(shown.live).toBe(false);
+        // At the frame (it may play on a little), not at the wanted time
+        expect(shown.position).toBeGreaterThanOrEqual(t0 - 10000);
+        expect(shown.position).toBeLessThan(t0 - 9500);
+
         // Playing on past the last frame (10 s ago): live
         await page.evaluate((t0) => window.sportsDashcamApp.cameraController.timeshift.seekTo(t0 - 11000), t0);
         expect((await player(page)).live).toBe(false);
