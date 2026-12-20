@@ -114,6 +114,12 @@ test.describe('Scrubbing an MP4', () => {
             // A broken picture: the video shows
             await player.showPicture({ time: 99, blob: new Blob(['x']) });
             const broken = canvas.hidden;
+            // Hidden while its picture is still made: it is not shown
+            const pictures = await app.cacheManager.getFrames('scrub');
+            const drawing = player.showPicture(pictures[pictures.length - 1]);
+            player.hidePicture();
+            await drawing;
+            const hiddenMeanwhile = canvas.hidden;
             // Opened again: from the store, nothing made
             const again = new ScrubFrames(app.cacheManager, 'scrub', new Blob(['x'], { type: 'video/mp4' }));
             await again.ready;
@@ -121,7 +127,7 @@ test.describe('Scrubbing an MP4', () => {
             const none = new ScrubFrames(app.cacheManager, 'none', new Blob(['x'], { type: 'video/mp4' }));
             await none.ready;
             await app.cacheManager.deleteClip('scrub');
-            return { made, stored, during, after, jumped, played, broken, reloaded, left: (await app.cacheManager.getFrames('scrub')).length,
+            return { made, stored, during, after, jumped, played, broken, hiddenMeanwhile, reloaded, left: (await app.cacheManager.getFrames('scrub')).length,
                 plan: ScrubFrames.plan(null, 4),
                 shortPlan: ScrubFrames.plan([0, 2, 4, 6, 8, 10], 12),
                 longPlan: ScrubFrames.plan(Array.from({ length: 120 }, (_, i) => i * 2), 240).length,
@@ -132,6 +138,7 @@ test.describe('Scrubbing an MP4', () => {
         expect(result.during.shown).toBe(true);
         expect(result.during.time).toBeCloseTo(2.2, 5);
         expect(result.during.video).toBeLessThan(0.1); // no seek while moving
+        expect(result.hiddenMeanwhile).toBe(true);
         expect(result.after.hidden).toBe(true);
         expect(result.after.video).toBeCloseTo(2.3, 1);
         expect(result.jumped).toBe(true);
