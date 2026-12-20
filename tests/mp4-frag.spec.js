@@ -220,4 +220,23 @@ test.describe('Fragmented MP4', () => {
         });
         expect(result).toEqual({ start: 100, joined: true, pieces: 4 });
     });
+
+    test('head: only the first seconds, for a quick thumbnail', async ({ page }) => {
+        await build(page);
+        const result = await page.evaluate(async () => {
+            const blob = new Blob([window.__file], { type: 'video/mp4' });
+            const head = await Mp4Frag.head(blob, 0.07); // the 2nd piece reaches 0.07 s
+            const read = await Mp4Frag.read(head);
+            // A thumbnail takes only the start (here it cannot be shown: no picture in it)
+            const taken = [];
+            const real = Mp4Frag.head.bind(Mp4Frag);
+            Mp4Frag.head = (b, s) => { taken.push(s); return real(b, s); };
+            const none = await Utils.thumbnailFromVideoBlob(blob);
+            // Not a fragmented MP4: the whole file, as it is
+            const other = await Utils.thumbnailFromVideoBlob(new Blob(['x'], { type: 'video/mp4' }));
+            Mp4Frag.head = real;
+            return { pieces: read.pieces.length, all: (await Mp4Frag.read(blob)).pieces.length, smaller: head.size < blob.size, taken, none, other };
+        });
+        expect(result).toEqual({ pieces: 2, all: 4, smaller: true, taken: [3, 3], none: null, other: null });
+    });
 });

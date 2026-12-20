@@ -157,8 +157,9 @@ const Mp4Frag = {
      * The fragments of a fragmented MP4, read a little at a time:
      * { header, tracks, pieces: [{ start, end, key, moof, fragment, mdat }] }.
      * moof: its bytes (small). mdat: a slice of the blob (not read).
+     * `untilMs`: stop once the pieces reach it.
      */
-    async read(blob, onProgress) {
+    async read(blob, onProgress, untilMs = Infinity) {
         const reader = new BlobReader(blob);
         const size = blob.size;
         // The box at `pos`, from its first bytes; positions in the blob
@@ -189,6 +190,7 @@ const Mp4Frag = {
             file.pieces.push({ ...this.timing(fragment), moof, fragment, mdat: blob.slice(mdat.start, mdat.end) });
             pos = mdat.end;
             onProgress?.(pos);
+            if (file.pieces[file.pieces.length - 1].end >= untilMs) break;
         }
         if (!file.header) throw new Error('Not a fragmented MP4 file');
         return file;
@@ -303,6 +305,15 @@ const Mp4Frag = {
             start,
             duration: Math.max(...picked.map(p => p.end)) / 1000 - start
         };
+    },
+
+    /**
+     * Only the first `seconds` of a fragmented MP4, as a small file. For a
+     * thumbnail: a long file without an index loads slowly (15 s on tablets).
+     */
+    async head(blob, seconds) {
+        const file = await this.read(blob, null, seconds * 1000);
+        return new Blob(this.joinFiles([file]), { type: blob.type });
     },
 
     concat(parts) {
