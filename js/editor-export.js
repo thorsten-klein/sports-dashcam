@@ -58,6 +58,11 @@ class EditorExport {
                 // Sound of the video (while it stands still it is silent), and the voices
                 audio = new AudioContext();
                 const destination = audio.createMediaStreamDestination();
+                // Silence from the start: without any sound the recorder drops most of the picture
+                const silence = audio.createConstantSource();
+                silence.offset.value = 0;
+                silence.connect(destination);
+                silence.start();
                 if (media === video) audio.createMediaElementSource(video).connect(destination);
                 voices = new VoicePlayback((element) => audio.createMediaElementSource(element).connect(destination));
                 voices.setItems(voiceItems);

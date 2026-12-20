@@ -631,7 +631,7 @@ class EditorUI {
 
     /** The drawings where the video stops, in time order, with their durations (s). */
     timelineFreezes() {
-        return EditorUI.mergeFreezes([...(this.drawingsOn ? this.board.effectiveFreezes() : []), ...(this.voices?.freezes() || [])]);
+        return EditorUI.mergeFreezes([...(this.drawingsOn ? this.board.effectiveFreezes() : []), ...this.voices.freezes()]);
     }
 
     /** Freezes by time. Two at the same moment (a drawing and a voice): one, as long as the longer. */
