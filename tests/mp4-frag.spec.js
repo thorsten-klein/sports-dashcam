@@ -240,11 +240,10 @@ test.describe('Fragmented MP4', () => {
         expect(result).toEqual({ pieces: 2, all: 4, smaller: true, taken: [3, 3], none: null, other: null });
     });
 
-    test('an old MP4 without an index: indexed to play, saved so later, while nothing plays', async ({ page }) => {
+    test('an old MP4 without an index: indexed to play, not saved', async ({ page }) => {
         await build(page);
         const result = await page.evaluate(async () => {
-            const app = window.sportsDashcamApp;
-            const cache = app.cacheManager;
+            const cache = window.sportsDashcamApp.cacheManager;
             const store = (id, data) => cache.storeClip(id, 'cam1', data, { type: 'mp4' });
             await store('old', new Blob([window.__file], { type: 'video/mp4' }));
             await store('broken', new Blob(['xxxxxxxxxxxxxxxxxxxx'], { type: 'video/mp4' }));
@@ -252,35 +251,19 @@ test.describe('Fragmented MP4', () => {
             await store('mjpeg', [new Blob(['x'])]);
             await store('empty', new Blob([], { type: 'video/mp4' }));
             await store('plain', new Blob([window.__mp4.box('ftyp', window.__mp4.zeros(8)), window.__mp4.box('mdat', window.__mp4.zeros(8))], { type: 'video/mp4' }));
-            const has = async (id) => Mp4Frag.hasIndex((await cache.getClip(id)).data);
-
-            // Opened: with the index, but not saved (the saving would slow the playing)
-            const opened = await Mp4Frag.hasIndex((await cache.getPlayableClip('old')).data);
-            const notYet = await has('old');
+            const opened = (await cache.getPlayableClip('old')).data;
             // The others: as they are
             const same = async (id) => (await cache.getPlayableClip(id)).data.size === (await cache.getClip(id)).data.size;
-            const others = await Promise.all(['broken', 'webm', 'mjpeg', 'empty', 'plain'].map(same));
-
-            // Later, while nothing plays: saved with it, once
-            const videos = [{ id: 'old' }, { id: 'v2', sessionId: 'webm' }, { id: 'rec', isRecording: true }, { id: 'lost', type: 'lost' }, { id: 'gone' }];
-            app.fullVideoManager.getAllFullVideos = () => videos;
-            app.playerControls = {}; // a video plays: it waits
-            await app.tagUI.indexOldVideos();
-            const waited = !(await has('old'));
-            app.playerControls = null;
-            const twice = Promise.all([app.tagUI.indexOldVideos(), app.tagUI.indexOldVideos()]);
-            await twice;
-            const saved = await has('old');
-            const again = await cache.indexClip('old');
-            // Not saved (e.g. the storage is full): a warning, the next one goes on
-            await store('old2', new Blob([window.__file], { type: 'video/mp4' }));
-            videos.push({ id: 'old2' });
-            cache.putClip = () => Promise.reject(new Error('full'));
-            await app.tagUI.indexOldVideos();
-            delete cache.putClip;
-            return { opened, notYet, others, waited, saved, again, full: await has('old2'), pieces: (await Mp4Frag.read((await cache.getClip('old')).data)).pieces.length };
+            return {
+                opened: await Mp4Frag.hasIndex(opened),
+                pieces: (await Mp4Frag.read(opened)).pieces.length,
+                saved: await Mp4Frag.hasIndex((await cache.getClip('old')).data),
+                again: await Mp4Frag.hasIndex((await cache.getPlayableClip('old')).data),
+                others: await Promise.all(['broken', 'webm', 'mjpeg', 'empty', 'plain'].map(same)),
+                missing: await cache.getPlayableClip('nothing')
+            };
         });
-        expect(result).toEqual({ opened: true, notYet: false, others: [true, true, true, true, true], waited: true, saved: true, again: false, full: false, pieces: 4 });
+        expect(result).toEqual({ opened: true, pieces: 4, saved: false, again: true, others: [true, true, true, true, true], missing: undefined });
     });
 
     test('the video player shows how far an old MP4 is prepared', async ({ page }) => {

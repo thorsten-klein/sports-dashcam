@@ -957,7 +957,6 @@ class SportsDashcamApp {
         this.playerContent.innerHTML = '';
         this.playerItem = null;
         document.body.appendChild(document.getElementById('toast'));
-        this.tagUI.indexOldVideos(); // nothing plays now
         if (document.fullscreenElement === layer) await document.exitFullscreen().catch(() => {});
         // The browser left all fullscreen at once (Back on Android): the app goes back in
         if (backToAppFullscreen && this.playerInAppFullscreen && !document.fullscreenElement) {

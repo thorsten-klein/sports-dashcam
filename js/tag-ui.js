@@ -59,39 +59,6 @@ class TagUI {
             await this.generateMissingThumbnail(item, tag ? 'tag' : 'fullvideo');
         }
         this.filling = false;
-        await this.indexOldVideos();
-    }
-
-    /** Busy: then the old videos wait for their index (it reads and writes the whole video). */
-    busy() {
-        const { app } = this;
-        return document.hidden || Boolean(app.playerControls) || Boolean(app.editorUI?.player)
-            || [...app.videoRecorders.values()].some(r => r.isRecording);
-    }
-
-    /**
-     * Old MP4 full videos (made before the index): saved with it, one at
-     * a time, while nothing records or plays. Then they open fast.
-     */
-    async indexOldVideos() {
-        if (this.indexing) return;
-        this.indexing = true;
-        this.indexDone = this.indexDone || new Set();
-        try {
-            for (const video of this.app.fullVideoManager.getAllFullVideos()) {
-                if (this.busy()) break;
-                const id = video.sessionId || video.id;
-                if (video.isRecording || video.type === 'lost' || this.indexDone.has(id)) continue;
-                this.indexDone.add(id);
-                try {
-                    if (await this.cacheManager.indexClip(id)) console.log(`Saved with the index: ${id}`);
-                } catch (error) {
-                    console.warn('The video index was not saved:', error);
-                }
-            }
-        } finally {
-            this.indexing = false;
-        }
     }
 
     async generateMissingThumbnail(item, itemType) {

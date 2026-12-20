@@ -286,23 +286,14 @@ class CacheManager {
     /** Store a whole clip record (used when opening a project). */
     /**
      * A clip to play. An MP4 without an index (made before there was one)
-     * gets it here, only in memory: then it loads much quicker.
-     * Saving it so is for later (indexClip), when nothing plays.
+     * gets it here, only in memory: then it loads much quicker. It is not
+     * saved so: writing a whole video makes all reads of the storage wait.
      * `onProgress(share)`: how far the index is (0 to 1).
      */
     async getPlayableClip(clipId, onProgress) {
         const clip = await this.getClip(clipId);
         clip && (clip.data = await CacheManager.indexed(clip.data, onProgress));
         return clip;
-    }
-
-    /** Save an old MP4 clip with the index (see getPlayableClip). True if it was done. */
-    async indexClip(clipId) {
-        const clip = await this.getClip(clipId);
-        const data = await CacheManager.indexed(clip?.data);
-        if (data === clip?.data) return false;
-        await this.putClip({ ...clip, data });
-        return true;
     }
 
     /** The video with the index, or as it is (already there, not an MP4, broken). */

@@ -11,7 +11,7 @@
  */
 const Mp4Frag = {
     NON_SYNC: 0x10000, // sample flag: not a key frame
-    READ_WINDOW: 64 * 1024, // bytes: enough for a fragment's moof. Its mdat is skipped, not read.
+    READ_WINDOW: 16 * 1024, // bytes: enough for a fragment's moof. Its mdat is skipped, not read.
 
     /** The box at `pos`: { type, start, dataStart, end }, or null if not all there yet. */
     box(bytes, pos, end) {
