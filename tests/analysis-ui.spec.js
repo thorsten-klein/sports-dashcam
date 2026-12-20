@@ -116,7 +116,7 @@ test.describe('Studio', () => {
                 const controls = box('.editor-controls');
                 const buttons = box('.editor-transport');
                 const play = box('#editorPlay');
-                const drawings = box('#editorDrawings');
+                const overlays = box('#editorOverlays');
                 const more = box('#analysisRateMore');
                 const center = stage.left + stage.width / 2;
                 return {
@@ -127,9 +127,9 @@ test.describe('Studio', () => {
                     timeLeft: box('#editorTime').right <= buttons.left + 1,
                     off: Math.abs((buttons.left + buttons.right) / 2 - center),
                     playOff: Math.abs((play.left + play.right) / 2 - center),
-                    // Jump to, drawings, then "…", at the right end
+                    // Jump to, overlays, then "…", at the right end
                     moreRight: controls.right - more.right,
-                    inOrder: box('#editorJumpTo').right <= drawings.left && drawings.right <= more.left,
+                    inOrder: box('#editorJumpTo').right <= overlays.left && overlays.right <= more.left,
                     sameRow: Math.abs((more.top + more.bottom) - (buttons.top + buttons.bottom)) < 4,
                     sizes: [...document.querySelectorAll('.editor-transport [data-jump], #editorBack, #editorForward')]
                         .map(b => `${b.offsetWidth}x${b.offsetHeight}`),
@@ -153,9 +153,9 @@ test.describe('Studio', () => {
                 expect(l.inOrder).toBe(true);
                 expect(l.sameRow).toBe(true);
             } else {
-                inMenu.unshift('Jump to…', 'Drawings: On');
+                inMenu.unshift('Jump to…', 'Overlays: On');
             }
-            for (const id of ['#editorJumpTo', '#editorDrawings']) await expect(page.locator(id)).toBeVisible({ visible: name === 'wide' });
+            for (const id of ['#editorJumpTo', '#editorOverlays']) await expect(page.locator(id)).toBeVisible({ visible: name === 'wide' });
             for (const id of ['#editorLoop', '#editorSettingsBtn']) await expect(page.locator(id)).toBeHidden();
             await page.locator('#analysisRateMore').click();
             await expect(page.locator('.context-menu-item')).toContainText(inMenu);
@@ -802,7 +802,7 @@ test.describe('Studio', () => {
         await page.keyboard.press('j');
         const tab = (name) => page.locator(`#analysisJumpTabs [data-tab="${name}"]`);
         const drawings = page.locator('#editorJumpDrawings');
-        await expect(page.locator('#analysisJumpTabs button')).toHaveText(['All', 'Events', 'Phases', 'Drawings']);
+        await expect(page.locator('#analysisJumpTabs button')).toHaveText(['All', 'Events', 'Phases', 'Overlays']);
         // All is open at first
         await expect(tab('all')).toHaveAttribute('aria-selected', 'true');
         await expect(page.locator('#analysisJump')).toContainText('No events or phases yet.');
@@ -932,7 +932,7 @@ test.describe('Studio', () => {
         const chip = (type) => page.locator(`#analysisJumpFilters [data-type="${type}"]`);
         const lines = page.locator('#analysisJumpFilters .analysis-jump-line-name');
         const rows = page.locator('#analysisJump .analysis-result');
-        await expect(page.locator('#analysisJumpTabs button')).toHaveText(['All', 'Events', 'Shots', 'Phases', 'Halves', 'Drawings']);
+        await expect(page.locator('#analysisJumpTabs button')).toHaveText(['All', 'Events', 'Shots', 'Phases', 'Halves', 'Overlays']);
         // All: one line for all phase bars, one for all event bars
         await expect(lines).toHaveText(['Teams:', 'Phases:', 'Events:', 'Players:']);
         await expect(page.locator('#analysisJumpFilters [data-kind="phase"] [data-type="first"]')).toBeVisible();
@@ -1301,9 +1301,11 @@ test.describe('Studio', () => {
         await openStudio(page, 'fv_m');
         const button = page.locator('#analysisLanesToggle');
         const bars = page.locator('#analysisLanesScroll');
+        const zoom = page.locator('.analysis-tool-group.analysis-zoom');
         const height = async () => (await page.locator('#analysisLanes').boundingBox()).height;
         await expect(button).toHaveText(/Hide bars/);
         await expect(bars).toBeVisible();
+        await expect(zoom).toBeVisible();
         expect((await button.boundingBox()).y).toBeLessThan((await bars.boundingBox()).y);
         const open = await height();
 
@@ -1311,9 +1313,10 @@ test.describe('Studio', () => {
         await expect(button).toHaveText(/Show bars/);
         await expect(button).toHaveAttribute('aria-expanded', 'false');
         await expect(bars).toBeHidden();
+        await expect(zoom).toBeHidden();
         expect(await height()).toBeLessThan(open - 20); // the room is free
-        // Zoom still works while they are hidden
-        await page.locator('#analysisZoomIn').click();
+        // Zoom hotkey still works while bars are hidden
+        await page.keyboard.press('z');
         await expect(page.locator('#analysisZoomValue')).toHaveText('2×');
 
         await page.reload();
@@ -1322,8 +1325,10 @@ test.describe('Studio', () => {
         await openStudio(page, 'fv_m');
         await expect(button).toHaveText(/Show bars/);
         await expect(bars).toBeHidden();
+        await expect(zoom).toBeHidden();
         await button.click();
         await expect(bars).toBeVisible();
+        await expect(zoom).toBeVisible();
         await expect(button).toHaveAttribute('aria-expanded', 'true');
     });
 
@@ -2509,7 +2514,7 @@ test.describe('Studio', () => {
         });
         const info = page.locator('#analysisSelected');
         const seconds = page.locator('#analysisDrawingSeconds');
-        await expect(page.locator('#analysisLanes .analysis-lane').first()).toHaveClass(/analysis-drawings/);
+        await expect(page.locator('#analysisLanes .analysis-lane-label')).toHaveText(['Phases', 'Events', 'Drawings', 'Voice']);
         const marker = page.locator('#analysisLanes .analysis-drawings .analysis-drawing');
         await expect(page.locator('#editorMarkers .editor-marker')).toHaveCount(0);
         const drawings = () => page.evaluate(() => window.sportsDashcamApp.editorUI.board.drawings.map(f => [f.time, f.duration, Boolean(f.off)]));
@@ -2524,12 +2529,16 @@ test.describe('Studio', () => {
         await page.keyboard.press('Escape');
         await expect(page.locator('#analysisInfoEmpty')).toBeVisible();
         await marker.dispatchEvent('click');
-        // The default time: "Default", not its seconds
+        // The default time: "Default", not its seconds; unit "s" inside the field when a value is set
+        await expect(info.locator('label[for="analysisDrawingSeconds"]')).toHaveText('Duration');
         await expect(seconds).toHaveValue('');
         await expect(seconds).toHaveAttribute('placeholder', 'Default');
+        await expect(info.locator('.analysis-unit-suffix')).toBeHidden();
         // The duration: buttons, or type it. 0.2 to 60 s. Empty: the default again
         await info.locator('[data-step="0.2"]').click();
         await expect(seconds).toHaveValue('2.2');
+        await expect(info.locator('.analysis-unit-suffix')).toBeVisible();
+        await expect(info.locator('.analysis-unit-suffix')).toHaveText('s');
         await info.locator('[data-step="-0.2"]').click();
         await expect(seconds).toHaveValue('');
         await seconds.fill('99');
@@ -2591,7 +2600,8 @@ test.describe('Studio', () => {
         const chip = (type) => panel.locator(`.analysis-jump-chip[data-type="${type}"]`);
         await expect(tab('all')).toHaveClass(/active/);
         await expect(rows).toHaveCount(3);
-        await expect(box).toContainText('No drawings yet.');
+        await expect(box.locator('.analysis-setup-title')).toHaveText(['Overlays']);
+        await expect(box).toContainText('No overlays yet.');
         const count = page.locator('#analysisListCount');
         await expect(count).toHaveText('3 items');
         // Drawings: a new one comes at once; a click goes there
@@ -2621,7 +2631,8 @@ test.describe('Studio', () => {
         await expect(box).toHaveText('None of these yet.');
         await expect(count).toHaveText('0 items');
         await tab('drawing').click();
-        await expect(box).toHaveText('None for these filters.');
+        await expect(box.locator('.analysis-setup-title')).toHaveText(['Drawings', 'Voice']);
+        await expect(box).toContainText('None for these filters.');
         await page.locator('#editorJumpTo').click();
         await expect(page.locator('#analysisJumpTabs [data-tab="drawing"]')).toHaveClass(/active/);
         await expect(page.locator('#analysisJumpFilters [data-type="offense"]')).toHaveClass(/active/);
@@ -2793,7 +2804,7 @@ test.describe('Studio', () => {
             await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         };
         await open();
-        await expect(page.locator('#analysisAdjustHint')).toHaveText('The scene moves along with the time of the event.');
+        await expect(page.locator('#analysisAdjustHint')).toHaveText('Drag Begin, Time or End independently.');
         await expect(page.locator('.analysis-adjust-rows .analysis-adjust-name')).toHaveText(['Begin', 'Time', 'End']);
         await expect(page.locator('#analysisAdjustEventRow')).toBeHidden();
         await page.locator('#analysisAdjustBegin').fill('18');
@@ -2803,26 +2814,29 @@ test.describe('Studio', () => {
         // Kept after a reload
         const saved = await page.evaluate(() => Analysis.load('fv_m').events.find(e => e.typeId === 'goal'));
         expect([saved.pre, saved.post]).toEqual([2, 1]);
-        // The begin does not go past the mark
+        // Begin cannot go past Time, End cannot go before Time, Time stays between Begin and End
         await open();
         await page.locator('#analysisAdjustBegin').fill('23');
         const value = (side) => page.locator(`#analysisAdjustDialog [data-side="${side}"] output`);
         const reset = (side) => page.locator(`#analysisAdjustDialog [data-side="${side}"] [data-reset]`);
         await expect(value('begin')).toHaveText('0:20.00');
-        await page.locator('#analysisAdjustEnd').fill('22');
-        // Reset: as far from the mark as before
+        await page.locator('#analysisAdjustEnd').fill('19');
+        await expect(value('end')).toHaveText('0:20.00');
+        // Reset restores each side independently
         await reset('begin').click();
         await reset('end').click();
         await expect(value('begin')).toHaveText('0:18.00');
         await expect(value('end')).toHaveText('0:21.00');
-        // Its time: the scene moves along; one undo
+        // Moving Time only changes Time (clamped to [Begin, End]); Begin and End do not move
         await page.locator('#analysisAdjustMark').fill('24');
-        await expect(value('begin')).toHaveText('0:22.00');
+        await expect(value('mark')).toHaveText('0:21.00');
+        await expect(value('begin')).toHaveText('0:18.00');
+        await expect(value('end')).toHaveText('0:21.00');
         await reset('mark').click();
         await expect(value('mark')).toHaveText('0:20.00');
-        await page.locator('#analysisAdjustMark').fill('24');
+        await page.locator('#analysisAdjustMark').fill('19');
         await page.locator('#analysisAdjustSave').click();
-        expect((await scenes(page))[2]).toEqual([22, 24, 25]);
+        expect((await scenes(page))[2]).toEqual([18, 19, 21]);
         await page.keyboard.press('Control+z');
         expect((await scenes(page))[2]).toEqual([18, 20, 21]);
     });
@@ -3305,7 +3319,7 @@ test.describe('Studio', () => {
         await expect(tree.locator('.analysis-value option')).toHaveText(['Kick-in', 'Free-kick', 'Corner-kick', 'Throw-in', 'Kick-off', 'Penalty', 'Foul', 'Goal', 'Highlight']);
         // A phase asked for: the phases are listed
         await field.selectOption('phase');
-        await expect(tree.locator('.analysis-value option')).toHaveText(['Offense', 'Defense', 'Transition Offense', 'Transition Defense']);
+        await expect(tree.locator('.analysis-value option')).toHaveText(['Offense', 'Defense', 'Transition Offense', 'Transition Defense', 'Paused']);
         await tree.locator('.analysis-value').selectOption('defense');
         // Also Offense of Team A: for Team B that is Defense (the opposite phase)
         await expect(page.locator('#analysisResultsSummary')).toHaveText('2 events match · 1 scene · 0:38.00 in all');

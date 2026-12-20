@@ -478,6 +478,19 @@ test.describe('Full video player: tag markers', () => {
         await expect(markers).toHaveCount(1);
         await expect(markers).toHaveText('C');
         await expect(markers).toHaveAttribute('style', /left: 40%/);
+
+        // Long press on a top tag button: pick event, team and player first
+        await page.evaluate(() => window.sportsDashcamApp.playerControls.player.seek(7));
+        await page.locator('#playerTagButtons button', { hasText: 'B' }).dispatchEvent('contextmenu');
+        await expect(page.locator('#tagDetailsDialog')).toHaveClass(/active/);
+        await page.locator('#tagDetailsBody [data-type="goal"]').click();
+        await page.locator('#tagDetailsBody [data-team="team-b"]').click();
+        await page.locator('#tagDetailsBody [data-player="team-b:7"]').click();
+        await page.locator('#tagDetailsOk').click();
+        await expect(markers).toHaveCount(2);
+        const tagged = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'B'));
+        expect(tagged.details).toEqual({ typeId: 'goal', teamId: 'team-b', players: ['team-b:7'] });
+        await expect(markers.filter({ hasText: 'B' })).toHaveAttribute('style', /left: 70%/);
     });
 
     test('MP4 full video: a marker on the bar; a tap jumps to the tag start', async ({ page }) => {
@@ -514,5 +527,38 @@ test.describe('Full video player: tag markers', () => {
         await player.evaluate(v => v.pause());
         await page.locator(`#playerTagMarkers [data-tag-id="${id}"]`).click();
         await expect.poll(() => player.evaluate(v => v.currentTime)).toBeCloseTo(3, 0);
+    });
+
+    test('short MP4 full video: Tag B label stays directly above its circle when metadata duration differs from video duration', async ({ page }) => {
+        await page.goto('/');
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
+            // Wall-clock metadata duration (10 s) differs from actual video duration (~6 s)
+            const start = Date.now() - 60000;
+            await app.cacheManager.storeClip('fullvideo_cam1_short', 'cam1', file,
+                { type: 'full-video', duration: 10, mimeType: 'video/mp4', startTime: start, endTime: start + 10000 });
+            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'b', clipId: 'cb', label: 'B', preTagDuration: 1 });
+            tag.tagTimestamp = start + 2000;
+            const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
+                { sessionId: 'fullvideo_cam1_short', type: 'full-video', duration: 10, mimeType: 'video/mp4' }, start);
+            await app.fullVideoUI.openFullVideoPlayer(video);
+        });
+        const player = page.locator('#videoPlayer');
+        await player.evaluate(v => new Promise(resolve => {
+            if (v.readyState >= 1) resolve(); else v.addEventListener('loadedmetadata', resolve, { once: true });
+        }));
+        await player.evaluate(v => v.pause());
+        const marker = page.locator('#playerTagMarkers .player-tag-marker', { hasText: 'B' });
+        await marker.click();
+        const label = page.locator('#videoPlayerFullscreen .fsc-tag-moment-label');
+        await expect(label).toBeVisible();
+        await expect(label).toContainText('Tag B:');
+        const [mBox, lBox] = [await marker.boundingBox(), await label.boundingBox()];
+        const circleCenter = mBox.x + mBox.width / 2;
+        const labelAnchor = (await label.evaluate(el => el.classList.contains('flip'))) ? lBox.x + lBox.width : lBox.x;
+        expect(Math.abs(circleCenter - labelAnchor)).toBeLessThan(2);
     });
 });

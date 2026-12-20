@@ -467,7 +467,9 @@ class SettingsController {
         const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
         try {
             const stats = await this.app.cacheManager.storageStats();
-            set('storageRecordings', `${size(stats.recordings.bytes)} · ${count(stats.recordings.count, 'piece', 'pieces')}`);
+            const cacheBytes = stats.recordings.bytes + stats.frames.bytes + stats.indices.bytes;
+            const cacheCount = stats.recordings.count + stats.frames.count + stats.indices.count;
+            set('storageRecordings', `${size(cacheBytes)} · ${count(cacheCount, 'item', 'items')}`);
             set('storageClips', `${size(stats.clips.bytes)} · ${count(stats.clips.count, 'video', 'videos')}`);
             set('storageThumbnails', `${size(stats.thumbnails.bytes)} · ${stats.thumbnails.count}`);
         } catch (error) {
@@ -491,9 +493,9 @@ class SettingsController {
             this.app.showToast('Stop recording first');
             return;
         }
-        if (!(await Modal.confirm('Clear the recording cache? Saved videos stay. Rewinding and new tags can only use what is recorded from now on.', { ok: 'Clear cache', danger: true }))) return;
-        await this.app.cacheManager.clearRecordings();
-        this.app.showToast('Recording cache cleared');
+        if (!(await Modal.confirm('Clear the cache (recording buffer, scrub previews and video indices)? Saved videos stay.', { ok: 'Clear cache', danger: true }))) return;
+        await this.app.cacheManager.clearCache();
+        this.app.showToast('Cache cleared');
         await this.renderStorage();
     }
 

@@ -491,7 +491,7 @@ test.describe('Editor: jump while playing', () => {
 
     test('drawings off: it plays through; kept after a reload', async ({ page }) => {
         const ui = 'window.sportsDashcamApp.editorUI';
-        const button = page.locator('#editorDrawings');
+        const button = page.locator('#editorOverlays');
         const marker = page.locator('#editorMarkers .editor-marker');
         const picture = () => page.evaluate(() => {
             const c = document.getElementById('editorCanvas');
@@ -504,11 +504,12 @@ test.describe('Editor: jump while playing', () => {
         // Left of the loop button, on at first
         expect(await button.evaluate(b => b.nextElementSibling.id)).toBe('editorLoop');
         await expect(button).toHaveAttribute('aria-pressed', 'true');
+        await expect(button).toHaveAttribute('title', 'Disable Overlays (Drawings, Voice)');
         const total = await page.evaluate(`${ui}.totalTime()`);
         expect(total).toBeGreaterThan(8);
         await button.click();
         await expect(button).not.toHaveClass(/active/);
-        await expect(button).toHaveAttribute('title', /^Drawings off/);
+        await expect(button).toHaveAttribute('title', 'Enable Overlays (Drawings, Voice)');
         // Its time does not count. It is kept: a faint mark, and in the export
         expect(await page.evaluate(`${ui}.totalTime()`)).toBe(8);
         await expect(page.locator('#editorTime')).toContainText('0:08.00');
@@ -538,7 +539,7 @@ test.describe('Editor: jump while playing', () => {
         await page.waitForFunction(() => window.sportsDashcamApp);
         await page.evaluate(() => window.sportsDashcamApp.ready);
         await expect(button).toHaveAttribute('aria-pressed', 'false');
-        await page.evaluate(`${ui}.close(); ${ui}.setDrawingsOn(true)`);
+        await page.evaluate(`${ui}.close(); ${ui}.setOverlaysOn(true)`);
         await expect(button).toHaveAttribute('aria-pressed', 'true');
     });
 

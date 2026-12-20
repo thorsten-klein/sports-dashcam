@@ -138,9 +138,7 @@ class BaseRecorder {
         }
     }
 
-    async createClipFromCache(tagTimestamp, clipId) {
-        const startTime = tagTimestamp - (this.settings.preTagDuration || 10) * 1000;
-        const endTime = tagTimestamp + (this.settings.postTagDuration || 2) * 1000;
+    async createClipFromCache(tagTimestamp, clipId, startTime = tagTimestamp - (this.settings.preTagDuration || 10) * 1000, endTime = tagTimestamp + (this.settings.postTagDuration || 2) * 1000) {
         try {
             await this.stopped;
             await this.flush();
@@ -565,7 +563,7 @@ class VideoRecorder extends BaseRecorder {
         await this.cacheManager.storeClip(clipId, this.cameraId, combinedBlob, {
             startTime, endTime, duration, mimeType: combinedBlob.type, thumbnail
         });
-        return { success: true, clipId, mimeType: combinedBlob.type, duration, thumbnail };
+        return { success: true, clipId, mimeType: combinedBlob.type, duration, frameCount: 0, thumbnail };
     }
 }
 

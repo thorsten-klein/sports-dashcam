@@ -67,24 +67,124 @@ test.describe('Voice overlays', () => {
         expect(await total(page)).toBeCloseTo(10 + length, 2);
         await expect(lane.locator('.analysis-voice')).toHaveClass(/freeze/);
 
-        // Freeze off in its menu: the video plays on under it
+        // Clicking a voice overlay on the bar jumps there, selects it, and does not open a context menu
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(6));
         await lane.locator('.analysis-voice').click();
-        await page.locator('.context-menu-item', { hasText: 'Freeze' }).click();
-        expect(await voices(page)).toEqual([[2, false, true, true]]);
+        await expect(page.locator('.context-menu')).not.toBeVisible();
+        await expect(lane.locator('.analysis-voice')).toHaveClass(/selected/);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(2, 0);
+
+        // Info panel for the selected voice: freeze toggle, disable/enable, move here, adjust, delete
+        await page.locator('#analysisOpeners [data-panel-tab="info"]').click();
+        await expect(page.locator('#analysisSelectedTitle')).toHaveText('Selected (Voice)');
+        const info = page.locator('#analysisSelected');
+        await expect(info).toContainText('Voice 1');
+        const freezeSwitch = info.locator('#analysisVoiceFreeze');
+        await expect(freezeSwitch).toBeChecked();
+        await freezeSwitch.uncheck();
+        await expect.poll(() => voices(page)).toEqual([[2, false, true, true]]);
         expect(await total(page)).toBeCloseTo(10, 2);
         await expect(lane.locator('.analysis-voice')).not.toHaveClass(/freeze/);
+        await freezeSwitch.check();
+        await expect.poll(() => voices(page)).toEqual([[2, true, true, true]]);
+        expect(await total(page)).toBeCloseTo(10 + length, 2);
+
+        // Disable & Enable in Info: disabled skips freeze and disables freeze switch
+        await info.locator('.analysis-drawing-off').click();
+        await expect(lane.locator('.analysis-voice')).toHaveClass(/off/);
+        await expect(info.locator('.analysis-drawing-off')).toContainText('Enable');
+        await expect(freezeSwitch).toBeDisabled();
+        expect(await total(page)).toBeCloseTo(10, 2);
+        await info.locator('.analysis-drawing-off').click();
+        await expect(lane.locator('.analysis-voice')).not.toHaveClass(/off/);
+        await expect(info.locator('.analysis-drawing-off')).toContainText('Disable');
+        expect(await total(page)).toBeCloseTo(10 + length, 2);
+
+        // Global Overlays toggle disables voice overlays too (freeze & dimmed mark), then re-enables them
+        const overlaysBtn = page.locator('#editorOverlays');
+        await expect(overlaysBtn).toHaveAttribute('title', 'Disable Overlays (Drawings, Voice)');
+        await overlaysBtn.click();
+        await expect(lane.locator('.analysis-voice')).toHaveClass(/off/);
+        expect(await total(page)).toBeCloseTo(10, 2);
+        await overlaysBtn.click();
+        await expect(lane.locator('.analysis-voice')).not.toHaveClass(/off/);
+        expect(await total(page)).toBeCloseTo(10 + length, 2);
+
+        // Move here and Adjust dialog for voice timing
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(5));
+        await info.locator('.analysis-move').click();
+        await expect.poll(() => voices(page)).toEqual([[5, true, true, true]]);
+        await info.locator('.analysis-adjust-btn').click();
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Voice 1');
+        await page.locator('#analysisAdjustSave').click(); // unchanged save
+        await info.locator('.analysis-adjust-btn').click();
+        await page.locator('#analysisAdjustDialog [data-side="mark"] [data-step="-1"]').click();
+        await page.locator('#analysisAdjustSave').click();
+        await expect.poll(() => voices(page)).toEqual([[4, true, true, true]]);
+
+        // Jump to dialog: Overlays section under All, and Drawings + Voice sections under Overlays tab
+        await page.locator('#editorJumpTo').click();
+        await expect(page.locator('#analysisJump .analysis-setup-title')).toHaveText(['Overlays']);
+        await expect(page.locator('#editorJumpVoices .analysis-voice-item')).toHaveCount(1);
+        await page.locator('#analysisJumpTabs [data-tab="drawing"]').click();
+        await expect(page.locator('#analysisJump .analysis-setup-title')).toHaveText(['Drawings']);
+        await expect(page.locator('#editorJumpVoices .analysis-setup-title')).toHaveText(['Voice']);
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(8));
+        await page.locator('#editorJumpVoices .analysis-voice-item').click();
+        await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
+        await expect(lane.locator('.analysis-voice')).toHaveClass(/selected/);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(4, 0);
+
+        // List sidebar: "Overlays" section under All, and "Drawings" + "Voice" sections under Overlays tab
+        await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
+        await page.locator('#analysisListTabs [data-tab="all"]').click();
+        await expect(page.locator('#analysisListRows .analysis-setup-title')).toHaveText(['Overlays']);
+        const overlaysTab = page.locator('#analysisListTabs [data-tab="drawing"]');
+        await expect(overlaysTab).toHaveText('Overlays');
+        await overlaysTab.click();
+        await expect(page.locator('#analysisListRows .analysis-setup-title')).toHaveText(['Drawings', 'Voice']);
+        const voiceRow = page.locator('#analysisListRows .analysis-list-item', { has: page.locator('.analysis-voice-item') });
+        await expect(voiceRow).toContainText('Voice 1');
+        await expect(voiceRow).toContainText('freeze');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(7));
+        await voiceRow.locator('.analysis-voice-item').click();
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(4, 0);
+        await voiceRow.locator('.analysis-list-menu').click();
+        await page.locator('.context-menu-item', { hasText: 'Disable' }).click();
+        await expect(voiceRow).toContainText('off');
+        await voiceRow.locator('.analysis-list-menu').click();
+        await page.locator('.context-menu-item', { hasText: 'Enable' }).click();
+        await voiceRow.locator('.analysis-list-menu').click();
+        await page.locator('.context-menu-item', { hasText: 'Freeze' }).click();
+        await expect.poll(() => voices(page)).toEqual([[4, false, true, true]]);
+        expect(await total(page)).toBeCloseTo(10, 2);
+        await expect(lane.locator('.analysis-voice')).not.toHaveClass(/freeze/);
+
+        // Record a second voice and delete it from List → Overlays (while selected)
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(1));
+        await record.click();
+        await expect(record).toHaveClass(/recording/);
+        await page.waitForTimeout(600);
+        await record.click();
+        await expect(lane.locator('.analysis-voice')).toHaveCount(2);
+        await lane.locator('.analysis-voice').first().click();
+        await page.locator('#analysisListRows .analysis-list-item', { has: page.locator('.analysis-voice-item') }).first().locator('.analysis-list-menu').click();
+        await page.locator('.context-menu-item', { hasText: 'Delete' }).click();
+        await expect(lane.locator('.analysis-voice')).toHaveCount(1);
 
         // Stored: back after a reload
         await page.reload();
         await page.waitForFunction(() => window.sportsDashcamApp?.ready);
         await page.evaluate(() => window.sportsDashcamApp.ready);
         await page.evaluate(() => window.sportsDashcamApp.switchTab('studio'));
-        await expect.poll(() => voices(page)).toEqual([[2, false, true, true]]);
+        await expect.poll(() => voices(page)).toEqual([[4, false, true, true]]);
 
-        // Delete
+        // Delete from Info panel (selecting on bar first)
         await lane.locator('.analysis-voice').click();
-        await page.locator('.context-menu-item', { hasText: 'Delete' }).click();
+        await page.locator('#analysisOpeners [data-panel-tab="info"]').click();
+        await info.locator('.analysis-delete').click();
         await expect(lane.locator('.analysis-voice')).toHaveCount(0);
+        await expect(page.locator('#analysisInfoEmpty')).toBeVisible();
         expect(await page.evaluate(() => window.sportsDashcamApp.cacheManager.getVoices('fv_v'))).toEqual([]);
     });
 
@@ -195,8 +295,10 @@ test.describe('Voice overlays', () => {
             await voices.load('fv_v');
         });
 
-        // "Play from here": it plays from 4 s
-        await page.locator('.analysis-voice').click();
+        // "Play from here" in the List → Overlays → Voice menu: it plays from 4 s
+        await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
+        await page.locator('#analysisListTabs [data-tab="drawing"]').click();
+        await page.locator('#analysisListRows .analysis-list-item', { has: page.locator('.analysis-voice-item') }).locator('.analysis-list-menu').click();
         await page.locator('.context-menu-item', { hasText: 'Play from here' }).click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active)).toBe(true);
         await page.evaluate(() => window.sportsDashcamApp.editorUI.pause());

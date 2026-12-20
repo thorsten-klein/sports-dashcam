@@ -61,6 +61,17 @@ test.describe('Player: the bar', () => {
         // A touch on the bar: it stays a while
         await page.locator('.fsc-time').evaluate(el => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
         await expect(player(page)).toHaveClass(/fsc-hidden/);
+        // While dragging the progress bar: time updates immediately and the unpinned bar never hides
+        await page.evaluate(() => {
+            const c = window.sportsDashcamApp.playerControls;
+            c.player.preview = () => {}; // preview without synchronous video timeupdate
+            c.moveTo(1.5);
+        });
+        await expect(page.locator('.fsc-time')).toContainText('0:01.50 /');
+        await page.waitForTimeout(350);
+        await expect(player(page)).not.toHaveClass(/fsc-hidden/);
+        await page.evaluate(() => window.sportsDashcamApp.playerControls.endScrub());
+        await expect(player(page)).toHaveClass(/fsc-hidden/);
 
         await page.locator('.fsc-repeat').evaluate(b => b.click());
         await pin.evaluate(b => b.click());

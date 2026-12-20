@@ -342,9 +342,9 @@
                                                     <button type="button" data-step="0.2" title="0.2 s longer">+</button>
                                                 </span>
                                             </div>
-                                            <button type="button" class="quick-field" id="quickTag" title="Move or delete the tag nearest to here">
-                                                <small>Tag</small>
-                                                <span class="material-icons">sell</span>
+                                            <button type="button" class="quick-field" id="quickAdjust" title="Adjust the drawing or tag here">
+                                                <small>Adjust</small>
+                                                <span class="material-icons">compress</span>
                                             </button>
                                             <button type="button" class="quick-field" id="quickExport" title="Download or share the video with its drawings">
                                                 <small>Export video</small>
@@ -442,6 +442,7 @@
                                     </div>
                                 </div>
                                 <div class="editor-timeline">
+                                    <div class="editor-marker-moment hidden" id="editorMarkerMoment"><span class="editor-marker-moment-label"></span></div>
                                     <input type="range" class="editor-seek" id="editorSeek" min="0" max="0" step="0.01" value="0">
                                     <div class="editor-markers" id="editorMarkers"></div>
                                 </div>
@@ -485,9 +486,9 @@
                                                 <button type="button" class="icon-button" data-jump="5" data-key="Shift+→" title="5 s forward (Shift+→)">+5s</button>
                                             </div>
                                         </div>
-                                        <!-- At the right. Studio: "Jump to" and drawings. QuickEdit: drawings and loop. The others are hidden: they are in the menu of "…". -->
+                                        <!-- At the right. Studio: "Jump to" and overlays. QuickEdit: overlays and loop. The others are hidden: they are in the menu of "…". -->
                                         <div class="editor-rate">
-                                            <button class="icon-button editor-drawings" id="editorDrawings" title="Drawings on: click to play without them" aria-pressed="true">
+                                            <button class="icon-button editor-overlays" id="editorOverlays" title="Disable Overlays (Drawings, Voice)" aria-pressed="true">
                                                 <span class="material-icons">pause_presentation</span>
                                             </button>
                                             <button class="icon-button editor-loop" id="editorLoop" title="Play in a loop" aria-pressed="false">
@@ -915,6 +916,10 @@
                     <input type="range" id="analysisAdjustEnd" step="0.01" aria-label="End">
                     <input type="range" id="analysisAdjustMark" step="0.01" aria-label="Time">
                 </div>
+                <div class="analysis-adjust-bounds">
+                    <span id="analysisAdjustFrom"></span>
+                    <span id="analysisAdjustTo"></span>
+                </div>
                 <div class="analysis-adjust-rows">
                     <div class="analysis-adjust-row" data-side="begin">
                         <span class="analysis-adjust-name">Begin</span>
@@ -990,6 +995,7 @@
                         <div class="editor-drawing-list" id="editorDrawingList"></div>
                         <p class="editor-jump-empty hidden" id="editorJumpEmpty">No drawings yet. Draw on the video, or press F, to add one.</p>
                     </div>
+                    <div class="analysis-jump hidden" id="editorJumpVoices"></div>
                 </div>
             </div>
         </div>
@@ -1795,7 +1801,7 @@
                         <label>Clear Data</label>
                         <table class="storage-table" id="storageTable">
                             <tbody>
-                                <tr><td>Recording cache</td><td id="storageRecordings">…</td></tr>
+                                <tr><td>Cache (recordings, previews, indices)</td><td id="storageRecordings">…</td></tr>
                                 <tr><td>Videos (tags and full videos)</td><td id="storageClips">…</td></tr>
                                 <tr><td>Thumbnails</td><td id="storageThumbnails">…</td></tr>
                                 <tr><td>Settings and lists</td><td id="storageSettings">…</td></tr>
@@ -1805,14 +1811,14 @@
                         <div class="rotation-controls">
                             <button class="btn btn-secondary" id="clearRecordingCache" type="button">
                                 <span class="material-icons">cleaning_services</span>
-                                Clear recording cache
+                                Clear cache
                             </button>
                             <button class="btn btn-danger" id="clearAllData" type="button">
                                 <span class="material-icons">delete_forever</span>
                                 Clear all data
                             </button>
                         </div>
-                        <small class="form-hint"><strong>Recording cache:</strong> what was recorded, kept for rewinding and new tags. Saved videos stay. Not while recording.</small>
+                        <small class="form-hint"><strong>Clear cache:</strong> clears the recording buffer, scrub previews and video indices. Saved videos stay. Not while recording.</small>
                         <small class="form-hint"><strong>Clear all data:</strong> removes everything this app stored on this device: videos, tags, full videos, cameras, settings and the cache. Export the project first to keep it.</small>
                     </div>
                 </div>

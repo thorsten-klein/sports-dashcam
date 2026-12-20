@@ -42,6 +42,27 @@ test.describe('Analysis model', () => {
         expect(r.used).toEqual([[null], [null], [], ['8'], [], [null]]);
     });
 
+    test('Paused: included in Futsal phases and migrated once into saved setups', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            const old = () => {
+                const setup = Analysis.futsal();
+                setup.types = setup.types.filter(t => t.id !== 'paused');
+                return setup;
+            };
+            localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify({ plain: old() }));
+            localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(old()));
+            localStorage.removeItem(Analysis.PAUSED_KEY);
+            Analysis.addPaused([]);
+            const has = (data) => (data.types || []).some(t => t.id === 'paused' && t.groupId === 'phases' && t.name === 'Paused');
+            return {
+                futsal: Analysis.futsal().types.some(t => t.id === 'paused' && t.groupId === 'phases'),
+                saved: has(Analysis.readAll().plain),
+                setup: has(Analysis.loadSetup())
+            };
+        });
+        expect(r).toEqual({ futsal: true, saved: true, setup: true });
+    });
+
     test('old videos: "Standard" becomes Kick-in, Corner-kick, ...; kept if a video uses it; only once', async ({ page }) => {
         const r = await page.evaluate(() => {
             const ids = ['kick-in', 'free-kick', 'corner-kick', 'throw-in', 'kick-off', 'penalty'];

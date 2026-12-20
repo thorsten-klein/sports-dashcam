@@ -14,6 +14,8 @@ class ScrubFrames {
     static WIDTH = 960;
     static QUALITY = 0.7;
     static MAX = 1200;
+    static MIN_PICTURES = 60; // short clips (e.g. tags): denser than sparse key frames
+    static MIN_STEP = 0.2; // s: at most 5 pictures per second
     static BATCH = 10; // pictures per write
     static YIELD_MS = 30; // ms between pictures: leaves the decoder free for playback and seeks
 
@@ -63,12 +65,83 @@ class ScrubFrames {
         for (const { time, blob } of await this.cache.getFrames(this.clipId)) this.add(time, blob);
     }
 
+    /** Keep a picture. False if there is one for this time already. */
     add(time, blob) {
-        if (this.pictures.has(time)) return;
+        if (this.pictures.has(time)) return false;
         this.pictures.set(time, blob);
         let i = this.times.length;
         while (i > 0 && this.times[i - 1] > time) i--;
         this.times.splice(i, 0, time);
+        return true;
+    }
+
+    static DENSE_FPS = 15; // pictures per second of a short part
+    static DENSE_SPEED = 4; // it plays this fast to make them
+
+    /**
+     * Many pictures of a short part (from, to in s), like the Adjust dialog
+     * shows: one per second is too few there. It plays the part once,
+     * hidden and fast, and keeps a picture every 1/DENSE_FPS s. In memory
+     * only, until dropDense().
+     */
+    async dense(from, to) {
+        if (this.denseRange && this.denseRange[0] <= from && this.denseRange[1] >= to) return;
+        this.dropDense();
+        const run = this.denseRun = { stopped: false, times: [] };
+        this.denseRange = [from, to];
+        const video = document.createElement('video');
+        if (!video.requestVideoFrameCallback) return; // an old browser: the key frames only
+        video.muted = true;
+        const url = URL.createObjectURL(this.blob);
+        video.src = url;
+        try {
+            await ScrubFrames.event(video, 'loadedmetadata');
+            video.currentTime = from;
+            await ScrubFrames.event(video, 'seeked');
+            const scale = Math.min(1, ScrubFrames.WIDTH / video.videoWidth);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(video.videoWidth * scale);
+            canvas.height = Math.round(video.videoHeight * scale);
+            const ctx = canvas.getContext('2d');
+            video.playbackRate = ScrubFrames.DENSE_SPEED;
+            await new Promise(resolve => {
+                let next = from;
+                const grab = (now, meta) => {
+                    const t = meta.mediaTime;
+                    if (run.stopped || t >= to) return resolve();
+                    if (t >= next) {
+                        next = t + 1 / ScrubFrames.DENSE_FPS;
+                        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                        canvas.toBlob(blob => {
+                            if (!run.stopped && blob && this.add(t, blob)) run.times.push(t);
+                        }, 'image/jpeg', ScrubFrames.QUALITY);
+                    }
+                    video.requestVideoFrameCallback(grab);
+                };
+                video.requestVideoFrameCallback(grab);
+                video.addEventListener('ended', resolve, { once: true });
+                video.play().catch(resolve);
+            });
+        } catch (error) {
+            // not playable here: the key frames only
+        } finally {
+            video.pause();
+            video.removeAttribute('src');
+            video.load();
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    /** The pictures of dense() go: they are only for the open dialog. */
+    dropDense() {
+        const run = this.denseRun;
+        this.denseRun = null;
+        this.denseRange = null;
+        if (!run) return;
+        run.stopped = true;
+        const gone = new Set(run.times);
+        run.times.forEach(t => this.pictures.delete(t));
+        this.times = this.times.filter(t => !gone.has(t));
     }
 
     /** The picture nearest to `t` (s), or null. */
@@ -87,9 +160,16 @@ class ScrubFrames {
         return { time, blob: this.pictures.get(time) };
     }
 
-    /** The places to have a picture of: the key frames, at most MAX, coarse to fine. */
+    /** The places to have a picture of: key frames for long videos, denser for short clips, at most MAX, coarse to fine. */
     static plan(keys, duration) {
-        let times = keys?.length ? keys : Array.from({ length: Math.floor(duration) + 1 }, (_, i) => i);
+        const want = Math.min(ScrubFrames.MIN_PICTURES, Math.floor(duration / ScrubFrames.MIN_STEP));
+        let times;
+        if (keys?.length >= want && keys.length > 0) {
+            times = keys;
+        } else {
+            const step = Math.max(ScrubFrames.MIN_STEP, duration / ScrubFrames.MIN_PICTURES);
+            times = Array.from({ length: Math.floor(duration / step) + 1 }, (_, i) => Math.round(i * step * 100) / 100);
+        }
         const gap = duration / ScrubFrames.MAX;
         if (gap > 0) {
             const kept = [];

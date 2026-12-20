@@ -86,6 +86,8 @@ class FullscreenControls {
         wrapper.addEventListener('pointerup', (e) => this.up(e), { signal });
 
         this.wasPlaying = false;
+        this.lastDuration = 0;
+        this.onDuration = null;
         this.setPinned(FullscreenControls.stored(FullscreenControls.PIN_KEY));
         this.setRepeat(FullscreenControls.stored(FullscreenControls.REPEAT_KEY));
         this.player = createPlayer(() => this.update());
@@ -140,11 +142,11 @@ class FullscreenControls {
         FullscreenControls.store(FullscreenControls.REPEAT_KEY, on);
     }
 
-    /** Show the bar; it hides again after a while, unless pinned (also while paused). */
+    /** Show the bar; it hides again after a while, unless pinned or dragging (also while paused). */
     show() {
         this.wrapper.classList.remove('fsc-hidden');
         clearTimeout(this.hideTimer);
-        if (!this.pinned) {
+        if (!this.pinned && !this.scrub) {
             this.hideTimer = setTimeout(() => this.wrapper.classList.add('fsc-hidden'), FullscreenControls.HIDE_AFTER);
         }
     }
@@ -159,9 +161,14 @@ class FullscreenControls {
         const { player } = this;
         if (!player) return; // it is just being made
         const { time, duration, playing } = player;
-        this.timeEl.textContent = `${FullscreenControls.format(time)} / ${FullscreenControls.format(duration)}`;
+        const shown = this.scrub ? this.scrub.time : time;
+        this.timeEl.textContent = `${FullscreenControls.format(shown)} / ${FullscreenControls.format(duration)}`;
         this.progress.max = duration || 1;
-        this.progress.value = time;
+        this.progress.value = shown;
+        if (duration !== this.lastDuration) {
+            this.lastDuration = duration;
+            this.onDuration?.(duration);
+        }
         this.renderTagMoment();
         if (playing === this.wasPlaying) return;
 
@@ -290,8 +297,10 @@ class FullscreenControls {
             if (this.scrub.playing) this.player.pause();
         }
         this.scrub.time = t;
+        this.show(); // keep the unpinned bar visible while dragging
         if (this.player.preview) this.player.preview(t);
         else this.player.seek(t);
+        this.update();
     }
 
     /** The finger is up: the exact place, and it plays again if it played. */
@@ -301,6 +310,7 @@ class FullscreenControls {
         if (!scrub) return;
         this.player.seek(scrub.time);
         if (scrub.playing) this.player.play();
+        this.show();
     }
 
     jump(seconds, from = this.player.time) {

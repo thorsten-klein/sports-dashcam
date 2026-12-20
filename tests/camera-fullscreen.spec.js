@@ -333,6 +333,27 @@ test.describe('Camera video fullscreen', () => {
         await page.locator('#analysisAdjustSave').click();
         saved = await tag();
         expect(saved.tagTimestamp - before).toBe(1000);
+
+        // With an active recorder: adjusting timing also re-cuts the stored clip from the cache
+        await page.evaluate((i) => {
+            const app = window.sportsDashcamApp;
+            app.videoRecorders.set(i, new MjpegRecorder(null, i, app.settings, app.cacheManager));
+        }, id);
+        await page.locator('.timeshift-tag-adjust').click();
+        await page.locator('[data-side="end"] [data-step="1"]').click();
+        await page.locator('#analysisAdjustSave').click();
+        await expect.poll(() => page.evaluate(async () => {
+            const clip = await window.sportsDashcamApp.cacheManager.getClip('ct');
+            return clip ? clip.data.length : 0;
+        })).toBeGreaterThan(0);
+        // If no recording chunks exist for the range, save still succeeds without failing
+        await page.evaluate((i) => {
+            const rec = window.sportsDashcamApp.videoRecorders.get(i);
+            rec.createClipFromCache = async () => ({ success: false });
+        }, id);
+        await page.locator('.timeshift-tag-adjust').click();
+        await page.locator('[data-side="end"] [data-step="-1"]').click();
+        await page.locator('#analysisAdjustSave').click();
         expect(saved.details.players).toEqual(['team-b:7', 'team-b:3']);
 
         // Delete: asked, then gone with its time below the bar
@@ -1028,7 +1049,7 @@ test.describe('Camera video fullscreen', () => {
         const tag = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0]);
         expect(tag.preTagDuration).toBeGreaterThanOrEqual(0.5);
         expect(tag.preTagDuration).toBeLessThan(2.5);
-        expect(tag.duration).toBeCloseTo(tag.preTagDuration + 2, 1);
+        expect(Math.abs(tag.duration - (tag.preTagDuration + 2))).toBeLessThan(0.2); // both rounded, a frame apart
         await page.locator('#startRecordingBtn').click();
     });
 

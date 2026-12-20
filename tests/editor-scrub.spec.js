@@ -122,9 +122,12 @@ test.describe('Scrubbing an MP4', () => {
             await none.ready;
             await app.cacheManager.deleteClip('scrub');
             return { made, stored, during, after, jumped, played, broken, reloaded, left: (await app.cacheManager.getFrames('scrub')).length,
-                plan: ScrubFrames.plan(null, 4), capped: ScrubFrames.plan(Array.from({ length: 5000 }, (_, i) => i), 5000).length, max: ScrubFrames.MAX };
+                plan: ScrubFrames.plan(null, 4),
+                shortPlan: ScrubFrames.plan([0, 2, 4, 6, 8, 10], 12),
+                longPlan: ScrubFrames.plan(Array.from({ length: 120 }, (_, i) => i * 2), 240).length,
+                capped: ScrubFrames.plan(Array.from({ length: 5000 }, (_, i) => i), 5000).length, max: ScrubFrames.MAX };
         });
-        expect(result.made).toBeGreaterThanOrEqual(3);
+        expect(result.made).toBeGreaterThanOrEqual(15);
         expect(result.stored).toBe(result.made);
         expect(result.during.shown).toBe(true);
         expect(result.during.time).toBeCloseTo(2.2, 5);
@@ -136,8 +139,97 @@ test.describe('Scrubbing an MP4', () => {
         expect(result.broken).toBe(true);
         expect(result.reloaded).toBe(result.made);
         expect(result.left).toBe(0);
-        expect(result.plan).toEqual([0, 4, 2, 1, 3]); // coarse first, then the gaps
+        // Short videos (e.g. 4s or 12s tag clips) get dense 0.2s scrub pictures, coarse to fine
+        expect(result.plan.length).toBe(21);
+        expect(result.plan.slice(0, 4)).toEqual([0, 3.2, 1.6, 0.8]);
+        expect(result.shortPlan.length).toBe(61); // 12s tag clip: 0.2s steps instead of 6 sparse keyframes
+        expect(result.longPlan).toBe(120); // long video keeps its key frames
         expect(result.capped).toBeLessThanOrEqual(result.max + 1);
+    });
+
+    test('Adjust modal uses ScrubFrames pictures immediately while dragging a handle', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const ed = app.editorUI;
+            const { player } = ed;
+            await player.frames.ready;
+            const drawing = ed.board.addDrawing(1);
+            await ed.analysis.adjust.open({ drawing: drawing.time });
+            const pic = document.getElementById('analysisAdjustPicture');
+            const pixel = () => [...pic.getContext('2d').getImageData(pic.width >> 1, pic.height >> 1, 1, 1).data.slice(0, 3)];
+            await new Promise(r => setTimeout(r, 120));
+            const at1 = pixel();
+            // Dragging the handle to 3s shows the cached ScrubFrames picture right away, before video settles
+            const slider = document.getElementById('analysisAdjustMark');
+            slider.value = '3';
+            slider.dispatchEvent(new Event('input'));
+            await new Promise(r => setTimeout(r, 50));
+            const during = {
+                overlayShown: !player.overlay.hidden,
+                lastDrawn: ed.analysis.adjust.lastDrawn,
+                videoTime: document.getElementById('editorVideo').currentTime,
+                rgb: pixel()
+            };
+            // After settle, exact video frame replaces the preview picture
+            await new Promise(r => setTimeout(r, VideoEditorPlayer.SETTLE_MS + 200));
+            const after = {
+                overlayHidden: player.overlay.hidden,
+                lastDrawn: ed.analysis.adjust.lastDrawn,
+                videoTime: document.getElementById('editorVideo').currentTime
+            };
+            ed.analysis.adjust.cancel();
+            return { at1, during, after };
+        });
+        expect(result.during.overlayShown).toBe(true);
+        expect(String(result.during.lastDrawn)).toMatch(/^pic:/);
+        expect(result.during.videoTime).toBeCloseTo(1, 0); // video did not stall while dragging
+        expect(result.during.rgb).not.toEqual(result.at1); // Adjust canvas updated immediately!
+        expect(result.after.overlayHidden).toBe(true);
+        expect(result.after.videoTime).toBeCloseTo(3, 1);
+    });
+
+    test('Adjust dialog: many pictures of its part, so the picture follows a drag at once', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const ed = window.sportsDashcamApp.editorUI;
+            const { player } = ed;
+            await player.frames.ready;
+            const stored = player.frames.times.length;
+            const drawing = ed.board.addDrawing(1);
+            await ed.analysis.adjust.open({ drawing: drawing.time });
+            // It plays its part once, hidden: about 15 pictures a second
+            const until = (fn) => new Promise(r => { const t = setInterval(() => { if (fn()) { clearInterval(t); r(); } }, 20); });
+            await until(() => player.frames.times.length >= stored + 20);
+            const dense = player.frames.times.length;
+            const slider = document.getElementById('analysisAdjustMark');
+            const shown = [];
+            for (const t of [1.3, 1.6, 1.9, 2.2]) {
+                slider.value = String(t);
+                slider.dispatchEvent(new Event('input'));
+                await until(() => player.shownPicture !== null && Math.abs(player.shownPicture - t) < 0.1);
+                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                shown.push(ed.analysis.adjust.lastDrawn);
+            }
+            // The same part again: not made twice
+            const before = player.frames.denseRun;
+            ed.analysis.adjust.fitView();
+            const same = player.frames.denseRun === before;
+            ed.analysis.adjust.cancel();
+            const after = player.frames.times.length;
+            // A short part, to its end; a broken file: none
+            await player.frames.dense(2, 2.5);
+            const short = player.frames.times.length - after;
+            player.frames.dropDense();
+            const broken = new ScrubFrames(window.sportsDashcamApp.cacheManager, 'none', new Blob(['x'], { type: 'video/mp4' }));
+            await broken.dense(0, 1);
+            return { stored, dense, shown, same, after, short, none: broken.times.length };
+        });
+        expect(result.dense).toBeGreaterThanOrEqual(result.stored + 20);
+        expect(new Set(result.shown).size).toBe(4); // a new picture for each place
+        result.shown.forEach(s => expect(String(s)).toMatch(/^pic:/));
+        expect(result.same).toBe(true);
+        expect(result.after).toBe(result.stored); // gone with the dialog
+        expect(result.short).toBeGreaterThanOrEqual(3);
+        expect(result.none).toBe(0);
     });
 
     test('a new place while it seeks: one after the other; closed meanwhile: nothing more', async ({ page }) => {

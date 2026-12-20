@@ -3994,9 +3994,9 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     display: none;
 }
 
-/* Loop or drawings on: the icon in the main color */
+/* Loop or overlays on: the icon in the main color */
 .editor-loop.active,
-.editor-drawings.active {
+.editor-overlays.active {
     color: var(--primary-color);
 }
 
@@ -4210,6 +4210,22 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: pointer;
 }
 
+/* QuickEdit: time badge above the selected tag or drawing circle */
+.editor-timeline > .editor-marker-moment {
+    position: absolute;
+    top: -28px;
+    left: 0;
+    right: 0;
+    height: 22px;
+    margin: 0;
+    pointer-events: none;
+    z-index: 4;
+}
+
+.editor-marker-moment.hidden {
+    display: none;
+}
+
 .editor-markers {
     position: absolute;
     left: 0;
@@ -4287,10 +4303,10 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 .analysis-drawing-fields {
     display: grid;
     flex: 1 0 100%;
-    grid-template-columns: auto auto 100px auto;
+    grid-template-columns: auto auto 72px auto;
     justify-content: start;
     align-items: center;
-    gap: 8px 6px;
+    gap: 8px 4px;
 }
 
 .analysis-freeze-stop {
@@ -4310,15 +4326,57 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     justify-self: center;
 }
 
-.analysis-drawing-fields input[type="number"] {
-    width: 100px;
-    padding: 5px 8px;
+.analysis-drawing-unit {
+    display: flex;
+    align-items: center;
+    width: 72px;
+    padding: 4px 6px;
     border: 1px solid var(--outline-solid);
     border-radius: var(--border-radius-sm);
     background: var(--surface-variant);
+    box-sizing: border-box;
+}
+
+.analysis-drawing-unit:focus-within {
+    border-color: var(--primary-color);
+}
+
+.analysis-drawing-unit input[type="number"] {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: transparent;
     color: var(--on-surface);
-    font-size: 14px;
+    font-size: 13px;
     text-align: center;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.analysis-drawing-unit input[type="number"]::-webkit-inner-spin-button,
+.analysis-drawing-unit input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.analysis-unit-suffix {
+    flex: none;
+    color: var(--on-surface-variant);
+    font-size: 13px;
+    margin-left: 2px;
+    pointer-events: none;
+}
+
+.analysis-drawing-unit:has(input:placeholder-shown) .analysis-unit-suffix {
+    display: none;
+}
+
+.analysis-drawing-fields .editor-drawing-step {
+    width: 22px;
+    height: 22px;
+    font-size: 14px;
 }
 
 /* The circle where it starts */
@@ -4406,7 +4464,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     pointer-events: none;
 }
 
-.fsc-tag-moment-label {
+.fsc-tag-moment-label,
+.editor-marker-moment-label {
     position: absolute;
     top: 0;
     max-width: 100%;
@@ -4421,7 +4480,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 /* Near the right end: the label is left of the moment, its line on the right */
-.fsc-tag-moment-label.flip {
+.fsc-tag-moment-label.flip,
+.editor-marker-moment-label.flip {
     border-left: none;
     border-right: 2px solid var(--tag-color);
     border-radius: 4px 0 0 4px;
@@ -5183,6 +5243,12 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     z-index: 2;
 }
 
+.analysis-label-mark.selected {
+    outline: 2px solid #ffffff;
+    outline-offset: 1px;
+    z-index: 3;
+}
+
 /* The Voice bar: a microphone button at its start, a bar per voice overlay.
    Freeze on (the video stands still): stripes. */
 .analysis-voices .analysis-lane-label {
@@ -5248,6 +5314,20 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .analysis-voice.freeze {
     background: repeating-linear-gradient(135deg, rgba(77, 208, 225, 0.65) 0 4px, rgba(77, 208, 225, 0.3) 4px 8px);
+}
+
+.analysis-voice.selected {
+    outline: 2px solid #ffffff;
+    z-index: 3;
+}
+
+.analysis-voice.off {
+    opacity: 0.4;
+}
+
+.analysis-voice-item.off .analysis-list-time {
+    text-decoration: line-through;
+    opacity: 0.6;
 }
 
 /* A drawing in the Drawings bar: a circle where it starts, and a half
@@ -5646,7 +5726,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 16px;
 }
 
-.analysis-selected .btn.analysis-adjust-btn .material-icons {
+.analysis-selected .btn.analysis-adjust-btn .material-icons,
+#quickAdjust .material-icons {
     transform: rotate(90deg);
 }
 
@@ -6854,8 +6935,10 @@ span.analysis-player {
     cursor: default;
 }
 
-#quickDuration.disabled {
+#quickDuration.disabled,
+.quick-field:disabled {
     opacity: 0.4;
+    cursor: default;
 }
 
 #quickDuration output {
@@ -7460,8 +7543,8 @@ span.analysis-player {
 
 /* Adjust: the picture, a bar with two handles, and the fine steps */
 #analysisAdjustDialog .dialog {
-    width: 90vw;
-    max-width: 90vw;
+    width: 95vw;
+    max-width: 95vw;
 }
 
 .analysis-adjust-picture {
@@ -7477,7 +7560,16 @@ span.analysis-player {
 .analysis-adjust-track {
     position: relative;
     height: 44px;
-    margin: 30px 20px 12px; /* room for the handles at both ends, and the one of the mark above */
+    margin: 30px 20px 2px; /* room for the handles at both ends, and the one of the mark above */
+}
+
+.analysis-adjust-bounds {
+    display: flex;
+    justify-content: space-between;
+    margin: 0 20px 10px;
+    color: var(--on-surface-variant);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
 }
 
 .analysis-adjust-track::before,
@@ -7614,8 +7706,8 @@ span.analysis-player {
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 8px 24px;
-    margin-bottom: 8px;
+    gap: 10px;
+    margin-bottom: 10px;
 }
 
 .analysis-adjust-row {
@@ -7626,14 +7718,62 @@ span.analysis-player {
     gap: 6px;
 }
 
+/* Box around each of Begin, Time and End; label sits above the controls inside the box */
+.analysis-adjust-rows > .analysis-adjust-row {
+    display: grid;
+    grid-template-columns: repeat(6, auto);
+    align-items: center;
+    justify-items: center;
+    gap: 3px;
+    padding: 6px 6px 8px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.analysis-adjust-rows > .analysis-adjust-row[data-side="mark"] {
+    border-color: rgba(250, 204, 21, 0.45);
+}
+
+/* Compact: the three boxes fit side by side on a 1024 px tablet, also with wider fonts */
+.analysis-adjust-rows > .analysis-adjust-row .analysis-tool {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 4px;
+    font-size: 13px;
+}
+
+.analysis-adjust-rows > .analysis-adjust-row .analysis-tool .material-icons {
+    font-size: 19px;
+}
+
 .analysis-adjust-name {
     width: 44px;
 }
 
+.analysis-adjust-rows > .analysis-adjust-row > .analysis-adjust-name {
+    grid-column: 1 / -1;
+    width: auto;
+    color: var(--on-surface-variant);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+}
+
 .analysis-adjust-row output {
-    min-width: 70px;
+    min-width: 58px;
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
     text-align: center;
+    cursor: pointer;
+}
+
+@media (pointer: coarse) {
+    .analysis-adjust-rows > .analysis-adjust-row .analysis-tool {
+        min-width: 36px;
+        height: 38px;
+    }
 }
 
 .analysis-adjust-hint {
@@ -7642,8 +7782,14 @@ span.analysis-player {
 
 /* Phone: "Begin" and "Reset" in one line, the steps below */
 @media (max-width: 520px) {
-    .analysis-adjust-name {
+    .analysis-adjust-rows > .analysis-adjust-row {
+        display: flex;
+        flex: 1 1 100%;
+    }
+
+    .analysis-adjust-rows > .analysis-adjust-row > .analysis-adjust-name {
         flex: 1 0 calc(100% - 90px);
+        text-align: left;
     }
 
     .analysis-adjust-row [data-step],
@@ -8117,6 +8263,10 @@ span.analysis-player {
 .analysis-lanes.closed .analysis-lanes-scroll {
     height: 0;
     visibility: hidden;
+}
+
+.analysis-lanes.closed .analysis-zoom {
+    display: none;
 }
 
 /* The line above the bars: hide them at the left, zoom at the right */

@@ -53,7 +53,7 @@ class EditorExport {
             const rect = { x: 0, y: 0, w: canvas.width, h: canvas.height };
 
             stream = canvas.captureStream(30);
-            const voiceItems = this.editor.voices.items;
+            const voiceItems = this.editor.voices.items.filter(v => !v.off);
             if (media === video || voiceItems.length) {
                 // Sound of the video (while it stands still it is silent), and the voices
                 audio = new AudioContext();

@@ -369,7 +369,7 @@ test.describe('Editor', () => {
         await expect(row).toBeVisible();
         await expect(more).toBeHidden();
         expect(await page.locator('.editor-tools-drawing').evaluate(el => el.offsetHeight)).toBeLessThan(40); // still one row
-        await expect(row.locator('small')).toHaveText(['Freeze', 'Player Detection', 'Duration', /^Tag/, 'Export video']);
+        await expect(row.locator('small')).toHaveText(['Freeze', 'Player Detection', 'Duration', 'Adjust', 'Export video']);
         // The label is above its control
         const [label, toggle] = [await row.locator('small').first().boundingBox(), await page.locator('#quickFreeze').boundingBox()];
         expect(label.y + label.height).toBeLessThanOrEqual(toggle.y + 1);
@@ -867,14 +867,14 @@ test.describe('Editor tools and keys', () => {
             expect(more.x + more.width).toBeCloseTo(row.x + row.width, 0);
             for (const jump of ['-5', '-1', '1', '5']) await expect(page.locator(`.editor-transport [data-jump="${jump}"]`)).toBeVisible();
             // A phone has no room for these two: they are in the menu
-            for (const id of ['#editorDrawings', '#editorLoop']) await expect(page.locator(id)).toBeVisible({ visible: width > 390 });
+            for (const id of ['#editorOverlays', '#editorLoop']) await expect(page.locator(id)).toBeVisible({ visible: width > 390 });
         }
         await page.locator('#analysisRateMore').click();
-        await expect(page.locator('.context-menu-item')).toContainText(['Jump to…', 'Export frame', 'Export video ...', 'Drawings: On', 'Loop: Off', 'Court setting']);
+        await expect(page.locator('.context-menu-item')).toContainText(['Jump to…', 'Export frame', 'Export video ...', 'Overlays: On', 'Loop: Off', 'Court setting']);
         await page.keyboard.press('Escape');
         await page.setViewportSize({ width: 1280, height: 844 });
         await expect(page.locator('#editorLoop')).toBeVisible();
-        expect((await box('#editorDrawings')).x).toBeLessThan((await box('#editorLoop')).x);
+        expect((await box('#editorOverlays')).x).toBeLessThan((await box('#editorLoop')).x);
         expect((await box('#editorLoop')).x).toBeLessThan((await box('#analysisRateMore')).x);
         // 1 s forward and back
         await page.locator('[data-jump="1"]').click();
