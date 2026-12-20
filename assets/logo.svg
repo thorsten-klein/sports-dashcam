@@ -21,30 +21,33 @@
       <stop offset="0" stop-color="#ffffff"/>
       <stop offset="1" stop-color="#cbd5e1"/>
     </radialGradient>
+    <clipPath id="tile"><rect x="6" y="6" width="244" height="244" rx="56"/></clipPath>
   </defs>
 
   <!-- Tile -->
   <rect x="6" y="6" width="244" height="244" rx="56" fill="url(#bg)"/>
 
-  <!-- The court, seen from its side: the halfway line goes away from us -->
-  <path d="M60 108 H196 L234 222 H22 Z" fill="url(#court)"/>
-  <g fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round" opacity="0.9">
-    <path d="M60 108 H196 L234 222 H22 Z"/>
-    <line x1="128" y1="108" x2="128" y2="222"/>
-    <ellipse cx="128" cy="165" rx="26" ry="12"/>
-    <path d="M52 132 H78 L56 198 H30"/>
-    <path d="M204 132 H178 L200 198 H226"/>
+  <!-- The court, seen from its side: the halfway line goes away from us. It runs off the tile. -->
+  <g clip-path="url(#tile)">
+    <path d="M44 98 H212 L250 246 H6 Z" fill="url(#court)"/>
+    <g fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" opacity="0.9">
+      <path d="M44 98 H212 L250 246 H6 Z"/>
+      <line x1="128" y1="98" x2="128" y2="246"/>
+      <ellipse cx="128" cy="172" rx="30" ry="14"/>
+      <path d="M37.3 124 H66 L43 220 H12.7"/>
+      <path d="M218.7 124 H190 L213 220 H243.3"/>
+    </g>
   </g>
 
   <!-- What the camera sees -->
-  <path d="M156 79 L62 150 L136 194 Z" fill="url(#beam)"/>
+  <path d="M156 79 L56 158 L134 204 Z" fill="url(#beam)"/>
 
   <!-- The ball, with its shadow -->
-  <ellipse cx="96" cy="183" rx="19" ry="5" fill="#0b1a4a" opacity="0.6"/>
-  <g transform="translate(96 162) scale(1.45)">
+  <ellipse cx="92" cy="192" rx="21" ry="5.5" fill="#0b1a4a" opacity="0.6"/>
+  <g transform="translate(92 169) scale(1.6)">
     <circle r="14" fill="url(#ball)"/>
     <path d="M0 -6 l5.7 4.1 -2.2 6.7 h-7 l-2.2 -6.7 Z" fill="#1e293b"/>
-    <g stroke="#1e293b" stroke-width="1.5" stroke-linecap="round">
+    <g stroke="#1e293b" stroke-width="1.4" stroke-linecap="round">
       <line x1="0" y1="-6" x2="0" y2="-13"/>
       <line x1="5.7" y1="-1.9" x2="12.5" y2="-4"/>
       <line x1="3.5" y1="4.8" x2="7.5" y2="10.5"/>
