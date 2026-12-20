@@ -2,7 +2,7 @@
   <img src="assets/logo.svg" width="200" alt="SportsCam logo: a camera, a ball and a court. View and Analyze">
 </p>
 
-<h1 align="center">Sports-Dashcam</h1>
+<h1 align="center">SportsCam</h1>
 
 <p align="center">
   Record your games, tag the big moments, and analyze them. All in the browser.
@@ -14,7 +14,7 @@
 
 ---
 
-Sports-Dashcam turns a laptop or tablet into a video room for your team.
+SportsCam turns a laptop or tablet into a video room for your team.
 Connect one or more cameras, record the whole game, and tag the moments
 you want to see again. Then watch, draw on the video, and analyze the
 game in the Studio: phases, events, players and scenes.
@@ -133,7 +133,7 @@ Any MJPEG or video stream works, for example an Android phone with the
 
 1. Start the app and tap **Start server**.
 2. Note the address, e.g. `http://192.168.1.100:8080`.
-3. In Sports-Dashcam: **+ Add Camera**, then enter this address.
+3. In SportsCam: **+ Add Camera**, then enter this address.
 
 ## Settings
 
