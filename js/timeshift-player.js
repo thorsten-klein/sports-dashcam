@@ -340,9 +340,8 @@ class TimeshiftPlayer {
         const now = Date.now();
         const from = wasLive ? now : this.position;
         const time = from + seconds * 1000;
-        const jump = this.seekTo(seconds < 0 && this.playing ? Math.min(time, now - TimeshiftPlayer.NEWEST) : time);
-        this.lastJump = jump;
-        await jump;
+        const jump = this.lastJump = (this.lastJump || 0) + 1;
+        await this.seekTo(seconds < 0 && this.playing ? Math.min(time, now - TimeshiftPlayer.NEWEST) : time);
         if (this.lastJump !== jump) return; // a newer jump shows its own
         const moved = Math.round((this.position - from) / 1000);
         if (this.live) {

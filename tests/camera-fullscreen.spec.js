@@ -1064,6 +1064,35 @@ test.describe('Camera video fullscreen', () => {
 
     const video = (page, fn) => page.locator('.timeshift-video').evaluate(fn);
 
+    test('a drag: only a little is loaded; another place goes into the same stream', async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
+        await recordingSince(page, 500);
+        await recordWebm(page, 4000);
+        await enter(page);
+        const result = await page.evaluate(async () => {
+            const p = window.sportsDashcamApp.cameraController.timeshift;
+            p.playing = false;
+            const range = document.querySelector('.timeshift-progress');
+            const drag = (time) => {
+                range.value = String(time);
+                range.dispatchEvent(new Event('input'));
+                return p.seeking;
+            };
+            await drag(p.oldest + 300);
+            const src = p.video.src;
+            const first = p.loaded - p.oldest; // 1.5 s ahead, not 20 s
+            await drag(p.oldest + 3600); // after what is loaded
+            range.dispatchEvent(new Event('change'));
+            return { kind: p.kind, same: p.video.src === src, first, at: p.position - p.oldest, scrubbing: p.scrubbing };
+        });
+        expect(result.kind).toBe('stream');
+        expect(result.same).toBe(true);
+        expect(result.first).toBeLessThan(3000);
+        expect(result.at).toBeCloseTo(3600, -2);
+        expect(result.scrubbing).toBe(false);
+        await expect.poll(() => video(page, v => v.readyState)).toBeGreaterThanOrEqual(2);
+    });
+
     test('WebM: streams the recording, then live', async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
         await recordingSince(page, 500);
