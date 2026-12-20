@@ -3994,9 +3994,9 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     display: none;
 }
 
-/* Loop or drawings on: the icon in the main color */
+/* Loop or overlays on: the icon in the main color */
 .editor-loop.active,
-.editor-drawings.active {
+.editor-overlays.active {
     color: var(--primary-color);
 }
 
@@ -4210,6 +4210,17 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: pointer;
 }
 
+/* QuickEdit: time badge above the selected tag or drawing circle */
+.editor-timeline > .editor-marker-moment {
+    position: absolute;
+    top: -28px;
+    left: 0;
+    right: 0;
+    margin: 0;
+    pointer-events: none;
+    z-index: 4;
+}
+
 .editor-markers {
     position: absolute;
     left: 0;
@@ -4287,10 +4298,10 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 .analysis-drawing-fields {
     display: grid;
     flex: 1 0 100%;
-    grid-template-columns: auto auto 100px auto;
+    grid-template-columns: auto auto 72px auto;
     justify-content: start;
     align-items: center;
-    gap: 8px 6px;
+    gap: 8px 4px;
 }
 
 .analysis-freeze-stop {
@@ -4310,15 +4321,57 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     justify-self: center;
 }
 
-.analysis-drawing-fields input[type="number"] {
-    width: 100px;
-    padding: 5px 8px;
+.analysis-drawing-unit {
+    display: flex;
+    align-items: center;
+    width: 72px;
+    padding: 4px 6px;
     border: 1px solid var(--outline-solid);
     border-radius: var(--border-radius-sm);
     background: var(--surface-variant);
+    box-sizing: border-box;
+}
+
+.analysis-drawing-unit:focus-within {
+    border-color: var(--primary-color);
+}
+
+.analysis-drawing-unit input[type="number"] {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: transparent;
     color: var(--on-surface);
-    font-size: 14px;
+    font-size: 13px;
     text-align: center;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.analysis-drawing-unit input[type="number"]::-webkit-inner-spin-button,
+.analysis-drawing-unit input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.analysis-unit-suffix {
+    flex: none;
+    color: var(--on-surface-variant);
+    font-size: 13px;
+    margin-left: 2px;
+    pointer-events: none;
+}
+
+.analysis-drawing-unit:has(input:placeholder-shown) .analysis-unit-suffix {
+    display: none;
+}
+
+.analysis-drawing-fields .editor-drawing-step {
+    width: 22px;
+    height: 22px;
+    font-size: 14px;
 }
 
 /* The circle where it starts */
@@ -5183,6 +5236,12 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     z-index: 2;
 }
 
+.analysis-label-mark.selected {
+    outline: 2px solid #ffffff;
+    outline-offset: 1px;
+    z-index: 3;
+}
+
 /* The Voice bar: a microphone button at its start, a bar per voice overlay.
    Freeze on (the video stands still): stripes. */
 .analysis-voices .analysis-lane-label {
@@ -5248,6 +5307,20 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .analysis-voice.freeze {
     background: repeating-linear-gradient(135deg, rgba(77, 208, 225, 0.65) 0 4px, rgba(77, 208, 225, 0.3) 4px 8px);
+}
+
+.analysis-voice.selected {
+    outline: 2px solid #ffffff;
+    z-index: 3;
+}
+
+.analysis-voice.off {
+    opacity: 0.4;
+}
+
+.analysis-voice-item.off .analysis-list-time {
+    text-decoration: line-through;
+    opacity: 0.6;
 }
 
 /* A drawing in the Drawings bar: a circle where it starts, and a half
@@ -5646,7 +5719,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 16px;
 }
 
-.analysis-selected .btn.analysis-adjust-btn .material-icons {
+.analysis-selected .btn.analysis-adjust-btn .material-icons,
+#quickAdjust .material-icons {
     transform: rotate(90deg);
 }
 
@@ -8133,6 +8207,10 @@ span.analysis-player {
 .analysis-lanes.closed .analysis-lanes-scroll {
     height: 0;
     visibility: hidden;
+}
+
+.analysis-lanes.closed .analysis-zoom {
+    display: none;
 }
 
 /* The line above the bars: hide them at the left, zoom at the right */

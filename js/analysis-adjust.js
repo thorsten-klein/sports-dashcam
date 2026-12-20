@@ -115,6 +115,11 @@ class AnalysisAdjust {
             this.mark = item.drawing;
             title = 'Drawing';
             hint = 'Its shapes move along. It stays between the drawings before and after it.';
+        } else if (item.voiceId) {
+            this.point = editor.voices.items.find(v => v.id === item.voiceId);
+            this.mark = this.point.time;
+            title = `Voice ${editor.voices.items.indexOf(this.point) + 1}`;
+            hint = 'The moment where the voice overlay starts.';
         } else {
             this.point = item.eventId ? analysis.event(item.eventId) : analysis.lineupAt(item.teamId, item.time);
             this.mark = this.point.time;
@@ -160,6 +165,7 @@ class AnalysisAdjust {
                 : { min: this.mark, max: Math.min(duration, this.mark + Analysis.MAX_SECONDS) };
         }
         if (this.item.drawing !== undefined) return this.ui.editor.board.drawingLimits(this.point, duration - this.player.frame); // the last picture
+        if (this.item.voiceId) return { min: 0, max: duration };
         if (this.kind === 'point') return analysis.pointLimits(this.point, duration);
         if (side === 'mark') return { min: 0, max: duration };
         const limits = analysis.sceneLimits(this.item.eventId, duration, this.mark)[side];
@@ -282,6 +288,11 @@ class AnalysisAdjust {
         if (item.drawing !== undefined) {
             if (changed) this.ui.editor.board.moveDrawing(this.point, mark); // open() has asked
             this.ui.editor.openDrawing(this.point);
+            return;
+        }
+        if (item.voiceId) {
+            if (changed) this.ui.editor.voices.setTime(this.point, mark);
+            this.ui.openVoice(this.point);
             return;
         }
         if (changed) {

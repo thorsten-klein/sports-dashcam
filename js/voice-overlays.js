@@ -39,7 +39,7 @@ class VoiceOverlays {
 
     setItems(items) {
         this.items = items.sort((a, b) => a.time - b.time);
-        this.playback.setItems(this.items);
+        this.playback.setItems(this.items.filter(v => !v.off));
     }
 
     changed() {
@@ -48,17 +48,32 @@ class VoiceOverlays {
 
     /** Where the video stands still for a voice: [{ time, duration }]. */
     freezes() {
-        return this.items.filter(v => v.freeze).map(v => ({ time: v.time, duration: v.duration }));
+        return this.items.filter(v => !v.off && v.freeze).map(v => ({ time: v.time, duration: v.duration }));
     }
 
     /** Changes when the bar of the voices must be drawn again. */
     key() {
-        return JSON.stringify([this.items.map(v => [v.id, v.time, v.duration, v.freeze]), Boolean(this.recording)]);
+        return JSON.stringify([this.items.map(v => [v.id, v.time, v.duration, v.freeze, Boolean(v.off)]), Boolean(this.recording)]);
     }
 
     async setFreeze(voice, on) {
         voice.freeze = on;
         await this.cache.putVoice(voice);
+        this.changed();
+    }
+
+    async setOff(voice, off) {
+        if (off) voice.off = true;
+        else delete voice.off;
+        await this.cache.putVoice(voice);
+        this.setItems(this.items);
+        this.changed();
+    }
+
+    async setTime(voice, time) {
+        voice.time = Math.max(0, Math.round(time * 100) / 100);
+        await this.cache.putVoice(voice);
+        this.setItems(this.items);
         this.changed();
     }
 

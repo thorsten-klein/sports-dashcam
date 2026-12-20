@@ -28,7 +28,7 @@ class ExportDialog {
         this.item = item;
         this.files = {};
         this.formats = EditorExport.formats();
-        const plain = board.shapes.length === 0 && board.effectiveFreezes().length === 0 && this.editor.voices.items.length === 0;
+        const plain = board.shapes.length === 0 && board.effectiveFreezes().length === 0 && this.editor.voices.items.every(v => v.off);
         const clip = plain ? await this.app.cacheManager.getClip(item.clipId) : null;
         if (clip && clip.data instanceof Blob) {
             const format = SportsDashcamApp.videoExtension(clip.data);

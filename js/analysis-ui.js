@@ -88,6 +88,7 @@ class AnalysisUI {
         const commandKeyValues = Object.values(AnalysisUI.commandKeys());
         Analysis.addHighlight(commandKeyValues);
         Analysis.replaceStandard(commandKeyValues);
+        Analysis.addPaused(commandKeyValues);
         const $ = (id) => document.getElementById(id);
         this.lanes = $('analysisLanesContent');
         this.lanesScroll = $('analysisLanesScroll');
@@ -150,7 +151,7 @@ class AnalysisUI {
         }));
         // A double click on an item of the bars, or on a drawing: the Info tab
         [$('analysisLanesScroll'), $('editorMarkers').parentElement].forEach(box => {
-            this.watchDoubleClick(box, '[data-event], .analysis-substitution, .analysis-drawing, .editor-marker', () => openTab('info', true));
+            this.watchDoubleClick(box, '[data-event], .analysis-substitution, .analysis-drawing, .analysis-voice, .analysis-label-mark, .editor-marker', () => openTab('info', true));
         });
         // The same for "At current position" and the List
         [$('analysisAtCursor'), this.listRows].forEach(box => {
@@ -194,7 +195,7 @@ class AnalysisUI {
         });
         $('analysisRateMore').addEventListener('click', (e) => {
             const box = e.currentTarget.getBoundingClientRect();
-            const drawingsOn = this.editor.drawingsOn;
+            const overlaysOn = this.editor.overlaysOn;
             const loopOn = document.getElementById('editorLoop').getAttribute('aria-pressed') === 'true';
             const speedRow = document.createElement('div');
             speedRow.className = 'context-menu-speed';
@@ -227,7 +228,7 @@ class AnalysisUI {
                 ['editorJumpTo', 'format_list_bulleted', 'Jump to…'],
                 ['editorExportFrame', 'photo_camera', 'Export frame'],
                 ['editorExport', 'movie', 'Export video ...'],
-                ['editorDrawings', 'pause_presentation', `Drawings: ${drawingsOn ? 'On' : 'Off'}`],
+                ['editorOverlays', 'pause_presentation', `Overlays: ${overlaysOn ? 'On' : 'Off'}`],
                 ['editorLoop', 'repeat', `Loop: ${loopOn ? 'On' : 'Off'}`],
                 ['editorSettingsBtn', document.querySelector('#editorSettingsBtn svg').outerHTML, 'Court setting']
             ].map(([id, icon, text]) => ({ button: $(id), icon, text, run: () => $(id).click() }))
@@ -757,16 +758,17 @@ class AnalysisUI {
         const { board } = this.editor;
         const drawings = board.drawings.map(f => [f.time, board.drawingDuration(f), Boolean(f.off), f.freeze, board.visible(f.time).length]);
         const tags = this.editor.videoTags().map(({ tag, time }) => [tag.id, tag.label, time]);
-        const key = JSON.stringify([this.editor.totalTime(), this.editor.drawingsOn, drawings, tags, this.editor.voices.key(), this.eventsKey(), this.selected]);
+        const key = JSON.stringify([this.editor.totalTime(), this.editor.overlaysOn, drawings, tags, this.editor.voices.key(), this.eventsKey(), this.selected]);
         if (key !== this.lanesKey) {
             this.lanesKey = key;
             this.lanes.innerHTML = '';
             const scenes = a.scenes(this.editor.player.duration);
-            if (board.drawings.length) this.lanes.appendChild(this.renderDrawingsLane());
             if (tags.length) this.lanes.appendChild(this.renderLabelsLane());
-            this.lanes.appendChild(this.renderVoicesLane());
-            a.groups.forEach(group => this.lanes.appendChild(this.renderLane(group, scenes)));
+            a.groups.filter(g => g.kind === 'phase').forEach(group => this.lanes.appendChild(this.renderLane(group, scenes)));
+            a.groups.filter(g => g.kind !== 'phase').forEach(group => this.lanes.appendChild(this.renderLane(group, scenes)));
             if (a.lineups.length) this.lanes.appendChild(this.renderSubstitutionsLane());
+            if (board.drawings.length) this.lanes.appendChild(this.renderDrawingsLane());
+            this.lanes.appendChild(this.renderVoicesLane());
             const total = this.editor.totalTime();
             if (total) {
                 this.editor.timelineFreezes().forEach(freeze => {
@@ -1016,7 +1018,7 @@ class AnalysisUI {
         const controls = document.querySelector('.editor-controls');
         const transport = controls.querySelector('.editor-transport');
         const jump = document.getElementById('editorJumpTo');
-        const onOff = document.getElementById('editorDrawings');
+        const onOff = document.getElementById('editorOverlays');
         this.updateRateOverflow = () => {
             controls.classList.remove('rate-compact');
             if (controls.offsetParent === null) return; // not on the screen
@@ -1052,16 +1054,18 @@ class AnalysisUI {
     renderPanelList() {
         if (this.panelList.classList.contains('hidden')) return;
         this.checkJumpPlayers();
-        const { player, board } = this.editor;
+        const { player, board, voices } = this.editor;
         const tab = this.shownTab();
         const extended = this.listFilterMode === 'extended';
         const drawings = tab === 'all' || tab === 'drawing' ? this.editor.shownDrawings() : [];
-        // Tags made live (a full video): in "All", like their marks on the timeline
-        const tags = tab === 'all' ? this.editor.videoTags().sort((a, b) => a.time - b.time) : [];
+        const voiceItems = tab === 'all' || tab === 'drawing' ? voices.items : [];
+        // Tags made live (a full video): in "All" and in "Labels", like their marks on the timeline
+        const tags = tab === 'all' || tab === 'labels' ? this.editor.videoTags().sort((a, b) => a.time - b.time) : [];
         const key = JSON.stringify([
             tags.map(({ tag, time }) => [tag.id, tag.label, time, this.editor.shownAt(time)]),
             player.duration, this.eventsKey(), this.selected, this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho,
-            board.drawings.length, drawings.map(f => [f, board.visible(f.time).length, this.editor.shownStart(f), this.editor.atDrawing(f)])
+            board.drawings.length, drawings.map(f => [f, board.visible(f.time).length, this.editor.shownStart(f), this.editor.atDrawing(f)]),
+            voiceItems.map(v => [v.id, v.time, v.duration, v.freeze, Boolean(v.off)])
         ]);
         if (key === this.panelListKey) return;
         this.panelListKey = key;
@@ -1073,11 +1077,11 @@ class AnalysisUI {
         foldBtn.setAttribute('aria-expanded', String(!this.listFiltersFolded));
         foldBtn.title = this.listFiltersFolded ? 'Expand basic filters' : 'Fold basic filters';
         foldBtn.querySelector('.material-icons').textContent = this.listFiltersFolded ? 'expand_more' : 'expand_less';
-        const showBasic = !extended && !this.listFiltersFolded;
+        const showBasic = !extended && !this.listFiltersFolded && tab !== 'labels';
         this.listFilters.classList.toggle('hidden', !showBasic);
         if (showBasic) this.listFilters.replaceChildren(...this.jumpLines(tab));
         const rows = [];
-        if (tab !== 'drawing') {
+        if (tab !== 'drawing' && tab !== 'labels') {
             if (extended) {
                 const scenes = this.listScenes(tab);
                 rows.push(...(scenes.length ? scenes.map(scene => {
@@ -1093,11 +1097,21 @@ class AnalysisUI {
                 }, lineup => this.substitutionItem(lineup)));
             }
         }
-        if (tags.length) rows.push(this.drawingsTitle('Tags'), ...tags.map(t => this.tagItem(t)));
-        if (tab === 'all') rows.push(this.drawingsTitle());
-        if (tab === 'all' || tab === 'drawing') {
+        if (tags.length) rows.push(...(tab === 'all' ? [this.drawingsTitle('Labels')] : []), ...tags.map(t => this.tagItem(t)));
+        if (tab === 'all') {
+            const overlays = [
+                ...drawings.map(f => ({ time: f.time, render: () => this.drawingItem(f) })),
+                ...voiceItems.map((v, i) => ({ time: v.time, render: () => this.voiceItem(v, i) }))
+            ].sort((a, b) => a.time - b.time);
+            rows.push(this.drawingsTitle('Overlays'), ...overlays.map(o => o.render()));
+            if (overlays.length === 0) rows.push(this.hint(board.drawings.length ? 'None for these filters.' : 'No overlays yet.'));
+        } else if (tab === 'drawing') {
+            rows.push(this.drawingsTitle());
             rows.push(...drawings.map(f => this.drawingItem(f)));
             if (drawings.length === 0) rows.push(this.hint(this.editor.drawingsHint()));
+            rows.push(this.drawingsTitle('Voice'));
+            rows.push(...voiceItems.map((v, i) => this.voiceItem(v, i)));
+            if (voiceItems.length === 0) rows.push(this.hint('No voice overlays yet. Click the microphone on the Voice bar to record one.'));
         }
         const scroll = this.listRows.scrollTop;
         this.listRows.replaceChildren(...rows);
@@ -1171,16 +1185,67 @@ class AnalysisUI {
         return item;
     }
 
-    /** A row for a tag made live, in its color. A click goes to its start, like its mark. */
-    tagItem({ tag, time }) {
+    /** A button row for a voice overlay. */
+    voiceButton(voice, index, onClick) {
+        const off = Boolean(voice.off);
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'analysis-result analysis-voice-item';
+        row.classList.toggle('current', this.selectedVoice() === voice);
+        row.classList.toggle('off', off);
+        row.dataset.id = voice.id;
+        row.style.setProperty('--type-color', '#4DD0E1');
+        row.title = 'Go to this voice overlay';
+        const head = document.createElement('span');
+        head.className = 'analysis-result-head';
+        const timeEl = document.createElement('span');
+        timeEl.className = 'analysis-list-time';
+        timeEl.textContent = EditorUI.clock(voice.time);
+        const titleEl = document.createElement('span');
+        titleEl.className = 'analysis-list-title';
+        titleEl.textContent = `Voice ${index + 1} · ${voice.duration.toFixed(1)}s${voice.freeze ? ' · freeze' : ''}${off ? ' · off' : ''}`;
+        head.append(timeEl, titleEl);
+        row.append(head);
+        row.addEventListener('click', onClick);
+        return row;
+    }
+
+    /** A row for a voice overlay, with its menu (play, freeze, disable, delete). */
+    voiceItem(voice, index) {
         const { editor } = this;
-        const label = tag.label || 'A';
-        const start = Math.max(0, time - (tag.preTagDuration ?? editor.app.settings.preTagDuration));
+        const { voices } = editor;
+        const off = Boolean(voice.off);
+        const row = this.voiceButton(voice, index, () => this.openVoice(voice));
+        const item = this.withMenu(row, [
+            { icon: 'play_arrow', text: 'Play from here', run: () => {
+                editor.seek(voice.time);
+                editor.play({ holdHere: true }); // a freeze right here is held first
+            } },
+            {
+                icon: voice.freeze ? 'check_box' : 'check_box_outline_blank',
+                text: 'Freeze: the video stands still',
+                run: () => voices.setFreeze(voice, !voice.freeze)
+            },
+            { icon: off ? 'play_circle' : 'pause_circle', text: off ? 'Enable' : 'Disable', run: () => voices.setOff(voice, !off) },
+            { icon: 'delete', text: 'Delete', run: () => {
+                if (this.selectedVoice() === voice) this.selected = null;
+                voices.remove(voice);
+            } }
+        ]);
+        item.dataset.time = String(voice.time);
+        return item;
+    }
+
+    /** A button row for a tag made live, in its color. */
+    tagButton({ tag, time }, title, onClick) {
+        const { editor } = this;
+        const label = tag.label;
         const row = document.createElement('button');
         row.type = 'button';
         row.className = 'analysis-result analysis-tag-item';
+        row.classList.toggle('current', this.selectedTag()?.tag.id === tag.id);
         row.style.setProperty('--type-color', SportsDashcamApp.TAG_COLORS[label]);
-        row.title = 'Go to its start';
+        row.title = title;
         const head = document.createElement('span');
         head.className = 'analysis-result-head';
         const timeEl = document.createElement('span');
@@ -1191,7 +1256,16 @@ class AnalysisUI {
         titleEl.textContent = `Tag ${label}`;
         head.append(timeEl, titleEl);
         row.append(head);
-        row.addEventListener('click', () => editor.seek(start));
+        row.addEventListener('click', onClick);
+        return row;
+    }
+
+    /** A row for a tag made live, in its color. A click goes to its start, like its mark. */
+    tagItem(place) {
+        const { editor } = this;
+        const { tag, time } = place;
+        const start = Math.max(0, time - (tag.preTagDuration ?? editor.app.settings.preTagDuration));
+        const row = this.tagButton(place, 'Go to its start', () => editor.seek(start));
         const item = this.withMenu(row, [{ icon: 'skip_previous', text: 'Go to its start', run: () => editor.seek(start) }]);
         item.dataset.time = String(time);
         return item;
@@ -1569,7 +1643,7 @@ class AnalysisUI {
         const track = lane.querySelector('.analysis-lane-track');
         if (!this.editor.totalTime()) return lane;
         board.drawings.forEach(drawing => {
-            const off = !this.editor.drawingsOn || Boolean(drawing.off);
+            const off = !this.editor.overlaysOn || Boolean(drawing.off);
             const dur = board.drawingDuration(drawing);
             const shapes = board.visible(drawing.time).length;
             const mark = document.createElement('button');
@@ -1605,6 +1679,7 @@ class AnalysisUI {
             const mark = document.createElement('button');
             mark.type = 'button';
             mark.className = 'analysis-label-mark';
+            mark.classList.toggle('selected', this.selectedTag()?.tag.id === tag.id);
             mark.dataset.tagId = tag.id;
             mark.textContent = label;
             mark.style.left = `${(editor.shownAt(time) / total) * 100}%`;
@@ -1612,7 +1687,7 @@ class AnalysisUI {
             SportsDashcamApp.paintTag(mark, label);
             mark.addEventListener('click', (e) => {
                 e.stopPropagation();
-                editor.seek(time);
+                this.openTag(tag.id, time);
             });
             track.appendChild(mark);
         });
@@ -1645,17 +1720,20 @@ class AnalysisUI {
         const total = this.editor.totalTime();
         if (!total) return lane;
         voices.items.forEach((voice, i) => {
+            const off = !this.editor.overlaysOn || Boolean(voice.off);
             const mark = document.createElement('button');
             mark.type = 'button';
             mark.className = 'analysis-voice';
             mark.classList.toggle('freeze', voice.freeze);
+            mark.classList.toggle('off', off);
+            mark.classList.toggle('selected', this.selectedVoice() === voice);
             mark.dataset.id = voice.id;
             mark.style.left = `${(this.editor.shownStart(voice) / total) * 100}%`;
             mark.style.width = `${(voice.duration / total) * 100}%`;
-            mark.title = `Voice ${i + 1} at ${EditorUI.clock(voice.time)}, ${voice.duration.toFixed(1)}s${voice.freeze ? ' (the video stands still)' : ''}`;
+            mark.title = `Voice ${i + 1} at ${EditorUI.clock(voice.time)}, ${voice.duration.toFixed(1)}s${voice.freeze ? ' (the video stands still)' : ''}${off ? ' (off)' : ''}`;
             mark.addEventListener('click', (e) => {
                 e.stopPropagation();
-                this.voiceMenu(voice, mark);
+                this.openVoice(voice);
             });
             track.appendChild(mark);
         });
@@ -1674,23 +1752,6 @@ class AnalysisUI {
         };
         show();
         this.recordTimer = setInterval(show, 250);
-    }
-
-    voiceMenu(voice, mark) {
-        const { voices } = this.editor;
-        const { left, bottom } = mark.getBoundingClientRect();
-        ContextMenu.open([
-            { icon: 'play_arrow', text: 'Play from here', run: () => {
-                this.editor.seek(voice.time);
-                this.editor.play({ holdHere: true }); // a freeze right here is held first
-            } },
-            {
-                icon: voice.freeze ? 'check_box' : 'check_box_outline_blank',
-                text: 'Freeze: the video stands still',
-                run: () => voices.setFreeze(voice, !voice.freeze)
-            },
-            { icon: 'delete', text: 'Delete', run: () => voices.remove(voice) }
-        ], left, bottom + 4, mark);
     }
 
     /** "#1 Paul, #7 Tom, #10" or "nobody". */
@@ -1716,6 +1777,21 @@ class AnalysisUI {
         if (!drawing) return null;
         const { board } = this.editor;
         return { start: drawing.time, duration: board.drawingDuration(drawing), standard: (drawing.duration ?? null) === null, off: Boolean(drawing.off), freeze: drawing.freeze !== false, shapes: board.visible(drawing.time).length };
+    }
+
+    /** What Info shows of the selected voice overlay, or null. */
+    voiceInfo() {
+        const voice = this.selectedVoice();
+        if (!voice) return null;
+        return { time: voice.time, duration: voice.duration, freeze: voice.freeze, off: Boolean(voice.off) };
+    }
+
+    /** What Info shows of the selected live tag, or null. */
+    tagInfo() {
+        const place = this.selectedTag();
+        if (!place) return null;
+        const { tag, time } = place;
+        return { id: tag.id, label: tag.label, time, pre: tag.preTagDuration, post: tag.postTagDuration };
     }
 
     /** All items (phases, events, phase ends, substitutions, drawings) directly at `time`. */
@@ -1805,7 +1881,7 @@ class AnalysisUI {
         const phases = a.groups.map(g => a.phaseAt(g.id, time)?.id);
         const court = a.teams.map(t => a.onCourt(t.id, time));
         const atCursor = this.tagsAtCursor(time);
-        const key = JSON.stringify([this.eventsKey(), this.currentTeam(), phases, court, atCursor.map(i => i.key), this.selected, this.drawingInfo(), this.editor.speed.value, this.order.length, this.redoOrder.length]);
+        const key = JSON.stringify([this.eventsKey(), this.currentTeam(), phases, court, atCursor.map(i => i.key), this.selected, this.drawingInfo(), this.voiceInfo(), this.tagInfo(), this.editor.speed.value, this.order.length, this.redoOrder.length]);
         if (key === this.stateKey) return;
         this.stateKey = key;
         this.renderButtons(time);
@@ -2035,12 +2111,14 @@ class AnalysisUI {
     async moveSelected() {
         const event = this.selectedEvent();
         const drawing = this.selectedDrawing();
+        const voice = this.selectedVoice();
         const time = this.markTime;
         if (event) this.change(a => a.updateEvent(event.id, { time }));
         if (drawing && this.editor.board.isFree(drawing, time) && await this.editor.mayMove(drawing)) {
             this.editor.board.moveDrawing(drawing, time);
             this.select({ drawing: time });
         }
+        if (voice) await this.editor.voices.setTime(voice, time);
     }
 
     /** Delete key: a shape selected in the selected drawing goes first, not the whole drawing. */
@@ -2053,12 +2131,23 @@ class AnalysisUI {
     deleteSelected() {
         const event = this.selectedEvent();
         const lineup = this.selectedLineup();
+        const drawing = this.selectedDrawing();
+        const voice = this.selectedVoice();
+        const tag = this.selectedTag();
         if (event) this.change(a => a.removeEvent(event.id));
         else if (lineup) this.deleteLineup(lineup);
-        else if (this.selectedDrawing()) this.editor.board.removeDrawing(this.selectedDrawing());
+        else if (drawing) this.editor.board.removeDrawing(drawing);
+        else if (voice) this.editor.voices.remove(voice);
+        else if (tag) { this.deleteSelectedTag(tag.tag); return; }
         else return;
         this.selected = null;
         this.refresh();
+    }
+
+    async deleteSelectedTag(tag) {
+        if (!(await Modal.confirm(`Delete tag ${tag.label} and its clip?`, { ok: 'Delete', danger: true }))) return;
+        this.selected = null;
+        await this.editor.deleteTag(tag);
     }
 
     // ── Keys ───────────────────────────────────────────────────────────────
@@ -2157,6 +2246,26 @@ class AnalysisUI {
         return time === undefined ? null : this.editor.board.drawings.find(f => f.time === time) || null;
     }
 
+    selectedVoice() {
+        const id = this.selected?.voiceId;
+        return id ? this.editor.voices.items.find(v => v.id === id) || null : null;
+    }
+
+    selectedTag() {
+        const id = this.selected?.tagId;
+        return id ? this.editor.videoTags().find(({ tag }) => tag.id === id) || null : null;
+    }
+
+    openVoice(voice) {
+        this.editor.seek(voice.time, true, true);
+        this.select({ voiceId: voice.id });
+    }
+
+    openTag(tagId, time) {
+        this.editor.seek(time);
+        this.select({ tagId });
+    }
+
     /** Select an event, a change or a drawing; `go`: jump there (not for a drawing: see EditorUI.openDrawing). */
     select(selected, go = false) {
         this.selected = selected;
@@ -2207,9 +2316,12 @@ class AnalysisUI {
                     <span>Freeze</span>
                     <input type="checkbox" role="switch" class="toggle-switch" id="analysisFreezeStop"${freeze ? ' checked' : ''}${off ? ' disabled' : ''}>
                 </label>
-                <label for="analysisDrawingSeconds">Duration (s)</label>
+                <label for="analysisDrawingSeconds">Duration</label>
                 <button type="button" class="editor-drawing-step" data-step="-0.2" title="0.2 s shorter">−</button>
-                <input type="number" id="analysisDrawingSeconds" min="0.2" max="60" step="0.2" value="${standard ? '' : duration}" placeholder="Default" title="How long the drawing shows. Empty: the default time of the settings.">
+                <span class="analysis-drawing-unit">
+                    <input type="number" id="analysisDrawingSeconds" min="0.2" max="60" step="0.2" value="${standard ? '' : duration}" placeholder="Default" title="How long the drawing shows. Empty: the default time of the settings.">
+                    <span class="analysis-unit-suffix">s</span>
+                </span>
                 <button type="button" class="editor-drawing-step" data-step="0.2" title="0.2 s longer">+</button>
             </div>`;
         const set = (value) => board.setDrawingDuration(drawing, value);
@@ -2232,19 +2344,61 @@ class AnalysisUI {
         row.appendChild(last);
     }
 
+    /** Info: the selected voice overlay. Toggle freeze, disable/enable, adjust its timing, or delete it. */
+    renderVoice(voice) {
+        const { voices } = this.editor;
+        const index = voices.items.indexOf(voice);
+        const off = Boolean(voice.off);
+        const row = this.selectedRow;
+        row.innerHTML = `<span class="analysis-selected-time">${EditorUI.clock(voice.time)}</span>
+            <span>Voice ${index + 1} · ${voice.duration.toFixed(1)}s</span>
+            <div class="analysis-drawing-fields">
+                <label class="analysis-freeze-stop" title="On: the video stands still while the voice plays. Off: the video plays on under it.">
+                    <span>Freeze</span>
+                    <input type="checkbox" role="switch" class="toggle-switch" id="analysisVoiceFreeze"${voice.freeze ? ' checked' : ''}${off ? ' disabled' : ''}>
+                </label>
+            </div>`;
+        const stop = row.querySelector('#analysisVoiceFreeze');
+        stop.addEventListener('change', () => voices.setFreeze(voice, stop.checked));
+        const toggle = this.smallButton(off ? 'play_circle' : 'pause_circle', off ? 'Enable' : 'Disable', 'analysis-drawing-off', () => voices.setOff(voice, !off));
+        toggle.title = off ? 'Play this voice overlay again' : 'Skip this voice overlay, also in the export. It is kept.';
+        this.addTimeButtons(row);
+        const last = document.createElement('div');
+        last.className = 'analysis-selected-last';
+        last.append(toggle, this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del'));
+        row.appendChild(last);
+    }
+
+    /** Info: the selected live tag. Open Adjust, or delete it. */
+    renderTag(place) {
+        const { tag, time } = place;
+        const row = this.selectedRow;
+        row.innerHTML = `<span class="analysis-selected-time">${EditorUI.clock(this.editor.shownAt(time))}</span>
+            <span>Tag ${tag.label}</span>`;
+        row.append(
+            this.smallButton('compress', 'Adjust…', 'analysis-adjust-btn', () => this.editor.adjustTag(place)),
+            this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del')
+        );
+    }
+
     renderSelected() {
         const row = this.selectedRow;
         row.innerHTML = '';
         const event = this.selectedEvent();
         const lineup = this.selectedLineup();
         const drawing = this.selectedDrawing();
+        const voice = this.selectedVoice();
+        const tag = this.selectedTag();
         const a = this.analysis;
-        const kind = drawing ? 'Drawing' : lineup ? 'Substitution' : event ? a.groupOf(event).name : '';
+        const kind = drawing ? 'Drawing' : voice ? 'Voice' : tag ? 'Label' : lineup ? 'Substitution' : event ? a.groupOf(event).name : '';
         const titleEl = document.getElementById('analysisSelectedTitle');
         if (titleEl) titleEl.textContent = kind ? `Selected (${kind})` : 'Selected';
-        row.classList.toggle('hidden', !event && !lineup && !drawing);
-        document.getElementById('analysisInfoEmpty').classList.toggle('hidden', Boolean(event || lineup || drawing));
+        const any = Boolean(event || lineup || drawing || voice || tag);
+        row.classList.toggle('hidden', !any);
+        document.getElementById('analysisInfoEmpty').classList.toggle('hidden', any);
         if (drawing) this.renderDrawing(drawing);
+        if (voice) this.renderVoice(voice);
+        if (tag) this.renderTag(tag);
         if (lineup) {
             // Who went out and who came in. The first lineup: who is on the court
             const { first, out, into } = this.analysis.substitutionOf(lineup);
@@ -2325,7 +2479,7 @@ class AnalysisUI {
      */
     showMove() {
         const drawing = this.selectedDrawing();
-        const item = this.selectedEvent() || drawing;
+        const item = this.selectedEvent() || drawing || this.selectedVoice();
         if (!item) return;
         const time = this.markTime;
         const there = Math.abs(time - item.time) <= this.editor.player.frame / 2 + 0.001;
@@ -2356,18 +2510,51 @@ class AnalysisUI {
      */
     renderJump() {
         const box = this.jumpBox;
+        const voiceBox = document.getElementById('editorJumpVoices');
         const tab = this.shownTab();
         this.jumpTabs.classList.toggle('hidden', !this.studio);
         document.getElementById('editorJumpDrawings').classList.toggle('hidden', tab !== 'all' && tab !== 'drawing');
         box.classList.toggle('hidden', !this.studio);
         box.innerHTML = '';
-        this.jumpFilters.classList.toggle('hidden', !this.studio);
+        voiceBox.innerHTML = '';
+        voiceBox.classList.add('hidden');
+        this.jumpFilters.classList.toggle('hidden', !this.studio || tab === 'labels');
         document.getElementById('editorJumpScroll').scrollTop = 0;
         if (!this.studio) return;
         this.renderJumpTabs(this.jumpTabs, tab);
-        this.jumpFilters.replaceChildren(...this.jumpLines(tab));
-        if (tab !== 'drawing') box.appendChild(this.jumpList(tab));
-        if (tab === 'all') box.appendChild(this.drawingsTitle());
+        if (tab !== 'labels') this.jumpFilters.replaceChildren(...this.jumpLines(tab));
+        if (tab !== 'drawing' && tab !== 'labels') box.appendChild(this.jumpList(tab));
+        const tags = tab === 'all' || tab === 'labels' ? this.editor.videoTags().sort((a, b) => a.time - b.time) : [];
+        if (tags.length) {
+            if (tab === 'all') box.appendChild(this.drawingsTitle('Labels'));
+            const list = document.createElement('div');
+            list.className = 'analysis-results-list analysis-jump-list';
+            list.append(...tags.map(place => this.tagButton(place, 'Go to this label', () => {
+                this.editor.closeJump();
+                this.openTag(place.tag.id, place.time);
+            })));
+            box.appendChild(list);
+        }
+        if (tab === 'all' || tab === 'drawing') {
+            box.appendChild(this.drawingsTitle(tab === 'all' ? 'Overlays' : 'Drawings'));
+            const voiceItems = this.editor.voices.items;
+            const showVoiceBox = tab === 'drawing' || voiceItems.length > 0;
+            voiceBox.classList.toggle('hidden', !showVoiceBox);
+            if (showVoiceBox) {
+                if (tab === 'drawing') voiceBox.appendChild(this.drawingsTitle('Voice'));
+                const list = document.createElement('div');
+                list.className = 'analysis-results-list analysis-jump-list';
+                if (voiceItems.length) {
+                    list.append(...voiceItems.map((v, i) => this.voiceButton(v, i, () => {
+                        this.editor.closeJump();
+                        this.openVoice(v);
+                    })));
+                } else {
+                    list.appendChild(this.hint('No voice overlays yet. Click the microphone on the Voice bar to record one.'));
+                }
+                voiceBox.appendChild(list);
+            }
+        }
         this.renderPanelList();
     }
 
@@ -2375,13 +2562,15 @@ class AnalysisUI {
     shownTab() {
         if (!this.studio) return 'drawing';
         const { jumpTab: tab, analysis: a } = this;
-        return tab === 'drawing' || a.group(tab) ? tab : 'all';
+        const hasLabels = this.editor.videoTags().length > 0;
+        return tab === 'drawing' || (tab === 'labels' && hasLabels) || a.group(tab) ? tab : 'all';
     }
 
-    /** The tabs, for the dialog and the sidebar: all, one for each bar (moments first), drawings. */
+    /** The tabs, for the dialog and the sidebar: all, labels (if any), one for each bar (moments first), overlays (drawings & voice). */
     renderJumpTabs(box, tab) {
         const bars = (phase) => this.analysis.groups.filter(g => (g.kind === 'phase') === phase).map(g => [g.id, g.name]);
-        const tabs = [['all', 'All'], ...bars(false), ...bars(true), ['drawing', 'Drawings']];
+        const labels = this.editor.videoTags().length ? [['labels', 'Labels']] : [];
+        const tabs = [['all', 'All'], ...labels, ...bars(false), ...bars(true), ['drawing', 'Overlays']];
         const key = JSON.stringify(tabs);
         // Only new when the bars change: a tab keeps the focus
         if (box.dataset.tabs !== key) {

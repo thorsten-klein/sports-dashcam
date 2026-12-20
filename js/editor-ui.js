@@ -11,7 +11,7 @@ class EditorUI {
     static ITEM_KEY = 'sportsDashcam_editorItem';
     static SMOOTH_AHEAD = 0.3;
     static LOOP_KEY = 'sportsDashcam_editorLoop';
-    static DRAWINGS_KEY = 'sportsDashcam_editorFreezes'; // '0': play without the drawings
+    static OVERLAYS_KEY = 'sportsDashcam_editorOverlays'; // '0': play without overlays (drawings, voice)
     static SWIPE_PX = 8; // a touch that moves this far sideways slides; up or down is ignored // s the bar may run before the video's clock
 
     constructor(app) {
@@ -31,7 +31,9 @@ class EditorUI {
         this.image = document.getElementById('editorImage');
         this.seekBar = document.getElementById('editorSeek');
         this.markers = document.getElementById('editorMarkers');
-        this.stageMarkers = document.getElementById('editorStageMarkers'); // the same, in the video fullscreen
+        this.stageMarkers = document.getElementById('editorStageMarkers');
+        this.markerMomentEl = document.getElementById('editorMarkerMoment');
+        this.quickMoment = null; // the same, in the video fullscreen
         this.drawingList = document.getElementById('editorDrawingList');
         this.freezeBadge = document.getElementById('editorFreezeBadge');
         this.timeLabel = document.getElementById('editorTime');
@@ -86,10 +88,10 @@ class EditorUI {
         this.loopBtns = [document.getElementById('editorLoop'), document.getElementById('editorStageLoop')];
         this.loopBtns.forEach(btn => btn.addEventListener('click', () => this.setLoop(!this.loop)));
         this.loop = localStorage.getItem(EditorUI.LOOP_KEY) === '1';
-        // Drawings on or off (kept for the next time)
-        this.drawingsBtn = document.getElementById('editorDrawings');
-        this.drawingsBtn.addEventListener('click', () => this.setDrawingsOn(!this.drawingsOn));
-        this.showDrawingsOn(localStorage.getItem(EditorUI.DRAWINGS_KEY) !== '0');
+        // Overlays (drawings, voice) on or off (kept for the next time)
+        this.overlaysBtn = document.getElementById('editorOverlays');
+        this.overlaysBtn.addEventListener('click', () => this.setOverlaysOn(!this.overlaysOn));
+        this.showOverlaysOn(localStorage.getItem(EditorUI.OVERLAYS_KEY) !== '0');
         // QuickEdit: Player Detection and the drawing here
         this.drawingMoreBtn = document.getElementById('editorDrawingMore');
         this.drawingMoreBtn.addEventListener('click', () => this.openDrawingMenu());
@@ -292,6 +294,7 @@ class EditorUI {
         this.setLoop(this.loop);
         this.video.classList.toggle('hidden', this.player instanceof MjpegEditorPlayer);
         this.image.classList.toggle('hidden', !(this.player instanceof MjpegEditorPlayer));
+        this.quickMoment = null;
         this.board.load(item.clipId);
         this.voices.load(item.clipId);
         this.analysis.load(item.clipId);
@@ -327,6 +330,7 @@ class EditorUI {
         this.runner = null;
         this.item = null;
         this.freezeBadge.classList.add('hidden');
+        this.showQuickMoment(null);
     }
 
     /** Place the field of the open video on its still. */
@@ -537,22 +541,23 @@ class EditorUI {
     }
 
     /**
-     * Drawings on or off. Off: the video plays through, and their time
-     * does not count. They are all kept, and the export still has them.
+     * Overlays (drawings, voice) on or off. Off: the video plays through without
+     * drawings or voice overlays, and their freeze time does not count.
+     * They are all kept, and the export still has them.
      */
-    setDrawingsOn(on) {
-        localStorage.setItem(EditorUI.DRAWINGS_KEY, on ? '1' : '0');
+    setOverlaysOn(on) {
+        localStorage.setItem(EditorUI.OVERLAYS_KEY, on ? '1' : '0');
         const held = this.runner && this.runner.holding !== null;
-        this.showDrawingsOn(on);
+        this.showOverlaysOn(on);
         this.pendingInto = null;
         if (held) this.runner.play({ holdHere: false }); // off in a freeze: it plays on
         this.renderDrawings(); // the times change
         if (this.player) this.updateControls();
     }
 
-    /** Playing with the drawings off: none show. */
+    /** Playing with overlays off: none show. */
     get playsThrough() {
-        return Boolean(this.runner && this.runner.active) && !this.drawingsOn;
+        return Boolean(this.runner && this.runner.active) && !this.overlaysOn;
     }
 
     /** Switch only this drawing off or on. Off: no stop there, also not in the export. */
@@ -583,17 +588,52 @@ class EditorUI {
         );
     }
 
-    /** Go to a drawing (playing goes on there, with the freeze first). Studio: select it. */
+    /** Go to a drawing (playing goes on there, with the freeze first). Studio: select it. QuickEdit: show its time above the circle. */
     openDrawing(drawing) {
         this.seek(drawing.time, true, true);
         if (this.analysis.studio) this.analysis.select({ drawing: drawing.time });
+        else this.showQuickMoment({ drawing });
     }
 
-    showDrawingsOn(on) {
-        this.drawingsOn = on;
-        this.drawingsBtn.classList.toggle('active', on);
-        this.drawingsBtn.setAttribute('aria-pressed', String(on));
-        this.drawingsBtn.title = on ? 'Drawings on: click to play without them' : 'Drawings off: click to show them again';
+    showQuickMoment(moment) {
+        this.quickMoment = moment;
+        this.renderQuickMoment();
+    }
+
+    resolveQuickMoment() {
+        const m = this.quickMoment;
+        if (!m || !this.player) return null;
+        if (m.tagId) {
+            const place = this.videoTags().find(({ tag }) => tag.id === m.tagId);
+            if (!place) return null;
+            const label = place.tag.label;
+            const shown = this.shownAt(place.time);
+            return { text: `Tag ${label}: ${EditorUI.clock(shown)}`, time: shown, color: SportsDashcamApp.TAG_COLORS[label] };
+        }
+        if (!this.board.drawings.includes(m.drawing)) return null;
+        const shown = this.shownStart(m.drawing);
+        return { text: `Drawing: ${EditorUI.clock(shown)}`, time: shown, color: '#FFEB3B' };
+    }
+
+    renderQuickMoment() {
+        const el = this.markerMomentEl;
+        const duration = this.player ? this.totalTime() : 0;
+        const moment = duration && !this.analysis?.studio ? this.resolveQuickMoment() : null;
+        el.classList.toggle('hidden', !moment);
+        if (!moment) return;
+        el.style.setProperty('--tag-color', moment.color);
+        const label = el.firstElementChild;
+        label.textContent = moment.text;
+        const share = Math.min(1, Math.max(0, moment.time / duration));
+        label.style.left = `${(share * 100).toFixed(3)}%`;
+        label.classList.toggle('flip', share > 0.6);
+    }
+
+    showOverlaysOn(on) {
+        this.overlaysOn = on;
+        this.overlaysBtn.classList.toggle('active', on);
+        this.overlaysBtn.setAttribute('aria-pressed', String(on));
+        this.overlaysBtn.title = on ? 'Disable Overlays (Drawings, Voice)' : 'Enable Overlays (Drawings, Voice)';
     }
 
     togglePlay() {
@@ -619,7 +659,7 @@ class EditorUI {
      */
     play(options) {
         const { runner, detection } = this;
-        if (runner.waiting || !this.drawingsOn || !detection.following || !detection.next()) {
+        if (runner.waiting || !this.overlaysOn || !detection.following || !detection.next()) {
             runner.play(options);
             return;
         }
@@ -662,7 +702,7 @@ class EditorUI {
 
     /** The drawings where the video stops, in time order, with their durations (s). */
     timelineFreezes() {
-        return EditorUI.mergeFreezes([...(this.drawingsOn ? this.board.effectiveFreezes() : []), ...this.voices.freezes()]);
+        return this.overlaysOn ? EditorUI.mergeFreezes([...this.board.effectiveFreezes(), ...this.voices.freezes()]) : [];
     }
 
     /** Freezes by time. Two at the same moment (a drawing and a voice): one, as long as the longer. */
@@ -705,7 +745,7 @@ class EditorUI {
         const start = this.shownStart(drawing);
         const seconds = this.board.drawingDuration(drawing);
         let end = start;
-        if (this.drawingsOn && !drawing.off) {
+        if (this.overlaysOn && !drawing.off) {
             // Freeze off: it shows while the video plays on, also through the freezes of others
             end = drawing.freeze === false ? this.shownStart({ time: drawing.time + seconds }) : start + seconds;
         }
@@ -908,8 +948,9 @@ class EditorUI {
         }
         this.renderDrawingOff();
         this.renderMarkers();
+        this.renderQuickMoment();
         this.board.render();
-        this.voices.sync(this.shownTime(), active);
+        this.voices.sync(this.shownTime(), active && this.overlaysOn);
         this.analysis.update(tick);
     }
 
@@ -937,8 +978,12 @@ class EditorUI {
             this.updateControls();
         }));
         document.getElementById('quickExport').addEventListener('click', () => this.exportDialog.open());
-        this.quickTag = document.getElementById('quickTag');
-        this.quickTag.addEventListener('click', () => this.adjustTag(this.tagHere()));
+        this.quickAdjust = document.getElementById('quickAdjust');
+        this.quickAdjust.addEventListener('click', () => {
+            const drawing = here();
+            if (drawing) this.adjustDrawing(drawing);
+            else this.adjustTag(this.tagHere());
+        });
         // Another width, or the player tools come and go
         const observer = new ResizeObserver(() => this.fitDrawingMore());
         ['editorTools', 'quickPlayers'].forEach(id => observer.observe(document.getElementById(id)));
@@ -976,10 +1021,8 @@ class EditorUI {
         const value = this.quickDuration.querySelector('output');
         if (value.textContent !== text) value.textContent = text;
         const tag = this.tagHere()?.tag;
-        this.quickTag.disabled = !tag;
-        const name = tag ? `Tag ${tag.label || 'A'}` : 'Tag';
-        const small = this.quickTag.firstElementChild;
-        if (small.textContent !== name) small.textContent = name;
+        this.quickAdjust.disabled = !drawing && !tag;
+        this.quickAdjust.title = drawing ? 'Adjust this drawing' : tag ? `Adjust Tag ${tag.label || 'A'}` : 'No drawing or tag here';
     }
 
     /** QuickEdit, no room for the buttons (see fitDrawingMore): the menu of the "…" button: Player Detection, freeze & duration of the drawing here, and the export. */
@@ -999,7 +1042,7 @@ class EditorUI {
             ...(drawing ? [this.freezeRow(drawing)] : []),
             players,
             detection.info,
-            ...(drawing ? [this.durationRow(drawing)] : []),
+            ...(drawing ? [this.durationRow(drawing), { icon: 'tune', text: 'Adjust drawing ...', run: () => this.adjustDrawing(drawing) }] : []),
             ...(here ? [{ icon: 'sell', text: `Tag ${here.tag.label || 'A'}: move or delete ...`, run: () => this.adjustTag(here) }] : []),
             { icon: 'movie', text: 'Export video ...', run: () => this.exportDialog.open() }
         ], left, bottom + 4, this.drawingMoreBtn);
@@ -1069,6 +1112,12 @@ class EditorUI {
         return this.videoTags().reduce((best, place) => (!best || Math.abs(place.time - now) < Math.abs(best.time - now) ? place : best), null);
     }
 
+    /** The "Adjust" dialog for a drawing: move it in time. */
+    adjustDrawing(drawing) {
+        this.pause();
+        this.analysis.adjust.open({ drawing: drawing.time });
+    }
+
     /** The "Adjust" dialog for a tag: move it or delete it. */
     adjustTag(place) {
         this.pause();
@@ -1126,9 +1175,9 @@ class EditorUI {
         const studio = Boolean(this.analysis?.studio);
         // Only when something changed: a marker made new between touch and
         // click would lose the tap (this runs on each frame while playing)
-        const key = JSON.stringify([studio, this.drawingsOn, duration, this.board.drawings.map(f => [f.time, this.board.drawingDuration(f), f.off, f.freeze]), this.player && this.analysis.selectedDrawing()?.time,
+        const key = JSON.stringify([studio, this.overlaysOn, duration, this.board.drawings.map(f => [f.time, this.board.drawingDuration(f), f.off, f.freeze]), this.player && this.analysis.selectedDrawing()?.time,
             tags.map(({ tag, time }) => [tag.id, tag.label, time, tag.preTagDuration])]);
-        const freezeCount = !duration || studio ? 0 : this.board.drawings.filter(d => this.drawingsOn && !d.off && d.freeze !== false).length;
+        const freezeCount = !duration || studio ? 0 : this.board.drawings.filter(d => this.overlaysOn && !d.off && d.freeze !== false).length;
         const count = duration && !studio ? this.board.drawings.length + freezeCount + tags.length : 0;
         if (key === this.markersKey && this.markers.childElementCount === count) return;
         this.markersKey = key;
@@ -1138,7 +1187,7 @@ class EditorUI {
             if (!duration || (studio && markers !== this.stageMarkers)) continue;
             this.board.drawings.forEach(drawing => {
                 const span = this.drawingSpan(drawing);
-                const off = !this.drawingsOn || Boolean(drawing.off);
+                const off = !this.overlaysOn || Boolean(drawing.off);
                 if (!off && drawing.freeze !== false) {
                     const band = document.createElement('div');
                     band.className = 'editor-freeze-band';
@@ -1151,8 +1200,9 @@ class EditorUI {
                 Object.assign(mark.style, span);
                 mark.classList.toggle('off', off);
                 mark.classList.toggle('selected', this.analysis.selectedDrawing() === drawing);
-                mark.title = `Drawing at ${EditorUI.clock(drawing.time)} for ${this.board.drawingDuration(drawing)}s${off ? ' (off)' : ''}`;
+                mark.title = `Drawing at ${EditorUI.clock(drawing.time)} for ${this.board.drawingDuration(drawing)}s: long press to adjust${off ? ' (off)' : ''}`;
                 mark.addEventListener('click', () => this.openDrawing(drawing));
+                ContextMenu.attach(mark, () => this.adjustDrawing(drawing));
                 markers.appendChild(mark);
             });
             tags.forEach(({ tag, time }) => {
@@ -1165,7 +1215,10 @@ class EditorUI {
                 mark.textContent = label;
                 mark.title = `Tag ${label} at ${EditorUI.clock(this.shownAt(time))}: jump to its start. Long press: adjust it`;
                 SportsDashcamApp.paintTag(mark, label);
-                mark.addEventListener('click', () => this.seek(start));
+                mark.addEventListener('click', () => {
+                    this.seek(start);
+                    this.showQuickMoment({ tagId: tag.id });
+                });
                 ContextMenu.attach(mark, () => this.adjustTag({ tag, time }));
                 markers.appendChild(mark);
             });

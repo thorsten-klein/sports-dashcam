@@ -129,12 +129,52 @@ test.describe('Tag details', () => {
             .map(e => `${e.typeId}/${e.teamId}@${e.time}[${e.players}]`));
         expect(await events()).toEqual(['goal/team-a@4[team-a:7]', 'foul/null@6[]']);
 
+        // Studio bar order: Labels, Phases, Events, Drawings, Voice
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.board.addDrawing(9));
+        await expect(page.locator('#analysisLanes .analysis-lane-label')).toHaveText(['Labels', 'Phases', 'Events', 'Drawings', 'Voice']);
+
         // The Labels bar: all tags made live in the video, with or without details; none above the progress bar
         await expect(page.locator('#editorMarkers .editor-tag-marker')).toHaveCount(0);
         const marks = page.locator('.analysis-labels .analysis-label-mark');
         await expect(marks).toHaveText(['B', 'C', 'D', 'A', 'F']);
         await marks.filter({ hasText: 'C' }).click();
+        await expect(marks.filter({ hasText: 'C' })).toHaveClass(/selected/);
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(6, 0); // the event itself, not its start
+
+        // Selected label in Info: Adjust opens the Adjust modal; Delete removes it after confirmation
+        await page.locator('#analysisOpeners [data-panel-tab="info"]').click();
+        await expect(page.locator('#analysisSelectedTitle')).toHaveText('Selected (Label)');
+        const info = page.locator('#analysisSelected');
+        await expect(info).toContainText('Tag C');
+        await info.locator('.analysis-adjust-btn').click();
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag C');
+        await page.locator('#analysisAdjustDialog [data-side="mark"] [data-step="1"]').click();
+        await page.locator('#analysisAdjustSave').click();
+        await expect(info).toContainText('0:07');
+        // Delete: cancel keeps it, confirm deletes it
+        await info.locator('.analysis-delete').click();
+        await page.locator('#modalCancel').click();
+        await expect(marks).toHaveCount(5);
+        await info.locator('.analysis-delete').click();
+        await page.locator('#modalOk').click();
+        await expect(marks).toHaveText(['B', 'D', 'A', 'F']);
+        await expect(page.locator('#analysisInfoEmpty')).toBeVisible();
+
+        // Jump to dialog and List sidebar: Labels tab and Labels section under All
+        await page.locator('#editorJumpTo').click();
+        await expect(page.locator('#analysisJumpTabs button')).toHaveText(['All', 'Labels', 'Events', 'Phases', 'Overlays']);
+        await expect(page.locator('#analysisJump .analysis-tag-item')).toHaveCount(4);
+        await page.locator('#analysisJumpTabs [data-tab="labels"]').click();
+        await expect(page.locator('#analysisJumpFilters')).toBeHidden();
+        await expect(page.locator('#analysisJump .analysis-tag-item')).toHaveText([/Tag B/, /Tag D/, /Tag A/, /Tag F/]);
+        await page.locator('#analysisJump .analysis-tag-item', { hasText: 'Tag D' }).click();
+        await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
+        await expect(marks.filter({ hasText: 'D' })).toHaveClass(/selected/);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(7, 0);
+        // Also in List sidebar Labels tab
+        await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
+        await expect(page.locator('#analysisListTabs [data-tab="labels"]')).toHaveClass(/active/);
+        await expect(page.locator('#analysisListRows .analysis-tag-item')).toHaveCount(4);
 
         // Opened again: not twice. A deleted one does not come back.
         await page.evaluate(async (id) => {

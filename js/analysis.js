@@ -30,6 +30,7 @@ class Analysis {
     static NAMES_KEY = 'sportsDashcam_analysisNames'; // all player names to pick from
     static HIGHLIGHT_KEY = 'sportsDashcam_analysisHighlight'; // set: addHighlight() is done
     static STANDARDS_KEY = 'sportsDashcam_analysisStandards'; // set: replaceStandard() is done
+    static PAUSED_KEY = 'sportsDashcam_analysisPaused'; // set: addPaused() is done
     static FILTERS_KEY = 'sportsDashcam_analysisFilters'; // saved filters: [{ name, filter }]
     static END = 'end';
     static SAME_TIME = 0.05; // s: closer than this counts as the same moment
@@ -48,6 +49,7 @@ class Analysis {
                 type('defense', 'phases', 'Defense', '#ef4444', '2', { opposite: 'offense' }),
                 type('transition-offense', 'phases', 'Transition Offense', '#84cc16', '3', { opposite: 'transition-defense' }),
                 type('transition-defense', 'phases', 'Transition Defense', '#f97316', '4', { opposite: 'transition-offense' }),
+                type('paused', 'phases', 'Paused', '#6b7280', null),
                 type('kick-in', 'events', 'Kick-in', '#a855f7', '5'),
                 type('free-kick', 'events', 'Free-kick', '#8b5cf6', '9'),
                 type('corner-kick', 'events', 'Corner-kick', '#6366f1', null),
@@ -66,17 +68,16 @@ class Analysis {
     }
 
     /**
-     * Once: the event "Highlight" also for what was saved before it existed
-     * (all videos, and the setup for the next one). Not where its bar is
-     * gone. Its key only if it is free; `used`: the Studio keys.
+     * Once: add a default type from Futsal to saved videos and the saved setup
+     * when it did not exist yet. Not where its bar is gone. Its key only if free.
      */
-    static addHighlight(used) {
-        if (localStorage.getItem(Analysis.HIGHLIGHT_KEY)) return;
-        const highlight = Analysis.futsal().types.find(t => t.id === 'highlight');
+    static addDefaultType(storageKey, typeId, used) {
+        if (localStorage.getItem(storageKey)) return;
+        const item = Analysis.futsal().types.find(t => t.id === typeId);
         const add = ({ groups, types }) => {
-            if (!groups.some(g => g.id === highlight.groupId) || types.some(t => t.id === highlight.id)) return;
+            if (!groups.some(g => g.id === item.groupId) || types.some(t => t.id === item.id)) return;
             const keys = [...used, ...types.map(t => t.key), ...groups.map(g => g.endKey)];
-            types.push({ ...highlight, key: keys.includes(highlight.key) ? null : highlight.key });
+            types.push({ ...item, key: item.key && !keys.includes(item.key) ? item.key : null });
         };
         const all = Analysis.readAll();
         Object.values(all).filter(data => data.groups && data.types).forEach(add);
@@ -84,7 +85,17 @@ class Analysis {
         const setup = Analysis.loadSetup();
         add(setup);
         localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(setup));
-        localStorage.setItem(Analysis.HIGHLIGHT_KEY, '1');
+        localStorage.setItem(storageKey, '1');
+    }
+
+    /** Once: the event "Highlight" also for what was saved before it existed. */
+    static addHighlight(used) {
+        Analysis.addDefaultType(Analysis.HIGHLIGHT_KEY, 'highlight', used);
+    }
+
+    /** Once: the phase "Paused" also for what was saved before it existed. */
+    static addPaused(used) {
+        Analysis.addDefaultType(Analysis.PAUSED_KEY, 'paused', used);
     }
 
     /**
