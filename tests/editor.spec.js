@@ -1733,6 +1733,14 @@ test.describe('Editor: tag markers on a full video', () => {
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(2, 0);
         await page.locator(`#editorMarkers [data-tag-id="${info.scene}"]`).click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(5, 0);
+
+        // Studio: the List shows them too, in "All"; a tap jumps to the tag start
+        await page.evaluate(() => window.sportsDashcamApp.switchTab('studio'));
+        await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
+        const rows = page.locator('#analysisListRows .analysis-tag-item');
+        await expect(rows).toHaveText([/0:04.*Tag B/, /0:08.*Tag C/]);
+        await rows.first().click();
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(2, 0);
     });
 
     test('a tag clip has no tag markers', async ({ page }) => {
