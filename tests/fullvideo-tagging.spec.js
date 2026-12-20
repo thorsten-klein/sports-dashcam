@@ -392,6 +392,68 @@ test.describe('Full video player: tag markers', () => {
         await expect(moment).toHaveText('Tag B 0:05.00 · at the tag');
     });
 
+    test('player: a tap beside a marker still hits it; a long press adjusts the tag: moved, its event, deleted', async ({ page }) => {
+        await page.goto('/');
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        const { id, start } = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const c = document.createElement('canvas');
+            c.width = 160;
+            c.height = 90;
+            const frames = [];
+            for (let i = 0; i < 100; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            const start = Date.now() - 60000;
+            await app.cacheManager.storeClip('fullvideo_cam1_l', 'cam1', frames,
+                { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });
+            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2, tagTimestamp: start + 5000 });
+            const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
+                { sessionId: 'fullvideo_cam1_l', type: 'mjpeg-full-video', duration: 10, frameCount: 100 }, start);
+            await app.fullVideoUI.openFullVideoPlayer(video);
+            app.playerControls.player.pause();
+            return { id: tag.id, start };
+        });
+        const marker = () => page.locator(`#playerTagMarkers [data-tag-id="${id}"]`);
+        const time = () => page.evaluate(() => window.sportsDashcamApp.playerControls.player.time);
+        const tag = () => page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id), id);
+
+        // 8 px beside it: still the marker (its start), not the picture (play)
+        const box = await marker().boundingBox();
+        await expect(page.locator('.fsc-wrapper')).not.toHaveClass(/opening/); // a double click that opened it is over
+        await page.evaluate(() => window.sportsDashcamApp.playerControls.show()); // the bar is there
+        await page.mouse.click(box.x + box.width + 6, box.y + box.height / 2);
+        await expect.poll(time).toBeCloseTo(3, 0);
+        expect(await page.evaluate(() => window.sportsDashcamApp.playerControls.player.playing)).toBe(false);
+
+        // Long press: the Adjust dialog, over the player
+        await marker().dispatchEvent('contextmenu');
+        const dialog = page.locator('#analysisAdjustDialog');
+        await expect(dialog).toHaveClass(/active/);
+        expect(await page.evaluate(() => {
+            const b = document.querySelector('#analysisAdjustDialog .dialog').getBoundingClientRect();
+            return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('#analysisAdjustDialog') !== null;
+        })).toBe(true);
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
+        await expect(page.locator('#analysisAdjustDelete')).toBeVisible();
+        await page.locator('[data-side="mark"] [data-step="1"]').click();
+        await page.locator('#analysisAdjustEvent').click();
+        await page.locator('#tagDetailsBody [data-type="goal"]').click();
+        await page.locator('#tagDetailsOk').click();
+        await page.locator('#analysisAdjustSave').click();
+        const saved = await tag();
+        expect(saved.tagTimestamp - start).toBe(6000);
+        expect(saved.details.typeId).toBe('goal');
+        await expect(marker()).toHaveAttribute('style', /left: 60%/);
+
+        // Again: Delete
+        await marker().dispatchEvent('contextmenu');
+        await page.locator('#analysisAdjustDelete').click();
+        await page.locator('#modalOk').click();
+        await expect(dialog).not.toHaveClass(/active/);
+        expect(await tag()).toBeUndefined();
+        await expect(page.locator('#playerTagMarkers .player-tag-marker')).toHaveCount(0);
+    });
+
     test('MP4 full video: a marker on the bar; a tap jumps to the tag start', async ({ page }) => {
         await page.goto('/');
         await page.waitForFunction(() => window.sportsDashcamApp);

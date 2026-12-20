@@ -1,0 +1,116 @@
+const { test, expect } = require('./test-config');
+
+// Dragging the slider over an MP4: key frames while it moves (quick to
+// show), the exact picture when it rests. The controls are drawn once a frame.
+
+test.describe('Scrubbing an MP4', () => {
+    test.skip(({ browserName }) => browserName !== 'chromium', 'MP4 recording: Chromium');
+
+    test.beforeEach(async ({ page }) => {
+        await page.goto('/');
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        // 4 s of video, a key frame each second (one fragment each)
+        await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const type = 'video/mp4;codecs=avc1';
+            const c = Object.assign(document.createElement('canvas'), { width: 320, height: 180 });
+            const x = c.getContext('2d');
+            let i = 0;
+            const timer = setInterval(() => { x.fillStyle = `hsl(${i++ * 9}, 80%, 50%)`; x.fillRect(0, 0, 320, 180); }, 33);
+            const rec = new MediaRecorder(c.captureStream(30), { mimeType: type });
+            const chunks = [];
+            rec.ondataavailable = e => chunks.push(e.data);
+            rec.start(1000);
+            await new Promise(r => setTimeout(r, 4200));
+            await new Promise(r => { rec.onstop = r; rec.stop(); });
+            clearInterval(timer);
+            const blob = await Mp4Frag.join([new Blob(chunks, { type })], type);
+            await app.cacheManager.storeClip('scrub', 'cam1', blob, { type: 'full-video', duration: 4 });
+            await app.editorUI.open({ clipId: 'scrub', filename: 'Scrub' });
+            const v = document.getElementById('editorVideo');
+            if (v.readyState < 1) await new Promise(r => v.addEventListener('loadedmetadata', r, { once: true }));
+        });
+    });
+
+    test('moving: the key frame before; resting: the exact place; one draw a frame', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const ed = window.sportsDashcamApp.editorUI;
+            const { player } = ed;
+            const v = document.getElementById('editorVideo');
+            const seeked = () => new Promise(r => v.addEventListener('seeked', r, { once: true }));
+            // The first one: exact (the key frames are read meanwhile)
+            let done = seeked();
+            player.preview(0.5);
+            await done;
+            const first = v.currentTime;
+            await new Promise(r => { const t = setInterval(() => { if (player.keys) { clearInterval(t); r(); } }, 20); });
+            const keys = player.keys;
+            const between = (keys[1] + keys[2]) / 2;
+            done = seeked();
+            player.preview(between);
+            await done;
+            const moving = v.currentTime;
+            await new Promise(r => setTimeout(r, VideoEditorPlayer.SETTLE_MS + 300));
+            const resting = v.currentTime;
+            // On a key frame: that one
+            player.preview(keys[2]);
+            await seeked();
+            const onKey = v.currentTime;
+            // Many in one frame: the controls are drawn once
+            let draws = 0;
+            const update = ed.updateControls.bind(ed);
+            ed.updateControls = () => { draws++; update(); };
+            ed.drag = { bar: ed.seekBar, wasPlaying: false };
+            for (const t of [0.3, 0.6, 0.9, 1.2]) ed.preview(t);
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            ed.drag = null;
+            ed.updateControls = update;
+            return { first, keys: keys.length, moving, key1: keys[1], resting, between, onKey, key2: keys[2], draws };
+        });
+        expect(result.first).toBeCloseTo(0.5, 1);
+        expect(result.keys).toBeGreaterThanOrEqual(3);
+        expect(result.moving).toBeCloseTo(result.key1, 1);
+        expect(result.resting).toBeCloseTo(result.between, 1);
+        expect(result.onKey).toBeCloseTo(result.key2, 1);
+        expect(result.draws).toBe(1);
+    });
+
+    test('a new place while it seeks: one after the other; closed meanwhile: nothing more', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const { player } = window.sportsDashcamApp.editorUI;
+            const v = document.getElementById('editorVideo');
+            player.keys = [];
+            player.keysRead = true;
+            player.preview(1);
+            player.preview(2); // waits for the first
+            player.preview(3); // instead of 2
+            await new Promise(r => v.addEventListener('seeked', r, { once: true }));
+            await new Promise(r => v.addEventListener('seeked', r, { once: true }));
+            const last = v.currentTime;
+            // A settle timer: gone with the player
+            player.keys = [0, 2];
+            player.preview(1);
+            window.sportsDashcamApp.editorUI.close();
+            await new Promise(r => setTimeout(r, VideoEditorPlayer.SETTLE_MS + 100));
+            return { last, closed: !v.getAttribute('src') };
+        });
+        expect(result.last).toBeCloseTo(3, 1);
+        expect(result.closed).toBe(true);
+    });
+
+    test('not a fragmented MP4: exact places only', async ({ page }) => {
+        const keys = await page.evaluate(async () => {
+            const player = new VideoEditorPlayer(document.createElement('video'), new Blob(['xxxxxxxxxxxxxxxx'], { type: 'video/mp4' }), () => {});
+            player.preview(1);
+            await new Promise(r => setTimeout(r, 200));
+            const webm = new VideoEditorPlayer(document.createElement('video'), new Blob(['x'], { type: 'video/webm' }), () => {});
+            webm.preview(1);
+            const result = [player.keys, webm.keysRead ?? false];
+            player.destroy();
+            webm.destroy();
+            return result;
+        });
+        expect(keys).toEqual([null, false]);
+    });
+});

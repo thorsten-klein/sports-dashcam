@@ -283,7 +283,8 @@ class EditorUI {
         this.main.classList.remove('hidden');
         this.setSpeed(1);
 
-        this.player = EditorUI.createPlayer(clip, this.video, this.image, () => this.updateControls());
+        // While dragging, the video's own events come often too: drawn once a frame
+        this.player = EditorUI.createPlayer(clip, this.video, this.image, () => (this.drag ? this.requestControls() : this.updateControls()));
         this.runner = new FreezeRunner(this.player, () => this.timelineFreezes(), (freeze, holding) => {
             this.freezeBadge.classList.toggle('hidden', !holding);
             this.updateControls(); // the ticker moves the time on while it stands still
@@ -824,7 +825,17 @@ class EditorUI {
         if (this.drag && this.player.preview) this.player.preview(time);
         else this.player.seek(time);
         this.pendingInto = inFreeze ? { time, into } : null;
-        this.updateControls();
+        if (this.drag) this.requestControls(); // many moves a frame: drawn once
+        else this.updateControls();
+    }
+
+    /** Draw the controls once, at the next frame (many calls in one frame, e.g. while dragging). */
+    requestControls() {
+        if (this.controlsFrame) return;
+        this.controlsFrame = requestAnimationFrame(() => {
+            this.controlsFrame = null;
+            if (this.player) this.updateControls();
+        });
     }
 
     endDrag(shown) {
@@ -1463,8 +1474,12 @@ class VideoEditorPlayer {
 
     get frame() { return VideoEditorPlayer.FRAME; }
 
+    static SETTLE_MS = 120; // dragging stopped this long: the exact picture
+
     constructor(video, blob, onUpdate) {
         this.video = video;
+        this.blob = blob;
+        this.keys = null; // times (s) of the key frames: quick to show. Read at the first drag.
         this.url = URL.createObjectURL(blob);
         this.knownDuration = 0;
         this.onUpdate = onUpdate;
@@ -1498,25 +1513,62 @@ class VideoEditorPlayer {
         this.video.pause();
     }
     seek(t) {
+        clearTimeout(this.settle);
         this.pendingSeek = null;
         this.video.currentTime = t;
     }
 
     /**
-     * Seek while the slider is dragged. A new seek during a running one
-     * stops the old one, so no picture shows until the drag stops. So:
-     * one seek at a time, and on 'seeked' the newest slider place.
+     * Seek while the slider is dragged. An MP4 shows the key frame before
+     * `t` while it moves: one frame to decode, not up to a second of them.
+     * When the drag rests a moment: the exact picture.
      */
     preview(t) {
+        clearTimeout(this.settle);
+        this.readKeys();
+        const key = this.keys && this.keyBefore(t);
+        if (key === null || key === undefined || t - key < VideoEditorPlayer.FRAME) {
+            this.queueSeek(t);
+            return;
+        }
+        this.queueSeek(key);
+        this.settle = setTimeout(() => this.queueSeek(t), VideoEditorPlayer.SETTLE_MS);
+    }
+
+    /** The key frames of an MP4, once (from its fragments: each starts with one). */
+    readKeys() {
+        if (this.keysRead || !this.blob.type.includes('mp4')) return;
+        this.keysRead = true;
+        Mp4Frag.read(this.blob)
+            .then(file => { this.keys = file.pieces.filter(p => p.key).map(p => p.start / 1000); })
+            .catch(() => {}); // not a fragmented MP4: exact seeks only
+    }
+
+    /** The last key frame time at or before `t`, or null. */
+    keyBefore(t) {
+        let found = null;
+        for (const key of this.keys) {
+            if (key > t + 0.001) break;
+            found = key;
+        }
+        return found;
+    }
+
+    /**
+     * One seek at a time: a new seek during a running one stops the old
+     * one, so no picture would show until the drag stops. On 'seeked': the newest place.
+     */
+    queueSeek(t) {
         if (!this.video.seeking) {
-            this.seek(t);
+            this.pendingSeek = null;
+            this.video.currentTime = t;
             return;
         }
         if (this.pendingSeek === null || this.pendingSeek === undefined) {
             this.video.addEventListener('seeked', () => {
                 const next = this.pendingSeek;
                 this.pendingSeek = null;
-                if (next !== null && next !== undefined) this.preview(next);
+                if (next !== null && next !== undefined) this.queueSeek(next);
             }, { once: true });
         }
         this.pendingSeek = t;
@@ -1530,6 +1582,7 @@ class VideoEditorPlayer {
     }
 
     destroy() {
+        clearTimeout(this.settle);
         this.pause();
         this.handlers.forEach(([name, fn]) => this.video.removeEventListener(name, fn));
         this.video.removeEventListener('loadedmetadata', this.onMeta);

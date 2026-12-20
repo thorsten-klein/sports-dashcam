@@ -91,6 +91,9 @@ class AnalysisUI {
         const $ = (id) => document.getElementById(id);
         this.lanes = $('analysisLanesContent');
         this.lanesScroll = $('analysisLanesScroll');
+        // Its width, kept: reading it after the page changed makes the browser lay it out (slow while dragging)
+        this.lanesSize = null;
+        new ResizeObserver(() => { this.lanesSize = null; }).observe(this.lanes);
         this.showLanes(localStorage.getItem(AnalysisUI.LANES_KEY) !== '1');
         $('analysisLanesToggle').addEventListener('click', () => {
             const show = $('analysisLanes').classList.contains('closed');
@@ -779,7 +782,8 @@ class AnalysisUI {
             this.lanes.appendChild(this.playhead);
         }
         // On a whole pixel: the bars scroll by whole pixels, so nothing shakes
-        const width = this.lanes.offsetWidth;
+        this.lanesSize = this.lanesSize ?? this.lanes.offsetWidth;
+        const width = this.lanesSize;
         if (width !== this.lanesWidth) { // CSS: the names of the phases stay in view
             this.lanesWidth = width;
             this.lanes.style.setProperty('--lanes-width', `${width}px`);
@@ -806,7 +810,7 @@ class AnalysisUI {
         this.zoom = next;
         this.lanes.style.width = `${next * 100}%`;
         document.getElementById('analysisZoomValue').textContent = `${next}×`;
-        this.lanesWidth = this.lanes.offsetWidth;
+        this.lanesWidth = this.lanesSize = this.lanes.offsetWidth;
         this.lanes.style.setProperty('--lanes-width', `${this.lanesWidth}px`);
         view.scrollLeft = part * this.lanesWidth - viewX;
         this.keepLabels();

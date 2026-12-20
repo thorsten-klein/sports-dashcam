@@ -99,6 +99,12 @@ class EditorDrawing {
     init() {
         this.canvas = document.getElementById('editorCanvas');
         this.ctx = this.canvas.getContext('2d');
+        // Its size, kept: reading it after a change of the page makes the browser lay it out (slow while dragging)
+        this.canvasSize = null;
+        new ResizeObserver(() => {
+            this.canvasSize = null;
+            this.render();
+        }).observe(this.canvas);
         this.textInput = document.getElementById('editorTextInput');
         this.sizeControls = document.getElementById('editorSizeControls');
         this.sizeControls.querySelectorAll('[data-step]').forEach(button => {
@@ -1018,12 +1024,17 @@ class EditorDrawing {
     // ── Coordinates ─────────────────────────────────────────────────────────
 
     /** Where the picture is inside the canvas (the video keeps its shape). */
+    /** The canvas size on the page (CSS px), kept until it changes. */
+    size() {
+        this.canvasSize = this.canvasSize || { w: this.canvas.clientWidth, h: this.canvas.clientHeight };
+        return this.canvasSize;
+    }
+
     pictureRect() {
         const media = this.editor.media();
         const width = media ? (media.videoWidth || media.naturalWidth) : 0;
         const height = media ? (media.videoHeight || media.naturalHeight) : 0;
-        const cw = this.canvas.clientWidth;
-        const ch = this.canvas.clientHeight;
+        const { w: cw, h: ch } = this.size();
         if (!width || !height) return { x: 0, y: 0, w: cw, h: ch };
         const scale = Math.min(cw / width, ch / height);
         const w = width * scale;
@@ -1084,8 +1095,7 @@ class EditorDrawing {
 
     render() {
         const dpr = window.devicePixelRatio || 1;
-        const w = this.canvas.clientWidth;
-        const h = this.canvas.clientHeight;
+        const { w, h } = this.size();
         // Set the size only when it changes: setting it clears and is slow (animation)
         if (this.canvas.width !== Math.round(w * dpr)) this.canvas.width = Math.round(w * dpr);
         if (this.canvas.height !== Math.round(h * dpr)) this.canvas.height = Math.round(h * dpr);

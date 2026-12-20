@@ -369,7 +369,7 @@ test.describe('Editor', () => {
         await expect(row).toBeVisible();
         await expect(more).toBeHidden();
         expect(await page.locator('.editor-tools-drawing').evaluate(el => el.offsetHeight)).toBeLessThan(40); // still one row
-        await expect(row.locator('small')).toHaveText(['Freeze', 'Player Detection', 'Duration', 'Export video']);
+        await expect(row.locator('small')).toHaveText(['Freeze', 'Player Detection', 'Duration', /^Tag/, 'Export video']);
         // The label is above its control
         const [label, toggle] = [await row.locator('small').first().boundingBox(), await page.locator('#quickFreeze').boundingBox()];
         expect(label.y + label.height).toBeLessThanOrEqual(toggle.y + 1);

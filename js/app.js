@@ -931,15 +931,46 @@ class SportsDashcamApp {
             mark.className = 'player-tag-marker';
             mark.dataset.tagId = tag.id;
             mark.style.left = `${(time / duration) * 100}%`;
-            mark.title = `Tag ${label}: jump to its start`;
             mark.textContent = label;
             SportsDashcamApp.paintTag(mark, label);
+            mark.title = `Tag ${label}: jump to its start. Long press: adjust it`;
             mark.addEventListener('click', (e) => {
                 e.stopPropagation();
                 player.seek(Math.max(0, time - (tag.preTagDuration ?? this.settings.preTagDuration)));
                 this.playerControls?.showTagMoment({ label, time }); // below the bar: before or after it
             });
+            ContextMenu.attach(mark, () => this.adjustPlayerTag({ tag, time }, () => this.renderPlayerTagMarkers(clip, duration)));
             holder.appendChild(mark);
+        });
+    }
+
+    /**
+     * Long press on a tag marker of the player: the Adjust dialog. Move the
+     * tag, delete it, or set its event. `redraw`: the markers again.
+     */
+    adjustPlayerTag(place, redraw) {
+        const controls = this.playerControls;
+        const { player } = controls;
+        player.pause();
+        const done = () => {
+            controls.showTagMoment(null); // its time may be another now
+            redraw();
+        };
+        this.editorUI.analysis.adjust.open({ tag: place }, {
+            player,
+            media: () => this.playerContent.querySelector('video, img'),
+            seek: (t) => {
+                player.pause();
+                player.seek(t);
+            },
+            saveTag: (tag, change) => {
+                this.tagManager.adjustTag(tag.id, change);
+                done();
+            },
+            deleteTag: async (tag) => {
+                await this.tagUI.removeTag(tag.id);
+                done();
+            }
         });
     }
 
