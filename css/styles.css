@@ -6928,8 +6928,10 @@ span.analysis-player {
     cursor: default;
 }
 
-#quickDuration.disabled {
+#quickDuration.disabled,
+.quick-field:disabled {
     opacity: 0.4;
+    cursor: default;
 }
 
 #quickDuration output {
@@ -7551,7 +7553,16 @@ span.analysis-player {
 .analysis-adjust-track {
     position: relative;
     height: 44px;
-    margin: 30px 20px 12px; /* room for the handles at both ends, and the one of the mark above */
+    margin: 30px 20px 2px; /* room for the handles at both ends, and the one of the mark above */
+}
+
+.analysis-adjust-bounds {
+    display: flex;
+    justify-content: space-between;
+    margin: 0 20px 10px;
+    color: var(--on-surface-variant);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
 }
 
 .analysis-adjust-track::before,

@@ -50,12 +50,10 @@ test.describe('QuickEdit: move or delete a tag', () => {
         const info = await openFullVideo(page);
         await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(5));
 
-        // The row with room: its Adjust button targets the nearest tag when no drawing is here
+        // Nothing selected yet: Adjust button is disabled (greyed out)
         await expect(page.locator('#quickAdjust small')).toHaveText('Adjust');
-        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Adjust Tag B');
-        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(9));
-        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Adjust Tag C');
-        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(5));
+        await expect(page.locator('#quickAdjust')).toBeDisabled();
+        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Select a tag or drawing to adjust');
 
         await openTagAdjust(page);
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
@@ -63,6 +61,8 @@ test.describe('QuickEdit: move or delete a tag', () => {
         await expect(page.locator('[data-side="begin"]')).toBeVisible();
         await expect(page.locator('[data-side="mark"]')).toBeVisible();
         await expect(page.locator('[data-side="end"]')).toBeVisible();
+        await expect(page.locator('#analysisAdjustFrom')).toHaveText('0:00.00');
+        await expect(page.locator('#analysisAdjustTo')).toHaveText('0:10.00');
         await expect(page.locator('[data-side="begin"] output')).toHaveText(/0:02/);
         await expect(page.locator('[data-side="mark"] output')).toHaveText(/0:04/);
         await expect(page.locator('[data-side="end"] output')).toHaveText(/0:06/);
@@ -132,12 +132,23 @@ test.describe('QuickEdit: move or delete a tag', () => {
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag C');
         await page.locator('#analysisAdjustCancel').click();
 
-        // Drawing in QuickEdit: Adjust button, overflow menu, and long press on the drawing circle open Adjust: Drawing
+        // Drawing in QuickEdit: Adjust button follows the selected circle (whose time is shown),
+        // even when seeking elsewhere; long press & overflow menu work too
         await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI;
             ui.board.addDrawing(3);
             ui.seek(3);
         });
+        // Tag C is still selected (its time is shown), so Adjust opens Tag C even while standing at the drawing
+        await expect(moment).toHaveText('Tag C: 0:10.00');
+        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Adjust Tag C');
+        await page.locator('#quickAdjust').click();
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag C');
+        await page.locator('#analysisAdjustCancel').click();
+        // Clicking the drawing circle selects it; Adjust opens Drawing even after seeking away to Tag C
+        await page.locator('#editorMarkers .editor-marker').click();
+        await expect(moment).toHaveText('Drawing: 0:03.00');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(8));
         await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Adjust this drawing');
         await page.locator('#quickAdjust').click();
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Drawing');
@@ -166,6 +177,13 @@ test.describe('QuickEdit: move or delete a tag', () => {
             board.removeDrawing(board.drawings[0]);
         });
         await expect(moment).toBeHidden();
+        // With nothing selected, Adjust is disabled again
+        await page.evaluate(() => {
+            document.getElementById('quickMore').classList.remove('hidden');
+            window.sportsDashcamApp.editorUI.updateControls();
+        });
+        await expect(page.locator('#quickAdjust')).toBeDisabled();
+        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Select a tag or drawing to adjust');
     });
 
     test('a tag in its own clip: the moment moves in it; deleted, the clip is gone', async ({ page }) => {
@@ -225,7 +243,7 @@ test.describe('QuickEdit: move or delete a tag', () => {
         });
         await expect(page.locator('#quickAdjust')).toBeDisabled();
         await expect(page.locator('#quickAdjust small')).toHaveText('Adjust');
-        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'No drawing or tag here');
+        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Select a tag or drawing to adjust');
         await page.evaluate(() => {
             document.getElementById('quickMore').classList.add('hidden');
             document.getElementById('editorDrawingMore').classList.remove('hidden');
@@ -233,5 +251,55 @@ test.describe('QuickEdit: move or delete a tag', () => {
         await page.locator('#editorDrawingMore').click();
         await expect(page.locator('.context-menu-item', { hasText: 'Export video' })).toBeVisible();
         await expect(page.locator('.context-menu-item', { hasText: 'move or delete' })).toHaveCount(0);
+    });
+
+    test('Adjust modal shows the frame of the selected drawing or tag, not the cursor frame', async ({ page }) => {
+        await ready(page);
+        const info = await openFullVideo(page);
+        const pixelAt = async (selector) => page.evaluate((sel) => {
+            const el = document.querySelector(sel);
+            const c = document.createElement('canvas');
+            c.width = 160;
+            c.height = 90;
+            c.getContext('2d').drawImage(el, 0, 0, 160, 90);
+            const [r, g, b] = c.getContext('2d').getImageData(80, 45, 1, 1).data;
+            return [r, g, b];
+        }, selector);
+        const closeRgb = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 8);
+
+        // Capture reference colors for t=3s (drawing), t=4s (Tag B), t=8s (cursor)
+        const waitImage = async (t) => {
+            await page.evaluate((sec) => new Promise(resolve => {
+                const img = document.getElementById('editorImage');
+                img.addEventListener('load', resolve, { once: true });
+                window.sportsDashcamApp.editorUI.seek(sec);
+            }), t);
+            return pixelAt('#editorImage');
+        };
+        const rgb3 = await waitImage(3);
+        const rgb4 = await waitImage(4);
+        const rgb8 = await waitImage(8);
+        expect(closeRgb(rgb3, rgb8)).toBe(false);
+        expect(closeRgb(rgb4, rgb8)).toBe(false);
+        expect(closeRgb(rgb3, rgb4)).toBe(false);
+
+        // 1. Select drawing at 3s, move cursor to 8s, open Adjust -> picture must show frame 3s (not 8s)
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.board.addDrawing(3));
+        await page.locator('#editorMarkers .editor-marker').click();
+        await waitImage(8);
+        await page.locator('#quickAdjust').click();
+        await expect(page.locator('#analysisAdjustDialog')).toHaveClass(/active/);
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Drawing');
+        await expect.poll(async () => closeRgb(await pixelAt('#analysisAdjustPicture'), rgb3), { timeout: 3000 }).toBe(true);
+        await page.locator('#analysisAdjustCancel').click();
+
+        // 2. Select Tag B (moment at 4s, begin at 2s), move cursor to 8s, open Adjust -> picture must show frame 4s
+        await page.locator(`#editorMarkers [data-tag-id="${info.b}"]`).click();
+        await waitImage(8);
+        await page.locator('#quickAdjust').click();
+        await expect(page.locator('#analysisAdjustDialog')).toHaveClass(/active/);
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
+        await expect.poll(async () => closeRgb(await pixelAt('#analysisAdjustPicture'), rgb4), { timeout: 3000 }).toBe(true);
+        await page.locator('#analysisAdjustCancel').click();
     });
 });

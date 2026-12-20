@@ -598,6 +598,7 @@ class EditorUI {
     showQuickMoment(moment) {
         this.quickMoment = moment;
         this.renderQuickMoment();
+        if (this.player) this.renderQuickMore(this.board.drawingAt(this.player.time));
     }
 
     resolveQuickMoment() {
@@ -608,11 +609,11 @@ class EditorUI {
             if (!place) return null;
             const label = place.tag.label;
             const shown = this.shownAt(place.time);
-            return { text: `Tag ${label}: ${EditorUI.clock(shown)}`, time: shown, color: SportsDashcamApp.TAG_COLORS[label] };
+            return { place, text: `Tag ${label}: ${EditorUI.clock(shown)}`, time: shown, color: SportsDashcamApp.TAG_COLORS[label] };
         }
         if (!this.board.drawings.includes(m.drawing)) return null;
         const shown = this.shownStart(m.drawing);
-        return { text: `Drawing: ${EditorUI.clock(shown)}`, time: shown, color: '#FFEB3B' };
+        return { drawing: m.drawing, text: `Drawing: ${EditorUI.clock(shown)}`, time: shown, color: '#FFEB3B' };
     }
 
     renderQuickMoment() {
@@ -980,9 +981,9 @@ class EditorUI {
         document.getElementById('quickExport').addEventListener('click', () => this.exportDialog.open());
         this.quickAdjust = document.getElementById('quickAdjust');
         this.quickAdjust.addEventListener('click', () => {
-            const drawing = here();
-            if (drawing) this.adjustDrawing(drawing);
-            else this.adjustTag(this.tagHere());
+            const target = this.resolveQuickMoment();
+            if (target.drawing) this.adjustDrawing(target.drawing);
+            else this.adjustTag(target.place);
         });
         // Another width, or the player tools come and go
         const observer = new ResizeObserver(() => this.fitDrawingMore());
@@ -1020,9 +1021,9 @@ class EditorUI {
         const text = drawing ? `${this.board.drawingDuration(drawing).toFixed(1)} s` : '–';
         const value = this.quickDuration.querySelector('output');
         if (value.textContent !== text) value.textContent = text;
-        const tag = this.tagHere()?.tag;
-        this.quickAdjust.disabled = !drawing && !tag;
-        this.quickAdjust.title = drawing ? 'Adjust this drawing' : tag ? `Adjust Tag ${tag.label || 'A'}` : 'No drawing or tag here';
+        const target = this.resolveQuickMoment();
+        this.quickAdjust.disabled = !target;
+        this.quickAdjust.title = target?.drawing ? 'Adjust this drawing' : target ? `Adjust Tag ${target.place.tag.label}` : 'Select a tag or drawing to adjust';
     }
 
     /** QuickEdit, no room for the buttons (see fitDrawingMore): the menu of the "…" button: Player Detection, freeze & duration of the drawing here, and the export. */

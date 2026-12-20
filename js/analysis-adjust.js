@@ -142,7 +142,7 @@ class AnalysisAdjust {
         this.deleteBtn.classList.toggle('hidden', !item.tag);
         this.eventRow.classList.toggle('hidden', !item.tag);
         this.dialog.classList.add('active');
-        host.seek(this.kind === 'point' ? this.mark : this.begin); // also pauses
+        host.seek(this.mark ?? this.begin); // also pauses
         this.fitView();
         this.draw();
     }
@@ -237,18 +237,22 @@ class AnalysisAdjust {
         this.track.style.setProperty('--end', this.percent(this.end));
         this.track.style.setProperty('--mark', this.percent(this.mark ?? 0));
         this.track.classList.toggle('has-mark', this.mark !== null);
+        document.getElementById('analysisAdjustFrom').textContent = EditorUI.clock(this.from);
+        document.getElementById('analysisAdjustTo').textContent = EditorUI.clock(this.to);
         document.getElementById('analysisAdjustLength').textContent = `Length: ${(this.end - this.begin).toFixed(1)} s.`;
     }
 
-    /** While it is open: copy the picture of the player. */
+    /** While it is open: copy the picture of the player once the sought frame is ready. */
     draw() {
         if (!this.isOpen) return;
         const media = this.host.media();
         const width = media.videoWidth || media.naturalWidth;
         const height = media.videoHeight || media.naturalHeight;
         const time = this.player.time;
-        if (width && height && (this.player.playing || time !== this.lastDrawnTime)) {
-            this.lastDrawnTime = time;
+        const ready = !media.seeking && media.complete !== false;
+        const frame = media.videoWidth ? time : media.src;
+        if (width && height && ready && (this.player.playing || frame !== this.lastDrawn)) {
+            this.lastDrawn = frame;
             const scale = Math.min(1, AnalysisAdjust.WIDTH / width);
             const size = [Math.round(width * scale), Math.round(height * scale)];
             if (this.picture.width !== size[0] || this.picture.height !== size[1]) [this.picture.width, this.picture.height] = size;
@@ -260,7 +264,7 @@ class AnalysisAdjust {
 
     close() {
         cancelAnimationFrame(this.rafId);
-        this.lastDrawnTime = null;
+        this.lastDrawn = null;
         this.dialog.classList.remove('active');
     }
 
