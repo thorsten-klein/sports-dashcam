@@ -161,6 +161,25 @@ test.describe('Studio: floating tabs of the sidebar', () => {
         expect(result).toEqual([{}, {}]);
     });
 
+    test('all buttons of a group in one line: its title left of them, else above', async ({ page }) => {
+        await page.locator('#analysisPanelDetach').click(); // Tag
+        const rows = async (width) => {
+            await page.evaluate((w) => {
+                const float = window.sportsDashcamApp.editorUI.analysis.float;
+                const tag = float.windows.get('tag');
+                tag.rect = { x: 40, y: 140, w, h: 420 };
+                float.place(tag);
+            }, width);
+            return page.locator('#analysisButtons .analysis-inline').evaluateAll(sections => sections.map(s => {
+                const title = s.querySelector('.analysis-section-title').getBoundingClientRect();
+                const first = s.querySelector('.analysis-group button').getBoundingClientRect();
+                return first.top < title.bottom; // the same line
+            }));
+        };
+        expect(await rows(900)).toEqual([true, false]); // Phases fit, Events do not
+        expect(await rows(380)).toEqual([false, false]);
+    });
+
     test('fullscreen: a window may use all the screen; the rail is near the edge', async ({ page }) => {
         await page.locator('#analysisPanelDetach').click();
         await page.locator('#editorFullscreen').click();

@@ -1926,11 +1926,14 @@ class AnalysisUI {
         this.buttons.innerHTML = '';
         a.groups.forEach(group => {
             const row = document.createElement('section');
-            row.className = 'analysis-section analysis-group';
+            row.className = 'analysis-section analysis-inline';
             const name = document.createElement('h3');
             name.className = 'analysis-section-title';
             name.textContent = group.name;
-            row.appendChild(name);
+            // The buttons in their own box: all in one line, the title is left of them (CSS)
+            const buttons = document.createElement('div');
+            buttons.className = 'analysis-group';
+            row.append(name, buttons);
             // Only a phase bar has a phase going on now
             const current = group.kind === 'phase' ? a.phaseAt(group.id, time) : null;
             a.typesOf(group.id).forEach(type => {
@@ -1944,7 +1947,7 @@ class AnalysisUI {
                 button.title = `${type.name}: now${type.key ? ` (key ${type.key.toUpperCase()})` : ''}. Hold: for the other team.`;
                 button.classList.toggle('active', current !== null && current.typeId === type.id);
                 this.holdable(button, () => this.addEvent(type.id), (heldAt) => this.addEvent(type.id, heldAt, this.otherTeam()), group.kind === 'phase');
-                row.appendChild(button);
+                buttons.appendChild(button);
             });
             if (group.kind === 'phase') {
                 const end = document.createElement('button');
@@ -1955,7 +1958,7 @@ class AnalysisUI {
                 end.innerHTML = `${AnalysisUI.kbd(group.endKey)}<span class="material-icons">stop</span>End`;
                 end.disabled = current === null;
                 end.addEventListener('click', () => this.endPhase(group.id));
-                row.appendChild(end);
+                buttons.appendChild(end);
             }
             this.buttons.appendChild(row);
         });

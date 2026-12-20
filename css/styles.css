@@ -7745,9 +7745,25 @@ span.analysis-player {
     text-transform: uppercase;
 }
 
-/* The buttons of a bar have their own gap */
-.analysis-group > .analysis-section-title {
-    margin-bottom: 0;
+/* Title and buttons: in one line when all buttons fit next to the title,
+   else the title above them. The buttons' box is as wide as all of them in
+   one line; when that does not fit, it goes to its own line and wraps there. */
+.analysis-section.analysis-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 6px;
+}
+
+.analysis-inline > .analysis-section-title {
+    flex: none;
+    margin: 0;
+}
+
+.analysis-inline > :not(.analysis-section-title) {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
 /* Nothing selected: no section for it */
