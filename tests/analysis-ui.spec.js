@@ -3041,6 +3041,19 @@ test.describe('Studio', () => {
         await page.evaluate(() => document.getElementById('analysisPickerInput').blur());
         await page.keyboard.press('Escape');
         await expect(page.locator('#analysisPickerDialog')).not.toHaveClass(/active/);
+        // Touch screen: no focus in the field, so no screen keyboard. Keys still count.
+        await page.evaluate(() => {
+            const media = window.matchMedia;
+            window.__media = media;
+            window.matchMedia = (query) => (query === '(pointer: coarse)' ? { matches: true } : media(query));
+        });
+        await page.locator('#analysisCourt .analysis-sub-btn').click();
+        await page.locator('#analysisPickerBody [data-kind="out"] [data-player="1"]').click();
+        await page.locator('#analysisPickerBody .analysis-none').first().click();
+        expect(await page.evaluate(() => document.activeElement?.id)).not.toBe('analysisPickerInput');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#analysisPickerDialog')).not.toHaveClass(/active/);
+        await page.evaluate(() => { window.matchMedia = window.__media; });
         // Pickers closed in other ways: Cancel, ×, beside it; and a second open
         await page.locator('#analysisCourt .analysis-sub-btn').click();
         await page.locator('#analysisPickerCancel').click();
