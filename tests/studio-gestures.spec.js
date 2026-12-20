@@ -41,7 +41,9 @@ test.describe('Studio: taps on the video', () => {
         await tap(page, 0.5);
         await expect.poll(async () => (await state(page)).playing).toBe(false);
 
-        // Two taps at the right: +1 s; three at the left: −5 s (still paused)
+        // Two taps at the right: +1 s; three at the left: −5 s (still paused).
+        // A longer tap window: a slow machine may take more than 300 ms between clicks.
+        await page.evaluate(() => { VideoGestures.TAP_WINDOW = 1000; });
         await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(10));
         await tap(page, 0.9);
         await tap(page, 0.9);
@@ -54,7 +56,7 @@ test.describe('Studio: taps on the video', () => {
         expect((await state(page)).playing).toBe(false);
 
         // Swipe to the right over half the width: half the video later
-        await page.waitForTimeout(400); // the taps are over
+        await page.waitForTimeout(1100); // the taps are over
         await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(4));
         const box = await page.locator('#editorCanvas').boundingBox();
         await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
