@@ -36,7 +36,7 @@ class AnalysisPicker {
                 e.preventDefault();
                 e.stopPropagation();
                 this.input.value += e.key;
-                this.input.focus();
+                this.input.focus(); // typed on a keyboard: no screen keyboard comes
                 return;
             }
             if (['Enter', 'Escape', 't', 'T'].includes(e.key) || (this.mode === 'sub' && ['n', 'N'].includes(e.key))) {
@@ -44,6 +44,15 @@ class AnalysisPicker {
                 this.onKey(e);
             }
         }, true);
+    }
+
+    /**
+     * Focus the number field, for typing. Not on a touch screen: there it
+     * would open the screen keyboard, and players are picked by tap.
+     * Keys of a real keyboard reach the picker anyway (see above).
+     */
+    focusInput() {
+        if (!window.matchMedia('(pointer: coarse)').matches) this.input.focus();
     }
 
     get isOpen() {
@@ -82,7 +91,7 @@ class AnalysisPicker {
         this.render();
         this.dialog.classList.add('active');
         this.input.value = '';
-        requestAnimationFrame(() => this.input.focus());
+        requestAnimationFrame(() => this.focusInput());
         return new Promise(resolve => { this.resolve = resolve; });
     }
 
@@ -160,7 +169,7 @@ class AnalysisPicker {
         button.classList.toggle('on', this.picked.get(this.teamId).none === side);
         button.addEventListener('click', () => {
             this.toggleNone(side);
-            this.input.focus();
+            this.focusInput();
         });
         return button;
     }
@@ -207,7 +216,7 @@ class AnalysisPicker {
             button.addEventListener('click', () => {
                 this[field] = value;
                 this.render();
-                this.input.focus();
+                this.focusInput();
             });
             row.appendChild(button);
         });
@@ -241,7 +250,7 @@ class AnalysisPicker {
             chip.classList.toggle('on', set.has(p.number));
             chip.addEventListener('click', () => {
                 this.toggle(p.number);
-                this.input.focus();
+                this.focusInput();
             });
             row.appendChild(chip);
         });
@@ -252,7 +261,7 @@ class AnalysisPicker {
     setTeam(teamId) {
         this.teamId = teamId;
         this.render();
-        this.input.focus();
+        this.focusInput();
     }
 
     /** Pick a player of the shown team, or not. False if there is no such number. */
