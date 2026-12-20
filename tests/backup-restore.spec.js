@@ -42,6 +42,7 @@ test.describe('Backup and Restore Settings', () => {
 
     // Open settings and change some values
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await page.locator('#preTagDuration').fill('15');
     await page.locator('#postTagDuration').fill('5');
     await page.locator('#saveSettings').click();
@@ -51,6 +52,7 @@ test.describe('Backup and Restore Settings', () => {
 
     // Open settings again
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
     // Set up download listener
     const downloadPromise = page.waitForEvent('download');
@@ -228,6 +230,7 @@ test.describe('Backup and Restore Settings', () => {
 
     // Open settings dialog
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
     // Set preTag to a known value
     await page.locator('#preTagDuration').fill('10');
@@ -236,6 +239,7 @@ test.describe('Backup and Restore Settings', () => {
 
     // Open settings again
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
     // Set up file chooser handler
     const fileChooserPromise = page.waitForEvent('filechooser');

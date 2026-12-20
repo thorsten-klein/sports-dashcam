@@ -247,7 +247,7 @@ class SettingsController {
         this.labels = [...this.app.settings.labels];
         this.renderLabels();
         this.app.hotkeyController.renderHotkeysList();
-        this.switchTab('general');
+        this.switchTab('app');
         this.dialog.classList.add('active');
     }
 
@@ -588,6 +588,8 @@ class SettingsController {
 
     switchTab(tab) {
         document.getElementById('generalSettingsTab').classList.toggle('active', tab === 'general');
+        document.getElementById('appSettingsTab').classList.toggle('active', tab === 'app');
+        document.getElementById('appSettingsContent').classList.toggle('hidden', tab !== 'app');
         document.getElementById('hotkeySettingsTab').classList.toggle('active', tab === 'hotkey');
         document.getElementById('remoteSettingsTab').classList.toggle('active', tab === 'remote');
         document.getElementById('remoteSettingsContent').classList.toggle('hidden', tab !== 'remote');

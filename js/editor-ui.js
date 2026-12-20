@@ -185,7 +185,7 @@ class EditorUI {
         }
         // The arrow keys jump only in the Studio
         document.querySelectorAll('.editor-transport [data-jump]').forEach(button => {
-            button.title = button.title.replace(/ \(.*/, '') + (studio ? ` (${button.dataset.key})` : '');
+            button.title = button.title.replace(/ \(.*/, '') + (studio ? ` (${I18n.t(button.dataset.key)})` : '');
         });
         video.classList.toggle('hidden', studio); // the Studio exports by "Export …" in the List
     }

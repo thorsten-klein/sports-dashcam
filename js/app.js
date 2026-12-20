@@ -175,6 +175,12 @@ class SportsDashcamApp {
 
         // Settings Tabs
         document.getElementById('generalSettingsTab').addEventListener('click', () => this.switchSettingsTab('general'));
+        document.getElementById('appSettingsTab').addEventListener('click', () => this.switchSettingsTab('app'));
+        // The language: the app loads again in it
+        document.querySelectorAll('.lang-choice').forEach(button => {
+            button.classList.toggle('active', button.dataset.lang === I18n.lang);
+            button.addEventListener('click', () => I18n.set(button.dataset.lang));
+        });
         document.getElementById('hotkeySettingsTab').addEventListener('click', () => this.switchSettingsTab('hotkey'));
         document.getElementById('remoteSettingsTab').addEventListener('click', () => this.switchSettingsTab('remote'));
         document.getElementById('projectSettingsTab').addEventListener('click', () => this.switchSettingsTab('project'));
@@ -476,7 +482,7 @@ class SportsDashcamApp {
     // ========== Settings Tabs ==========
 
     // Main tabs: icon left of the text. When that does not fit, all tabs
-    // show the icon above the text. Still too wide: the row scrolls.
+    // show the icon above the text, then smaller. Still too wide: the row scrolls.
     stackMainTabsWhenNarrow() {
         const tabs = document.querySelector('.main-tabs');
         const updateScroll = Utils.makeScrollRow(tabs);
@@ -484,9 +490,10 @@ class SportsDashcamApp {
         const check = () => {
             if (tabs.clientWidth === lastWidth) return;
             lastWidth = tabs.clientWidth;
-            tabs.classList.remove('stacked');
-            const tooWide = tabs.scrollWidth > tabs.clientWidth;
-            tabs.classList.toggle('stacked', tooWide);
+            tabs.classList.remove('stacked', 'compact');
+            const tooWide = () => tabs.scrollWidth > tabs.clientWidth;
+            tabs.classList.toggle('stacked', tooWide());
+            tabs.classList.toggle('compact', tabs.classList.contains('stacked') && tooWide());
             updateScroll();
             Utils.showInScrollRow(tabs.querySelector('.main-tab.active'));
         };
@@ -1370,6 +1377,7 @@ class SportsDashcamApp {
 // "?send=<peerId>" means a phone scanned the QR code: show the sender page instead.
 // "?remote=<peerId>": a phone remote (Settings → Remote control).
 const startApp = async () => {
+    I18n.init(); // the language: also for the phone pages
     const params = new URLSearchParams(location.search);
     const sendTo = params.get('send');
     if (sendTo) {

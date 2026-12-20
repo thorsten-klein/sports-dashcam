@@ -38,6 +38,7 @@ test.describe('LocalStorage Persistence', () => {
   test('should persist settings in localStorage', async ({ page }) => {
     // Change settings
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await page.locator('#preTagDuration').fill('20');
     await page.locator('#postTagDuration').fill('8');
     await page.locator('#saveSettings').click();
@@ -93,6 +94,7 @@ test.describe('LocalStorage Persistence', () => {
   test('should restore settings after page reload', async ({ page }) => {
     // Save settings
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await page.locator('#preTagDuration').fill('15');
     await page.locator('#saveSettings').click();
 
@@ -101,6 +103,7 @@ test.describe('LocalStorage Persistence', () => {
 
     // Check settings are restored
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await expect(page.locator('#preTagDuration')).toHaveValue('15');
   });
 

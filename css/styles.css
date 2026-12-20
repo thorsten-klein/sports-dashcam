@@ -405,6 +405,12 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     letter-spacing: 0;
 }
 
+/* Stacked and still too wide (long words): smaller */
+.main-tabs.compact .main-tab {
+    padding: 6px 4px;
+    font-size: 12px;
+}
+
 .main-tab:hover {
     background: rgba(14, 165, 233, 0.06);
     color: var(--primary-light);
@@ -6469,7 +6475,7 @@ span.analysis-player {
         overflow-y: auto;
         /* --panel-width: set by dragging the line at the left of the panel */
         --side-width: var(--panel-width, clamp(300px, 30vw, 440px));
-        --rail-width: 64px;
+        --rail-width: 72px;
         --video-width: calc(var(--main-width) - var(--side-width) - var(--rail-width) - 24px);
         grid-template-columns: minmax(0, 1fr) auto var(--side-width) var(--rail-width);
         /* The video's row: at most as high as the video. Room that is left is at the bottom. */
@@ -6635,15 +6641,16 @@ span.analysis-player {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    width: 56px;
+    width: 66px;
     height: 44px;
     border: 1px solid transparent;
     border-radius: var(--border-radius-sm);
     background: rgba(255, 255, 255, 0.04);
     color: var(--on-surface-variant);
     font: inherit;
-    font-size: 10.5px;
+    font-size: 9.5px;
     line-height: 1.1;
+    overflow: hidden; /* a long word (other languages) never widens the Studio */
     cursor: pointer;
     transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
@@ -8658,4 +8665,41 @@ span.analysis-player {
     border-top: 1px solid var(--outline-variant, rgba(255, 255, 255, 0.12));
     width: 100%;
     font-size: 13px;
+}
+
+/* ── Settings → General: the language ──────────────────────────────────── */
+.lang-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.lang-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    border: 2px solid var(--outline-variant, rgba(255, 255, 255, 0.15));
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.lang-choice.active {
+    border-color: var(--primary, #38bdf8);
+    background: rgba(56, 189, 248, 0.12);
+}
+
+.lang-flag {
+    width: 36px;
+    height: 24px;
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+/* A row of buttons that wraps on narrow screens */
+.wrap-row {
+    flex-wrap: wrap;
 }

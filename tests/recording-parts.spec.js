@@ -92,6 +92,7 @@ test('rewind limit: 15 minutes by default, set in Settings, 0 is the whole recor
 
     const setMinutes = async (value, input = '#timeshiftMinutes') => {
         await page.evaluate(() => window.sportsDashcamApp.settingsController.open());
+        await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
         await page.locator(input).fill(String(value));
         await page.evaluate(() => window.sportsDashcamApp.settingsController.save());
     };
@@ -117,6 +118,7 @@ test('full video length: 15 minutes by default; 0 does not split', async ({ page
     expect(await page.evaluate(() => window.sportsDashcamApp.settings.fullVideoMinutes)).toBe(15);
 
     await page.evaluate(() => window.sportsDashcamApp.settingsController.open());
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     const input = page.locator('#fullVideoMinutes');
     await expect(input).toHaveValue('15');
     // − and +: one minute each, not below 0, not above 600
