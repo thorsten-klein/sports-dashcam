@@ -192,7 +192,7 @@ class FullscreenControls {
 
     renderTagMoment() {
         const moment = this.tagMoment;
-        const { duration, time } = this.player || {};
+        const { duration, time } = this.player;
         this.tagMomentEl.classList.toggle('hidden', !moment || !duration);
         if (!moment || !duration) return;
         const label = this.tagMomentEl.firstElementChild;
