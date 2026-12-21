@@ -2,6 +2,23 @@ const { test, expect } = require('./test-config');
 const fs = require('fs');
 const path = require('path');
 
+/**
+ * Click Restore and pick `file`. Firefox sometimes opens no file chooser
+ * for a click right after the dialog opened: then click again.
+ */
+async function chooseBackup(page, file) {
+    for (let i = 0; ; i++) {
+        const chooser = page.waitForEvent('filechooser', { timeout: 3000 });
+        await page.locator('#restoreSettings').click();
+        try {
+            await (await chooser).setFiles(file);
+            return;
+        } catch (e) {
+            if (i === 3) throw e;
+        }
+    }
+}
+
 test.describe('Backup and Restore Settings', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
@@ -42,6 +59,7 @@ test.describe('Backup and Restore Settings', () => {
 
     // Open settings and change some values
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await page.locator('#preTagDuration').fill('15');
     await page.locator('#postTagDuration').fill('5');
     await page.locator('#saveSettings').click();
@@ -51,6 +69,7 @@ test.describe('Backup and Restore Settings', () => {
 
     // Open settings again
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
     // Set up download listener
     const downloadPromise = page.waitForEvent('download');
@@ -126,21 +145,12 @@ test.describe('Backup and Restore Settings', () => {
     // Open settings dialog
     await page.locator('#settingsBtn').click();
 
-    // Set up file chooser handler
-    const fileChooserPromise = page.waitForEvent('filechooser');
-
-    // Click restore button
-    await page.locator('#restoreSettings').click();
-
     // Register the reload wait before triggering the restore, since the app
     // reloads asynchronously (after a delay) once the dialog is accepted.
     // waitForLoadState('load') would resolve immediately against the
     // already-loaded pre-reload page instead of waiting for the real reload.
     const loadPromise = page.waitForEvent('load');
-
-    // Select the backup file
-    const fileChooser = await fileChooserPromise;
-    await fileChooser.setFiles(tempPath);
+    await chooseBackup(page, tempPath);
 
     // Confirm in our dialog
     await expect(page.locator('#modalMessage')).toContainText('overwrite all settings');
@@ -182,15 +192,7 @@ test.describe('Backup and Restore Settings', () => {
     // Open settings dialog
     await page.locator('#settingsBtn').click();
 
-    // Set up file chooser handler
-    const fileChooserPromise = page.waitForEvent('filechooser');
-
-    // Click restore button
-    await page.locator('#restoreSettings').click();
-
-    // Select the invalid file
-    const fileChooser = await fileChooserPromise;
-    await fileChooser.setFiles(tempPath);
+    await chooseBackup(page, tempPath);
 
     // Wait for error toast
     await page.waitForTimeout(500);
@@ -228,6 +230,7 @@ test.describe('Backup and Restore Settings', () => {
 
     // Open settings dialog
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
     // Set preTag to a known value
     await page.locator('#preTagDuration').fill('10');
@@ -236,16 +239,9 @@ test.describe('Backup and Restore Settings', () => {
 
     // Open settings again
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
-    // Set up file chooser handler
-    const fileChooserPromise = page.waitForEvent('filechooser');
-
-    // Click restore button
-    await page.locator('#restoreSettings').click();
-
-    // Select the backup file
-    const fileChooser = await fileChooserPromise;
-    await fileChooser.setFiles(tempPath);
+    await chooseBackup(page, tempPath);
 
     // Decline in our dialog
     await page.locator('#modalCancel').click();

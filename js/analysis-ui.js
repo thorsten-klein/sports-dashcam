@@ -106,6 +106,7 @@ class AnalysisUI {
             localStorage.setItem(AnalysisUI.PANEL_HIDDEN_KEY, show ? '0' : '1');
             this.showPanel(show);
         };
+        this.setPanel = setPanel;
         this.pinPanel(localStorage.getItem(AnalysisUI.PANEL_UNPINNED_KEY) !== '1');
         $('analysisPanelPin').addEventListener('click', () => {
             const pin = this.editor.main.classList.contains('panel-unpinned');
@@ -118,8 +119,9 @@ class AnalysisUI {
         // The pin is only there while the sidebar is open and can lie over the video.
         document.addEventListener('pointerdown', (e) => {
             if (!this.editor.main.classList.contains('panel-unpinned') || !$('analysisPanelPin').offsetWidth) return;
-            if (!$('analysisPanelDraw').classList.contains('hidden')) return;
-            const inside = '#analysisPanel, #analysisPanelResizer, #analysisOpeners, .dialog-overlay, .toast, .context-menu';
+            const draw = $('analysisPanelDraw');
+            if (this.panel.contains(draw) && !draw.classList.contains('hidden')) return;
+            const inside = '#analysisPanel, #analysisPanelResizer, #analysisOpeners, .analysis-float, .dialog-overlay, .toast, .context-menu';
             if (!e.target.closest(inside)) setPanel(false);
         }, true);
         // The tabs of the sidebar, and the buttons on the video that open it
@@ -128,11 +130,19 @@ class AnalysisUI {
         this.listTabs = $('analysisListTabs');
         this.listFilters = $('analysisListFilters');
         [this.listTabs, $('analysisJumpTabs')].forEach(box => this.watchTabs(box));
+        // Tabs can float in their own windows (PanelFloat); the sidebar shows one of the others
+        this.panel = $('analysisPanel');
+        this.float = new PanelFloat(this);
         const savedTab = localStorage.getItem(AnalysisUI.PANEL_TAB_KEY);
-        this.showPanelTab(AnalysisUI.PANEL_TABS.includes(savedTab) ? savedTab : 'tag');
+        this.showPanelTab(this.float.docked(AnalysisUI.PANEL_TABS.includes(savedTab) ? savedTab : 'tag'));
         this.keepOpenersVisible();
         this.watchRateOverflow();
         const openTab = (tab, show) => {
+            // In its own window: that window shows
+            if (this.float.isFloating(tab)) {
+                this.float.show(tab, true);
+                return;
+            }
             localStorage.setItem(AnalysisUI.PANEL_TAB_KEY, tab);
             this.showPanelTab(tab);
             if (!show) return;
@@ -141,6 +151,11 @@ class AnalysisUI {
         };
         this.openTab = openTab;
         document.querySelectorAll('[data-panel-tab]').forEach(button => button.addEventListener('click', () => {
+            // In its own window: show or hide that window
+            if (this.float.isFloating(button.dataset.panelTab)) {
+                this.float.toggle(button.dataset.panelTab);
+                return;
+            }
             const onVideo = button.classList.contains('analysis-opener');
             // On the video, its tab is open already: hide the sidebar
             if (onVideo && button.classList.contains('active') && !this.editor.main.classList.contains('panel-closed')) {
@@ -757,7 +772,7 @@ class AnalysisUI {
         const a = this.analysis;
         const { board } = this.editor;
         const drawings = board.drawings.map(f => [f.time, board.drawingDuration(f), Boolean(f.off), f.freeze, board.visible(f.time).length]);
-        const tags = this.editor.videoTags().map(({ tag, time }) => [tag.id, tag.label, time]);
+        const tags = this.editor.videoTags().map(({ tag, time }) => [tag.id, tag.label, tag.name, time]);
         const key = JSON.stringify([this.editor.totalTime(), this.editor.overlaysOn, drawings, tags, this.editor.voices.key(), this.eventsKey(), this.selected]);
         if (key !== this.lanesKey) {
             this.lanesKey = key;
@@ -956,14 +971,23 @@ class AnalysisUI {
 
     /** Show a tab of the sidebar: 'info' (the selected item), 'draw' (the tools), 'tag' (set events), 'list' (all events and phases), 'collections' or 'settings'. */
     showPanelTab(tab) {
-        document.querySelectorAll('[data-panel-tab]').forEach(button => {
-            button.classList.toggle('active', button.dataset.panelTab === tab);
-        });
+        this.panelTab = tab; // null: all tabs float
         AnalysisUI.PANEL_TABS.forEach(name => {
-            const panel = document.getElementById(`analysisPanel${name[0].toUpperCase()}${name.slice(1)}`);
-            panel.classList.toggle('hidden', name !== tab);
+            if (this.float?.isFloating(name)) return; // its window shows it
+            PanelFloat.tabElement(name).classList.toggle('hidden', name !== tab);
         });
+        this.markOpeners();
         this.update(); // the list is only drawn while it is shown
+    }
+
+    /** Active: the tab open in the sidebar. Floating: its window is shown. */
+    markOpeners() {
+        document.querySelectorAll('[data-panel-tab]').forEach(button => {
+            const tab = button.dataset.panelTab;
+            const floating = Boolean(this.float?.isFloating(tab));
+            button.classList.toggle('active', !floating && tab === this.panelTab);
+            button.classList.toggle('floating', floating && this.float.isShown(tab));
+        });
     }
 
     /** A line of tabs that scrolls sideways: also with the mouse wheel. */
@@ -1062,7 +1086,7 @@ class AnalysisUI {
         // Tags made live (a full video): in "All" and in "Labels", like their marks on the timeline
         const tags = tab === 'all' || tab === 'labels' ? this.editor.videoTags().sort((a, b) => a.time - b.time) : [];
         const key = JSON.stringify([
-            tags.map(({ tag, time }) => [tag.id, tag.label, time, this.editor.shownAt(time)]),
+            tags.map(({ tag, time }) => [tag.id, tag.label, tag.name, time, this.editor.shownAt(time)]),
             player.duration, this.eventsKey(), this.selected, this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho,
             board.drawings.length, drawings.map(f => [f, board.visible(f.time).length, this.editor.shownStart(f), this.editor.atDrawing(f)]),
             voiceItems.map(v => [v.id, v.time, v.duration, v.freeze, Boolean(v.off)])
@@ -1253,22 +1277,96 @@ class AnalysisUI {
         timeEl.textContent = EditorUI.clock(editor.shownAt(time));
         const titleEl = document.createElement('span');
         titleEl.className = 'analysis-list-title';
-        titleEl.textContent = `Tag ${label}`;
+        titleEl.textContent = AnalysisUI.tagTitle(tag);
         head.append(timeEl, titleEl);
         row.append(head);
         row.addEventListener('click', onClick);
         return row;
     }
 
-    /** A row for a tag made live, in its color. A click goes to its start, like its mark. */
-    tagItem(place) {
+    /** A row for a tag made live, in its color. A click goes to its start, like its mark. `more`: more menu entries. */
+    tagItem(place, more = []) {
+        const row = this.tagButton(place, 'Go to its start', () => this.editor.seek(this.tagStart(place)));
+        const menu = this.tagMenu(place);
+        const item = this.withMenu(row, [...menu.slice(0, -1), ...more, menu.at(-1)]); // Delete stays last
+        item.dataset.time = String(place.time);
+        return item;
+    }
+
+    /** A tag's title: its name, else "Tag A". */
+    static tagTitle(tag) {
+        return tag.name || `Tag ${tag.label || 'A'}`;
+    }
+
+    /** Where the scene of a tag starts (s): its time before. */
+    tagStart({ tag, time }) {
+        return Math.max(0, time - (tag.preTagDuration ?? this.editor.app.settings.preTagDuration));
+    }
+
+    /** The menu of a tag (its row and its mark): go there, rename, adjust, collect, delete. */
+    tagMenu(place) {
         const { editor } = this;
         const { tag, time } = place;
-        const start = Math.max(0, time - (tag.preTagDuration ?? editor.app.settings.preTagDuration));
-        const row = this.tagButton(place, 'Go to its start', () => editor.seek(start));
-        const item = this.withMenu(row, [{ icon: 'skip_previous', text: 'Go to its start', run: () => editor.seek(start) }]);
-        item.dataset.time = String(time);
-        return item;
+        return [
+            { icon: 'skip_previous', text: 'Go to start', run: () => editor.seek(this.tagStart(place)) },
+            { icon: 'skip_next', text: 'Go to position', run: () => this.openTag(tag.id, time) },
+            { icon: 'edit', text: 'Rename', run: () => this.renameTag(tag) },
+            { icon: 'tune', text: 'Adjust', run: () => editor.adjustTag(place) },
+            { icon: 'playlist_add', text: 'Add to Collection', run: () => this.openCollect(AnalysisUI.tagSceneId(tag.id)) },
+            { icon: 'delete', text: 'Delete', run: () => this.deleteTag(tag) }
+        ];
+    }
+
+    /** Give a tag a name for the Studio. Empty: "Tag A" again. */
+    async renameTag(tag) {
+        const standard = `Tag ${tag.label || 'A'}`;
+        const name = await Modal.prompt(`Empty: "${standard}" again.`, { title: 'Rename', value: AnalysisUI.tagTitle(tag) });
+        if (name === null) return;
+        const next = name.trim();
+        this.editor.app.tagManager.updateTag(tag.id, { name: next === standard ? '' : next });
+        this.refresh();
+    }
+
+    /** Delete a tag with its clip, after a question. It leaves its collections. */
+    async deleteTag(tag) {
+        if (!(await Modal.confirm(`Delete tag ${tag.label || 'A'} and its clip?`, { ok: 'Delete', danger: true }))) return;
+        const id = AnalysisUI.tagSceneId(tag.id);
+        if (this.selected?.tagId === tag.id) this.selected = null;
+        this.change(a => a.collections.forEach(c => a.uncollect(c.id, id)));
+        await this.editor.deleteTag(tag);
+        this.refresh();
+    }
+
+    /** The id of a tag in a collection. */
+    static tagSceneId(tagId) {
+        return `tag:${tagId}`; // see Analysis.isTag
+    }
+
+    /** A tag as a scene (for collections, play and export): its time before and after. */
+    tagScene(place) {
+        const { tag, time } = place;
+        const { settings } = this.editor.app;
+        const title = AnalysisUI.tagTitle(tag);
+        return {
+            event: { id: AnalysisUI.tagSceneId(tag.id), name: title, note: '', players: [] },
+            type: { name: title, color: SportsDashcamApp.TAG_COLORS[tag.label || 'A'] },
+            group: { name: 'Labels', kind: 'moment' },
+            team: null, start: time, end: time, players: [], involved: [], views: [],
+            from: this.tagStart(place),
+            to: Math.min(this.editor.player.duration, time + (tag.postTagDuration ?? settings.postTagDuration)),
+            place
+        };
+    }
+
+    /** The scenes, and the tags as scenes, by time. */
+    allScenes() {
+        const scenes = this.analysis.scenes(this.editor.player.duration, this.defaults());
+        return [...scenes, ...this.editor.videoTags().map(place => this.tagScene(place))].sort((a, b) => a.start - b.start);
+    }
+
+    /** What of the tags shows: to draw again when it changes. */
+    tagsKey() {
+        return this.editor.videoTags().map(({ tag, time }) => [tag.id, tag.label, tag.name, time, tag.preTagDuration, tag.postTagDuration]);
     }
 
     /** A row with a menu: its button, a right click or a long press open it. */
@@ -1296,7 +1394,7 @@ class AnalysisUI {
     /** The Collections tab: pick one in the dropdown, its scenes are below. */
     renderCollections() {
         const { duration } = this.editor.player;
-        const key = JSON.stringify([duration, this.eventsKey(), this.defaults(), this.selected, this.collectionId]);
+        const key = JSON.stringify([duration, this.eventsKey(), this.tagsKey(), this.defaults(), this.selected, this.collectionId]);
         if (key === this.collectionsKey) return;
         this.collectionsKey = key;
         const current = this.currentCollection();
@@ -1305,12 +1403,12 @@ class AnalysisUI {
         const inside = this.collected();
         ['analysisCollectionPlay', 'analysisCollectionExport'].forEach(id => { document.getElementById(id).disabled = inside.length === 0; });
         const rows = inside.map(scene => {
+            const remove = { icon: 'playlist_remove', text: 'Remove from Collection', run: () => this.change(a => a.uncollect(current.id, scene.event.id)) };
+            if (scene.place) return this.tagItem(scene.place, [remove]);
             const row = this.sceneRow(scene);
             row.classList.toggle('current', scene.event.id === this.selectedId());
             row.addEventListener('dblclick', () => this.adjust.open({ eventId: scene.event.id }));
-            return this.listItem(scene, row, [
-                { icon: 'playlist_remove', text: 'Remove from Collection', run: () => this.change(a => a.uncollect(current.id, scene.event.id)) }
-            ]);
+            return this.listItem(scene, row, [remove]);
         });
         if (rows.length === 0) rows.push(this.hint(`${current ? 'Empty. ' : ''}Add items in the List tab: ⋮ → Add to Collection.`));
         // Nothing to pick: the dropdown says so
@@ -1322,7 +1420,7 @@ class AnalysisUI {
 
     /** The dialog with all collections, also the empty ones. */
     renderManage() {
-        this.manageRows.replaceChildren(...this.analysis.allCollections().map(c => this.manageRow(c)));
+        this.manageRows.replaceChildren(...this.allCollections().map(c => this.manageRow(c)));
     }
 
     /** A collection in the dialog: open, rename or delete it. */
@@ -1347,12 +1445,18 @@ class AnalysisUI {
         return row;
     }
 
+    /** All collections, with only the tags this video still has. */
+    allCollections() {
+        const tags = new Set(this.editor.videoTags().map(({ tag }) => AnalysisUI.tagSceneId(tag.id)));
+        return this.analysis.allCollections().map(c => ({ ...c, events: c.events.filter(e => !Analysis.isTag(e) || tags.has(e)) }));
+    }
+
     /**
      * The collections in the dropdown: only the ones with items. The open one
      * stays, also when it is empty: a new one, or its last item was removed.
      */
     shownCollections() {
-        return this.analysis.allCollections().filter(c => c.events.length > 0 || c.id === this.collectionId);
+        return this.allCollections().filter(c => c.events.length > 0 || c.id === this.collectionId);
     }
 
     /** The collection of the dropdown. Gone, or none picked yet: the first one. */
@@ -1361,10 +1465,10 @@ class AnalysisUI {
         return list.find(c => c.id === this.collectionId) || list[0];
     }
 
-    /** The scenes of the collection of the dropdown. */
+    /** The scenes (and tags) of the collection of the dropdown. */
     collected() {
         const events = this.currentCollection()?.events || [];
-        return this.analysis.scenes(this.editor.player.duration, this.defaults()).filter(s => events.includes(s.event.id));
+        return this.allScenes().filter(s => events.includes(s.event.id));
     }
 
     hint(text) {
@@ -1398,13 +1502,13 @@ class AnalysisUI {
         if (next) this.change(a => a.renameCollection(id, next));
     }
 
-    /** The dialog "Add to Collection" for an event or a phase. */
+    /** The dialog "Add to Collection" for an event, a phase or a tag ("tag:" id). */
     openCollect(eventId) {
         this.collectId = eventId;
-        const scene = this.analysis.scenes(this.editor.player.duration).find(s => s.event.id === eventId);
+        const scene = this.allScenes().find(s => s.event.id === eventId);
         document.getElementById('analysisCollectScene').textContent = `${EditorUI.clock(scene.start)}  ${this.label(scene).title}`;
         this.collectName.value = '';
-        document.getElementById('analysisCollectList').replaceChildren(...this.analysis.allCollections().map(c => {
+        document.getElementById('analysisCollectList').replaceChildren(...this.allCollections().map(c => {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'choice-btn';
@@ -1683,12 +1787,13 @@ class AnalysisUI {
             mark.dataset.tagId = tag.id;
             mark.textContent = label;
             mark.style.left = `${(editor.shownAt(time) / total) * 100}%`;
-            mark.title = `Tag ${label} at ${EditorUI.clock(editor.shownAt(time))}`;
+            mark.title = `${AnalysisUI.tagTitle(tag)} at ${EditorUI.clock(editor.shownAt(time))}. Long press: menu`;
             SportsDashcamApp.paintTag(mark, label);
             mark.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.openTag(tag.id, time);
             });
+            ContextMenu.attach(mark, (x, y) => ContextMenu.open(this.tagMenu({ tag, time }), x, y));
             track.appendChild(mark);
         });
         return lane;
@@ -1902,11 +2007,14 @@ class AnalysisUI {
         this.buttons.innerHTML = '';
         a.groups.forEach(group => {
             const row = document.createElement('section');
-            row.className = 'analysis-section analysis-group';
+            row.className = 'analysis-section analysis-inline';
             const name = document.createElement('h3');
             name.className = 'analysis-section-title';
             name.textContent = group.name;
-            row.appendChild(name);
+            // The buttons in their own box: all in one line, the title is left of them (CSS)
+            const buttons = document.createElement('div');
+            buttons.className = 'analysis-group';
+            row.append(name, buttons);
             // Only a phase bar has a phase going on now
             const current = group.kind === 'phase' ? a.phaseAt(group.id, time) : null;
             a.typesOf(group.id).forEach(type => {
@@ -1920,7 +2028,7 @@ class AnalysisUI {
                 button.title = `${type.name}: now${type.key ? ` (key ${type.key.toUpperCase()})` : ''}. Hold: for the other team.`;
                 button.classList.toggle('active', current !== null && current.typeId === type.id);
                 this.holdable(button, () => this.addEvent(type.id), (heldAt) => this.addEvent(type.id, heldAt, this.otherTeam()), group.kind === 'phase');
-                row.appendChild(button);
+                buttons.appendChild(button);
             });
             if (group.kind === 'phase') {
                 const end = document.createElement('button');
@@ -1931,7 +2039,7 @@ class AnalysisUI {
                 end.innerHTML = `${AnalysisUI.kbd(group.endKey)}<span class="material-icons">stop</span>End`;
                 end.disabled = current === null;
                 end.addEventListener('click', () => this.endPhase(group.id));
-                row.appendChild(end);
+                buttons.appendChild(end);
             }
             this.buttons.appendChild(row);
         });
@@ -3605,7 +3713,7 @@ class AnalysisUI {
     toExport() {
         if (!this.exportFrom) return this.matching();
         const { ids } = this.exportFrom;
-        return this.analysis.scenes(this.editor.player.duration, this.defaults()).filter(s => ids.includes(s.event.id));
+        return this.allScenes().filter(s => ids.includes(s.event.id));
     }
 
     /** What to export: one job for all scenes, or one per player. */
@@ -3645,7 +3753,8 @@ class AnalysisUI {
             row.title = 'Go there';
             row.addEventListener('click', () => {
                 this.closeDialog(this.filterDialog);
-                this.select({ eventId: scene.event.id }, true);
+                if (scene.place) this.openTag(scene.place.tag.id, scene.place.time);
+                else this.select({ eventId: scene.event.id }, true);
             });
             list.appendChild(row);
         });

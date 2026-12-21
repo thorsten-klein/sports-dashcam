@@ -9,7 +9,7 @@ test.describe('Accessibility', () => {
   });
 
   test('should have proper page title', async ({ page }) => {
-    await expect(page).toHaveTitle('Sports-Dashcam');
+    await expect(page).toHaveTitle('SportsCam');
   });
 
   test('should have favicon', async ({ page }) => {
@@ -31,7 +31,6 @@ test.describe('Accessibility', () => {
 
   test('should have buttons with titles', async ({ page }) => {
     await expect(page.locator('#startRecordingBtn[title]')).toBeDefined();
-    await expect(page.locator('#lockScreenBtn[title]')).toBeDefined();
     await expect(page.locator('#fullscreenBtn[title]')).toBeDefined();
     await expect(page.locator('#settingsBtn[title]')).toBeDefined();
   });

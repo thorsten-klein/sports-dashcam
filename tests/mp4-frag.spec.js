@@ -8,6 +8,7 @@ test.describe('Fragmented MP4', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto('/');
         await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready); // the database is open
         await page.evaluate(() => {
             const u32 = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n); return b; };
             const u64 = (n) => { const b = new Uint8Array(8); new DataView(b.buffer).setBigUint64(0, BigInt(n)); return b; };

@@ -4,6 +4,9 @@ test.describe('Settings tabs on a phone', () => {
     test.beforeEach(async ({ page }) => {
         await page.setViewportSize({ width: 375, height: 700 });
         await page.goto('/');
+        // The app is ready (slow machines: else the click comes too early)
+        await page.waitForFunction(() => window.sportsDashcamApp && window.sportsDashcamApp.ready);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
         await page.click('#settingsBtn');
         await expect(page.locator('.settings-tabs')).toBeVisible();
     });
@@ -42,7 +45,7 @@ test.describe('Settings tabs on a phone', () => {
         await page.mouse.move(box.x + 100, box.y + box.height / 2, { steps: 5 });
         await page.mouse.up();
         await expect.poll(() => row.evaluate(r => r.scrollLeft)).toBeGreaterThan(0);
-        await expect(page.locator('#generalSettingsTab')).toHaveClass(/active/);
+        await expect(page.locator('#appSettingsTab')).toHaveClass(/active/);
     });
 });
 

@@ -145,11 +145,6 @@ class SportsDashcamApp {
 
         // Toast
         this.toastController = new ToastController();
-
-        // Lock Screen
-        this.lockScreenOverlay = document.getElementById('lockScreenOverlay');
-        this.lockScreenGestureInfo = document.getElementById('lockScreenGestureInfo');
-        this.isLocked = false;
     }
 
     attachEventListeners() {
@@ -169,11 +164,18 @@ class SportsDashcamApp {
 
         // Settings Dialog
         document.getElementById('settingsBtn').addEventListener('click', () => this.openSettingsDialog());
+        this.initInfoDialog();
         document.getElementById('cancelSettings').addEventListener('click', () => this.closeSettingsDialog());
         document.getElementById('saveSettings').addEventListener('click', () => this.saveSettings());
 
         // Settings Tabs
         document.getElementById('generalSettingsTab').addEventListener('click', () => this.switchSettingsTab('general'));
+        document.getElementById('appSettingsTab').addEventListener('click', () => this.switchSettingsTab('app'));
+        // The language: the app loads again in it
+        document.querySelectorAll('.lang-choice').forEach(button => {
+            button.classList.toggle('active', button.dataset.lang === I18n.lang);
+            button.addEventListener('click', () => I18n.set(button.dataset.lang));
+        });
         document.getElementById('hotkeySettingsTab').addEventListener('click', () => this.switchSettingsTab('hotkey'));
         document.getElementById('remoteSettingsTab').addEventListener('click', () => this.switchSettingsTab('remote'));
         document.getElementById('projectSettingsTab').addEventListener('click', () => this.switchSettingsTab('project'));
@@ -201,24 +203,15 @@ class SportsDashcamApp {
             const selectedTag = this.hotkeyController.selectedTagForHotkey || 'A';
             this.hotkeyController.startHotkeyDetection(selectedTag);
         });
-        document.getElementById('detectGesture').addEventListener('click', () => {
-            const selectedTag = this.hotkeyController.selectedTagForHotkey || 'A';
-            this.hotkeyController.startGestureDetection(selectedTag);
-        });
         document.getElementById('cancelDetectHotkey').addEventListener('click', () => this.hotkeyController.cancelHotkeyDetection());
         document.getElementById('confirmDetectHotkey').addEventListener('click', () => this.hotkeyController.confirmHotkeyDetection());
-        document.getElementById('cancelDetectGesture').addEventListener('click', () => this.hotkeyController.cancelGestureDetection());
         document.getElementById('resetHotkeys').addEventListener('click', () => this.hotkeyController.resetHotkeysToDefault());
 
-        // Global hotkey and gesture listeners
+        // Hotkeys that tag
         this.hotkeyController.setupGlobalHotkeyListeners();
 
         // Fullscreen button
         document.getElementById('fullscreenBtn').addEventListener('click', () => this.toggleFullscreen());
-
-        // Lock screen
-        document.getElementById('lockScreenBtn').addEventListener('click', () => this.lockScreen());
-        document.getElementById('unlockBtn').addEventListener('click', () => this.unlockScreen());
 
         // Camera Settings Dialog
         document.getElementById('closeCameraSettingsDialog').addEventListener('click', () => this.cameraController.closeCameraSettingsDialog());
@@ -329,6 +322,16 @@ class SportsDashcamApp {
     }
 
     openSettingsDialog() { this.settingsController.open(); }
+
+    /** The About dialog: support and imprint. ×, OK, Escape or a click beside it: close. */
+    initInfoDialog() {
+        const dialog = document.getElementById('infoDialog');
+        const close = () => dialog.classList.remove('active');
+        document.getElementById('infoBtn').addEventListener('click', () => dialog.classList.add('active'));
+        ['infoClose', 'infoOk'].forEach(id => document.getElementById(id).addEventListener('click', close));
+        dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dialog.classList.contains('active')) close(); });
+    }
     closeSettingsDialog() { this.settingsController.close(); }
 
     toggleRecording(cameraId) { return this.recordingController.toggleRecording(cameraId); }
@@ -465,7 +468,7 @@ class SportsDashcamApp {
     // ========== Settings Tabs ==========
 
     // Main tabs: icon left of the text. When that does not fit, all tabs
-    // show the icon above the text. Still too wide: the row scrolls.
+    // show the icon above the text, then smaller. Still too wide: the row scrolls.
     stackMainTabsWhenNarrow() {
         const tabs = document.querySelector('.main-tabs');
         const updateScroll = Utils.makeScrollRow(tabs);
@@ -473,9 +476,10 @@ class SportsDashcamApp {
         const check = () => {
             if (tabs.clientWidth === lastWidth) return;
             lastWidth = tabs.clientWidth;
-            tabs.classList.remove('stacked');
-            const tooWide = tabs.scrollWidth > tabs.clientWidth;
-            tabs.classList.toggle('stacked', tooWide);
+            tabs.classList.remove('stacked', 'compact');
+            const tooWide = () => tabs.scrollWidth > tabs.clientWidth;
+            tabs.classList.toggle('stacked', tooWide());
+            tabs.classList.toggle('compact', tabs.classList.contains('stacked') && tooWide());
             updateScroll();
             Utils.showInScrollRow(tabs.querySelector('.main-tab.active'));
         };
@@ -573,77 +577,16 @@ class SportsDashcamApp {
     }
 
     /**
-     * Lock the screen - prevent all interactions except gestures and unlock button
-     */
-    lockScreen() {
-        this.isLocked = true;
-        this.lockScreenOverlay.classList.add('active');
-        this.lockScreenGestureInfo.textContent = '';
-
-        // Add gesture listeners when locked
-        document.addEventListener('mousedown', this.hotkeyController.gestureHandlers.mousedown);
-        document.addEventListener('mouseup', this.hotkeyController.gestureHandlers.mouseup);
-        document.addEventListener('touchstart', this.hotkeyController.gestureHandlers.touchstart, { passive: false }); // Not passive so we can preventDefault
-        document.addEventListener('touchend', this.hotkeyController.gestureHandlers.touchend, { passive: true });
-        document.addEventListener('wheel', this.hotkeyController.gestureHandlers.wheel, { passive: false });
-
-    }
-
-    /**
-     * Unlock the screen
-     */
-    unlockScreen() {
-        this.isLocked = false;
-        this.lockScreenOverlay.classList.remove('active');
-        this.lockScreenGestureInfo.textContent = '';
-
-        // Remove gesture listeners when unlocked
-        document.removeEventListener('mousedown', this.hotkeyController.gestureHandlers.mousedown);
-        document.removeEventListener('mouseup', this.hotkeyController.gestureHandlers.mouseup);
-        document.removeEventListener('touchstart', this.hotkeyController.gestureHandlers.touchstart);
-        document.removeEventListener('touchend', this.hotkeyController.gestureHandlers.touchend);
-        document.removeEventListener('wheel', this.hotkeyController.gestureHandlers.wheel);
-
-        console.log('🔓 Screen unlocked - gesture detection disabled');
-    }
-
-    /**
-     * Show gesture detection info on lock screen
-     */
-    showLockScreenGestureInfo(message) {
-        if (!this.isLocked) return;
-
-        this.lockScreenGestureInfo.textContent = message;
-        this.lockScreenGestureInfo.style.opacity = '1';
-
-        // Fade out after 2 seconds
-        setTimeout(() => {
-            this.lockScreenGestureInfo.style.opacity = '0.6';
-        }, 2000);
-    }
-
-    /**
      * Format hotkey for display
      */
     formatHotkeyDisplay(hotkey) {
-        if (hotkey.type === 'keyboard') {
-            const parts = [];
-            if (hotkey.ctrlKey) parts.push('Ctrl');
-            if (hotkey.altKey) parts.push('Alt');
-            if (hotkey.shiftKey) parts.push('Shift');
-            if (hotkey.metaKey) parts.push('Meta');
-            parts.push(hotkey.key.toUpperCase());
-            return parts.join('+');
-        } else if (hotkey.type === 'gesture') {
-            if (hotkey.gestureType === 'swipe') {
-                return `Swipe ${hotkey.direction}`;
-            } else if (hotkey.gestureType === 'multitap') {
-                return `${hotkey.taps} Taps`;
-            } else if (hotkey.gestureType === 'longpress') {
-                return 'Long Press';
-            }
-        }
-        return 'Unknown';
+        const parts = [];
+        if (hotkey.ctrlKey) parts.push('Ctrl');
+        if (hotkey.altKey) parts.push('Alt');
+        if (hotkey.shiftKey) parts.push('Shift');
+        if (hotkey.metaKey) parts.push('Meta');
+        parts.push(hotkey.key.toUpperCase());
+        return parts.join('+');
     }
 
     // ========== Video Player ==========
@@ -863,7 +806,11 @@ class SportsDashcamApp {
      * (not with "repeat"), with the close button, and when fullscreen ends.
      * No fullscreen (e.g. on an iPhone): the player fills the page.
      */
-    async openVideoPlayer(tag) {
+    /**
+     * `at`: start there (s); `playing`: false, it stands still;
+     * `onClose(time)`: called with the time when the player closes.
+     */
+    async openVideoPlayer(tag, { at = null, playing = true, onClose = null } = {}) {
         if (!tag.clipId) {
             console.warn('No clip ID available for this tag');
             return;
@@ -873,6 +820,7 @@ class SportsDashcamApp {
         const { signal } = this.playerEnd = new AbortController();
         const layer = this.playerLayer;
         this.playerItem = tag;
+        this.playerOnClose = onClose;
         this.playerContent.innerHTML = '<div class="player-loading"><div class="spinner"></div><span class="player-loading-text"></span></div>';
         document.getElementById('playerTagButtons').classList.add('hidden');
         layer.classList.remove('hidden');
@@ -880,14 +828,17 @@ class SportsDashcamApp {
         setTimeout(() => layer.classList.remove('opening'), SportsDashcamApp.OPENING_MS);
         // Only what is inside of the layer can be seen in fullscreen
         layer.appendChild(document.getElementById('toast'));
+        const footer = document.getElementById('appFooter');
+        this.footerHome ??= { parent: footer.parentNode, next: footer.nextSibling };
+        layer.appendChild(footer);
 
         // The app may be fullscreen already. It stays so after the video.
         this.playerInAppFullscreen = document.fullscreenElement === document.documentElement;
-        let entered = document.fullscreenElement === layer;
+        this.playerEntered = document.fullscreenElement === layer;
         document.addEventListener('fullscreenchange', () => {
             // Left with Back or Escape: close
-            if (document.fullscreenElement === layer) entered = true;
-            else if (entered) this.closeVideoPlayer();
+            if (document.fullscreenElement === layer) this.playerEntered = true;
+            else if (this.playerEntered) this.closeVideoPlayer();
         }, { signal });
         this.enterPlayerFullscreen();
 
@@ -905,6 +856,9 @@ class SportsDashcamApp {
 
             this.showPlayerTagButtons(tag, clip);
             this.renderPlayer(clip);
+            const { player } = this.playerControls;
+            if (at !== null) player.seek(at);
+            if (!playing) player.pause();
             if (tag.isFullVideo) this.renderPlayerTagMarkers(clip, clip.metadata.duration || tag.duration);
         } catch (error) {
             console.error('Error loading clip:', error);
@@ -918,6 +872,8 @@ class SportsDashcamApp {
             await layer.requestFullscreen({ navigationUI: 'hide' });
             // Closed before fullscreen began
             if (layer.classList.contains('hidden')) await document.exitFullscreen();
+            // In fullscreen now, also if its event comes late (Firefox: with the exit at once)
+            else this.playerEntered = true;
         } catch (error) {
             console.warn('No fullscreen, the player fills the page:', error.message);
         }
@@ -1028,16 +984,22 @@ class SportsDashcamApp {
     async closeVideoPlayer({ backToAppFullscreen = true } = {}) {
         const layer = this.playerLayer;
         if (layer.classList.contains('hidden')) return;
+        const time = this.playerControls?.player.time;
+        const onClose = this.playerOnClose;
+        this.playerOnClose = null;
         this.endPlayer();
         layer.classList.add('hidden');
         this.playerContent.innerHTML = '';
         this.playerItem = null;
         document.body.appendChild(document.getElementById('toast'));
+        const { parent, next } = this.footerHome;
+        parent.insertBefore(document.getElementById('appFooter'), next);
         if (document.fullscreenElement === layer) await document.exitFullscreen().catch(() => {});
         // The browser left all fullscreen at once (Back on Android): the app goes back in
         if (backToAppFullscreen && this.playerInAppFullscreen && !document.fullscreenElement) {
             document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
         }
+        onClose?.(time);
     }
 
     abortDownload() {
@@ -1193,7 +1155,9 @@ class SportsDashcamApp {
                     }
                 };
 
-                mediaRecorder.onstop = () => {
+                // Its last data may come after 'stop' (busy Firefox): the file waits for it
+                const lastData = VideoRecorder.lastData(mediaRecorder);
+                mediaRecorder.onstop = () => lastData.then(() => {
                     stream.getTracks().forEach(t => t.stop());
                     if (signal && signal.aborted) return; // cancelled: no file
                     if (onProgress) onProgress(100);
@@ -1207,7 +1171,7 @@ class SportsDashcamApp {
                     document.body.removeChild(a);
                     URL.revokeObjectURL(url);
                     resolve();
-                };
+                });
 
                 mediaRecorder.onerror = (e) => {
                     stream.getTracks().forEach(t => t.stop());
@@ -1340,6 +1304,7 @@ class SportsDashcamApp {
 // "?send=<peerId>" means a phone scanned the QR code: show the sender page instead.
 // "?remote=<peerId>": a phone remote (Settings → Remote control).
 const startApp = async () => {
+    I18n.init(); // the language: also for the phone pages
     const params = new URLSearchParams(location.search);
     const sendTo = params.get('send');
     if (sendTo) {

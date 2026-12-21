@@ -125,7 +125,7 @@ test.describe('Space: play / pause', () => {
         expect(unused).toBe(true);
     });
 
-    test('camera in fullscreen: not when Space is the key of a tag; not while locked or while a key is picked', async ({ page }) => {
+    test('camera in fullscreen: not when Space is the key of a tag or while a key is picked', async ({ page }) => {
         const result = await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             let count = 0;
@@ -141,9 +141,6 @@ test.describe('Space: play / pause', () => {
             app.tagWith = app.hotkeyController.tagWith = () => {};
             list.push(space());
             app.settings.hotkeys = hotkeys;
-            app.isLocked = true;
-            list.push(space());
-            app.isLocked = false;
             const detector = document.getElementById('hotkeyDetector');
             detector.classList.remove('hidden');
             list.push(space());
@@ -151,6 +148,6 @@ test.describe('Space: play / pause', () => {
             app.cameraController.timeshift = null;
             return list;
         });
-        expect(result).toEqual([1, 0, 0, 0]);
+        expect(result).toEqual([1, 0, 0]);
     });
 });

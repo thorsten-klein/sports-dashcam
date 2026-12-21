@@ -31,7 +31,8 @@ test.describe('Player in fullscreen', () => {
                 await expect(player(page)).toBeVisible();
                 await expect.poll(() => fullscreenId(page)).toBe('videoPlayerFullscreen');
                 await expect(player(page)).toBeHidden({ timeout: 8000 });
-                expect(await fullscreenId(page)).toBeNull();
+                // Leaving fullscreen finishes a moment later
+                await expect.poll(() => fullscreenId(page)).toBeNull();
                 await expect(page.locator(`${list} .tag-item`)).toBeVisible();
             });
         }
@@ -149,10 +150,19 @@ test.describe('Player in fullscreen', () => {
     });
 
     test('no clip ID, a missing clip, a clip that fails to load: a message', async ({ page }) => {
-        const warnings = [];
-        page.on('console', m => warnings.push(m.text()));
-        await page.evaluate(() => window.sportsDashcamApp.openVideoPlayer({ filename: 'none' }));
-        expect(warnings.join()).toContain('No clip ID available for this tag');
+        // Caught in the page: Firefox may pass console messages on late, or not at all
+        const warnings = await page.evaluate(async () => {
+            const warn = console.warn;
+            const caught = [];
+            console.warn = (...args) => caught.push(String(args[0]));
+            try {
+                await window.sportsDashcamApp.openVideoPlayer({ filename: 'none' });
+            } finally {
+                console.warn = warn;
+            }
+            return caught;
+        });
+        expect(warnings).toContain('No clip ID available for this tag');
         await expect(player(page)).toBeHidden();
         await page.evaluate(() => window.sportsDashcamApp.openVideoPlayer({ clipId: 'gone', filename: 'x' }));
         await expect(page.locator('#playerContent')).toHaveText('Clip not found in cache');
@@ -266,7 +276,8 @@ test.describe('"Open in ..."', () => {
         await expect.poll(() => fullscreenId(page)).toBe('editorMain');
         await expect(page.locator('#editorMain')).toHaveClass(/studio/);
         expect(await page.evaluate(() => window.__order)).toEqual(['fullscreen editorMain', 'load']);
-        // Closing its fullscreen: back at the list
+        // Closing its fullscreen: back at the list (it knows the list once its fullscreen began)
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.returnTab)).toBe('fullVideos');
         await page.evaluate(() => document.exitFullscreen());
         await expect(page.locator('#fullVideosTab')).toHaveClass(/active/);
     });

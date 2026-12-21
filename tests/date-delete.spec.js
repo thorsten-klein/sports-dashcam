@@ -114,7 +114,11 @@ test.describe('Date Delete Functionality', () => {
     await page.locator('#fullVideosTab').click();
     const older = new Date(2026, 10, 27, 23, 30).getTime();
     const id = `fullvideo_cam1_${older}`;
-    await page.locator(`#fullvideo-${id} .tag-settings`).click();
+    // The list may be drawn again right after the data came: click until the dialog is open
+    await expect(async () => {
+      await page.locator(`#fullvideo-${id} .tag-settings`).click();
+      await expect(page.locator('#itemSettingsName')).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
     await page.locator('#itemSettingsName').fill('Second half');
     await page.locator('#saveItemSettings').click();
     await expect(page.locator(`#fullvideo-${id} .tag-title`)).toHaveText('Second half');

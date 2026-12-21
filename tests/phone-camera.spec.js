@@ -329,8 +329,12 @@ test.describe('Phone camera (PC side)', () => {
         await expect.poll(startOf).toBeGreaterThan(start);
         await expect(label).toHaveText('Stop');
         start = await startOf();
-        // Long enough for some data (slow CI machines need more): else nothing is saved
-        await page.waitForTimeout(2500);
+        // Until the new recording has data (else nothing is saved): slow CI machines need longer
+        await expect.poll(() => page.evaluate(async ({ id, start }) => {
+            const app = window.sportsDashcamApp;
+            await app.videoRecorders.get(id)?.flush();
+            return (await app.cacheManager.getRecordingChunks(id, start, Date.now())).length;
+        }, { id: camera.id, start }), { timeout: 15000 }).toBeGreaterThanOrEqual(2);
 
         // New frame rate only: no new size, the new recording starts after 2 s
         await settings('720', '60');
@@ -1189,7 +1193,7 @@ test.describe('Phone camera (phone side)', () => {
         await expect(page.locator('#phoneSenderHint')).toContainText('Click Start button below');
         await expect(page.locator('.app-header')).toBeVisible();
         await expect(page.locator('.app-title')).toBeVisible();
-        await expect(page.locator('#lockScreenBtn')).toBeVisible();
+        await expect(page.locator('#blackScreenBtn')).toBeVisible();
         await expect(page.locator('#fullscreenBtn')).toBeVisible();
         await expect(page.locator('#settingsBtn')).toBeVisible();
         await expect(page.locator('#startRecordingBtn')).toBeHidden();
@@ -1479,14 +1483,6 @@ test.describe('Phone camera (phone side)', () => {
             await new Promise(r => setTimeout(r, 10));
         });
         await expect(status(page)).not.toHaveText(/Streaming to/);
-    });
-
-    test('lock covers the screen and unlock removes it', async ({ page }) => {
-        await page.locator('#lockScreenBtn').click();
-        await expect(page.locator('#lockScreenOverlay')).toHaveClass(/active/);
-        await expect(page.locator('.lock-screen-gestures-text')).toBeHidden();
-        await page.locator('#unlockBtn').click();
-        await expect(page.locator('#lockScreenOverlay')).not.toHaveClass(/active/);
     });
 
     test('fullscreen button toggles fullscreen', async ({ page }) => {
@@ -1899,52 +1895,41 @@ test.describe('Phone camera (phone side)', () => {
         await page.locator('#savePhoneSettings').click();
     });
 
-    test('Black screen in the top bar: locks with a black screen; streaming goes on', async ({ page }) => {
+    test('Black screen in the top bar: all black; streaming goes on; Show ends it', async ({ page }) => {
         const black = page.locator('#blackScreenBtn');
-        const overlay = page.locator('#lockScreenOverlay');
-        // In the top bar, left of Lock
+        const screen = page.locator('#blackScreen');
+        // In the top bar, left of Fullscreen
         await expect(black).toBeVisible();
         await expect(black.locator('.material-icons')).toHaveText('dark_mode');
         const blackBox = await black.boundingBox();
-        const lockBox = await page.locator('#lockScreenBtn').boundingBox();
-        expect(blackBox.x + blackBox.width).toBeLessThanOrEqual(lockBox.x);
-        expect(Math.abs(blackBox.y - lockBox.y)).toBeLessThan(2);
+        const fullBox = await page.locator('#fullscreenBtn').boundingBox();
+        expect(blackBox.x + blackBox.width).toBeLessThanOrEqual(fullBox.x);
+        expect(Math.abs(blackBox.y - fullBox.y)).toBeLessThan(2);
+        await expect(screen).toBeHidden();
 
         await page.locator('#phoneSenderStart').click();
         await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
         await black.click();
-        await expect(overlay).toHaveClass(/active/);
-        await expect(overlay).toHaveClass(/black/);
-        // All black, covering everything; only a dim "LOCKED" and the Unlock button are left
-        await expect.poll(() => overlay.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)');
-        await expect.poll(() => overlay.evaluate(el => getComputedStyle(el).opacity)).toBe('1');
-        expect(await page.evaluate(() => document.elementFromPoint(5, 5).closest('#lockScreenOverlay') !== null)).toBe(true);
-        await expect(page.locator('#unlockBtn')).toBeVisible();
-        await expect(page.locator('.lock-screen-content h1')).toHaveText('LOCKED');
-        await expect(page.locator('.lock-screen-content h1')).toBeVisible();
-        await expect(page.locator('.lock-screen-content > .material-icons')).toBeHidden(); // no lock icon
+        // All black, covering everything; only a dim Show button is left
+        await expect(screen).toBeVisible();
+        await expect.poll(() => screen.evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(0, 0, 0)');
+        expect(await page.evaluate(() => document.elementFromPoint(5, 5).closest('#blackScreen') !== null)).toBe(true);
+        await expect(page.locator('#blackScreenEnd')).toBeVisible();
         // The preview pauses; the stream to the PC goes on
         expect(await page.evaluate(() => document.getElementById('phoneSenderPreview').paused)).toBe(true);
         expect(await page.evaluate(() => window.phoneSenderPage.sender.stream.getVideoTracks()[0].readyState)).toBe('live');
         expect(await page.evaluate(() => window.__calls[0].closed)).toBe(false);
 
-        await page.locator('#unlockBtn').click();
-        await expect(overlay).not.toHaveClass(/active/);
-        await expect(overlay).not.toHaveClass(/black/);
+        await page.locator('#blackScreenEnd').click();
+        await expect(screen).toBeHidden();
         await expect.poll(() => page.evaluate(() => document.getElementById('phoneSenderPreview').paused)).toBe(false);
-
-        // The normal Lock is not black
-        await page.locator('#lockScreenBtn').click();
-        await expect(overlay).toHaveClass(/active/);
-        await expect(overlay).not.toHaveClass(/black/);
-        await page.locator('#unlockBtn').click();
 
         // Not streaming: black and back, the preview stays empty
         await page.locator('#phoneSenderStop').click();
         await black.click();
-        await expect(overlay).toHaveClass(/black/);
-        await page.locator('#unlockBtn').click();
-        await expect(overlay).not.toHaveClass(/active/);
+        await expect(screen).toBeVisible();
+        await page.locator('#blackScreenEnd').click();
+        await expect(screen).toBeHidden();
     });
 
     test('shows the real video size of the camera', async ({ page }) => {

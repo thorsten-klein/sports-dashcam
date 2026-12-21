@@ -23,7 +23,7 @@ test.describe('Hotkey List Display', () => {
         hotkeys: [
           { type: 'keyboard', label: 'Ctrl+D', tagLabel: 'D', key: 'd', ctrlKey: true },
           { type: 'keyboard', label: 'Ctrl+A', tagLabel: 'A', key: 'a', ctrlKey: true },
-          { type: 'gesture', label: 'Swipe Right', tagLabel: 'C', gestureType: 'swipe', direction: 'right' },
+          { type: 'keyboard', label: 'Ctrl+C', tagLabel: 'C', key: 'c', ctrlKey: true },
           { type: 'keyboard', label: 'Ctrl+B', tagLabel: 'B', key: 'b', ctrlKey: true }
         ]
       };
@@ -57,7 +57,7 @@ test.describe('Hotkey List Display', () => {
     // Third item should be tag C
     const thirdItem = hotkeyItems.nth(2);
     await expect(thirdItem.locator('.tag-badge')).toHaveText('C');
-    await expect(thirdItem.locator('.hotkey-label-text')).toHaveText('Swipe Right');
+    await expect(thirdItem.locator('.hotkey-label-text')).toHaveText('Ctrl+C');
 
     // Fourth item should be tag D
     const fourthItem = hotkeyItems.nth(3);
@@ -154,7 +154,7 @@ test.describe('Hotkey List Display', () => {
     await expect(hotkeyItems).toHaveCount(2);
   });
 
-  test('should display keyboard and gesture icons correctly', async ({ page }) => {
+  test('old gesture hotkeys are dropped; keys show the keyboard icon', async ({ page }) => {
     await page.evaluate(() => {
       const settings = {
         preTagDuration: 10,
@@ -176,13 +176,10 @@ test.describe('Hotkey List Display', () => {
     await page.locator('#settingsBtn').click();
     await page.locator('#hotkeySettingsTab').click();
 
-    // First item (keyboard) should have keyboard icon
-    const keyboardIcon = page.locator('.hotkey-item').nth(0).locator('.hotkey-type-icon');
-    await expect(keyboardIcon).toHaveText('keyboard');
-
-    // Second item (gesture) should have gesture icon
-    const gestureIcon = page.locator('.hotkey-item').nth(1).locator('.hotkey-type-icon');
-    await expect(gestureIcon).toHaveText('gesture');
+    // Only the key is left: gestures came from the old lock screen
+    await expect(page.locator('.hotkey-item')).toHaveCount(1);
+    await expect(page.locator('.hotkey-item .hotkey-type-icon')).toHaveText('keyboard');
+    expect(await page.evaluate(() => window.sportsDashcamApp.settings.hotkeys.map(h => h.type))).toEqual(['keyboard']);
   });
 
   test('deleting a hotkey should remove it from the list', async ({ page }) => {

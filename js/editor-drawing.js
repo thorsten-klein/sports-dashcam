@@ -91,7 +91,6 @@ class EditorDrawing {
         this.redoStack = []; // undone states, for Ctrl+Y
         this.changing = false;
         this.pointerId = null; // the one pointer (finger) in use
-        this.viewOnly = false; // only watching (video fullscreen): a tap plays or pauses
         this.hitSize = EditorDrawing.HIT; // grab area of the last pointer: bigger for touch
         this.onChange = () => {};
     }
@@ -156,13 +155,11 @@ class EditorDrawing {
         // Only the first finger: a second one while drawing is ignored
         this.canvas.addEventListener('pointerdown', (e) => {
             if (this.pointerId !== null) return;
+            if (this.editor.gesturesOn?.(e)) return; // Studio, not in Draw: a tap plays or pauses
+
             this.stayInput.blur(); // takes over a time that was just typed
             // No browser default: it would take the focus from the text field
             e.preventDefault();
-            if (this.viewOnly) {
-                this.editor.togglePlay();
-                return;
-            }
             this.pointerId = e.pointerId;
             this.canvas.setPointerCapture(e.pointerId); // its "up" comes here, even outside
             this.hitSize = e.pointerType === 'mouse' ? EditorDrawing.HIT : EditorDrawing.HIT_TOUCH;
@@ -911,6 +908,19 @@ class EditorDrawing {
      * Select tool: pick the top shape under the pointer, and drag it.
      * On an end of the selected line or arrow: drag only that end.
      */
+    /**
+     * This press is for the drawing: a tool to draw with is picked, a text is
+     * typed, or a shape (or one of its handles) is under it.
+     */
+    wants(e) {
+        if (this.tool !== 'select' || this.textAt) return true;
+        this.hitSize = e.pointerType === 'mouse' ? EditorDrawing.HIT : EditorDrawing.HIT_TOUCH;
+        const point = this.toPicture(e);
+        const r = this.pictureRect();
+        const [x, y] = [r.x + point[0] * r.w, r.y + point[1] * r.h];
+        return this.handleAt(this.selected, x, y, r) >= 0 || Boolean(this.shapeAt(x, y, r));
+    }
+
     startSelect(e, point) {
         const r = this.pictureRect();
         const [x, y] = [r.x + point[0] * r.w, r.y + point[1] * r.h];
@@ -1107,7 +1117,7 @@ class EditorDrawing {
         const playing = Boolean(this.editor.runner && this.editor.runner.active);
         if (!through) this.drawAll(this.ctx, r, this.time(), playing);
         this.editor.detection.update();
-        if (!this.viewOnly) this.editor.detection.draw(this.ctx, r);
+        this.editor.detection.draw(this.ctx, r);
         // The video moved on: the polygon in progress does not fit any more
         if (this.polygonOpen() && Math.abs(this.current.time - this.time()) > EditorDrawing.SAME_MOMENT) this.current = null;
         if (this.polygonOpen()) this.drawPolygon(r, view);
@@ -1117,7 +1127,7 @@ class EditorDrawing {
         this.showStay();
         // While the video plays on, a shape that stays has no frame and buttons
         const here = playing ? this.visible() : this.shown();
-        const showSelected = !through && !this.viewOnly && this.selected && here.includes(this.selected);
+        const showSelected = !through && this.selected && here.includes(this.selected);
         this.sizeControls.classList.toggle('hidden', !showSelected);
         const showSides = showSelected && this.selected.tool === 'rect';
         this.sideControls.classList.toggle('hidden', !showSides);

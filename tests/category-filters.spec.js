@@ -135,6 +135,9 @@ test.describe('Tag Button Colors', () => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
     await page.reload();
+    // The app is ready (slow machines: else a click can come too early)
+    await page.waitForFunction(() => window.sportsDashcamApp && window.sportsDashcamApp.ready);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
   test('should show up to 10 tag buttons', async ({ page }) => {

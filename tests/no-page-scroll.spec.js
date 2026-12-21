@@ -24,10 +24,10 @@ test.describe('No page scroll on phones', () => {
         }
     });
 
-    test('top bar: room right of the settings button (curved screen edges)', async ({ page }) => {
+    test('top bar: room right of the last button (curved screen edges)', async ({ page }) => {
         await page.goto('/');
         await page.waitForFunction(() => window.sportsDashcamApp);
-        const button = await page.locator('#settingsBtn').boundingBox();
+        const button = await page.locator('#infoBtn').boundingBox();
         expect(await page.evaluate(() => innerWidth) - (button.x + button.width)).toBeGreaterThanOrEqual(32);
     });
 

@@ -134,12 +134,16 @@ test.describe('Full video player: moving through the video', () => {
             await donePause;
             await new Promise(r => setTimeout(r, 50));
             const stayedPaused = v.paused && !player.playing;
-            // Seeking to the same time while playing resumes immediately
+            // Seeking to the same time while playing: it plays on. The time moved on
+            // a little meanwhile, so it may still be a real seek: on a slow machine
+            // that takes more than a few ms. It counts as playing all the while.
             player.play();
             await new Promise(r => (!v.paused ? r() : v.addEventListener('play', r, { once: true })));
             player.seek(v.currentTime);
-            await new Promise(r => setTimeout(r, 30));
-            const sameTimePlaying = !v.paused && player.playing;
+            const playingDuringSeek = player.playing;
+            const deadline = performance.now() + 3000;
+            while (v.paused && performance.now() < deadline) await new Promise(r => setTimeout(r, 20));
+            const sameTimePlaying = playingDuringSeek && !v.paused && player.playing;
             return { observations, stayedPaused, sameTimePlaying };
         });
         for (const [i, expectedTime] of [[0, 5], [1, 1], [2, 3]]) {

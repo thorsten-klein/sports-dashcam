@@ -146,7 +146,7 @@ test.describe('Player: taps on the picture', () => {
                 return seen;
             };
             window.__start = (playing) => {
-                window.__controls.taps = 0;
+                window.__controls.gestures.taps = 0;
                 Object.assign(fake, { time: 30, playing });
                 fake.onUpdate();
             };

@@ -146,7 +146,7 @@ const AnalysisExport = {
                 done += range.to - range.from;
             }
             if (cancelled()) return null; // (a recorder not started yet never stops)
-            await new Promise(resolve => { recorder.onstop = resolve; recorder.stop(); });
+            await VideoRecorder.stop(recorder);
             const recorded = new Blob(chunks, { type: recorder.mimeType });
             const blob = await WebmJoin.join([recorded], recorded.type).catch(() => recorded);
             return { blob, extension: 'webm' };

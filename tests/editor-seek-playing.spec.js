@@ -386,13 +386,12 @@ test.describe('Editor: jump while playing', () => {
             area.dispatchEvent(select);
             return {
                 bar: style(area), controls: style(document.querySelector('.editor-controls')),
-                stage: style(document.getElementById('editorStageBar')),
                 menu: menu.defaultPrevented, select: select.defaultPrevented
             };
         });
         // Firefox shows "auto" for the parts: that takes "none" from the page
         expect(look).toMatchObject({ menu: true, select: true });
-        for (const value of [look.bar, look.controls, look.stage]) expect(['none', 'auto']).toContain(value);
+        for (const value of [look.bar, look.controls]) expect(['none', 'auto']).toContain(value);
 
         // Nowhere in the app; text fields and the phone link still can
         const app = await page.evaluate(() => {
@@ -472,7 +471,6 @@ test.describe('Editor: jump while playing', () => {
         await expect(loop).toHaveAttribute('aria-pressed', 'false');
         await loop.click();
         await expect(loop).toHaveClass(/active/);
-        await expect(page.locator('#editorStageLoop')).toHaveClass(/active/); // both buttons
         // Near the end, after the freeze: it plays to the end and starts over
         await page.evaluate(`${ui}.seek(7.6)`);
         await page.locator('#editorPlay').click();
@@ -608,22 +606,4 @@ test.describe('Editor: jump while playing', () => {
         await page.locator('#editorPlay').click();
     });
 
-    test('video fullscreen: its progress bar and a marker keep playing too', async ({ page }) => {
-        await page.locator('#editorStageFullscreen').click();
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id)).toBe('editorStage');
-        await page.locator('#editorStagePlay').click();
-        await expect.poll(async () => (await state(page)).playing).toBe(true);
-
-        await page.locator('#editorStageSeek').fill('2');
-        expect((await state(page)).playing).toBe(true);
-        await expect.poll(async () => (await state(page)).time).toBeGreaterThan(2.3);
-
-        // A freeze marker: jumps there, shows the freeze (holds), then plays on
-        await page.locator('#editorStageMarkers .editor-marker').click();
-        expect((await state(page)).playing).toBe(true);
-        // The hold starts with the player's next step
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.holding !== null)).toBe(true);
-        await expect.poll(async () => (await state(page)).time, { timeout: 8000 }).toBeGreaterThan(6.2);
-        await page.evaluate(() => document.exitFullscreen());
-    });
 });

@@ -9,8 +9,8 @@ test.describe('Sports-Dashcam App - Basic UI', () => {
   });
 
   test('should load the application', async ({ page }) => {
-    await expect(page).toHaveTitle('Sports-Dashcam');
-    await expect(page.locator('.app-title')).toContainText('Sports-Dashcam');
+    await expect(page).toHaveTitle('SportsCam');
+    await expect(page.locator('.app-title')).toContainText('SportsCam');
   });
 
   test('should show empty state when no cameras added', async ({ page }) => {
@@ -46,7 +46,7 @@ test.describe('Sports-Dashcam App - Basic UI', () => {
 
   test('should have header action buttons', async ({ page }) => {
     await expect(page.locator('#startRecordingBtn')).toBeVisible();
-    await expect(page.locator('#lockScreenBtn')).toBeVisible();
+    await expect(page.locator('#lockScreenBtn')).toHaveCount(0); // no lock anymore
     await expect(page.locator('#fullscreenBtn')).toBeVisible();
     await expect(page.locator('#settingsBtn')).toBeVisible();
   });

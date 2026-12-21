@@ -63,6 +63,7 @@ test.describe('Join the full video while recording', () => {
 
     test('the setting is saved; a wrong value is not', async ({ page }) => {
         await page.evaluate(() => window.sportsDashcamApp.openSettingsDialog());
+        await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
         await expect(page.locator('#joinEveryMinutes')).toHaveValue('0');
         // − and + beside the number, like the other number fields (not above and below)
         const row = await page.evaluate(() => {
@@ -76,6 +77,7 @@ test.describe('Join the full video while recording', () => {
         await page.evaluate(() => window.sportsDashcamApp.saveSettings());
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.joinEveryMinutes)).toBe(3);
         await page.evaluate(() => window.sportsDashcamApp.openSettingsDialog());
+        await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
         await expect(page.locator('#joinEveryMinutes')).toHaveValue('3');
         await page.locator('#joinEveryMinutes').fill('-1');
         await page.evaluate(() => window.sportsDashcamApp.saveSettings());

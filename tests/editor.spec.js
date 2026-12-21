@@ -1240,59 +1240,6 @@ test.describe('Editor tools and keys', () => {
         expect(await page.evaluate(() => [window.sportsDashcamApp.editorUI.returnTab, window.sportsDashcamApp.activeTab])).toEqual([null, 'editor']);
     });
 
-    test('fullscreen button on the picture: only the video; a tap or Space plays and pauses, no drawing', async ({ page }) => {
-        // A drawing to keep, and the Line tool: a tap must not draw
-        await page.keyboard.press('l');
-        await drag(page, [0.3, 0.5], [0.5, 0.5]);
-        const active = () => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active);
-        const count = () => page.evaluate(() => window.sportsDashcamApp.editorUI.board.shapes.length);
-
-        await page.locator('#editorStageFullscreen').click();
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id)).toBe('editorStage');
-        expect(await active()).toBe(false); // does not start playing
-        // The picture fills the screen
-        const [width, height] = await page.evaluate(() => [innerWidth, innerHeight]); // the screen in fullscreen
-        const stage = await page.locator('#editorStage').boundingBox();
-        expect(Math.abs(stage.width - width)).toBeLessThan(5);
-        expect(Math.abs(stage.height - height)).toBeLessThan(5);
-
-        // A tap plays, another pauses (no new drawing); Space plays again
-        const box = await page.locator('#editorCanvas').boundingBox();
-        await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.3);
-        await expect.poll(active).toBe(true);
-        await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.3);
-        await expect.poll(active).toBe(false);
-        expect(await count()).toBe(1);
-        await page.keyboard.press('Space');
-        await expect.poll(active).toBe(true);
-        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.board.tool)).toBe('line'); // Space did not pick a tool
-
-        // Player controls: play / pause, time, seek; they hide while playing and nobody moves
-        const bar = page.locator('#editorStageBar');
-        await expect(bar).toBeVisible();
-        await expect(page.locator('#editorStagePlay .material-icons')).toHaveText('pause');
-        await page.locator('#editorStagePlay').click();
-        await expect.poll(active).toBe(false);
-        await expect(page.locator('#editorStagePlay .material-icons')).toHaveText('play_arrow');
-        // The bar counts the 2 s freeze at 0 too (the drawing's), the time does not
-        await page.locator('#editorStageSeek').fill(await shownAt(page, 0.5));
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(0.5, 1);
-        await expect(page.locator('#editorStageTime')).toHaveText('0:00.50 / 0:02.00');
-        await page.evaluate(() => { const s = document.getElementById('editorSpeed'); s.value = '0.25'; s.dispatchEvent(new Event('change')); });
-        await page.locator('#editorStagePlay').click();
-        await expect(page.locator('#editorStage')).toHaveClass(/idle/, { timeout: 5000 });
-        // It fades out (0.3 s): wait until it is gone
-        await expect.poll(() => bar.evaluate(el => Number(getComputedStyle(el).opacity))).toBeLessThan(0.01);
-        await page.mouse.move(box.x + 50, box.y + 50);
-        await expect(page.locator('#editorStage')).not.toHaveClass(/idle/);
-
-        // The exit button of the controls leaves; drawing works again
-        await page.locator('#editorStageExit').click();
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
-        // Firefox ends fullscreen before it sends "fullscreenchange": wait for it
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.board.viewOnly)).toBe(false);
-    });
-
     test('Export frame saves the frame with its shapes as PNG', async ({ page }) => {
         await page.locator('#editorSeek').fill('0.5');
         await page.keyboard.press('r');
@@ -1761,7 +1708,7 @@ test.describe('Editor: tag markers on a full video', () => {
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(2, 0);
         // The same in its menu
         await rows.last().locator('xpath=..').locator('.analysis-list-menu').click();
-        await page.locator('.context-menu-item', { hasText: 'Go to its start' }).click();
+        await page.locator('.context-menu-item', { hasText: 'Go to start' }).click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(5, 0);
     });
 

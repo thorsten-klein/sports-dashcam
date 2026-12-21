@@ -67,6 +67,24 @@ test.describe('Cameras: timing paths', () => {
         Object.defineProperty(HTMLImageElement.prototype, 'onload', { configurable: true, get: () => null, set() {} });
     });
 
+    test('MJPEG picture fails before it is ready: the stream is tried as a video', async ({ page }) => {
+        const id = await addCamera(page, STREAM);
+        await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.cameraReady.get(i), id)).toBe(true);
+        const result = await page.evaluate((i) => {
+            const app = window.sportsDashcamApp;
+            const img = document.getElementById(`video-${i}`);
+            const fail = () => { img.onerror(); return document.getElementById(`video-${i}`).tagName; };
+            app.cameraConnections.set(i, false);
+            const disconnected = fail(); // nothing: not connected
+            app.cameraConnections.set(i, true);
+            const ready = fail(); // nothing: already ready
+            app.cameraReady.set(i, false);
+            const notReady = fail(); // a video now
+            return { disconnected, ready, notReady };
+        }, id);
+        expect(result).toEqual({ disconnected: 'IMG', ready: 'IMG', notReady: 'VIDEO' });
+    });
+
     test('MJPEG wait loop: the picture width marks the camera ready', async ({ page }) => {
         await noLoadEvent(page);
         await onlyTheLoop(page);

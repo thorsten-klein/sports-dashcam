@@ -177,7 +177,7 @@ class TagUI {
         });
     }
 
-    /** Who made a tag: its remote control, or "Here" (buttons, keys, gestures on this device). */
+    /** Who made a tag: its remote control, or "Here" (buttons or keys on this device). */
     static device(tag) {
         return tag.taggedBy || 'Here';
     }

@@ -128,18 +128,19 @@ body {
     gap: 10px;
     font-size: 18px;
     font-weight: 700;
-    letter-spacing: 1px;
-    text-transform: uppercase;
+    letter-spacing: 0.5px;
     background: linear-gradient(90deg, #38bdf8, #818cf8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
 }
 
-.app-title .material-icons {
-    font-size: 24px;
-    -webkit-text-fill-color: #38bdf8;
-    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.6));
+.app-logo {
+    /* As high as the bar: the content (40px) and the padding (2 × 6px) */
+    width: 52px;
+    height: 52px;
+    margin: -6px 0;
+    flex: none;
 }
 
 .header-actions {
@@ -182,6 +183,10 @@ body {
     min-height: 0;
 }
 
+:root {
+    --footer-height: 24px;
+}
+
 /* Footer: one low line. The tag buttons float just above it. */
 .app-footer {
     flex: none;
@@ -189,9 +194,9 @@ body {
     align-items: center;
     justify-content: center;
     gap: 2px;
-    height: 24px;
+    height: var(--footer-height);
     white-space: nowrap;
-    font-size: 12px;
+    font-size: 11px;
     color: var(--on-surface-variant);
 }
 
@@ -201,13 +206,12 @@ body {
     color: inherit;
 }
 
-.app-footer a:hover {
-    color: var(--on-surface);
+.app-footer .footer-text-link {
+    text-decoration: underline;
 }
 
-/* Editor and Studio: the video needs the height */
-body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .app-footer {
-    display: none;
+.app-footer a:hover {
+    color: var(--on-surface);
 }
 
 /* Empty State */
@@ -399,6 +403,12 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     gap: 2px;
     padding: 6px 8px;
     letter-spacing: 0;
+}
+
+/* Stacked and still too wide (long words): smaller */
+.main-tabs.compact .main-tab {
+    padding: 6px 4px;
+    font-size: 12px;
 }
 
 .main-tab:hover {
@@ -1335,6 +1345,21 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     user-select: none;
 }
 
+/* The footer, also in the player: the video and its buttons end above it */
+.fsc-wrapper .app-footer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--footer-height);
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.fsc-wrapper .fsc-content,
+.fsc-wrapper .fsc-bar {
+    bottom: var(--footer-height);
+}
+
 .fsc-wrapper .toast {
     position: absolute;
     top: 68px;
@@ -1992,6 +2017,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     .app-title {
         gap: 6px;
     }
+
 
     .record-btn-label {
         position: absolute;
@@ -2653,8 +2679,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     min-width: 140px;
 }
 
-.hotkey-detector,
-.gesture-detector {
+.hotkey-detector {
     position: fixed;
     top: 0;
     left: 0;
@@ -2669,14 +2694,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     -webkit-user-select: none;
     -moz-user-select: none;
     -ms-user-select: none;
-}
-
-.gesture-detector .detector-overlay {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
 }
 
 .detector-content {
@@ -2812,77 +2829,27 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     display: inline-block;
 }
 
-/* Lock Screen */
-.lock-screen-overlay {
+/* Camera phone: black screen to save battery (OLED pixels are off on black).
+   Only a dim Show button is left. */
+.black-screen {
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(8, 12, 24, 0.95);
-    display: flex;
+    inset: 0;
+    z-index: 2000;
+    display: none;
     align-items: center;
     justify-content: center;
-    z-index: 2000;
-    opacity: 0;
-    visibility: hidden;
-    content-visibility: hidden;
-    pointer-events: none;
-    transition: opacity 0.3s ease, visibility 0s linear 0.3s, content-visibility 0.3s allow-discrete;
-    color: var(--on-surface);
-    text-align: center;
-    user-select: none;
-    -webkit-user-select: none;
-    -moz-user-select: none;
-    -ms-user-select: none;
-}
-
-.lock-screen-overlay.active {
-    opacity: 1;
-    visibility: visible;
-    content-visibility: visible;
-    pointer-events: all;
-    transition: opacity 0.3s ease;
-}
-
-/* Black screen: the lock, but all black to save battery (OLED screens show
-   black with the pixels off). Only a dim "LOCKED" and Unlock button are left. */
-.lock-screen-overlay.black {
     background: #000000;
 }
 
-.lock-screen-overlay.black .lock-screen-content > :not(#unlockBtn):not(h1) {
-    visibility: hidden;
+.black-screen.active {
+    display: flex;
 }
 
-.lock-screen-overlay.black .lock-screen-content h1 {
-    color: #555555;
-}
-
-.lock-screen-overlay.black #unlockBtn {
+.black-screen .btn {
     background: #111111;
     border: 1px solid #222222;
     color: #555555;
     box-shadow: none;
-}
-
-.lock-screen-content {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 40px;
-    max-width: 600px;
-}
-
-.btn-large {
-    padding: 16px 32px;
-    font-size: 18px;
-    font-weight: 500;
-}
-
-#lockScreenGestureInfo {
-    min-height: 30px;
-    transition: opacity 0.3s ease;
 }
 
 /* Responsive Design */
@@ -3219,15 +3186,10 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     background: var(--primary-color);
 }
 
-/* Phone: keep Lock and Fullscreen. Record and Settings are for the PC. */
+/* Phone: keep Black screen and Fullscreen. Record is for the PC. */
 .sender-mode .app > :not(.app-header):not(.phone-sender),
-.sender-mode #startRecordingBtn,
-.sender-mode .lock-screen-gestures-text {
+.sender-mode #startRecordingBtn {
     display: none !important;
-}
-
-.sender-mode .lock-screen-content {
-    margin-bottom: 0;
 }
 
 .phone-sender {
@@ -3554,17 +3516,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     vertical-align: -2px;
 }
 
-/* Phone lock: see the live video through the overlay */
-.sender-mode .lock-screen-overlay {
-    background: rgba(8, 12, 24, 0.5);
-    backdrop-filter: none;
-}
-
-/* Phone black screen: totally black, nothing shows through (after the rule above) */
-.sender-mode .lock-screen-overlay.black {
-    background: #000000;
-}
-
 /* Video Tags: Import button at the end of the filter row */
 .tag-filters .tags-import-btn,
 .list-toolbar .tags-import-btn {
@@ -3782,8 +3733,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
    The track is the 12 px content box. The padding is a clear area to touch
    and slide: up to the video and down to the buttons.
    --fill: how much is played (set by the editor). */
-.editor-seek,
-.editor-stage-seek {
+.editor-seek {
     -webkit-appearance: none;
     appearance: none;
     display: block;
@@ -3796,15 +3746,12 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     pointer-events: none; /* the editor handles the pointer (see watchSeekBar) */
 }
 
-.editor-seek::-webkit-slider-runnable-track,
-.editor-stage-seek::-webkit-slider-runnable-track {
+.editor-seek::-webkit-slider-runnable-track {
     background: transparent;
 }
 
 .editor-seek::-moz-range-track,
-.editor-stage-seek::-moz-range-track,
-.editor-seek::-moz-range-progress,
-.editor-stage-seek::-moz-range-progress {
+.editor-seek::-moz-range-progress {
     background: transparent;
 }
 
@@ -3814,7 +3761,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     margin: 0;
 }
 
-/* Button on the picture: only the video (with its drawings) in fullscreen */
+/* Button on the picture: the fullscreen player */
 .editor-stage-fullscreen {
     position: absolute;
     right: 8px;
@@ -3835,102 +3782,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .editor-stage-fullscreen:hover {
     background: rgba(0, 0, 0, 0.8);
-}
-
-.editor-stage:fullscreen {
-    width: 100%;
-    height: 100%;
-    aspect-ratio: auto;
-    border-radius: 0;
-}
-
-.editor-stage:fullscreen .editor-stage-fullscreen {
-    display: none; /* the controls have their own exit button */
-}
-
-/* Player controls of the video fullscreen, like a video player */
-.editor-stage-bar {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 7;
-    display: none;
-    align-items: center;
-    gap: 10px;
-    padding: 24px 16px 12px;
-    background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
-    color: #ffffff;
-    transition: opacity 0.3s ease;
-}
-
-.editor-stage:fullscreen .editor-stage-bar {
-    display: flex;
-    /* Curved screen edges: the X is not at the very end */
-    padding-right: max(32px, env(safe-area-inset-right));
-}
-
-/* Playing and nobody moves: hide the controls and the pointer */
-.editor-stage.idle .editor-stage-bar {
-    opacity: 0;
-    pointer-events: none;
-}
-
-.editor-stage.idle .editor-canvas {
-    cursor: none;
-}
-
-.editor-stage-btn {
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    border: none;
-    border-radius: 50%;
-    background: transparent;
-    color: #ffffff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-}
-
-.editor-stage-btn:hover {
-    background: rgba(255, 255, 255, 0.15);
-}
-
-.editor-stage-btn .material-icons {
-    font-size: 28px;
-}
-
-.editor-stage-time {
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.editor-stage-timeline {
-    flex: 1;
-}
-
-/* Video fullscreen: the drawing markers on the progress bar, a bit bigger */
-.editor-stage-timeline .editor-markers {
-    top: 6px; /* the track's top: 30 px padding, 24 px of it above the row */
-}
-
-.editor-stage-timeline .editor-marker {
-    height: 10px;
-}
-
-/* Fullscreen: the clear area to touch goes over the bar's own padding
-   (24 px above, 12 px below); the negative margins keep the bar's size. */
-.editor-stage-seek {
-    height: 60px;
-    padding: 30px 0 18px;
-    margin: -24px 0 -12px;
-}
-
-.editor-stage:fullscreen .editor-canvas {
-    cursor: pointer; /* a tap plays or pauses */
 }
 
 /* Editor in fullscreen: the picture takes all room left by the tools and controls */
@@ -6549,7 +6400,7 @@ span.analysis-player {
         overflow-y: auto;
         /* --panel-width: set by dragging the line at the left of the panel */
         --side-width: var(--panel-width, clamp(300px, 30vw, 440px));
-        --rail-width: 64px;
+        --rail-width: 72px;
         --video-width: calc(var(--main-width) - var(--side-width) - var(--rail-width) - 24px);
         grid-template-columns: minmax(0, 1fr) auto var(--side-width) var(--rail-width);
         /* The video's row: at most as high as the video. Room that is left is at the bottom. */
@@ -6715,15 +6566,16 @@ span.analysis-player {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    width: 56px;
+    width: 66px;
     height: 44px;
     border: 1px solid transparent;
     border-radius: var(--border-radius-sm);
     background: rgba(255, 255, 255, 0.04);
     color: var(--on-surface-variant);
     font: inherit;
-    font-size: 10.5px;
+    font-size: 9.5px;
     line-height: 1.1;
+    overflow: hidden; /* a long word (other languages) never widens the Studio */
     cursor: pointer;
     transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
@@ -6732,7 +6584,7 @@ span.analysis-player {
     font-size: 20px;
 }
 
-.editor-main.studio .editor-stage:not(:fullscreen) .editor-stage-fullscreen {
+.editor-main.studio .editor-stage-fullscreen {
     right: calc(8px + var(--covered, 0px));
 }
 
@@ -7845,9 +7697,25 @@ span.analysis-player {
     text-transform: uppercase;
 }
 
-/* The buttons of a bar have their own gap */
-.analysis-group > .analysis-section-title {
-    margin-bottom: 0;
+/* Title and buttons: in one line when all buttons fit next to the title,
+   else the title above them. The buttons' box is as wide as all of them in
+   one line; when that does not fit, it goes to its own line and wraps there. */
+.analysis-section.analysis-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 6px;
+}
+
+.analysis-inline > .analysis-section-title {
+    flex: none;
+    margin: 0;
+}
+
+.analysis-inline > :not(.analysis-section-title) {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 
 /* Nothing selected: no section for it */
@@ -7989,6 +7857,12 @@ span.analysis-player {
     .editor-main.studio:fullscreen > .analysis-openers {
         height: calc(100dvh - 16px);
     }
+
+    /* Only the rail is at the right edge: little room there */
+    .editor-main.studio:fullscreen {
+        --main-width: calc(100vw - 20px - max(6px, env(safe-area-inset-right)));
+        padding-right: max(6px, env(safe-area-inset-right));
+    }
 }
 
 /* A phone across: little height. All above is lower, so the video, the player
@@ -8009,6 +7883,13 @@ span.analysis-player {
 
         .header-actions .icon-button:not(#startRecordingBtn) {
             width: 32px;
+        }
+
+        /* As high as the lower bar: 32px and 2 × 2px */
+        .app-logo {
+            width: 36px;
+            height: 36px;
+            margin: -2px 0;
         }
 
         .main-tab {
@@ -8049,7 +7930,7 @@ span.analysis-player {
 
     /* The Studio: all but the toolbar, the buttons and the progress bar */
     .editor-main.studio .editor-stage-area {
-        height: min(max(100px, 100dvh - 212px), var(--video-height));
+        height: min(max(100px, 100dvh - 212px - var(--footer-height)), var(--video-height));
     }
 
     .editor-main.studio:fullscreen .editor-stage-area {
@@ -8520,4 +8401,230 @@ span.analysis-player {
 
 .scrub-picture[hidden] {
     display: none;
+}
+
+/* ── Floating tabs of the sidebar (PanelFloat) ──────────────────────────────── */
+
+/* Detach: under the pin, for the tab that is open. Only on wide screens across. */
+#analysisPanelDetach {
+    display: none;
+    position: absolute;
+    top: 32px;
+    left: 2px;
+    z-index: 5;
+    width: 26px;
+    height: 26px;
+}
+
+#analysisPanelDetach .material-icons {
+    font-size: 15px;
+}
+
+/* An opener whose tab floats, its window shown */
+.editor-main.studio .analysis-opener.floating {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+}
+
+@media (min-width: 1000px) and (orientation: landscape) {
+    #analysisPanelDetach {
+        display: flex;
+    }
+
+    /* A window over the Studio: place and size from PanelFloat. Also when the sidebar is closed. */
+    .editor-main.studio > .analysis-panel.analysis-float,
+    .editor-main.studio.panel-closed > .analysis-panel.analysis-float,
+    .editor-main.studio:fullscreen:not(.panel-unpinned) > .analysis-panel.analysis-float {
+        position: fixed;
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+        box-sizing: border-box;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        border: 1px solid var(--outline-solid);
+        border-radius: 10px;
+        background: var(--background);
+        box-shadow: 0 10px 32px rgba(0, 0, 0, 0.6);
+    }
+
+    .editor-main.studio > .analysis-panel.analysis-float.hidden {
+        display: none;
+    }
+}
+
+/* Outside of wide screens: in the page, below the sidebar */
+.analysis-float.hidden {
+    display: none;
+}
+
+/* Its top bar: drag it to move the window */
+.analysis-float-bar {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 6px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--outline);
+    color: var(--on-surface-variant);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: move;
+    touch-action: none;
+    user-select: none;
+}
+
+.analysis-float-bar > .material-icons {
+    font-size: 18px;
+}
+
+.analysis-float-tools {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.analysis-float-tools button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--outline-solid);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--on-surface);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.analysis-float-tools .material-icons {
+    font-size: 15px;
+}
+
+.analysis-float-tools button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+/* The tab itself: it scrolls; −/+ make it smaller or bigger */
+.analysis-float-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px 10px 14px;
+    zoom: var(--panel-zoom, 1);
+}
+
+/* Its corner: drag it to size the window */
+.analysis-float-corner {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    color: var(--on-surface-variant);
+    cursor: nwse-resize;
+    touch-action: none;
+}
+
+.analysis-float-corner .material-icons {
+    font-size: 18px;
+    pointer-events: none;
+}
+
+/* Short screens (phones in landscape): a lower footer */
+@media (max-height: 480px) {
+    :root {
+        --footer-height: 18px;
+    }
+}
+
+/* Phones: the logo says the name, the buttons need the room */
+@media (max-width: 480px) {
+    .app-name {
+        display: none;
+    }
+}
+
+/* ── About dialog: support and imprint ─────────────────────────────────── */
+.info-dialog .dialog-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-align: center;
+}
+
+.info-logo {
+    width: 220px;
+    max-width: 70%;
+    height: auto;
+}
+
+.info-coffee {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+}
+
+.info-imprint {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--outline-variant, rgba(255, 255, 255, 0.12));
+    width: 100%;
+    font-size: 13px;
+}
+
+/* ── Settings → General: the language ──────────────────────────────────── */
+.lang-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.lang-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    border: 2px solid var(--outline-variant, rgba(255, 255, 255, 0.15));
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.lang-choice.active {
+    border-color: var(--primary, #38bdf8);
+    background: rgba(56, 189, 248, 0.12);
+}
+
+.lang-flag {
+    width: 36px;
+    height: 24px;
+    border-radius: 3px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+/* Rows of buttons in Settings wrap on narrow screens (longer words in German) */
+#settingsDialog .rotation-controls {
+    flex-wrap: wrap;
 }

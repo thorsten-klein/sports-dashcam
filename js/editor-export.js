@@ -96,7 +96,7 @@ class EditorExport {
             });
 
             runner.stop();
-            await new Promise(resolve => { recorder.onstop = resolve; recorder.stop(); });
+            await VideoRecorder.stop(recorder);
         } finally {
             if (runner) runner.stop();
             if (voices) voices.destroy();

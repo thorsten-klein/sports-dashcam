@@ -114,6 +114,12 @@ test.describe('Scrubbing an MP4', () => {
             // A broken picture: the video shows
             await player.showPicture({ time: 99, blob: new Blob(['x']) });
             const broken = canvas.hidden;
+            // Hidden while its picture is still made: it is not shown
+            const pictures = await app.cacheManager.getFrames('scrub');
+            const drawing = player.showPicture(pictures[pictures.length - 1]);
+            player.hidePicture();
+            await drawing;
+            const hiddenMeanwhile = canvas.hidden;
             // Opened again: from the store, nothing made
             const again = new ScrubFrames(app.cacheManager, 'scrub', new Blob(['x'], { type: 'video/mp4' }));
             await again.ready;
@@ -121,7 +127,7 @@ test.describe('Scrubbing an MP4', () => {
             const none = new ScrubFrames(app.cacheManager, 'none', new Blob(['x'], { type: 'video/mp4' }));
             await none.ready;
             await app.cacheManager.deleteClip('scrub');
-            return { made, stored, during, after, jumped, played, broken, reloaded, left: (await app.cacheManager.getFrames('scrub')).length,
+            return { made, stored, during, after, jumped, played, broken, hiddenMeanwhile, reloaded, left: (await app.cacheManager.getFrames('scrub')).length,
                 plan: ScrubFrames.plan(null, 4),
                 shortPlan: ScrubFrames.plan([0, 2, 4, 6, 8, 10], 12),
                 longPlan: ScrubFrames.plan(Array.from({ length: 120 }, (_, i) => i * 2), 240).length,
@@ -132,6 +138,7 @@ test.describe('Scrubbing an MP4', () => {
         expect(result.during.shown).toBe(true);
         expect(result.during.time).toBeCloseTo(2.2, 5);
         expect(result.during.video).toBeLessThan(0.1); // no seek while moving
+        expect(result.hiddenMeanwhile).toBe(true);
         expect(result.after.hidden).toBe(true);
         expect(result.after.video).toBeCloseTo(2.3, 1);
         expect(result.jumped).toBe(true);
@@ -145,6 +152,30 @@ test.describe('Scrubbing an MP4', () => {
         expect(result.shortPlan.length).toBe(61); // 12s tag clip: 0.2s steps instead of 6 sparse keyframes
         expect(result.longPlan).toBe(120); // long video keeps its key frames
         expect(result.capped).toBeLessThanOrEqual(result.max + 1);
+    });
+
+    test('a jump while a stored picture is still drawn: the picture does not cover the new place', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const { player } = window.sportsDashcamApp.editorUI;
+            const v = document.getElementById('editorVideo');
+            await player.frames.ready;
+            // A slow machine: drawing the picture takes longer than the seek
+            const create = window.createImageBitmap;
+            window.createImageBitmap = async (blob) => {
+                await new Promise(r => setTimeout(r, 400));
+                return create(blob);
+            };
+            try {
+                player.preview(1);
+                player.seek(3);
+                await new Promise(r => v.addEventListener('seeked', r, { once: true }));
+                await new Promise(r => setTimeout(r, 500)); // the picture would be drawn by now
+            } finally {
+                window.createImageBitmap = create;
+            }
+            return { hidden: player.overlay ? player.overlay.hidden : true, time: player.time };
+        });
+        expect(result).toEqual({ hidden: true, time: 3 });
     });
 
     test('Adjust modal uses ScrubFrames pictures immediately while dragging a handle', async ({ page }) => {
