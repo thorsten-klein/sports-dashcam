@@ -50,10 +50,14 @@ class PanelLayout {
         this.editing = null; // the tab id while editing
         this.drag = null;
         this.tabs = Object.values(PanelLayout.TABS).map(id => document.getElementById(id));
+        this.watchers = new Map(); // tab: its MutationObservers
         this.tabs.forEach(tab => {
             tab.prepend(this.bar(tab));
-            new MutationObserver(() => this.later(tab)).observe(tab, { childList: true, subtree: true });
-            new MutationObserver(() => this.later(tab)).observe(tab, { attributes: true, attributeFilter: ['class'] }); // shown or hidden
+            const parts = new MutationObserver(() => this.later(tab));
+            parts.observe(tab, { childList: true, subtree: true });
+            const shown = new MutationObserver(() => this.later(tab));
+            shown.observe(tab, { attributes: true, attributeFilter: ['class'] }); // shown or hidden
+            this.watchers.set(tab, [parts, shown]);
             // While editing: a press moves or sizes, it does not click
             tab.addEventListener('pointerdown', (e) => this.down(tab, e), true);
             tab.addEventListener('click', (e) => {
@@ -387,6 +391,8 @@ class PanelLayout {
         });
         this.mark(tab);
         this.renderGroupButton(tab);
+        // What changed here was done by this: no new round for it (else it runs on every frame)
+        this.watchers.get(tab).forEach(watcher => watcher.takeRecords());
     }
 
     /**

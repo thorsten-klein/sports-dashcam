@@ -251,4 +251,125 @@ test.describe('Layout editor of the sidebar tabs', () => {
         // Bug: 3, 3, 2, 1 in landscape
         expect(Math.max(...wide) - Math.min(...wide)).toBeLessThanOrEqual(1);
     });
+    test('nothing changes: the layout does not run again (it ran on every frame, the Studio got slow)', async ({ page }) => {
+        await studio(page);
+        const runs = (ms, during = '') => page.evaluate(async ({ ms, during }) => {
+            const ui = window.sportsDashcamApp.editorUI;
+            const { layout } = ui.analysis;
+            let n = 0;
+            const apply = layout.apply;
+            layout.apply = function (tab) {
+                n++;
+                return apply.call(this, tab);
+            };
+            if (during === 'play') ui.togglePlay();
+            if (during === 'events') for (let i = 0; i < 10; i++) ui.analysis.change(a => a.addEvent('goal', 'team-a', i / 10));
+            await new Promise(r => setTimeout(r, ms));
+            ui.pause();
+            layout.apply = apply;
+            return n;
+        }, { ms, during });
+        expect(await runs(1000)).toBe(0); // idle
+        expect(await runs(1000, 'play')).toBeLessThanOrEqual(2); // playing: the time moves, the boxes do not
+        expect(await runs(500, 'events')).toBeLessThanOrEqual(8); // 10 events at once: one round for each tab
+    });
+    test('a box: sized by its corner in quarters (½, 1¼), kept; back to its normal size', async ({ page }) => {
+        await studio(page, { width: 1400, height: 900, tablet: false });
+        const draw = '#analysisPanelDraw';
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('draw', true));
+        await page.locator(`${draw} .layout-edit-start`).click();
+        const section = page.locator(`${draw} section`, { has: page.locator('h3', { hasText: 'This drawing' }) });
+        const sizeBy = async (dx) => {
+            const b = await section.boundingBox();
+            const [x, y] = [b.x + b.width - 3, b.y + b.height - 3]; // in its corner
+            await page.mouse.move(x, y);
+            await page.mouse.down();
+            await page.mouse.move(x + dx, y, { steps: 6 });
+            await page.mouse.up();
+        };
+        const normal = (await section.boundingBox()).width;
+        await sizeBy(-normal / 2);
+        await expect(section).toHaveAttribute('data-layout-size', '½ × 1');
+        expect((await section.boundingBox()).width).toBeCloseTo(normal / 2, -1);
+        await sizeBy(normal * 0.75);
+        await expect(section).toHaveAttribute('data-layout-size', '1¼ × 1');
+        // Kept
+        await page.locator(`${draw} .layout-edit-done`).click();
+        expect(await page.evaluate((KEY) => Object.values(JSON.parse(localStorage.getItem(KEY)).analysisPanelDraw.size), KEY)).toEqual([{ fw: 1.25, fh: 1 }]);
+        // Its normal size again: no size kept
+        await page.locator(`${draw} .layout-edit-start`).click();
+        await sizeBy(-normal / 4);
+        await expect(section).not.toHaveAttribute('data-layout-size');
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.layout.saved.analysisPanelDraw.size)).toEqual({});
+    });
+
+    test('broken storage: an empty layout; a failed save is no error', async ({ page }) => {
+        await page.goto('/');
+        await page.evaluate((KEY) => localStorage.setItem(KEY, '{broken'), KEY);
+        await page.reload();
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.layout.saved)).toEqual({});
+        const errors = [];
+        page.on('pageerror', e => errors.push(e.message));
+        expect(await page.evaluate(() => {
+            Storage.prototype.setItem = () => { throw new Error('full'); };
+            window.sportsDashcamApp.editorUI.analysis.layout.save();
+            return true;
+        })).toBe(true);
+        expect(errors).toEqual([]);
+    });
+
+    test('a new event type: its button gets a place in the grid of its row', async ({ page }) => {
+        await studio(page);
+        await edit(page);
+        const start = await places(page);
+        await drag(page, 'Goal', 0, 0); // the first press: the row is a grid now
+        expect(await page.locator('#analysisButtons .analysis-group[data-layout-grid]').count()).toBeGreaterThan(0);
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.editSetup(s => {
+            s.types.push({ id: 'type-new', groupId: 'events', name: 'Rebound', color: '#94a3b8', key: null, pre: null, post: null, goal: false, ask: false, opposite: null });
+        }));
+        const rebound = page.locator(`${tab} button`, { hasText: 'Rebound' });
+        await expect(rebound).toBeVisible();
+        // It spans one button (4 grid columns), below the others; nothing else moved
+        expect(await rebound.evaluate(b => b.style.gridColumn)).toBe('span 4');
+        const now = await places(page);
+        expect(now.Rebound[1]).toBeGreaterThanOrEqual(now.Highlight[1]);
+        expect(now.Goal[0]).toBe(start.Goal[0]);
+    });
+
+    test('Ungroup keeps a button 2 lines high where the line below is free', async ({ page }) => {
+        await studio(page);
+        await edit(page);
+        const h = (await places(page)).Defense[3];
+        await drag(page, 'Defense', 0, h * 1.6, { corner: true });
+        await expect(page.locator(`${tab} .layout-selected`)).toHaveAttribute('data-layout-size', '4 × 2');
+        await page.locator(`${tab} .layout-edit-group`).click();
+        // Measured again in the joined grid: its width may change, its height stays
+        const defense = button(page, 'Defense');
+        await expect(defense).toHaveAttribute('data-layout-size', / × 2$/);
+    });
+
+    test('an order in a plain (block) box: it becomes a column, so the order works; Reset makes it plain again', async ({ page }) => {
+        await studio(page, { width: 1400, height: 900, tablet: false });
+        const result = await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            ui.openTab('settings', true);
+            const { layout } = ui;
+            const tab = document.getElementById('analysisPanelSettings');
+            const add = document.getElementById('analysisAddTeam');
+            const box = layout.boxParent(tab, add);
+            const display = () => getComputedStyle(box).display;
+            const before = display();
+            layout.layoutOf(tab).order[layout.key(tab, box)] = [PanelLayout.name(add)];
+            layout.apply(tab);
+            const ordered = [display(), box.style.flexDirection, add.style.order];
+            delete layout.saved.analysisPanelSettings;
+            layout.apply(tab);
+            return { before, ordered, after: [display(), box.style.flexDirection] };
+        });
+        expect(result.before).toBe('block');
+        expect(result.ordered).toEqual(['flex', 'column', '1']);
+        expect(result.after).toEqual(['block', '']);
+    });
 });

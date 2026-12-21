@@ -989,7 +989,8 @@ class EditorUI {
     renderDrawingOff() {
         const drawing = this.board.drawingAt(this.player.time);
         this.drawingOffBtn.disabled = !drawing;
-        this.drawingOffBtn.textContent = drawing?.off ? 'Enable' : 'Disable';
+        const text = drawing?.off ? 'Enable' : 'Disable';
+        if (this.drawingOffBtn.textContent !== text) this.drawingOffBtn.textContent = text; // on every frame: no change, no new layout
         this.drawingOffBtn.classList.toggle('enable', Boolean(drawing?.off)); // "Disable" is red
         this.drawingOffBtn.title = drawing ? 'This drawing off or on' : 'No drawing here: go to one first';
         this.renderQuickMore(drawing);
@@ -998,6 +999,7 @@ class EditorUI {
     /** QuickDraw: what the menu of "…" has, as buttons in the row. */
     initQuickMore() {
         this.quickMore = document.getElementById('quickMore');
+        this.foldLevel = 0; // what of the row is in the menu of "…" (fitDrawingMore)
         this.quickFreeze = document.getElementById('quickFreeze');
         this.quickDuration = document.getElementById('quickDuration');
         const here = () => this.board.drawingAt(this.player.time);
@@ -1052,7 +1054,7 @@ class EditorUI {
     /** No drawing here: freeze and duration are off, but keep their place. */
     renderQuickMore(drawing) {
         this.quickFreeze.disabled = !drawing || Boolean(drawing.off);
-        this.drawingMoreBtn.disabled = !drawing && !(this.foldLevel >= 2); // without the player tools its menu is only for a drawing
+        this.drawingMoreBtn.disabled = !drawing && this.foldLevel < 2; // without the player tools its menu is only for a drawing
         this.quickFreeze.checked = Boolean(drawing) && drawing.freeze !== false;
         this.quickDuration.classList.toggle('disabled', !drawing);
         this.quickDuration.querySelectorAll('button').forEach(button => { button.disabled = !drawing; });
@@ -1071,7 +1073,7 @@ class EditorUI {
      */
     openDrawingMenu() {
         const drawing = this.board.drawingAt(this.player.time);
-        const level = this.foldLevel || 0;
+        const level = this.foldLevel;
         const items = [];
         if (level >= 3) {
             const { detection } = this;
@@ -1092,7 +1094,7 @@ class EditorUI {
         if (drawing) {
             items.push(this.freezeRow(drawing), this.durationRow(drawing), { icon: 'tune', text: 'Adjust drawing ...', run: () => this.adjustDrawing(drawing) });
         }
-        if (!items.length) return;
+        // Not empty: without a drawing and the player tools the button is off
         const { left, bottom } = this.drawingMoreBtn.getBoundingClientRect();
         ContextMenu.open(items, left, bottom + 4, this.drawingMoreBtn);
     }

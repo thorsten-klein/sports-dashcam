@@ -273,6 +273,49 @@ test.describe('Camera video fullscreen', () => {
         })).toBe(true);
     });
 
+    test('a tag in the live view: "Open in ..." of its menu and of Adjust: QuickDraw or the Studio, with or without fullscreen', async ({ page }) => {
+        await addFrames(page, Array.from({ length: 101 }, (_, k) => 40000 - k * 1000));
+        await recordingSince(page, 40500);
+        const tagId = await page.evaluate((id) => window.sportsDashcamApp.tagManager.addTag(id, 'Cam',
+            { filename: 't', clipId: 'ct', label: 'B', preTagDuration: 2, postTagDuration: 2, tagTimestamp: Date.now() - 20000 }).id, id);
+        // What opened: the editor and the fullscreen one are fakes here
+        await page.evaluate(() => {
+            const app = window.sportsDashcamApp;
+            window.__opened = [];
+            app.editorUI.open = async (item, options) => { window.__opened.push(['open', item.id, options.tab]); };
+            app.recordingController.openTagInEditor = async (item, from, view) => { window.__opened.push(['fullscreen', item.id, view]); };
+        });
+        const marker = page.locator('.timeshift-markers .player-tag-marker', { hasText: 'B' });
+        const openIn = async (text) => {
+            await marker.click({ button: 'right' });
+            await page.locator('.context-menu-item', { hasText: 'Open in ...' }).click();
+            await expect(page.locator('.context-menu-item')).toHaveText([/QuickDraw$/, /QuickDraw \(Fullscreen\)/, /Studio$/, /Studio \(Fullscreen\)/]);
+            await page.locator('.context-menu-item').filter({ hasText: new RegExp(`^\\S*${text.replace(/[()]/g, '\\$&')}$`) }).click();
+        };
+        // Fullscreen: the camera fullscreen stays, to come back to
+        await enter(page);
+        await openIn('Studio (Fullscreen)');
+        await expect.poll(() => page.evaluate(() => window.__opened)).toEqual([['fullscreen', tagId, 'studio']]);
+        await expect(page.locator('.timeshift')).toHaveCount(1);
+        // Not fullscreen: the camera fullscreen ends
+        await openIn('QuickDraw');
+        await expect.poll(() => page.evaluate(() => window.__opened.length)).toBe(2);
+        expect(await page.evaluate(() => window.__opened[1])).toEqual(['open', tagId, 'editor']);
+        await expect(page.locator('.timeshift')).toHaveCount(0);
+        // Adjust: moved 1 s, saved, then opened
+        await enter(page);
+        await marker.click({ button: 'right' });
+        await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
+        await page.locator('[data-side="mark"] [data-step="1"]').click();
+        const before = await page.evaluate((t) => window.sportsDashcamApp.tagManager.getTag(t).tagTimestamp, tagId);
+        await page.locator('#analysisAdjustSaveOpen').click();
+        await page.locator('.context-menu-item').filter({ hasText: /^\S*Studio$/ }).click();
+        await expect.poll(() => page.evaluate(() => window.__opened.length)).toBe(3);
+        expect(await page.evaluate(() => window.__opened[2])).toEqual(['open', tagId, 'studio']);
+        expect(await page.evaluate((t) => window.sportsDashcamApp.tagManager.getTag(t).tagTimestamp, tagId)).toBe(before + 1000);
+        await expect(page.locator('#analysisAdjustDialog')).not.toHaveClass(/active/);
+    });
+
     test('a tag in the live view: its time above its dot; adjusted: moved, its event, deleted', async ({ page }) => {
         await addFrames(page, Array.from({ length: 101 }, (_, k) => 40000 - k * 1000));
         await recordingSince(page, 40500);
@@ -454,6 +497,9 @@ test.describe('Camera video fullscreen', () => {
         const container = page.locator(`#video-container-${id}`);
         await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls());
         await expect(container).toHaveClass(/timeshift-controls-hidden/);
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls()); // and back
+        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls());
         await tap(page, 'left', 1);
         await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
         expect((await player(page)).playing).toBe(true);
