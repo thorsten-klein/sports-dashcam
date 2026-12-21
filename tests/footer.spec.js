@@ -11,10 +11,23 @@ test('footer: the author and a link to the project, on all tabs', async ({ page 
     await expect(link).toHaveAttribute('href', 'https://github.com/thorsten-klein/sports-dashcam');
     await expect(link).toHaveAttribute('target', '_blank');
 
-    for (const tab of ['#camerasTab', '#tagsTab', '#fullVideosTab', '#editorTab', '#studioTab']) {
+    for (const tab of ['#camerasTab', '#tagsTab', '#fullVideosTab']) {
         await page.locator(tab).click();
         await expect(footer).toBeInViewport({ ratio: 1 });
     }
+});
+
+test('footer: not in QuickEdit and not in the Studio; back on the other tabs', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
+    const footer = page.locator('#appFooter');
+    for (const tab of ['#editorTab', '#studioTab']) {
+        await page.locator(tab).click();
+        await expect(footer).toBeHidden();
+    }
+    await page.locator('#tagsTab').click();
+    await expect(footer).toBeInViewport({ ratio: 1 });
 });
 
 test('footer: also in the fullscreen video player, below the video; back in the page after it', async ({ page }) => {

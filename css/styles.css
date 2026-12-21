@@ -214,6 +214,15 @@ body {
     color: var(--on-surface);
 }
 
+/* QuickEdit and Studio: no footer (it still shows in the video player) */
+.app.no-footer {
+    --footer-height: 0px;
+}
+
+.app.no-footer > .app-footer {
+    display: none;
+}
+
 /* Empty State */
 .empty-state {
     text-align: center;

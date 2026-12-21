@@ -1274,6 +1274,8 @@ class SportsDashcamApp {
         // Editor and Studio share the video, tools and controls: they move to the open one
         if (tab === 'editor' || tab === 'studio') this.editorUI.showIn(tab);
         this.activeTab = tab;
+        // QuickEdit and Studio: no footer, the video gets the room
+        document.querySelector('.app').classList.toggle('no-footer', tab === 'editor' || tab === 'studio');
         // Tag buttons while recording: not in the Editor
         if (this.recordingController) this.updateTagButtonVisibility();
 
