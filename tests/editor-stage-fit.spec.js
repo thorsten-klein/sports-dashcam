@@ -90,7 +90,7 @@ test('size not known: the shape stays as it is', async ({ page }) => {
 });
 
 test('Studio, more bars than room: all bars show, the page scrolls to them', async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 560 });
+    await page.setViewportSize({ width: 1280, height: 536 });
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);
     await page.evaluate(() => window.sportsDashcamApp.ready);
