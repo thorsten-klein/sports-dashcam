@@ -1630,7 +1630,8 @@ class VideoEditorPlayer {
     seek(t) {
         clearTimeout(this.settle);
         this.pendingSeek = null;
-        if (this.overlay && !this.overlay.hidden) this.exact = t; // the picture stays until the frame is there
+        // The picture (shown, or still drawn) stays until the frame is there
+        if (this.wantPicture || (this.overlay && !this.overlay.hidden)) this.exact = t;
         // Seeks while playing are slow on a tablet: pause until the frame is there
         if (this.playing) {
             this.resumePlay = true;

@@ -26,6 +26,7 @@ class BaseRecorder {
         this._intervalMs = 2000; // overridden by each subclass
         this.written = Promise.resolve(); // all stores so far are done
         this.stopped = Promise.resolve(); // the recorder gave its last data
+        this.ended = Promise.resolve(); // the current take ended: its last data is in, its end queued
         this.startedAt = null;
         this.lastDataAt = null; // when the last video was stored
     }
@@ -235,9 +236,12 @@ class VideoRecorder extends BaseRecorder {
             recorder.ondataavailable = (event) => {
                 if (event.data && event.data.size > 0) this._queue(() => this._write(take, event.data));
             };
-            recorder.onstop = () => {
+            // The end of the take after its last piece (busy Firefox: it may come after 'stop')
+            this.ended = VideoRecorder.lastData(recorder).then(() => {
                 this._queue(() => MediaWorkers.run('splitEnd', { id: take.id }, { key: take.id }));
                 this._queue(() => MediaWorkers.release(take.id));
+            });
+            recorder.onstop = () => {
                 // Stopped by itself (after an error): start a new one
                 if (this.mediaRecorder === recorder && this.isRecording) this._restart();
             };
@@ -311,10 +315,9 @@ class VideoRecorder extends BaseRecorder {
     stop() {
         super.stop();
         if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-            // The last data comes after stop(), then the "stop" event (Firefox: late)
-            const recorder = this.mediaRecorder;
-            this.stopped = new Promise(resolve => recorder.addEventListener('stop', resolve, { once: true }));
-            recorder.stop();
+            // The last data comes after stop(): the take ends once it is in
+            this.stopped = this.ended;
+            this.mediaRecorder.stop();
         }
         this._stopCanvasStream();
         this.videoElement.removeEventListener('pause', this._resume);
@@ -390,10 +393,11 @@ class VideoRecorder extends BaseRecorder {
     }
 
     /**
-     * Stop a MediaRecorder: resolves once its last data is in. Firefox, when
-     * busy, may give an empty piece, then 'stop', and only then the last data.
+     * Resolves once a MediaRecorder has stopped and its last data is in. Set
+     * up before it stops. Firefox, when busy, may give an empty piece, then
+     * 'stop', and only then the last data: that is waited for (`wait` ms at most).
      */
-    static stop(recorder, wait = 1000) {
+    static lastData(recorder, wait = 1000) {
         return new Promise(resolve => {
             let empty = false; // the latest piece was empty: the last data may still come
             let timer = null;
@@ -411,8 +415,14 @@ class VideoRecorder extends BaseRecorder {
                 if (empty) timer = setTimeout(done, wait);
                 else done();
             }, { once: true });
-            recorder.stop();
         });
+    }
+
+    /** Stop a MediaRecorder: resolves once its last data is in (see lastData). */
+    static stop(recorder, wait = 1000) {
+        const done = VideoRecorder.lastData(recorder, wait);
+        recorder.stop();
+        return done;
     }
 
     /**

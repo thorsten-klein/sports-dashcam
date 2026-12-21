@@ -1155,7 +1155,9 @@ class SportsDashcamApp {
                     }
                 };
 
-                mediaRecorder.onstop = () => {
+                // Its last data may come after 'stop' (busy Firefox): the file waits for it
+                const lastData = VideoRecorder.lastData(mediaRecorder);
+                mediaRecorder.onstop = () => lastData.then(() => {
                     stream.getTracks().forEach(t => t.stop());
                     if (signal && signal.aborted) return; // cancelled: no file
                     if (onProgress) onProgress(100);
@@ -1169,7 +1171,7 @@ class SportsDashcamApp {
                     document.body.removeChild(a);
                     URL.revokeObjectURL(url);
                     resolve();
-                };
+                });
 
                 mediaRecorder.onerror = (e) => {
                     stream.getTracks().forEach(t => t.stop());

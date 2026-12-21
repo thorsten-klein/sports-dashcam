@@ -126,7 +126,7 @@ class VoiceOverlays {
         const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
         const chunks = [];
         recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-        const stopped = new Promise(resolve => recorder.addEventListener('stop', resolve, { once: true }));
+        const stopped = VideoRecorder.lastData(recorder); // its last data may come after 'stop' (busy Firefox)
         recorder.start();
         this.recording = { recorder, stream, chunks, stopped, time, freeze: !playing, clipId: this.clipId, startedAt: performance.now() };
         this.playback.pauseAll();
