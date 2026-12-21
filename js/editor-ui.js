@@ -417,7 +417,8 @@ class EditorUI {
             this.returnThen = then; // after going back, e.g. into the camera fullscreen
         });
         await ready;
-        await this.open(item, { tab: view });
+        // Its tab is shown already: a fullscreen closed while it loads goes back to the list, and stays there
+        await this.open(item, { tab: view, show: false });
         await full;
         // Not found: the message shows outside of fullscreen (and stays)
         if (this.main.classList.contains('hidden') && document.fullscreenElement === this.main) {
