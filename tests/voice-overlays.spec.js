@@ -258,15 +258,20 @@ test.describe('Voice overlays', () => {
         await expect(page.locator('.toast').filter({ hasText: 'No microphone: denied' }).last()).toBeVisible();
         await expect(record).not.toHaveClass(/recording/);
 
-        // Shorter than 0.3 s: a slip, not kept
-        await page.evaluate(() => {
+        // Shorter than MIN_SECONDS (0.3 s): a slip, not kept. Two clicks may take
+        // longer than 0.3 s on a slow machine: here the limit is longer.
+        const min = await page.evaluate(() => {
             navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
+            const was = VoiceOverlays.MIN_SECONDS;
+            VoiceOverlays.MIN_SECONDS = 60;
+            return was;
         });
         await record.click();
         await expect(record).toHaveClass(/recording/);
         await record.click();
         await expect(record).not.toHaveClass(/recording/);
         await expect(page.locator('.analysis-voice')).toHaveCount(0);
+        await page.evaluate((min) => { VoiceOverlays.MIN_SECONDS = min; }, min);
 
         // Only WebM gets its length; a broken one stays as it is
         const files = await page.evaluate(async () => {
