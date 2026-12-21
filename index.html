@@ -64,10 +64,12 @@
     <script defer src="js/editor-export.js"></script>
     <script defer src="js/export-dialog.js"></script>
     <script defer src="js/analysis.js"></script>
+    <script defer src="js/team-library.js"></script>
     <script defer src="js/analysis-export.js"></script>
     <script defer src="js/analysis-picker.js"></script>
     <script defer src="js/analysis-adjust.js"></script>
     <script defer src="js/panel-float.js"></script>
+    <script defer src="js/panel-layout.js"></script>
     <script defer src="js/analysis-ui.js"></script>
     <script defer src="js/play-key.js"></script>
     <script defer src="js/camera-watch.js"></script>
@@ -164,8 +166,8 @@
                             <span>Full Videos</span>
                         </button>
                         <button class="main-tab" id="editorTab">
-                            <span class="material-icons">video_settings</span>
-                            <span>QuickEdit</span>
+                            <span class="material-icons">draw</span>
+                            <span>QuickDraw</span>
                         </button>
                         <button class="main-tab" id="studioTab">
                             <span class="material-icons">analytics</span>
@@ -284,9 +286,9 @@
                     <div class="tab-content hidden" id="editorTabContent">
                         <div class="editor">
                             <div class="tags-empty" id="editorEmpty">
-                                <span class="material-icons">video_settings</span>
+                                <span class="material-icons">draw</span>
                                 <p>No video open</p>
-                                <small id="editorEmptyText">Open a video and click "Open in QuickEdit".</small>
+                                <small id="editorEmptyText">Open a video and click "Open in QuickDraw".</small>
                             </div>
                             <div class="editor-main hidden" id="editorMain">
                                 <div class="editor-title" id="editorTitle"></div>
@@ -324,8 +326,8 @@
                                         <button type="button" class="editor-pill" id="editorColorBtn" title="Choose the color" aria-haspopup="menu">
                                             Color: <span id="editorColorNow"></span>
                                         </button>
-                                        <!-- QuickEdit: a menu with Player Detection, and the duration of the drawing here -->
-                                        <button type="button" class="icon-button" id="editorDrawingMore" title="More: Player Detection, duration, export" aria-haspopup="menu">
+                                        <!-- QuickDraw: a menu with the freeze, duration and adjust of the drawing here -->
+                                        <button type="button" class="icon-button" id="editorDrawingMore" title="More: freeze, duration, adjust" aria-haspopup="menu">
                                             <span class="material-icons">more_horiz</span>
                                         </button>
                                         <!-- The same without the menu, when all fits in the row (EditorUI.fitDrawingMore) -->
@@ -333,10 +335,6 @@
                                             <label class="quick-field" title="On: the video stops here. Off: it plays on, and the shapes show for the duration.">
                                                 <small>Freeze</small>
                                                 <input type="checkbox" role="switch" class="toggle-switch toggle-switch-small" id="quickFreeze">
-                                            </label>
-                                            <label class="quick-field" title="Finds the players when the video stands still">
-                                                <small>Player Detection</small>
-                                                <span><input type="checkbox" role="switch" class="toggle-switch toggle-switch-small" id="quickDetection"></span>
                                             </label>
                                             <div class="quick-field" id="quickDuration">
                                                 <small>Duration</small>
@@ -350,22 +348,18 @@
                                                 <small>Adjust</small>
                                                 <span class="material-icons">compress</span>
                                             </button>
-                                            <button type="button" class="quick-field" id="quickExport" title="Download or share the video with its drawings">
-                                                <small>Export video</small>
-                                                <span class="material-icons">movie</span>
-                                            </button>
                                         </div>
-                                        <!-- QuickEdit: the player tools come here (EditorUI.placeButtons) -->
-                                        <span class="quick-players" id="quickPlayers"><span>Dynamic:</span></span>
-                                        <!-- QuickEdit: the drawing here off or on (the Studio has it in Info) -->
+                                        <!-- QuickDraw: the drawing here off or on (the Studio has it in Info) -->
                                         <button type="button" class="editor-pill editor-drawing-off" id="editorDrawingOff" disabled>Disable</button>
-                                        <!-- Studio: for the selected shape, or for the next ones -->
-                                        <label class="editor-stay" title="How long the shape stays after the freeze, while the video plays on. 0: only while the video stands still.">
-                                            <span class="material-icons">timer</span>
-                                            <span id="editorStayText">New shapes stay</span>
-                                            <input type="number" id="editorStay" min="0" max="60" step="0.5" value="0">
-                                            s
-                                        </label>
+                                        <!-- QuickDraw: Player Detection first, then the player tools (EditorUI.placeButtons). Detection off: the tools are grey. -->
+                                        <span class="quick-players" id="quickPlayers">
+                                            <span class="quick-detection" id="quickDetectionBox">
+                                                <label class="quick-field" title="Finds the players when the video stands still">
+                                                    <small>Player Detection</small>
+                                                    <span><input type="checkbox" role="switch" class="toggle-switch toggle-switch-small" id="quickDetection"></span>
+                                                </label>
+                                            </span>
+                                        </span>
                                         <p class="editor-polygon-hint hidden" id="editorPolygonHint">Click the corners. To finish, click the first corner, double-click or press Enter.</p>
                                     </div>
                                     <div class="editor-tools-actions">
@@ -473,7 +467,7 @@
                                                 <button type="button" class="icon-button" data-jump="5" data-key="Shift+→" title="5 s forward (Shift+→)">+5s</button>
                                             </div>
                                         </div>
-                                        <!-- At the right. Studio: "Jump to" and overlays. QuickEdit: overlays and loop. The others are hidden: they are in the menu of "…". -->
+                                        <!-- At the right. Studio: "Jump to" and overlays. QuickDraw: overlays and loop. The others are hidden: they are in the menu of "…". -->
                                         <div class="editor-rate">
                                             <button class="icon-button editor-overlays" id="editorOverlays" title="Disable Overlays (Drawings, Voice)" aria-pressed="true">
                                                 <span class="material-icons">pause_presentation</span>
@@ -534,17 +528,17 @@
                                     <div class="analysis-panel-draw hidden" id="analysisPanelDraw" role="tabpanel">
                                         <section class="analysis-section">
                                             <h3 id="analysisDrawTitle" class="analysis-section-title">Drawing tools</h3>
-                                            <label class="toggle-row player-detection" title="Finds the players when the video stands still. Then there are tools that connect them. The detection is loaded from the internet. Your video stays on this device.">
-                                                <span>Player Detection</span>
-                                                <span class="player-detection-progress" id="playerDetectionProgress" title="Download of the player detection"></span>
-                                                <input type="checkbox" role="switch" class="toggle-switch" id="playerDetection">
-                                            </label>
-                                            <p class="player-detection-info hidden" id="playerDetectionInfo" role="status"></p>
                                         </section>
-                                        <!-- Only while the detection is on. The color is the one picked above. -->
-                                        <section class="analysis-section hidden" id="dynamicDrawings">
-                                            <h3 class="analysis-section-title">Dynamic Drawings</h3>
-                                            <p class="dynamic-drawings-text">Dynamic drawings automatically follow the player in the video (if the drawing is configured to not freeze).</p>
+                                        <!-- Like QuickDraw: Player Detection, then its tools. Detection off: the tools are grey. The color is the one picked above. -->
+                                        <section class="analysis-section" id="dynamicDrawings">
+                                            <h3 class="analysis-section-title">Player Detection</h3>
+                                            <!-- Not a label: a click on the text does not switch -->
+                                            <div class="player-detection" title="Finds the players when the video stands still. Then there are tools that connect them. The detection is loaded from the internet. Your video stays on this device.">
+                                                <p class="dynamic-drawings-text">Dynamic drawings automatically follow the player in the video (if the drawing is configured to not freeze).</p>
+                                                <span class="player-detection-progress" id="playerDetectionProgress" title="Download of the player detection"></span>
+                                                <input type="checkbox" role="switch" class="toggle-switch" id="playerDetection" aria-label="Player Detection">
+                                            </div>
+                                            <p class="player-detection-info hidden" id="playerDetectionInfo" role="status"></p>
                                             <div class="follow-tools" id="followTools">
                                                 <button class="icon-button editor-tool" data-tool="follow-player" title="Highlight a player: the ring moves along">
                                                     <span class="material-icons">person_pin_circle</span>
@@ -561,21 +555,23 @@
                                             </div>
                                             <p class="editor-polygon-hint" id="followHint"></p>
                                         </section>
+                                        <!-- Freeze and Duration of QuickDraw move here (EditorUI.placeButtons): for the drawing where the video stands -->
+                                        <section class="analysis-section">
+                                            <h3 class="analysis-section-title">This drawing</h3>
+                                            <div class="studio-drawing-fields" id="studioDrawingFields"></div>
+                                        </section>
                                     </div>
                                     <div class="analysis-panel-tag" id="analysisPanelTag" role="tabpanel">
                                         <!-- Sections, each with a title -->
                                         <!-- A section for each bar: Phases, Events, ... -->
+                                        <!-- Sticks to the bottom: Phases, Events, ... and who is on the court -->
                                         <div class="analysis-marking">
                                             <div class="analysis-buttons" id="analysisButtons"></div>
+                                            <section class="analysis-section analysis-inline">
+                                                <h3 class="analysis-section-title">On the court</h3>
+                                                <div class="analysis-court" id="analysisCourt"></div>
+                                            </section>
                                         </div>
-                                        <section class="analysis-section analysis-inline">
-                                            <h3 class="analysis-section-title">On the court</h3>
-                                            <div class="analysis-court" id="analysisCourt"></div>
-                                        </section>
-                                        <section class="analysis-section hidden" id="analysisAtCursorSection">
-                                            <h3 class="analysis-section-title">At current position</h3>
-                                            <div class="analysis-panel-list analysis-results-list analysis-jump-list analysis-at-cursor" id="analysisAtCursor"></div>
-                                        </section>
                                     </div>
                                     <!-- All events and phases in time order -->
                                     <!-- The same tabs and filters as in the "Jump to" dialog. Only the rows scroll. -->
@@ -587,6 +583,7 @@
                                             <div class="analysis-jump-chips" role="group" aria-label="Filter mode">
                                                 <button type="button" class="analysis-jump-chip active" id="analysisFilterBasic" data-filter-mode="basic">Basic Filter</button>
                                                 <button type="button" class="analysis-jump-chip" id="analysisFilterBtn" data-filter-mode="extended" title="Extended Filter: create a custom combination of filters (E)">Extended Filter …</button>
+                                                <button type="button" class="analysis-jump-chip" id="analysisMatrixBtn" title="For each player: how many events in each phase while on the court. A click on a number filters the list.">Player Matrix …</button>
                                             </div>
                                         </div>
                                         <div class="analysis-jump-filters" id="analysisListFilters"></div>
@@ -847,6 +844,51 @@
         </div>
     </div>
 
+    <!-- Studio: for each player, how many events of each kind in each phase while on the court -->
+    <div class="dialog-overlay" id="analysisMatrixDialog">
+        <div class="dialog dialog-large analysis-matrix-dialog" role="dialog" aria-modal="true" aria-labelledby="analysisMatrixTitle">
+            <div class="dialog-header">
+                <h2 id="analysisMatrixTitle">Player Matrix</h2>
+                <button class="icon-button" id="analysisMatrixClose" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="analysis-matrix-bar">
+                    <select id="analysisMatrixTeam" aria-label="Team"></select>
+                    <small class="form-hint">Each number: the events of this kind in this phase while the player is on the court. Click it: the List shows them.</small>
+                </div>
+                <div class="analysis-matrix-scroll">
+                    <table class="analysis-matrix" id="analysisMatrixTable"></table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Studio: who of the squad plays in this game, and with which number -->
+    <div class="dialog-overlay" id="analysisSquadDialog">
+        <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="analysisSquadTitle">
+            <div class="dialog-header">
+                <h2 id="analysisSquadTitle"></h2>
+                <button class="icon-button" id="analysisSquadClose" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <p class="form-hint">Tick who plays in this game. The number is the one for this game: it starts with the default number of the squad.</p>
+                <div class="analysis-squad-tools">
+                    <button type="button" class="analysis-tool" id="analysisSquadAll"><span class="material-icons">done_all</span>All</button>
+                    <button type="button" class="analysis-tool" id="analysisSquadNone"><span class="material-icons">remove_done</span>None</button>
+                </div>
+                <div class="analysis-squad-rows" id="analysisSquadRows"></div>
+                <p class="form-hint analysis-squad-info" id="analysisSquadInfo" role="status"></p>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-primary" id="analysisSquadDone">Done</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Studio: the name of a player in the General lineup, or a new player -->
     <div class="dialog-overlay" id="analysisPlayerDialog">
         <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="analysisPlayerTitle">
@@ -979,6 +1021,8 @@
             <div class="dialog-actions">
                 <button class="btn btn-danger analysis-adjust-delete hidden" id="analysisAdjustDelete">Delete</button>
                 <button class="btn btn-secondary" id="analysisAdjustCancel">Cancel</button>
+                <!-- Only for a tag in a player: save, then open in QuickDraw or Studio -->
+                <button class="btn btn-secondary hidden" id="analysisAdjustSaveOpen" aria-haspopup="menu" title="Save, then open in QuickDraw or Studio">Open in ...</button>
                 <button class="btn btn-primary" id="analysisAdjustSave">Save</button>
             </div>
         </div>
@@ -1216,7 +1260,7 @@
                             Place field
                         </button>
                     </div>
-                    <small class="form-hint">Circles and rectangles in QuickEdit get the true perspective on this field.</small>
+                    <small class="form-hint">Circles and rectangles in QuickDraw get the true perspective on this field.</small>
                 </div>
                 <div class="form-group">
                     <label for="itemSettingsNotes">Notes</label>
@@ -1252,7 +1296,7 @@
         </div>
     </div>
 
-    <!-- QuickEdit: "Export video ..." -->
+    <!-- QuickDraw: "Export video ..." -->
     <div class="dialog-overlay" id="exportDialog">
         <div class="dialog dialog-small">
             <div class="dialog-header">
@@ -1457,7 +1501,7 @@
                             Place field
                         </button>
                     </div>
-                    <small class="form-hint">Place it on the live picture. New tags and full videos of this camera get this field, so QuickEdit has it at once.</small>
+                    <small class="form-hint">Place it on the live picture. New tags and full videos of this camera get this field, so QuickDraw has it at once.</small>
                 </div>
             </div>
             <div class="dialog-actions">
@@ -1486,11 +1530,12 @@
             <div class="scroll-row-wrap settings-tabs-wrap">
             <div class="settings-tabs scroll-row">
                 <button class="settings-tab active" id="appSettingsTab">General</button>
+                <button class="settings-tab" id="teamsSettingsTab">Teams</button>
                 <button class="settings-tab" id="generalSettingsTab">Dashcam</button>
                 <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
                 <button class="settings-tab" id="remoteSettingsTab">Remote control</button>
                 <button class="settings-tab" id="projectSettingsTab">Project</button>
-                <button class="settings-tab" id="editorSettingsTab">QuickEdit</button>
+                <button class="settings-tab" id="editorSettingsTab">QuickDraw</button>
                 <button class="settings-tab" id="developerSettingsTab">Developer</button>
             </div>
             <!-- Arrows show when more tabs are hidden on that side -->
@@ -1532,6 +1577,23 @@
                             </button>
                         </div>
                         <small class="form-hint">The app loads again in the new language.</small>
+                    </div>
+                    <div class="form-group">
+                        <label class="toggle-row" for="tabletMode">
+                            <span>Tablet mode</span>
+                            <input type="checkbox" role="switch" class="toggle-switch" id="tabletMode">
+                        </label>
+                        <small class="form-hint" id="tabletModeHint">On at the start when this device is a tablet.</small>
+                    </div>
+                </div>
+
+                <!-- Teams Settings Tab: the teams and their squads, for all videos -->
+                <div class="settings-tab-content hidden" id="teamsSettingsContent">
+                    <div class="form-group">
+                        <label>Teams</label>
+                        <small class="form-hint">Each team with its squad and the default numbers. In the Studio, a video takes a team from here; there you pick who plays and the numbers for that game. Saved at once.</small>
+                        <div class="team-lib-list" id="teamLibList"></div>
+                        <button type="button" class="btn btn-secondary" id="teamLibAdd"><span class="material-icons">group_add</span>New team</button>
                     </div>
                 </div>
 
@@ -1672,7 +1734,7 @@
                             <input type="range" id="editorViewAngle" min="5" max="90" step="1" value="17">
                             <canvas class="editor-angle-preview" id="editorAnglePreview" width="280" height="100"></canvas>
                         </div>
-                        <small class="form-hint">How steep the camera looks down on the pitch. Basic: 17°, a circle has the same flat shape everywhere. None: from straight above (90°), circles stay round. Custom: 5° to 90°, for a camera on the middle line of the field. Lower = flatter, and smaller far away. Used for videos without a field (QuickEdit → settings button).</small>
+                        <small class="form-hint">How steep the camera looks down on the pitch. Basic: 17°, a circle has the same flat shape everywhere. None: from straight above (90°), circles stay round. Custom: 5° to 90°, for a camera on the middle line of the field. Lower = flatter, and smaller far away. Used for videos without a field (QuickDraw → settings button).</small>
                     </div>
                     <div class="form-row form-row-wrap">
                         <div class="form-group">
@@ -1895,7 +1957,7 @@
         <div class="fsc-content" id="playerContent"></div>
         <!-- Tag a scene of a full video (filled by JS) -->
         <div class="timeshift-tags hidden" id="playerTagButtons"></div>
-        <button class="fsc-editor" id="playerOpenIn" title="Open in QuickEdit or Studio" aria-haspopup="menu">
+        <button class="fsc-editor" id="playerOpenIn" title="Open in QuickDraw or Studio" aria-haspopup="menu">
             <span class="material-icons">open_in_new</span>
             <span>Open in ...</span>
         </button>

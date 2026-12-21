@@ -133,6 +133,7 @@ class AnalysisUI {
         // Tabs can float in their own windows (PanelFloat); the sidebar shows one of the others
         this.panel = $('analysisPanel');
         this.float = new PanelFloat(this);
+        this.layout = new PanelLayout(); // "Edit" at the top of each tab
         const savedTab = localStorage.getItem(AnalysisUI.PANEL_TAB_KEY);
         this.showPanelTab(this.float.docked(AnalysisUI.PANEL_TABS.includes(savedTab) ? savedTab : 'tag'));
         this.keepOpenersVisible();
@@ -168,10 +169,8 @@ class AnalysisUI {
         [$('analysisLanesScroll'), $('editorMarkers').parentElement].forEach(box => {
             this.watchDoubleClick(box, '[data-event], .analysis-substitution, .analysis-drawing, .analysis-voice, .analysis-label-mark, .editor-marker', () => openTab('info', true));
         });
-        // The same for "At current position" and the List
-        [$('analysisAtCursor'), this.listRows].forEach(box => {
-            this.watchDoubleClick(box, '.analysis-result, .analysis-drawing-item', () => openTab('info', true));
-        });
+        // The same for the List
+        this.watchDoubleClick(this.listRows, '.analysis-result, .analysis-drawing-item', () => openTab('info', true));
         // Zoom: buttons, Z / Shift+Z, Ctrl + wheel (also a pinch on a trackpad)
         $('analysisZoomIn').addEventListener('click', () => this.setZoom(this.zoom * 2));
         $('analysisZoomOut').addEventListener('click', () => this.setZoom(this.zoom / 2));
@@ -220,7 +219,7 @@ class AnalysisUI {
             val.className = 'context-menu-speed-value';
             const syncSpeed = () => {
                 const { value } = this.editor.speed;
-                val.textContent = `${this.studio ? Number(value).toFixed(1) : value}×`; // QuickEdit has 0.25 too
+                val.textContent = `${this.studio ? Number(value).toFixed(1) : value}×`; // QuickDraw has 0.25 too
             };
             syncSpeed();
             label.innerHTML = '<span class="analysis-control-label">Speed:</span> ';
@@ -386,8 +385,26 @@ class AnalysisUI {
             this.setNames(this.lineupTeam, this.savedNames(this.analysis.team(this.lineupTeam)));
         });
 
+        // Dialog: the Player Matrix
+        this.matrixDialog = $('analysisMatrixDialog');
+        this.matrixTeam = $('analysisMatrixTeam');
+        this.matrixTable = $('analysisMatrixTable');
+        $('analysisMatrixBtn').addEventListener('click', () => this.openMatrix());
+        $('analysisMatrixClose').addEventListener('click', () => this.closeDialog(this.matrixDialog));
+        this.matrixTeam.addEventListener('change', () => this.renderMatrix());
+
+        // Dialog: who of the squad plays in this game
+        this.squadDialog = $('analysisSquadDialog');
+        this.squadTeam = null; // the team in the dialog
+        this.squadRows = $('analysisSquadRows');
+        this.squadInfo = $('analysisSquadInfo');
+        this.squadNumbers = {}; // squad player id: the number typed for a player who does not play yet
+        ['analysisSquadClose', 'analysisSquadDone'].forEach(id => $(id).addEventListener('click', () => this.closeDialog(this.squadDialog)));
+        $('analysisSquadAll').addEventListener('click', () => this.squadAll(true));
+        $('analysisSquadNone').addEventListener('click', () => this.squadAll(false));
+
         // A click beside a dialog or Escape closes it
-        const dialogs = [this.filterDialog, this.helpDialog, this.manageDialog, this.collectDialog, this.lineupDialog, this.playerDialog];
+        const dialogs = [this.filterDialog, this.helpDialog, this.manageDialog, this.collectDialog, this.lineupDialog, this.playerDialog, this.squadDialog, this.matrixDialog];
         dialogs.forEach(dialog => {
             dialog.addEventListener('click', (e) => { if (e.target === dialog) this.closeDialog(dialog); });
         });
@@ -518,6 +535,7 @@ class AnalysisUI {
         this.update();
         this.renderSetup();
         this.renderLineup();
+        this.renderSquad();
     }
 
     /** The dialog "Assign numbers": the General Lineup of a team. */
@@ -662,6 +680,266 @@ class AnalysisUI {
         this.renderLineup(); // the names were saved just now
     }
 
+    // ── Players for this game: from the squad of the team in the settings ──
+
+    openSquad(teamId) {
+        this.squadTeam = teamId;
+        this.squadNumbers = {};
+        this.squadInfo.textContent = '';
+        this.renderSquad();
+        this.squadDialog.classList.add('active');
+    }
+
+    /**
+     * The players of the squad and the ones of this game: [{ squad, game }].
+     * squad: the player in the settings (or null), game: the player of this game (or null).
+     */
+    squadEntries(team) {
+        const squad = TeamLibrary.team(team.library)?.squad || [];
+        const ids = new Set(squad.map(p => p.id));
+        return [
+            ...squad.map(p => ({ squad: p, game: team.players.find(g => g.sid === p.id) || null })),
+            ...team.players.filter(g => !ids.has(g.sid)).map(g => ({ squad: null, game: g }))
+        ];
+    }
+
+    renderSquad() {
+        const team = this.analysis?.team(this.squadTeam);
+        if (!team) return;
+        document.getElementById('analysisSquadTitle').textContent = `Players for this game: ${team.name}`;
+        this.squadDialog.style.setProperty('--team-color', team.color);
+        this.squadRows.dataset.team = team.id;
+        this.squadRows.replaceChildren(...this.squadEntries(team).map(entry => this.squadRow(team, entry)));
+    }
+
+    /** A player: plays or not, the number for this game, the name. */
+    squadRow(team, { squad, game }) {
+        const row = document.createElement('label');
+        row.className = 'analysis-squad-row';
+        row.innerHTML = `<input type="checkbox" title="Plays in this game">
+            <input type="text" class="analysis-squad-number" inputmode="numeric" maxlength="4" placeholder="#" title="Number in this game">
+            <span class="analysis-squad-name"></span>`;
+        const [plays, number, name] = row.children;
+        plays.checked = Boolean(game);
+        number.value = game ? game.number : (this.squadNumbers[squad.id] ?? squad.number);
+        name.textContent = (game?.name || squad?.name) || '<unnamed>';
+        name.classList.toggle('empty', !(game?.name || squad?.name));
+        if (!squad) {
+            const note = document.createElement('small');
+            note.textContent = 'not in the squad';
+            name.append(' ', note);
+        }
+        if (squad && game && squad.number && squad.number !== game.number) number.title = `Number in this game (default: ${squad.number})`;
+        plays.addEventListener('change', async () => {
+            if (plays.checked) this.addToGame(team.id, squad, number.value.trim());
+            else await this.removePlayer(team.id, game.number);
+            this.renderSquad();
+        });
+        number.addEventListener('change', () => {
+            const value = number.value.trim();
+            if (!game) {
+                this.squadNumbers[squad.id] = value;
+                return;
+            }
+            if (value !== game.number && this.numberProblem(team, value)) number.value = game.number;
+            else if (value !== game.number) this.renumberPlayer(team.id, game.number, value);
+            this.renderSquad();
+        });
+        return row;
+    }
+
+    /** Why this number cannot be used in this game, shown in the dialog; or '' if it can. */
+    numberProblem(team, number) {
+        const problem = !/^[^\s:]+$/.test(number) ? 'Enter a number.'
+            : team.players.some(p => p.number === number) ? `#${number} is already in this game.` : '';
+        this.squadInfo.textContent = problem;
+        return problem;
+    }
+
+    /** A player of the squad plays in this game, with this number. */
+    addToGame(teamId, squad, number) {
+        const team = this.analysis.team(teamId);
+        if (this.numberProblem(team, number)) return false;
+        this.editPlayers(teamId, players => {
+            players.push({ number, name: squad.name, sid: squad.id });
+            players.sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+        });
+        return true;
+    }
+
+    /** All of the squad play, or none. "None" asks first for players used in this video. */
+    async squadAll(on) {
+        const team = this.analysis.team(this.squadTeam);
+        if (!team) return;
+        const entries = this.squadEntries(team);
+        if (on) {
+            const add = entries.filter(e => e.squad && !e.game);
+            const taken = new Set(team.players.map(p => p.number));
+            const ok = add.filter(e => {
+                const number = this.squadNumbers[e.squad.id] ?? e.squad.number;
+                if (!/^[^\s:]+$/.test(number) || taken.has(number)) return false;
+                taken.add(number);
+                return true;
+            });
+            if (ok.length) {
+                this.editPlayers(team.id, players => {
+                    ok.forEach(e => players.push({ number: this.squadNumbers[e.squad.id] ?? e.squad.number, name: e.squad.name, sid: e.squad.id }));
+                    players.sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+                });
+            }
+            this.squadInfo.textContent = ok.length < add.length ? `${add.length - ok.length} without a free number: give them one.` : '';
+        } else {
+            const a = this.analysis;
+            const used = team.players.filter(p => a.events.some(e => e.players.includes(`${team.id}:${p.number}`)) || a.lineups.some(l => l.teamId === team.id && l.players.includes(p.number)));
+            if (used.length && !(await Modal.confirm(`${used.length} of them ${used.length === 1 ? 'is' : 'are'} used in this video. Remove all anyway?`, { ok: 'Remove', danger: true }))) return;
+            this.editPlayers(team.id, players => players.splice(0));
+        }
+        this.renderSquad();
+    }
+
+    // ── Player Matrix ──────────────────────────────────────────────────────
+
+    openMatrix() {
+        const a = this.analysis;
+        const current = a.team(this.matrixTeam.value) ? this.matrixTeam.value : (this.currentTeam() || a.teams[0]?.id);
+        this.matrixTeam.replaceChildren(...a.teams.map(t => new Option(t.name, t.id, false, t.id === current)));
+        this.matrixTeam.closest('.analysis-matrix-bar').querySelector('select').classList.toggle('hidden', a.teams.length < 2);
+        this.renderMatrix();
+        this.matrixDialog.classList.add('active');
+    }
+
+    /**
+     * The columns: each phase with "All", then each event type. Not "Paused": no play then.
+     * [{ phase, events: [{ name, ids, all }] }]
+     */
+    matrixColumns() {
+        const a = this.analysis;
+        const phases = a.groups.filter(g => g.kind === 'phase').flatMap(g => a.typesOf(g.id)).filter(t => t.id !== 'paused');
+        const types = a.groups.filter(g => g.kind === 'moment').flatMap(g => a.typesOf(g.id));
+        const events = [{ name: 'All', ids: types.map(t => t.id), all: true }, ...types.map(t => ({ name: t.name, ids: [t.id] }))];
+        return phases.map(phase => ({ phase, events }));
+    }
+
+    /** The filter of one field: one of these events, in this phase (as the team sees it), this player on the court. */
+    static matrixFilter(teamId, phaseId, eventIds, number) {
+        const types = eventIds.map(id => ({ field: 'type', value: id, not: false }));
+        return {
+            op: 'all',
+            not: false,
+            items: [
+                types.length === 1 ? types[0] : { op: 'any', not: false, items: types },
+                { field: 'during', value: phaseId, team: teamId, not: false },
+                { field: 'player', value: number, team: teamId, not: false }
+            ]
+        };
+    }
+
+    renderMatrix() {
+        const a = this.analysis;
+        const team = a.team(this.matrixTeam.value);
+        this.matrixTable.replaceChildren();
+        if (!team) return;
+        const columns = this.matrixColumns();
+        const scenes = a.scenes(this.editor.player.duration, this.defaults()).filter(s => s.group.kind !== 'phase');
+        const tint = (color, share) => `color-mix(in srgb, ${color} ${share}%, transparent)`;
+        // The head stays at the top: its tint lies on a solid ground, so nothing shines through
+        const solid = (color, share) => `linear-gradient(${tint(color, share)}, ${tint(color, share)})`;
+        // Head: the phases, below them the events
+        const head = document.createElement('thead');
+        const phaseRow = head.insertRow();
+        const eventRow = head.insertRow();
+        const corner = document.createElement('th');
+        corner.className = 'analysis-matrix-corner';
+        corner.rowSpan = 2;
+        corner.textContent = 'Player';
+        phaseRow.append(corner);
+        columns.forEach(({ phase, events }) => {
+            const th = document.createElement('th');
+            th.className = 'analysis-matrix-phase';
+            th.colSpan = events.length;
+            th.textContent = phase.name;
+            th.style.backgroundImage = solid(phase.color, 40);
+            phaseRow.append(th);
+            events.forEach((event, i) => {
+                const cell = document.createElement('th');
+                cell.className = 'analysis-matrix-event';
+                cell.classList.toggle('first', i === 0);
+                cell.classList.toggle('all', Boolean(event.all));
+                cell.style.backgroundImage = solid(phase.color, 22);
+                const text = document.createElement('span');
+                text.textContent = event.name;
+                cell.title = `${phase.name}: ${event.name}`;
+                cell.append(text);
+                eventRow.append(cell);
+            });
+        });
+        // A line for each player
+        const body = document.createElement('tbody');
+        team.players.forEach(player => {
+            const row = body.insertRow();
+            const name = document.createElement('th');
+            name.className = 'analysis-matrix-player';
+            name.scope = 'row';
+            name.innerHTML = '<span class="analysis-player on"></span><span class="analysis-matrix-name"></span>';
+            name.firstChild.textContent = player.number;
+            name.firstChild.style.setProperty('--team-color', team.color);
+            name.lastChild.textContent = player.name;
+            row.append(name);
+            const onCourt = scenes.filter(s => s.players.includes(`${team.id}:${player.number}`));
+            columns.forEach(({ phase, events }) => events.forEach((event, i) => {
+                const filter = AnalysisUI.matrixFilter(team.id, phase.id, event.ids, player.number);
+                const count = onCourt.filter(s => Analysis.matches(filter, s)).length;
+                const cell = row.insertCell();
+                cell.className = 'analysis-matrix-cell';
+                cell.classList.toggle('first', i === 0);
+                cell.classList.toggle('all', Boolean(event.all));
+                cell.style.background = tint(phase.color, count ? 14 : 7);
+                // Zero: only a dash, nothing to click. Else the number in a small round badge.
+                const button = document.createElement(count ? 'button' : 'span');
+                button.className = 'analysis-matrix-field';
+                const value = document.createElement('span');
+                value.className = 'analysis-matrix-value';
+                value.textContent = count ? String(count) : '–';
+                button.append(value);
+                button.classList.toggle('zero', count === 0);
+                button.title = `${a.playerLabel(`${team.id}:${player.number}`)} · ${phase.name} · ${event.name}: ${count}`;
+                if (count) {
+                    button.type = 'button';
+                    button.addEventListener('click', () => this.useMatrixFilter(filter));
+                }
+                cell.append(button);
+            }));
+        });
+        if (!team.players.length) {
+            const row = body.insertRow();
+            const cell = row.insertCell();
+            cell.colSpan = 1 + columns.reduce((n, c) => n + c.events.length, 0);
+            cell.className = 'form-hint';
+            cell.textContent = 'This team has no players.';
+        }
+        this.matrixTable.append(head, body);
+    }
+
+    /** A field of the matrix: its filter in the List (Extended Filter). */
+    useMatrixFilter(filter) {
+        this.analysis.filter = JSON.parse(JSON.stringify(filter));
+        this.analysis.save(this.clipId);
+        this.closeDialog(this.matrixDialog);
+        this.jumpTab = 'all';
+        this.setListFilterMode('extended');
+        this.openTab('list', true);
+    }
+
+    /** Another number for a player in this game: its events and court changes go along. */
+    renumberPlayer(teamId, from, to) {
+        const before = this.analysis.team(teamId).players.map(p => ({ ...p }));
+        if (!this.change(a => a.renumber(teamId, from, to))) return false;
+        const team = this.analysis.team(teamId);
+        Analysis.saveLineup(team.name, before, team.players);
+        this.renderLineup();
+        return true;
+    }
+
     /** Set names of players: [{ number, name }]. */
     setNames(teamId, names) {
         this.editPlayers(teamId, players => names.forEach(({ number, name }) => {
@@ -741,7 +1019,7 @@ class AnalysisUI {
         this.editor.seek(Math.min(player.duration, Math.max(0, player.time + seconds)), true);
     }
 
-    /** Speed in 0.1 steps, 0.5x to 3x. QuickEdit: the next one of its speeds. */
+    /** Speed in 0.1 steps, 0.5x to 3x. QuickDraw: the next one of its speeds. */
     changeSpeed(step) {
         if (!this.studio) {
             const { options, selectedIndex } = this.editor.speed;
@@ -1180,7 +1458,7 @@ class AnalysisUI {
         return item;
     }
 
-    /** A drawing with its menu, for the List and "At current position". */
+    /** A drawing with its menu, for the List. */
     drawingItem(drawing) {
         const { editor } = this;
         const row = editor.drawingRow(drawing);
@@ -1899,99 +2177,16 @@ class AnalysisUI {
         return { id: tag.id, label: tag.label, time, pre: tag.preTagDuration, post: tag.postTagDuration };
     }
 
-    /** All items (phases, events, phase ends, substitutions, drawings) directly at `time`. */
-    tagsAtCursor(time) {
-        const a = this.analysis;
-        const tol = Math.max(Analysis.SAME_TIME, (this.editor.player?.frame || 0) / 2 + 0.001);
-        const scenes = a.scenes(this.editor.player.duration, this.defaults());
-        const items = [];
-        scenes.filter(s => Math.abs(s.start - time) <= tol).forEach(scene => {
-            const { id } = scene.event;
-            items.push({
-                key: id,
-                render: () => {
-                    const row = this.sceneRow(scene);
-                    row.classList.toggle('current', id === this.selectedId());
-                    return this.withMenu(row, [
-                        { icon: 'edit', text: 'Rename', run: () => this.rename(id) },
-                        { icon: 'tune', text: 'Adjust', run: () => this.adjust.open({ eventId: id }) },
-                        { icon: 'playlist_add', text: 'Add to Collection', run: () => this.openCollect(id) },
-                        { icon: 'delete', text: 'Delete', run: () => {
-                            if (this.selectedId() === id) this.selected = null;
-                            this.change(an => an.removeEvent(id));
-                        } }
-                    ]);
-                }
-            });
-        });
-        a.events.filter(e => e.typeId === Analysis.END && Math.abs(e.time - time) <= tol).forEach(e => {
-            items.push({
-                key: e.id,
-                render: () => {
-                    const group = a.groupOf(e);
-                    const row = this.jumpButton({
-                        barName: group.name,
-                        color: 'var(--outline-solid)',
-                        time: EditorUI.clock(e.time),
-                        title: `End of ${group.name}`,
-                        selected: { eventId: e.id }
-                    });
-                    row.classList.toggle('current', e.id === this.selectedId());
-                    return this.withMenu(row, [
-                        { icon: 'tune', text: 'Adjust', run: () => this.adjust.open({ eventId: e.id }) },
-                        { icon: 'delete', text: 'Delete', run: () => {
-                            if (this.selectedId() === e.id) this.selected = null;
-                            this.change(an => an.removeEvent(e.id));
-                        } }
-                    ]);
-                }
-            });
-        });
-        a.lineups.filter(l => Math.abs(l.time - time) <= tol).forEach(lineup => {
-            const { teamId, time: t } = lineup;
-            items.push({
-                key: `sub:${teamId}:${t}`,
-                render: () => {
-                    const row = this.substitutionRow(lineup);
-                    row.classList.toggle('current', this.selected?.teamId === teamId && this.selected?.time === t);
-                    return this.withMenu(row, [
-                        { icon: 'edit', text: 'Edit', run: () => { this.select({ teamId, time: t }); this.editLineup(); } },
-                        { icon: 'tune', text: 'Adjust', run: () => this.adjust.open({ teamId, time: t }) },
-                        { icon: 'delete', text: 'Delete', run: () => this.deleteLineup(lineup) }
-                    ]);
-                }
-            });
-        });
-        this.editor.board.drawings.filter(f => Math.abs(f.time - time) <= tol).forEach(f => {
-            items.push({
-                key: ['drawing', f.time, f.off],
-                render: () => this.drawingItem(f)
-            });
-        });
-        return items;
-    }
-
-    /** Render items directly at the current cursor position using the same cards as the List tab. */
-    renderAtCursor(items) {
-        const section = document.getElementById('analysisAtCursorSection');
-        const box = document.getElementById('analysisAtCursor');
-        if (!section || !box) return;
-        section.classList.toggle('hidden', items.length === 0);
-        box.replaceChildren(...items.map(item => item.render()));
-    }
-
     renderState() {
         const a = this.analysis;
         const time = this.time;
         const phases = a.groups.map(g => a.phaseAt(g.id, time)?.id);
         const court = a.teams.map(t => a.onCourt(t.id, time));
-        const atCursor = this.tagsAtCursor(time);
-        const key = JSON.stringify([this.eventsKey(), this.currentTeam(), phases, court, atCursor.map(i => i.key), this.selected, this.drawingInfo(), this.voiceInfo(), this.tagInfo(), this.editor.speed.value, this.order.length, this.redoOrder.length]);
+        const key = JSON.stringify([this.eventsKey(), this.currentTeam(), phases, court, this.selected, this.drawingInfo(), this.voiceInfo(), this.tagInfo(), this.editor.speed.value, this.order.length, this.redoOrder.length]);
         if (key === this.stateKey) return;
         this.stateKey = key;
         this.renderButtons(time);
         this.renderCourt(time);
-        this.renderAtCursor(atCursor);
         this.renderSelected();
         this.editor.renderMarkers(); // the selected drawing
         this.editor.updateUndoButtons();
@@ -2846,17 +3041,17 @@ class AnalysisUI {
         let text = 'Pick players…';
         if (who) {
             const names = who.players.map(k => a.playerLabel(k, a.teams.length > 1));
-            text = `${who.where === 'court' ? 'On the court' : 'Involved'}: ${names.join(who.match === 'all' ? ' and ' : ' or ')}`;
+            text = `${who.where === 'court' ? 'On the court' : 'Directly involved'}: ${names.join(who.match === 'all' ? ' and ' : ' or ')}`;
         }
         const pick = this.jumpChip(text, 'var(--primary-color)', Boolean(who), () => this.pickJumpPlayers());
         pick.classList.add('analysis-jump-players');
-        pick.title = 'Filter by players: involved, or on the court';
+        pick.title = 'Filter by players: on the court, or directly involved';
         return this.jumpLine('player', 'Players:', [all, pick]);
     }
 
     /** Pick the players to filter "Jump to" by. Nobody picked: no player filter. */
     async pickJumpPlayers() {
-        const { players, where, match } = this.jumpWho || { players: [], where: 'involved', match: 'one' };
+        const { players, where, match } = this.jumpWho || { players: [], where: 'court', match: 'one' };
         const result = await this.picker.open({
             mode: 'filter', title: 'Filter by players', analysis: this.analysis, teamId: this.currentTeam(), players, where, match
         });
@@ -3284,6 +3479,10 @@ class AnalysisUI {
                 <button type="button" class="analysis-list-menu analysis-remove" title="Remove this team"><span class="material-icons">delete</span></button>
             </div>
             <div class="analysis-setup-row">
+                <select class="analysis-team-lib" title="Take this team, with its squad, from the settings"></select>
+                <button type="button" class="analysis-tool analysis-squad" title="Who of the squad plays in this game, and the numbers"><span class="material-icons">groups</span>Players for this game</button>
+            </div>
+            <div class="analysis-setup-row">
                 <span class="analysis-size">
                     <button type="button" class="analysis-tool analysis-size-less" title="One player less">−</button>
                     <output></output>
@@ -3304,8 +3503,41 @@ class AnalysisUI {
             players.push({ number: AnalysisUI.nextNumber({ players }), name: '' });
         }));
         $('.analysis-assign').addEventListener('click', () => this.openLineup(id));
+        // From the settings: the teams there (they can change there at any time)
+        const lib = $('.analysis-team-lib');
+        this.bind(lib, s => {
+            const library = TeamLibrary.load();
+            const value = team(s).library || '';
+            lib.replaceChildren(new Option('Own team (not from the settings)', ''), ...library.map(t => new Option(`Team: ${t.name}`, t.id)));
+            if (value && !library.some(t => t.id === value)) lib.add(new Option('(deleted in the settings)', value));
+            $('.analysis-squad').classList.toggle('hidden', !value);
+            return value;
+        });
+        lib.addEventListener('change', () => this.takeTeam(id, lib.value));
+        $('.analysis-squad').addEventListener('click', () => this.openSquad(id));
         $('.analysis-remove').addEventListener('click', () => this.editSetup(s => { s.teams = s.teams.filter(t => t.id !== id); }));
         return row;
+    }
+
+    /**
+     * This video's team becomes a team of the settings: its name, color and
+     * squad with the default numbers. Then pick who plays. '': an own team again.
+     */
+    async takeTeam(id, libraryId) {
+        const library = TeamLibrary.team(libraryId);
+        await this.editSetup(s => {
+            const team = s.teams.find(t => t.id === id);
+            if (!library) {
+                delete team.library;
+                team.players.forEach(p => delete p.sid);
+                return;
+            }
+            Object.assign(team, { library: library.id, name: library.name, color: library.color });
+            team.players = library.squad.filter(p => /^[^\s:]+$/.test(p.number))
+                .filter((p, i, all) => all.findIndex(o => o.number === p.number) === i)
+                .map(p => ({ number: p.number, name: p.name, sid: p.id }));
+        });
+        if (library && this.analysis.team(id)?.library === library.id) this.openSquad(id);
     }
 
     /** A bar and its event types (the end key: in the Keys dialog). */
@@ -3356,8 +3588,8 @@ class AnalysisUI {
                 <button type="button" class="analysis-list-menu analysis-more" title="More settings" aria-expanded="${open}"><span class="material-icons">${open ? 'expand_less' : 'expand_more'}</span></button>
             </div>
             <div class="analysis-setup-row analysis-type-more">
-                <label title="Seconds of the scene before. Empty: the default from Settings → QuickEdit">Before <input type="number" class="analysis-pre" min="0" max="300" step="1" placeholder="Default"></label>
-                <label title="Seconds of the scene after. Empty: the default from Settings → QuickEdit">After <input type="number" class="analysis-post" min="0" max="300" step="1" placeholder="Default"></label>
+                <label title="Seconds of the scene before. Empty: the default from Settings → QuickDraw">Before <input type="number" class="analysis-pre" min="0" max="300" step="1" placeholder="Default"></label>
+                <label title="Seconds of the scene after. Empty: the default from Settings → QuickDraw">After <input type="number" class="analysis-post" min="0" max="300" step="1" placeholder="Default"></label>
                 <label title="After the key, pick the players (scorer, fouler)"><input type="checkbox" class="analysis-ask"> Ask who</label>
                 <label class="analysis-opposite-label" title="The same phase seen by the other team (Offense ↔ Defense), for the filter">Opposite <select class="analysis-opposite"></select></label>
                 <button type="button" class="analysis-tool analysis-remove"><span class="material-icons">delete</span>Remove</button>
@@ -3573,10 +3805,11 @@ class AnalysisUI {
             team: team?.id,
             player,
             involved: player,
+            during: first('phase'),
             note: ''
         };
         const node = { field: field === 'event' || field === 'phase' ? 'type' : field, value: values[field] || '', not: false };
-        if (field === 'player' || field === 'involved') node.team = team?.id || '';
+        if (field === 'player' || field === 'involved' || field === 'during') node.team = team?.id || '';
         return node;
     }
 
@@ -3591,7 +3824,7 @@ class AnalysisUI {
         // A type: shown as "Event is" or "Phase is"
         const shown = node.field === 'type' ? this.kindOf(node.value) : node.field;
         const fields = [['event', 'Event is'], ['phase', 'Phase is'], ['team', 'Team of the event is'],
-            ['involved', 'Player involved'], ['player', 'Player on the court'], ['note', 'Has a note']];
+            ['during', 'During the phase'], ['involved', 'Player involved'], ['player', 'Player on the court'], ['note', 'Has a note']];
         if (node.field === 'group') fields.push(['group', 'Event is in bar']); // from an older saved filter
         fields.forEach(([value, text]) => field.add(new Option(text, value, false, shown === value)));
         field.addEventListener('change', () => {
@@ -3616,6 +3849,22 @@ class AnalysisUI {
                 a.groups.forEach(g => value.add(new Option(g.name, g.id, false, g.id === node.value)));
             } else if (node.field === 'team') {
                 [...a.teams, { id: '', name: 'No team' }].forEach(t => value.add(new Option(t.name, t.id, false, t.id === node.value)));
+            } else if (node.field === 'during') {
+                // The phase as this team sees it (the other team's Offense is its Defense)
+                const team = document.createElement('select');
+                team.className = 'analysis-value-team';
+                [{ id: '', name: 'As marked' }, ...a.teams.map(t => ({ id: t.id, name: `For ${t.name}` }))].forEach(t => team.add(new Option(t.name, t.id, false, t.id === (node.team || ''))));
+                team.addEventListener('change', () => {
+                    node.team = team.value;
+                    this.filterChanged();
+                });
+                row.appendChild(team);
+                a.groups.filter(group => group.kind === 'phase').forEach(group => {
+                    const optgroup = document.createElement('optgroup');
+                    optgroup.label = group.name;
+                    a.typesOf(group.id).forEach(t => optgroup.appendChild(new Option(t.name, t.id, false, t.id === node.value)));
+                    value.appendChild(optgroup);
+                });
             } else {
                 const team = document.createElement('select');
                 team.className = 'analysis-value-team';

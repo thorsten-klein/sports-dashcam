@@ -1,6 +1,6 @@
 /**
  * FullscreenControls - the controls of the player for tags and full videos,
- * the same for videos and MJPEG. The buttons are like in QuickEdit:
+ * the same for videos and MJPEG. The buttons are like in QuickDraw:
  *
  *   [progress, with marks for the tags of a full video]
  *   [pin] [time]   −5s −1s ◀| ▶ |▶ +1s +5s   [speed] [repeat] [leave]
@@ -10,7 +10,7 @@
  * Repeat: at the end the video plays again from the start. Else it closes.
  * Both are kept for the next time.
  *
- * On the picture: tap: play / pause. More taps in the left or right quarter
+ * On the picture: tap: play / pause. With the bar hidden, a tap only shows it. More taps in the left or right quarter
  * jump back or forward: double 1 s, triple 5 s, four 15 s. Swipe: move through
  * the video (the width of the screen is the whole video).
  */
@@ -85,6 +85,7 @@ class FullscreenControls {
             player: () => this.player,
             skip: (e) => this.notGesture(e),
             show: () => this.show(),
+            hidden: () => this.wrapper.classList.contains('fsc-hidden'),
             flash: (text) => this.flash(text),
             changed: () => this.update()
         }, this.end.signal);

@@ -17,12 +17,12 @@
  * Polygon: each click adds a corner. A click on the first or last corner (or
  * Enter) finishes it.
  *
- * Player tools (`follow-...`, a second palette while the player detection is
- * on, see PlayerDetection): a ring, line, arrow or polygon on players. Each
+ * Player tools (`follow-...`, a second palette, off while the player detection
+ * is off, see PlayerDetection): a ring, line, arrow or polygon on players. Each
  * click picks a player. Its corners are tied to them.
  *
- * Time (`stay`, seconds, for each shape): after its drawing the shape
- * stays while the video plays on. Corners tied to a player move with them.
+ * Time: a drawing with Freeze off shows its shapes for its duration while the
+ * video plays on. Corners tied to a player move with them.
  *
  * Player: a ring on the pitch under a player, like the highlight of the
  * selected player in a football game. Its arcs turn and it pulses.
@@ -59,7 +59,6 @@ class EditorDrawing {
     static BASIC_ANGLE = 17; // view angle "Basic"
     static HIT = 8; // px: how close a click must be to a line
     static HIT_TOUCH = 22; // px: the same for a finger or pen
-    static MAX_STAY = 60; // s
     static FOLLOW = 'follow-'; // the player tools: this and the name of the shape
     static FOLLOW_CORNERS = { player: 1, line: 2, arrow: 2 }; // with so many players it is done
     static FOLLOW_HINTS = {
@@ -78,7 +77,6 @@ class EditorDrawing {
         this.color = EditorDrawing.COLORS[0];
         this.current = null; // shape in progress
         this.pointer = null; // polygon in progress: where the pointer is
-        this.stay = 0; // s: the time of new shapes
         this.selected = null; // shape picked with the select tool
         this.dragging = null; // { from, points } while moving the selected shape
         this.clipId = null;
@@ -142,12 +140,8 @@ class EditorDrawing {
         });
         this.swatches = [...colors.children];
         this.showColor(this.color);
-        this.stayInput = document.getElementById('editorStay');
-        this.stayText = document.getElementById('editorStayText');
         this.polygonHint = document.getElementById('editorPolygonHint');
         this.followHint = document.getElementById('followHint');
-        this.stayInput.addEventListener('change', () => this.setStay(Number(this.stayInput.value)));
-        this.stayInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.stayInput.blur(); });
         // In the Studio: one history for shapes and events
         document.getElementById('editorUndo').addEventListener('click', () => this.editor.undoStep(true));
         document.getElementById('editorRedo').addEventListener('click', () => this.editor.undoStep(false));
@@ -157,7 +151,6 @@ class EditorDrawing {
             if (this.pointerId !== null) return;
             if (this.editor.gesturesOn?.(e)) return; // Studio, not in Draw: a tap plays or pauses
 
-            this.stayInput.blur(); // takes over a time that was just typed
             // No browser default: it would take the focus from the text field
             e.preventDefault();
             this.pointerId = e.pointerId;
@@ -399,12 +392,12 @@ class EditorDrawing {
     }
 
     /**
-     * How long (s) this shape stays while the video plays on. Freeze off: the
-     * duration of its drawing. Shapes on players have no time of their own.
+     * How long (s) this shape stays while the video plays on: with Freeze off,
+     * the duration of its drawing. Else 0.
      */
     stayOf(d) {
         const drawing = this.drawingAt(d.time);
-        return (!d.players && d.stay) || (drawing && drawing.freeze === false ? this.drawingDuration(drawing) : 0);
+        return drawing && drawing.freeze === false ? this.drawingDuration(drawing) : 0;
     }
 
     /** How far a drawing can move: between the ones before and after it. { min, max } */
@@ -484,28 +477,6 @@ class EditorDrawing {
         this.swatches.forEach(swatch => {
             swatch.classList.toggle('active', swatch.dataset.color === color);
         });
-    }
-
-    /** The shape that the time field changes: the selected one, or null (the new ones). Not for shapes on players. */
-    stayTarget() {
-        const d = this.selected;
-        return d && !d.players && this.shown().includes(d) ? d : null;
-    }
-
-    /** How long the selected shape (none: each new one) stays while the video plays on. */
-    setStay(seconds) {
-        const stay = Math.min(EditorDrawing.MAX_STAY, Math.max(0, Math.round((seconds || 0) * 10) / 10));
-        const d = this.stayTarget();
-        if (!d) this.stay = stay;
-        else if (stay !== (d.stay || 0)) this.change(() => { d.stay = stay; });
-        this.stayInput.value = stay;
-    }
-
-    /** Show the time of the selected shape, or the one for new shapes. */
-    showStay() {
-        const d = this.stayTarget();
-        this.stayText.textContent = d ? 'This shape stays' : 'New shapes stay';
-        if (document.activeElement !== this.stayInput) this.stayInput.value = d ? d.stay || 0 : this.stay;
     }
 
     /**
@@ -892,8 +863,6 @@ class EditorDrawing {
         this.change(() => {
             // Shapes belong to a drawing: use the one here or add one
             shape.time = this.addDrawing(shape.time).time;
-            // The time field is only in the Studio
-            if (this.stay && !shape.players && this.editor.main.classList.contains('studio')) shape.stay = this.stay;
             this.shapes.push(shape);
         });
     }
@@ -1124,7 +1093,6 @@ class EditorDrawing {
         else if (this.current) EditorDrawing.drawShape(this.ctx, this.current, r, view);
         this.polygonHint.classList.toggle('hidden', this.tool !== 'polygon');
         this.followHint.textContent = EditorDrawing.FOLLOW_HINTS[this.tool] || '';
-        this.showStay();
         // While the video plays on, a shape that stays has no frame and buttons
         const here = playing ? this.visible() : this.shown();
         const showSelected = !through && this.selected && here.includes(this.selected);

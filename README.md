@@ -52,7 +52,7 @@ There is no server and no account. Videos stay on your device.
   A swipe moves through the video.
 - **Space** plays and pauses everywhere.
 
-### QuickEdit
+### QuickDraw
 
 - **Draw on the video**: arrows, lines, circles, boxes, polygons, text.
   At a drawing the video stops for a while, then plays on.
@@ -98,7 +98,7 @@ Then:
 2. Press **Record**.
 3. Press a **Tag** button when something happens.
 4. Watch the clips in **Video Tags**, the games in **Full Videos**.
-5. Open a video in **QuickEdit** to draw, or in the **Studio** to analyze it.
+5. Open a video in **QuickDraw** to draw, or in the **Studio** to analyze it.
 
 ## Cameras
 

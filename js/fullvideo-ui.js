@@ -219,7 +219,7 @@ class FullVideoUI {
                     </div>
                 </div>
                 <div class="tag-item-actions">
-                    <button class="tag-open-in" title="Open in QuickEdit or Studio" aria-haspopup="menu">
+                    <button class="tag-open-in" title="Open in QuickDraw or Studio" aria-haspopup="menu">
                         <span class="material-icons">open_in_new</span>
                         <span>Open in ...</span>
                     </button>

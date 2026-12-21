@@ -9,6 +9,7 @@
  *   player()   the player (play, pause, seek, preview, time, duration, playing)
  *   skip(e)    true: this press is not a gesture (a button, a menu, ...)
  *   show()     the controls are in use
+ *   hidden()   true: the controls are hidden; a tap only shows them
  *   flash(t)   show a short text, like "+5 s"
  *   changed()  the shown time changed
  *   rules      where TAP_WINDOW and the other numbers are read (tests change them)
@@ -69,6 +70,11 @@ class VideoGestures {
         this.start = null;
         if (start?.swiping) this.endScrub();
         if (!start || start.swiping) return;
+        // Controls hidden: the first tap only shows them
+        if (this.taps === 0 && this.host.hidden?.()) {
+            this.host.show?.();
+            return;
+        }
         const box = this.area.getBoundingClientRect();
         const x = (e.clientX - box.left) / box.width;
         const side = x < this.rules.TAP_SIDE ? -1 : Number(x > 1 - this.rules.TAP_SIDE);

@@ -1,0 +1,144 @@
+/**
+ * TeamLibrary - the teams for all videos, kept in the settings.
+ * A team: { id, name, color, squad: [{ id, number, name }] }.
+ * number: the default number of the player. A video takes a team from here
+ * (Studio, Settings tab), then picks who plays and the numbers for that game.
+ */
+class TeamLibrary {
+    static KEY = 'sportsDashcam_teams';
+
+    static load() {
+        try {
+            const teams = JSON.parse(localStorage.getItem(TeamLibrary.KEY)) || [];
+            return teams.map(t => ({
+                id: String(t.id),
+                name: String(t.name || ''),
+                color: String(t.color || '#94a3b8'),
+                squad: (t.squad || []).map(p => ({ id: String(p.id), number: String(p.number ?? ''), name: String(p.name || '') }))
+            }));
+        } catch (error) {
+            return [];
+        }
+    }
+
+    static save(teams) {
+        localStorage.setItem(TeamLibrary.KEY, JSON.stringify(teams));
+    }
+
+    static team(id) {
+        return TeamLibrary.load().find(t => t.id === id) || null;
+    }
+
+    /** Sorted by number; players without a number at the end. */
+    static sort(squad) {
+        return squad.sort((a, b) => (a.number === '') - (b.number === '') || a.number.localeCompare(b.number, undefined, { numeric: true }));
+    }
+
+    /** The number after the highest one. */
+    static nextNumber(squad) {
+        return String(Math.max(0, ...squad.map(p => Number(p.number)).filter(Number.isFinite)) + 1);
+    }
+}
+
+/**
+ * TeamSettings - the "Teams" tab of the settings: teams with their squad.
+ * Each change is saved at once.
+ */
+class TeamSettings {
+    constructor(box, addButton) {
+        this.box = box;
+        addButton.addEventListener('click', () => {
+            this.edit(teams => teams.push({ id: Analysis.newId('lib'), name: `Team ${teams.length + 1}`, color: '#0ea5e9', squad: [] }));
+            this.box.lastElementChild?.querySelector('.team-lib-name')?.select();
+        });
+    }
+
+    /** Change the teams, save them and draw them again. */
+    edit(fn, render = true) {
+        const teams = TeamLibrary.load();
+        fn(teams);
+        TeamLibrary.save(teams);
+        if (render) this.render();
+    }
+
+    render() {
+        const teams = TeamLibrary.load();
+        this.box.replaceChildren(...teams.map(team => this.teamCard(team)));
+        if (!teams.length) {
+            const empty = document.createElement('small');
+            empty.className = 'form-hint';
+            empty.textContent = 'No teams yet.';
+            this.box.append(empty);
+        }
+    }
+
+    teamCard(team) {
+        const card = document.createElement('div');
+        card.className = 'team-lib-card';
+        card.innerHTML = `
+            <div class="team-lib-head">
+                <input type="color" title="Color">
+                <input type="text" class="team-lib-name" placeholder="Name" title="Name">
+                <button type="button" class="icon-button team-lib-remove" title="Delete this team"><span class="material-icons">delete</span></button>
+            </div>
+            <div class="team-lib-squad"></div>
+            <button type="button" class="btn btn-secondary btn-small team-lib-add"><span class="material-icons">person_add</span>Add player</button>`;
+        const $ = (selector) => card.querySelector(selector);
+        const change = (fn) => this.edit(teams => fn(teams.find(t => t.id === team.id)), false);
+        $('[type=color]').value = team.color;
+        $('[type=color]').addEventListener('change', (e) => change(t => { t.color = e.target.value; }));
+        $('.team-lib-name').value = team.name;
+        $('.team-lib-name').addEventListener('change', (e) => change(t => { t.name = e.target.value.trim(); }));
+        $('.team-lib-remove').addEventListener('click', async () => {
+            if (!(await Modal.confirm(`Delete the team ${team.name || ''}?`, { ok: 'Delete', danger: true }))) return;
+            this.edit(teams => teams.splice(teams.findIndex(t => t.id === team.id), 1));
+        });
+        $('.team-lib-squad').append(...team.squad.map(player => this.playerRow(team, player)));
+        $('.team-lib-add').addEventListener('click', () => {
+            this.edit(teams => {
+                const t = teams.find(x => x.id === team.id);
+                t.squad.push({ id: Analysis.newId('pl'), number: TeamLibrary.nextNumber(t.squad), name: '' });
+            });
+            // The new player: type the name
+            const rows = [...this.box.querySelectorAll('.team-lib-card')].find(c => c.dataset.team === team.id)?.querySelectorAll('.team-lib-player-name');
+            rows?.[rows.length - 1]?.focus();
+        });
+        card.dataset.team = team.id;
+        return card;
+    }
+
+    /** A player of the squad: default number, name, remove. */
+    playerRow(team, player) {
+        const row = document.createElement('div');
+        row.className = 'team-lib-player';
+        row.innerHTML = `
+            <input type="text" class="team-lib-number" inputmode="numeric" maxlength="4" placeholder="#" title="Default number">
+            <input type="text" class="team-lib-player-name" placeholder="Name" title="Name">
+            <button type="button" class="icon-button team-lib-player-remove" title="Remove this player"><span class="material-icons">close</span></button>`;
+        const [number, name, remove] = row.children;
+        const change = (fn, render = false) => this.edit(teams => fn(teams.find(t => t.id === team.id).squad.find(p => p.id === player.id)), render);
+        number.value = player.number;
+        number.addEventListener('change', () => {
+            const value = number.value.replace(/[\s:]/g, '');
+            const taken = value && TeamLibrary.team(team.id).squad.some(p => p.id !== player.id && p.number === value);
+            if (taken) {
+                number.value = player.number;
+                Modal.alert(`#${value} is already in the squad.`, { title: 'Number' });
+                return;
+            }
+            player.number = value;
+            this.edit(teams => {
+                const squad = teams.find(t => t.id === team.id).squad;
+                squad.find(p => p.id === player.id).number = value;
+                TeamLibrary.sort(squad);
+            });
+        });
+        name.value = player.name;
+        name.addEventListener('change', () => change(p => { p.name = name.value.replace(/\s+/g, ' ').trim(); }));
+        remove.addEventListener('click', () => this.edit(teams => {
+            const squad = teams.find(t => t.id === team.id).squad;
+            squad.splice(squad.findIndex(p => p.id === player.id), 1);
+        }));
+        return row;
+    }
+}
