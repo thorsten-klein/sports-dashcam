@@ -423,8 +423,11 @@ test.describe('Full video player: tag markers', () => {
         await expect.poll(time).toBeCloseTo(3, 0);
         expect(await page.evaluate(() => window.sportsDashcamApp.playerControls.player.playing)).toBe(false);
 
-        // Long press: the Adjust dialog, over the player
+        // Long press: a menu, Adjust or Open in ...
         await marker().dispatchEvent('contextmenu');
+        await expect(page.locator('.context-menu-item')).toHaveText([/Adjust/, /Open in/]);
+        // Adjust: the dialog, over the player
+        await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         const dialog = page.locator('#analysisAdjustDialog');
         await expect(dialog).toHaveClass(/active/);
         expect(await page.evaluate(() => {
@@ -445,6 +448,7 @@ test.describe('Full video player: tag markers', () => {
 
         // Again: Delete
         await marker().dispatchEvent('contextmenu');
+        await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         await page.locator('#analysisAdjustDelete').click();
         await page.locator('#modalOk').click();
         await expect(dialog).not.toHaveClass(/active/);

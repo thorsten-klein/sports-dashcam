@@ -1,6 +1,6 @@
 const { test, expect } = require('./test-config');
 
-// QuickEdit: press an entry of the "…" menu
+// QuickDraw: press an entry of the "…" menu
 async function menu(page, text) {
     await page.locator('#analysisRateMore').click();
     await page.locator('.context-menu-item', { hasText: text }).click();

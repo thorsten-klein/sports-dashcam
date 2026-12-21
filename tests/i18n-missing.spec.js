@@ -49,7 +49,7 @@ test.describe('German: no text without a translation', () => {
         expect(await missing(page)).toEqual([]);
     });
 
-    test('QuickEdit and the Studio with a video: all sidebar tabs', async ({ page }) => {
+    test('QuickDraw and the Studio with a video: all sidebar tabs', async ({ page }) => {
         await start(page);
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;

@@ -1025,19 +1025,34 @@ class EditorUI {
         if (this.main.classList.contains('studio') || this.main.offsetParent === null) return;
         if (ContextMenu.anchor === this.drawingMoreBtn) return; // its menu is open: after that
         const tools = document.querySelector('.editor-tools-drawing');
-        const show = (inRow) => {
-            this.quickMore.classList.toggle('hidden', !inRow);
-            this.drawingMoreBtn.classList.toggle('hidden', inRow);
+        const players = document.getElementById('quickPlayers');
+        // They may still be in the menu: back to their place
+        const { progress, info } = this.detection;
+        const follow = document.getElementById('followTools');
+        follow.classList.remove('context-menu-tools');
+        players.append(follow);
+        document.getElementById('quickDetection').before(progress);
+        document.getElementById('quickDetectionBox').append(info);
+        // What goes into the menu of "…", step by step: 1 freeze, duration and
+        // adjust; 2 also the player tools; 3 also Player Detection
+        const fold = (level) => {
+            this.quickMore.classList.toggle('hidden', level >= 1);
+            players.classList.toggle('quick-players-folded', level >= 2);
+            players.classList.toggle('hidden', level >= 3);
+            this.drawingMoreBtn.classList.toggle('hidden', level === 0);
             return tools.offsetHeight;
         };
-        const low = show(false);
-        if (show(true) > low) show(false);
+        // One line: a label above a switch makes it a little higher, a second line much more
+        const oneLine = fold(3) + 12;
+        this.foldLevel = [0, 1, 2].find(level => fold(level) <= oneLine) ?? 3;
+        fold(this.foldLevel);
+        if (this.player) this.renderQuickMore(this.board.drawingAt(this.player.time));
     }
 
     /** No drawing here: freeze and duration are off, but keep their place. */
     renderQuickMore(drawing) {
         this.quickFreeze.disabled = !drawing || Boolean(drawing.off);
-        this.drawingMoreBtn.disabled = !drawing; // its menu is only for a drawing
+        this.drawingMoreBtn.disabled = !drawing && !(this.foldLevel >= 2); // without the player tools its menu is only for a drawing
         this.quickFreeze.checked = Boolean(drawing) && drawing.freeze !== false;
         this.quickDuration.classList.toggle('disabled', !drawing);
         this.quickDuration.querySelectorAll('button').forEach(button => { button.disabled = !drawing; });
@@ -1049,16 +1064,37 @@ class EditorUI {
         this.quickAdjust.title = target?.drawing ? 'Adjust this drawing' : target ? `Adjust Tag ${target.place.tag.label}` : 'Select a tag or drawing to adjust';
     }
 
-    /** QuickDraw, no room for the buttons (see fitDrawingMore): the menu of the "…" button: freeze, duration and adjust of the drawing here. */
+    /**
+     * QuickDraw, no room for the buttons (see fitDrawingMore): the menu of the
+     * "…" button: freeze, duration and adjust of the drawing here; on a small
+     * screen also the player tools and Player Detection.
+     */
     openDrawingMenu() {
         const drawing = this.board.drawingAt(this.player.time);
-        if (!drawing) return;
+        const level = this.foldLevel || 0;
+        const items = [];
+        if (level >= 3) {
+            const { detection } = this;
+            const players = document.createElement('label');
+            players.className = 'context-menu-item context-menu-switch';
+            players.innerHTML = 'Player Detection <input type="checkbox" role="switch" class="toggle-switch">';
+            const toggle = players.querySelector('input');
+            toggle.checked = detection.on;
+            toggle.addEventListener('change', () => detection.toggle.click());
+            toggle.before(detection.progress);
+            items.push(players, detection.info);
+        }
+        if (level >= 2) {
+            const tools = document.getElementById('followTools');
+            tools.classList.add('context-menu-tools');
+            items.push(tools);
+        }
+        if (drawing) {
+            items.push(this.freezeRow(drawing), this.durationRow(drawing), { icon: 'tune', text: 'Adjust drawing ...', run: () => this.adjustDrawing(drawing) });
+        }
+        if (!items.length) return;
         const { left, bottom } = this.drawingMoreBtn.getBoundingClientRect();
-        ContextMenu.open([
-            this.freezeRow(drawing),
-            this.durationRow(drawing),
-            { icon: 'tune', text: 'Adjust drawing ...', run: () => this.adjustDrawing(drawing) }
-        ], left, bottom + 4, this.drawingMoreBtn);
+        ContextMenu.open(items, left, bottom + 4, this.drawingMoreBtn);
     }
 
     /** Freeze switch for the drawing here: stop the video, or play on while showing the shapes. */

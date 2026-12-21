@@ -3535,7 +3535,8 @@ class AnalysisUI {
             Object.assign(team, { library: library.id, name: library.name, color: library.color });
             team.players = library.squad.filter(p => /^[^\s:]+$/.test(p.number))
                 .filter((p, i, all) => all.findIndex(o => o.number === p.number) === i)
-                .map(p => ({ number: p.number, name: p.name, sid: p.id }));
+                .map(p => ({ number: p.number, name: p.name, sid: p.id }))
+                .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
         });
         if (library && this.analysis.team(id)?.library === library.id) this.openSquad(id);
     }

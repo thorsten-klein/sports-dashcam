@@ -1,7 +1,7 @@
 const { test, expect } = require('./test-config');
 
 // Longer words (German) must not make the app scroll: not the page, not the
-// main tab row, not QuickEdit or the Studio, not the dialogs.
+// main tab row, not QuickDraw or the Studio, not the dialogs.
 
 const SIZES = [
     { width: 390, height: 844 },
@@ -82,17 +82,19 @@ for (const lang of ['en', 'de']) {
                 expect(await overflow(page, '#infoDialog .dialog-content'), 'About').toBeLessThanOrEqual(0);
             });
 
-            test(`QuickEdit and Studio with a video at ${at}`, async ({ page }) => {
+            test(`QuickDraw and Studio with a video at ${at}`, async ({ page }) => {
                 await start(page, lang, size);
                 await openVideo(page, 'editor');
-                await expectNoScroll(page, 'QuickEdit');
-                expect(await overflow(page, '#editorMain'), 'QuickEdit is too wide').toBeLessThanOrEqual(0);
+                await expectNoScroll(page, 'QuickDraw');
+                expect(await overflow(page, '#editorMain'), 'QuickDraw is too wide').toBeLessThanOrEqual(0);
                 await openVideo(page, 'studio');
                 for (const tab of ['info', 'draw', 'tag', 'list', 'collections', 'settings']) {
                     await page.evaluate((t) => window.sportsDashcamApp.editorUI.analysis.openTab(t), tab);
                     expect(await overflow(page, 'page', 'x'), `Studio → ${tab}: the page is too wide`).toBeLessThanOrEqual(0);
                     expect(await overflow(page, '.main-tabs'), `Studio → ${tab}: the main tabs do not fit`).toBeLessThanOrEqual(0);
-                    expect(await overflow(page, '#editorMain'), `Studio → ${tab} is too wide`).toBeLessThanOrEqual(0);
+                    // Portrait: the video reaches over the side padding on purpose; nothing scrolls there
+                    const scrolls = await page.evaluate(() => getComputedStyle(document.getElementById('editorMain')).overflowX !== 'visible');
+                    expect(await overflow(page, scrolls ? '#editorMain' : '#studioHost'), `Studio → ${tab} is too wide`).toBeLessThanOrEqual(0);
                 }
                 // The sidebar openers: no label is cut off
                 const cut = await page.evaluate(() => [...document.querySelectorAll('.analysis-opener')]

@@ -2,13 +2,13 @@ const { test, expect } = require('./test-config');
 
 // Editor tab: open a video, play and step, draw, drawings, export.
 
-// QuickEdit: press an entry of the "…" menu
+// QuickDraw: press an entry of the "…" menu
 async function menu(page, text) {
     await page.locator('#analysisRateMore').click();
     await page.locator('.context-menu-item', { hasText: text }).click();
 }
 
-// The play speed (QuickEdit: the list is hidden, the "…" menu steps through it)
+// The play speed (QuickDraw: the list is hidden, the "…" menu steps through it)
 const setSpeed = (page, speed) => page.evaluate((speed) => {
     const list = document.getElementById('editorSpeed');
     list.value = speed;
@@ -112,7 +112,7 @@ test.describe('Editor', () => {
         await addWebmTag(page, { sound: false });
         await page.locator('#tagsTab').click();
         await page.locator('#tagsList .tag-open-in').first().click();
-        await page.getByRole('menuitem', { name: /QuickEdit$/ }).click();
+        await page.getByRole('menuitem', { name: /QuickDraw$/ }).click();
         await expect(page.locator('#editorTab')).toHaveClass(/active/);
         await expect(page.locator('#editorTitle')).toHaveText('Webm-tag');
         await expect(page.locator('#editorVideo')).toBeVisible();
@@ -360,7 +360,7 @@ test.describe('Editor', () => {
         expect(r.custom[3][0]).toBeLessThan(r.custom[0][0] * 0.9);
     });
 
-    test('what is in "…" is in the row when it fits: freeze, player detection, duration, export', async ({ page }) => {
+    test('what is in "…" is in the row when it fits: freeze, duration, adjust', async ({ page }) => {
         await addMjpegTag(page);
         await openInEditor(page, 'clip_ed_m');
         const more = page.locator('#editorDrawingMore');
@@ -368,8 +368,9 @@ test.describe('Editor', () => {
         await page.setViewportSize({ width: 1280, height: 800 });
         await expect(row).toBeVisible();
         await expect(more).toBeHidden();
-        expect(await page.locator('.editor-tools-drawing').evaluate(el => el.offsetHeight)).toBeLessThan(40); // still one row
-        await expect(row.locator('small')).toHaveText(['Freeze', 'Player Detection', 'Duration', 'Adjust', 'Export video']);
+        expect(await page.locator('.editor-tools-drawing').evaluate(el => el.offsetHeight)).toBeLessThanOrEqual(40); // still one row
+        // Player Detection is next to Disable; the export is in the row of the player
+        await expect(row.locator('small')).toHaveText(['Freeze', 'Duration', 'Adjust']);
         // The label is above its control
         const [label, toggle] = [await row.locator('small').first().boundingBox(), await page.locator('#quickFreeze').boundingBox()];
         expect(label.y + label.height).toBeLessThanOrEqual(toggle.y + 1);
@@ -394,40 +395,89 @@ test.describe('Editor', () => {
         await page.locator('#editorDrawingOff').click();
         await expect(page.locator('#quickFreeze')).toBeDisabled();
 
-        // No room: "…" again. And back
-        await page.setViewportSize({ width: 840, height: 800 });
+        // No room: "…" again. And back. (Narrower, the row has 2 lines anyway: then they are in it)
+        await page.setViewportSize({ width: 1000, height: 800 });
         await expect(more).toBeVisible();
         await expect(row).toBeHidden();
         await page.setViewportSize({ width: 1280, height: 800 });
         await expect(row).toBeVisible();
     });
 
+    test('a phone held wide: the row stays one line; the player tools and Player Detection go into "…"', async ({ page }) => {
+        await addMjpegTag(page);
+        await openInEditor(page, 'clip_ed_m');
+        const more = page.locator('#editorDrawingMore');
+        const menu = page.locator('.context-menu');
+        const rowHeight = () => page.locator('.editor-tools-drawing').evaluate(el => el.offsetHeight);
+        // Wide: all in the row
+        await page.setViewportSize({ width: 1400, height: 800 });
+        await expect(page.locator('#quickPlayers')).toBeVisible();
+        await expect(page.locator('#quickPlayers #followTools')).toBeVisible();
+        await expect(more).toBeHidden();
+        // Bug: on a phone held wide the row took 2 lines, the video got smaller.
+        // 844 px: the player tools go into "…"; the switch stays
+        await page.setViewportSize({ width: 844, height: 390 });
+        await expect.poll(rowHeight).toBeLessThanOrEqual(40);
+        await expect(page.locator('#quickDetection')).toBeVisible();
+        await expect(page.locator('#quickPlayers #followTools')).toBeHidden();
+        await expect(more).toBeEnabled(); // no drawing here, but the player tools are in it
+        await more.click();
+        await expect(menu.locator('#followTools')).toBeVisible();
+        await expect(menu).not.toContainText('Player Detection');
+        await expect(menu).not.toContainText('Freeze');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#quickPlayers #followTools')).toBeAttached();
+        // 760 px: Player Detection too
+        await page.setViewportSize({ width: 760, height: 390 });
+        await expect.poll(rowHeight).toBeLessThanOrEqual(40);
+        await expect(page.locator('#quickPlayers')).toBeHidden();
+        await more.click();
+        await expect(menu).toContainText('Player Detection');
+        await expect(menu.locator('#followTools')).toBeVisible();
+        // The switch works from the menu
+        await menu.locator('.context-menu-switch input').check();
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.detection.on)).toBe(true);
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeHidden();
+        // Back in their place, and with a drawing the menu has its fields too
+        await expect(page.locator('#quickPlayers #followTools')).toBeAttached();
+        await page.evaluate(() => {
+            const { editorUI } = window.sportsDashcamApp;
+            editorUI.openDrawing(editorUI.board.addDrawing(0.5));
+        });
+        await more.click();
+        await expect(menu).toContainText('Freeze');
+        await expect(menu).toContainText('Player Detection');
+        await page.keyboard.press('Escape');
+        // Wide again: all in the row
+        await page.setViewportSize({ width: 1400, height: 800 });
+        await expect(page.locator('#quickPlayers #followTools')).toBeVisible();
+        await expect(more).toBeHidden();
+    });
+
     test('Disable: only the drawing here is off, with its shapes; Enable and undo bring it back', async ({ page }) => {
         await addMjpegTag(page);
         await openInEditor(page, 'clip_ed_m');
-        await page.setViewportSize({ width: 840, height: 800 }); // no room for the buttons: the menu of "…"
+        await page.setViewportSize({ width: 1000, height: 800 }); // no room for the buttons: the menu of "…"
         const more = page.locator('#editorDrawingMore');
         const menu = page.locator('.context-menu');
         const button = page.locator('#editorDrawingOff');
         const value = menu.locator('output');
         const marks = page.locator('#editorMarkers .editor-marker');
         const on = () => page.evaluate(() => window.sportsDashcamApp.editorUI.board.effectiveFreezes().map(f => f.time));
-        // Nothing here: Player Detection and the export in the menu
+        // Nothing here: "…" is off. It only has what belongs to a drawing.
         await expect(button).toBeDisabled();
+        await expect(more).toBeDisabled();
+        await page.evaluate(() => [0.5, 1.5].forEach(t => window.sportsDashcamApp.editorUI.board.addDrawing(t)));
+        await marks.nth(1).click();
+        // No export and no tag in it (they are in the menu of the player)
         await more.click();
-        await expect(menu).toContainText('Player Detection');
-        await expect(value).toHaveCount(0);
+        await expect(menu).toBeVisible();
+        await expect(menu).not.toContainText('Export video');
+        await expect(menu).not.toContainText('move or delete');
         // Clicking "..." again closes the menu instead of reopening it
         await more.click();
         await expect(menu).toBeHidden();
-        // Clicking "..." a third time opens it again
-        await more.click();
-        await expect(menu).toBeVisible();
-        await menu.locator('.context-menu-item', { hasText: 'Export video ...' }).click();
-        await expect(page.locator('#exportDialog')).toHaveClass(/active/);
-        await page.evaluate(() => window.sportsDashcamApp.editorUI.exportDialog.close());
-        await page.evaluate(() => [0.5, 1.5].forEach(t => window.sportsDashcamApp.editorUI.board.addDrawing(t)));
-        await marks.nth(1).click();
         // The menu: freeze toggle (first entry) and duration. It stays open
         const bands = page.locator('#editorMarkers .editor-freeze-band');
         await expect(bands).toHaveCount(2);
@@ -465,7 +515,7 @@ test.describe('Editor', () => {
         await expect(button).toBeHidden();
     });
 
-    test('from the Studio to QuickEdit: the drawings are on the bar at once', async ({ page }) => {
+    test('from the Studio to QuickDraw: the drawings are on the bar at once', async ({ page }) => {
         await addMjpegTag(page);
         await openInEditor(page, 'clip_ed_m');
         await page.keyboard.press('f');

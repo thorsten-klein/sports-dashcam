@@ -6620,6 +6620,7 @@ span.analysis-player {
     }
 
     .editor-main.studio > .analysis-openers {
+        gap: 2px;
         position: fixed;
         left: 0;
         right: 0;
@@ -6639,6 +6640,9 @@ span.analysis-player {
         flex: 1 1 0;
         width: auto;
         min-width: 0;
+        padding: 0 1px; /* a long word (German) still fits */
+        font-size: 9px;
+        letter-spacing: -0.3px;
     }
 
     .editor-main.studio:fullscreen > .analysis-openers {
@@ -6920,6 +6924,18 @@ span.analysis-player {
 
 .editor-main.studio .quick-players {
     display: none;
+}
+
+/* No room in the row: the player tools are in the menu of "…" */
+.quick-players.quick-players-folded .follow-tools {
+    display: none;
+}
+
+.context-menu .context-menu-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 10px;
 }
 
 /* The tools wrap, undo and redo stay in the first row */
@@ -8558,6 +8574,7 @@ span.analysis-player {
 
 /* The tab itself: it scrolls; −/+ make it smaller or bigger */
 .analysis-float-body {
+    position: relative; /* holds the "Edit" button of the layout, below the title bar */
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
