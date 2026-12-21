@@ -9,8 +9,8 @@ test.describe('Sports-Dashcam App - Basic UI', () => {
   });
 
   test('should load the application', async ({ page }) => {
-    await expect(page).toHaveTitle('Sports-Dashcam');
-    await expect(page.locator('.app-title')).toContainText('Sports-Dashcam');
+    await expect(page).toHaveTitle('SportsCam');
+    await expect(page.locator('.app-title')).toContainText('SportsCam');
   });
 
   test('should show empty state when no cameras added', async ({ page }) => {

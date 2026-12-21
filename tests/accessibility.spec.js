@@ -9,7 +9,7 @@ test.describe('Accessibility', () => {
   });
 
   test('should have proper page title', async ({ page }) => {
-    await expect(page).toHaveTitle('Sports-Dashcam');
+    await expect(page).toHaveTitle('SportsCam');
   });
 
   test('should have favicon', async ({ page }) => {

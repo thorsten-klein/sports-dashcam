@@ -32,9 +32,16 @@ test.describe('Settings Management', () => {
   test('should switch between settings tabs', async ({ page }) => {
     await page.locator('#settingsBtn').click();
 
-    // General tab active by default
-    await expect(page.locator('#generalSettingsTab')).toHaveClass(/active/);
+    // General (language) is the first tab, active by default
+    await expect(page.locator('.settings-tab').first()).toHaveAttribute('id', 'appSettingsTab');
+    await expect(page.locator('#appSettingsTab')).toHaveClass(/active/);
+    await expect(page.locator('#appSettingsContent')).not.toHaveClass(/hidden/);
+    await expect(page.locator('#generalSettingsContent')).toHaveClass(/hidden/);
+
+    // Dashcam
+    await page.locator('#generalSettingsTab').click();
     await expect(page.locator('#generalSettingsContent')).not.toHaveClass(/hidden/);
+    await expect(page.locator('#appSettingsContent')).toHaveClass(/hidden/);
 
     // Switch to hotkey tab
     await page.locator('#hotkeySettingsTab').click();
@@ -45,6 +52,7 @@ test.describe('Settings Management', () => {
 
   test('should show pre-tag and post-tag duration settings', async ({ page }) => {
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
     await expect(page.locator('#preTagDuration')).toBeVisible();
     await expect(page.locator('#postTagDuration')).toBeVisible();
@@ -54,6 +62,7 @@ test.describe('Settings Management', () => {
 
   test('- and + of the tag times: 1 goes to 0, not 9; grey at 0 and at 120', async ({ page }) => {
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     for (const name of ['preTag', 'postTag']) {
       const input = page.locator(`#${name}Duration`);
       const less = page.locator(`#${name}Decrease`);
@@ -73,6 +82,7 @@ test.describe('Settings Management', () => {
 
   test('the mouse wheel on a number: up is +, down is -, within the limits', async ({ page }) => {
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     const input = page.locator('#postTagDuration');
     await input.fill('1');
     await input.hover();
@@ -107,6 +117,7 @@ test.describe('Settings Management', () => {
 
   test('should increment pre-tag duration', async ({ page }) => {
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
     const preTagInput = page.locator('#preTagDuration');
     const initialValue = await preTagInput.inputValue();
@@ -119,6 +130,7 @@ test.describe('Settings Management', () => {
 
   test('should decrement pre-tag duration', async ({ page }) => {
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
     const preTagInput = page.locator('#preTagDuration');
     const initialValue = await preTagInput.inputValue();
@@ -131,6 +143,7 @@ test.describe('Settings Management', () => {
 
   test('should save settings', async ({ page }) => {
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
     // Change pre-tag duration
     await page.locator('#preTagDuration').fill('15');
@@ -144,6 +157,7 @@ test.describe('Settings Management', () => {
 
     // Reopen and verify settings persisted
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await expect(page.locator('#preTagDuration')).toHaveValue('15');
     await expect(page.locator('#postTagDuration')).toHaveValue('5');
   });

@@ -230,6 +230,7 @@ test.describe('Tag Button Settings', () => {
 
   test('any letters can be switched on and off; at least one stays on', async ({ page }) => {
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     const on = page.locator('#tagToggles .tag-toggle.on');
     await page.locator('[data-tag="G"]').click();
     await page.locator('[data-tag="B"]').click();
@@ -244,6 +245,7 @@ test.describe('Tag Button Settings', () => {
 
   test('should save the chosen letters', async ({ page }) => {
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await page.locator('[data-tag="B"]').click();
     await page.locator('[data-tag="J"]').click();
     await page.locator('#saveSettings').click();
@@ -254,9 +256,11 @@ test.describe('Tag Button Settings', () => {
 
   test('Cancel forgets the changed letters', async ({ page }) => {
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await page.locator('[data-tag="E"]').click();
     await page.locator('#cancelSettings').click();
     await page.locator('#settingsBtn').click();
+    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await expect(page.locator('#tagToggles .tag-toggle.on')).toHaveText(['A', 'B', 'C', 'D']);
   });
 

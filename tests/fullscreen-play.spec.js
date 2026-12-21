@@ -31,7 +31,8 @@ test.describe('Player in fullscreen', () => {
                 await expect(player(page)).toBeVisible();
                 await expect.poll(() => fullscreenId(page)).toBe('videoPlayerFullscreen');
                 await expect(player(page)).toBeHidden({ timeout: 8000 });
-                expect(await fullscreenId(page)).toBeNull();
+                // Leaving fullscreen finishes a moment later
+                await expect.poll(() => fullscreenId(page)).toBeNull();
                 await expect(page.locator(`${list} .tag-item`)).toBeVisible();
             });
         }
@@ -152,7 +153,8 @@ test.describe('Player in fullscreen', () => {
         const warnings = [];
         page.on('console', m => warnings.push(m.text()));
         await page.evaluate(() => window.sportsDashcamApp.openVideoPlayer({ filename: 'none' }));
-        expect(warnings.join()).toContain('No clip ID available for this tag');
+        // Firefox: the console message comes a bit later
+        await expect.poll(() => warnings.join()).toContain('No clip ID available for this tag');
         await expect(player(page)).toBeHidden();
         await page.evaluate(() => window.sportsDashcamApp.openVideoPlayer({ clipId: 'gone', filename: 'x' }));
         await expect(page.locator('#playerContent')).toHaveText('Clip not found in cache');

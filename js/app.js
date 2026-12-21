@@ -169,11 +169,18 @@ class SportsDashcamApp {
 
         // Settings Dialog
         document.getElementById('settingsBtn').addEventListener('click', () => this.openSettingsDialog());
+        this.initInfoDialog();
         document.getElementById('cancelSettings').addEventListener('click', () => this.closeSettingsDialog());
         document.getElementById('saveSettings').addEventListener('click', () => this.saveSettings());
 
         // Settings Tabs
         document.getElementById('generalSettingsTab').addEventListener('click', () => this.switchSettingsTab('general'));
+        document.getElementById('appSettingsTab').addEventListener('click', () => this.switchSettingsTab('app'));
+        // The language: the app loads again in it
+        document.querySelectorAll('.lang-choice').forEach(button => {
+            button.classList.toggle('active', button.dataset.lang === I18n.lang);
+            button.addEventListener('click', () => I18n.set(button.dataset.lang));
+        });
         document.getElementById('hotkeySettingsTab').addEventListener('click', () => this.switchSettingsTab('hotkey'));
         document.getElementById('remoteSettingsTab').addEventListener('click', () => this.switchSettingsTab('remote'));
         document.getElementById('projectSettingsTab').addEventListener('click', () => this.switchSettingsTab('project'));
@@ -329,6 +336,16 @@ class SportsDashcamApp {
     }
 
     openSettingsDialog() { this.settingsController.open(); }
+
+    /** The About dialog: support and imprint. ×, OK, Escape or a click beside it: close. */
+    initInfoDialog() {
+        const dialog = document.getElementById('infoDialog');
+        const close = () => dialog.classList.remove('active');
+        document.getElementById('infoBtn').addEventListener('click', () => dialog.classList.add('active'));
+        ['infoClose', 'infoOk'].forEach(id => document.getElementById(id).addEventListener('click', close));
+        dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dialog.classList.contains('active')) close(); });
+    }
     closeSettingsDialog() { this.settingsController.close(); }
 
     toggleRecording(cameraId) { return this.recordingController.toggleRecording(cameraId); }
@@ -465,7 +482,7 @@ class SportsDashcamApp {
     // ========== Settings Tabs ==========
 
     // Main tabs: icon left of the text. When that does not fit, all tabs
-    // show the icon above the text. Still too wide: the row scrolls.
+    // show the icon above the text, then smaller. Still too wide: the row scrolls.
     stackMainTabsWhenNarrow() {
         const tabs = document.querySelector('.main-tabs');
         const updateScroll = Utils.makeScrollRow(tabs);
@@ -473,9 +490,10 @@ class SportsDashcamApp {
         const check = () => {
             if (tabs.clientWidth === lastWidth) return;
             lastWidth = tabs.clientWidth;
-            tabs.classList.remove('stacked');
-            const tooWide = tabs.scrollWidth > tabs.clientWidth;
-            tabs.classList.toggle('stacked', tooWide);
+            tabs.classList.remove('stacked', 'compact');
+            const tooWide = () => tabs.scrollWidth > tabs.clientWidth;
+            tabs.classList.toggle('stacked', tooWide());
+            tabs.classList.toggle('compact', tabs.classList.contains('stacked') && tooWide());
             updateScroll();
             Utils.showInScrollRow(tabs.querySelector('.main-tab.active'));
         };
@@ -885,6 +903,9 @@ class SportsDashcamApp {
         setTimeout(() => layer.classList.remove('opening'), SportsDashcamApp.OPENING_MS);
         // Only what is inside of the layer can be seen in fullscreen
         layer.appendChild(document.getElementById('toast'));
+        const footer = document.getElementById('appFooter');
+        this.footerHome ??= { parent: footer.parentNode, next: footer.nextSibling };
+        layer.appendChild(footer);
 
         // The app may be fullscreen already. It stays so after the video.
         this.playerInAppFullscreen = document.fullscreenElement === document.documentElement;
@@ -1046,6 +1067,8 @@ class SportsDashcamApp {
         this.playerContent.innerHTML = '';
         this.playerItem = null;
         document.body.appendChild(document.getElementById('toast'));
+        const { parent, next } = this.footerHome;
+        parent.insertBefore(document.getElementById('appFooter'), next);
         if (document.fullscreenElement === layer) await document.exitFullscreen().catch(() => {});
         // The browser left all fullscreen at once (Back on Android): the app goes back in
         if (backToAppFullscreen && this.playerInAppFullscreen && !document.fullscreenElement) {
@@ -1354,6 +1377,7 @@ class SportsDashcamApp {
 // "?send=<peerId>" means a phone scanned the QR code: show the sender page instead.
 // "?remote=<peerId>": a phone remote (Settings → Remote control).
 const startApp = async () => {
+    I18n.init(); // the language: also for the phone pages
     const params = new URLSearchParams(location.search);
     const sendTo = params.get('send');
     if (sendTo) {

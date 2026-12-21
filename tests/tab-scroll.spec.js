@@ -45,7 +45,7 @@ test.describe('Settings tabs on a phone', () => {
         await page.mouse.move(box.x + 100, box.y + box.height / 2, { steps: 5 });
         await page.mouse.up();
         await expect.poll(() => row.evaluate(r => r.scrollLeft)).toBeGreaterThan(0);
-        await expect(page.locator('#generalSettingsTab')).toHaveClass(/active/);
+        await expect(page.locator('#appSettingsTab')).toHaveClass(/active/);
     });
 });
 
