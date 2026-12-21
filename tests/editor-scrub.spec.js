@@ -154,6 +154,30 @@ test.describe('Scrubbing an MP4', () => {
         expect(result.capped).toBeLessThanOrEqual(result.max + 1);
     });
 
+    test('a jump while a stored picture is still drawn: the picture does not cover the new place', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const { player } = window.sportsDashcamApp.editorUI;
+            const v = document.getElementById('editorVideo');
+            await player.frames.ready;
+            // A slow machine: drawing the picture takes longer than the seek
+            const create = window.createImageBitmap;
+            window.createImageBitmap = async (blob) => {
+                await new Promise(r => setTimeout(r, 400));
+                return create(blob);
+            };
+            try {
+                player.preview(1);
+                player.seek(3);
+                await new Promise(r => v.addEventListener('seeked', r, { once: true }));
+                await new Promise(r => setTimeout(r, 500)); // the picture would be drawn by now
+            } finally {
+                window.createImageBitmap = create;
+            }
+            return { hidden: player.overlay ? player.overlay.hidden : true, time: player.time };
+        });
+        expect(result).toEqual({ hidden: true, time: 3 });
+    });
+
     test('Adjust modal uses ScrubFrames pictures immediately while dragging a handle', async ({ page }) => {
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;

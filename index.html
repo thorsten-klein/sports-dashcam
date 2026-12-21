@@ -91,11 +91,8 @@
                     <button class="icon-button" id="landscapeBtn" title="Landscape: fullscreen, and the screen stays wide. The camera then sends a wide picture, so nothing has to be turned.">
                         <span class="material-icons">stay_current_landscape</span>
                     </button>
-                    <button class="icon-button" id="blackScreenBtn" title="Black screen: lock and turn the screen black to save battery. Streaming goes on.">
+                    <button class="icon-button" id="blackScreenBtn" title="Black screen: saves battery. Streaming goes on.">
                         <span class="material-icons">dark_mode</span>
-                    </button>
-                    <button class="icon-button" id="lockScreenBtn" title="Lock Screen">
-                        <span class="material-icons">lock</span>
                     </button>
                     <button class="icon-button" id="fullscreenBtn" title="Toggle Fullscreen">
                         <span class="material-icons">fullscreen</span>
@@ -1518,10 +1515,6 @@
                         <span class="material-icons" style="font-size: 16px;">keyboard</span>
                         Detect Hotkey
                     </button>
-                    <button class="btn btn-secondary" id="detectGesture" style="flex: 1;">
-                        <span class="material-icons" style="font-size: 16px;">gesture</span>
-                        Detect Gesture
-                    </button>
                 </div>
             </div>
 
@@ -1636,7 +1629,7 @@
                                 Reset
                             </button>
                         </div>
-                        <small class="form-hint">Configure keyboard shortcuts and mouse gestures for each tag button</small>
+                        <small class="form-hint">Keyboard keys (also of a remote) for each tag button</small>
 
                         <!-- Tag Hotkeys List -->
                         <div class="tag-hotkeys-list" id="tagHotkeysList">
@@ -1884,7 +1877,7 @@
     <!-- Hidden file input for restore -->
     <input type="file" id="restoreFileInput" accept=".json" style="display: none;">
 
-    <!-- Hotkey and Gesture Detectors -->
+    <!-- Hotkey Detector -->
     <div class="hotkey-detector hidden" id="hotkeyDetector">
         <div class="detector-content">
             <span class="material-icons">keyboard</span>
@@ -1893,17 +1886,6 @@
             <div style="display: flex; gap: 8px;">
                 <button class="btn btn-secondary btn-small" id="cancelDetectHotkey">Cancel</button>
                 <button class="btn btn-primary btn-small hidden" id="confirmDetectHotkey">OK</button>
-            </div>
-        </div>
-    </div>
-
-    <div class="gesture-detector hidden" id="gestureDetector">
-        <div class="detector-overlay">
-            <div class="detector-content">
-                <span class="material-icons">gesture</span>
-                <p>Perform a gesture on the screen...</p>
-                <small>Swipe, tap or click several times, long press, or scroll (mouse wheel or remote). The hotkey then listens to that input only (touch, mouse or wheel); change it in the list.</small>
-                <button class="btn btn-secondary btn-small" id="cancelDetectGesture">Cancel</button>
             </div>
         </div>
     </div>
@@ -1973,22 +1955,12 @@
         </div>
     </div>
 
-    <!-- Lock Screen Overlay -->
-    <div class="lock-screen-overlay" id="lockScreenOverlay">
-        <div class="lock-screen-content">
-            <span class="material-icons" style="font-size: 96px; margin-bottom: 20px;">lock</span>
-            <h1 style="font-size: 48px; margin: 0 0 10px 0; font-weight: 300;">LOCKED</h1>
-            <p class="lock-screen-gestures-text" style="font-size: 18px; margin: 0 0 30px 0;">
-                Mouse gestures are active and will trigger assigned hotkeys
-            </p>
-            <button class="btn btn-primary btn-large" id="unlockBtn">
-                <span class="material-icons">lock_open</span>
-                Unlock
-            </button>
-            <div id="lockScreenGestureInfo" style="margin-top: 30px; font-size: 14px;">
-                <!-- Gesture detection info will appear here -->
-            </div>
-        </div>
+    <!-- Camera phone: black screen to save battery. The stream goes on. -->
+    <div class="black-screen" id="blackScreen">
+        <button class="btn btn-secondary" id="blackScreenEnd">
+            <span class="material-icons">visibility</span>
+            Show
+        </button>
     </div>
 
 </body>

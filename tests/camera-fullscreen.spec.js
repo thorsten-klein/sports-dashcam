@@ -1066,13 +1066,14 @@ test.describe('Camera video fullscreen', () => {
 
         // Two seeks at once: the newer one wins. At the frames' own times: a slow
         // machine may take more than 1 s, and then "10 s ago" is past the frame.
+        // Counted from t0, not from now: the time since t0 differs on each machine.
         await page.evaluate((t0) => {
             const p = window.sportsDashcamApp.cameraController.timeshift;
             const first = p.seekTo(t0 - 100000);
             return Promise.all([first, p.seekTo(t0 - 10000)]);
         }, t0);
         const state = await player(page);
-        expect(state.now - state.position).toBeLessThan(11000);
+        expect(state.position).toBeGreaterThan(t0 - 50000);
 
         // Just after the last frame (pause while live): its frame is shown
         await page.evaluate((t0) => window.sportsDashcamApp.cameraController.timeshift.seekTo(t0 - 9500), t0);

@@ -417,7 +417,8 @@ class EditorUI {
             this.returnThen = then; // after going back, e.g. into the camera fullscreen
         });
         await ready;
-        await this.open(item, { tab: view });
+        // Its tab is shown already: a fullscreen closed while it loads goes back to the list, and stays there
+        await this.open(item, { tab: view, show: false });
         await full;
         // Not found: the message shows outside of fullscreen (and stays)
         if (this.main.classList.contains('hidden') && document.fullscreenElement === this.main) {
@@ -1629,7 +1630,8 @@ class VideoEditorPlayer {
     seek(t) {
         clearTimeout(this.settle);
         this.pendingSeek = null;
-        if (this.overlay && !this.overlay.hidden) this.exact = t; // the picture stays until the frame is there
+        // The picture (shown, or still drawn) stays until the frame is there
+        if (this.wantPicture || (this.overlay && !this.overlay.hidden)) this.exact = t;
         // Seeks while playing are slow on a tablet: pause until the frame is there
         if (this.playing) {
             this.resumePlay = true;

@@ -31,7 +31,6 @@ test.describe('Accessibility', () => {
 
   test('should have buttons with titles', async ({ page }) => {
     await expect(page.locator('#startRecordingBtn[title]')).toBeDefined();
-    await expect(page.locator('#lockScreenBtn[title]')).toBeDefined();
     await expect(page.locator('#fullscreenBtn[title]')).toBeDefined();
     await expect(page.locator('#settingsBtn[title]')).toBeDefined();
   });

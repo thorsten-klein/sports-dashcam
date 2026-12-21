@@ -150,11 +150,19 @@ test.describe('Player in fullscreen', () => {
     });
 
     test('no clip ID, a missing clip, a clip that fails to load: a message', async ({ page }) => {
-        const warnings = [];
-        page.on('console', m => warnings.push(m.text()));
-        await page.evaluate(() => window.sportsDashcamApp.openVideoPlayer({ filename: 'none' }));
-        // Firefox: the console message comes a bit later
-        await expect.poll(() => warnings.join()).toContain('No clip ID available for this tag');
+        // Caught in the page: Firefox may pass console messages on late, or not at all
+        const warnings = await page.evaluate(async () => {
+            const warn = console.warn;
+            const caught = [];
+            console.warn = (...args) => caught.push(String(args[0]));
+            try {
+                await window.sportsDashcamApp.openVideoPlayer({ filename: 'none' });
+            } finally {
+                console.warn = warn;
+            }
+            return caught;
+        });
+        expect(warnings).toContain('No clip ID available for this tag');
         await expect(player(page)).toBeHidden();
         await page.evaluate(() => window.sportsDashcamApp.openVideoPlayer({ clipId: 'gone', filename: 'x' }));
         await expect(page.locator('#playerContent')).toHaveText('Clip not found in cache');

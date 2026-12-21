@@ -140,7 +140,7 @@ Any MJPEG or video stream works, for example an Android phone with the
 Open them with the gear icon:
 
 - **Tags**: how many buttons, and the seconds before and after a tag.
-- **Hotkeys**: keys, buttons or gestures for actions like tagging.
+- **Hotkeys**: keys (also of a remote) that tag.
 - **Remote control**: gamepads and phone remotes, each with a name and a camera.
 - **Debug**: in the live fullscreen, show frames, stalls, CPU, GPU and RAM.
   Also on with `?debug=1` in the address.

@@ -884,12 +884,11 @@ class PhoneSenderPage {
         this.switchBtn.addEventListener('click', () => this.switchCamera());
         this.stopBtn.addEventListener('click', () => this.stop());
 
-        // Top bar: lock (blocks taps, e.g. in a pocket) and fullscreen
-        this.lockOverlay = document.getElementById('lockScreenOverlay');
+        // Top bar: black screen (saves battery) and fullscreen
+        this.blackScreen = document.getElementById('blackScreen');
         this.fullscreenBtn = document.getElementById('fullscreenBtn');
-        document.getElementById('lockScreenBtn').addEventListener('click', () => this.lock());
-        document.getElementById('blackScreenBtn').addEventListener('click', () => this.lock(true));
-        document.getElementById('unlockBtn').addEventListener('click', () => this.unlock());
+        document.getElementById('blackScreenBtn').addEventListener('click', () => this.black(true));
+        document.getElementById('blackScreenEnd').addEventListener('click', () => this.black(false));
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
         document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
 
@@ -933,19 +932,13 @@ class PhoneSenderPage {
     }
 
     /**
-     * Lock the screen (blocks taps, e.g. in a pocket). `black`: also all
-     * black to save battery, only a dim "LOCKED" and Unlock are left. The preview
-     * pauses then (nothing to draw); the stream to the PC goes on.
+     * Black screen on or off. On: all black to save battery, only a dim Show
+     * button is left. The preview pauses (nothing to draw); the stream to the PC goes on.
      */
-    lock(black = false) {
-        this.lockOverlay.classList.add('active');
-        this.lockOverlay.classList.toggle('black', black);
-        if (black) this.preview.pause();
-    }
-
-    unlock() {
-        this.lockOverlay.classList.remove('active', 'black');
-        if (this.preview.srcObject) this.preview.play().catch(() => {});
+    black(on) {
+        this.blackScreen.classList.toggle('active', on);
+        if (on) this.preview.pause();
+        else if (this.preview.srcObject) this.preview.play().catch(() => {});
     }
 
     /**

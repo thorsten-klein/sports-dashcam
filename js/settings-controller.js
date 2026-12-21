@@ -6,23 +6,19 @@
  */
 
 const DEFAULT_HOTKEYS = [
-    // Tag A - Swipe Left, 1, KeyA
-    { type: 'gesture', label: 'Swipe Left', tagLabel: 'A', gestureType: 'swipe', direction: 'left' },
+    // Tag A - 1, KeyA
     { type: 'keyboard', label: '1', tagLabel: 'A', key: '1', code: 'Digit1', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
     { type: 'keyboard', label: 'a', tagLabel: 'A', key: 'a', code: 'KeyA', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
 
-    // Tag B - Swipe Right, 2, KeyB
-    { type: 'gesture', label: 'Swipe Right', tagLabel: 'B', gestureType: 'swipe', direction: 'right' },
+    // Tag B - 2, KeyB
     { type: 'keyboard', label: '2', tagLabel: 'B', key: '2', code: 'Digit2', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
     { type: 'keyboard', label: 'b', tagLabel: 'B', key: 'b', code: 'KeyB', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
 
-    // Tag C - Swipe Up, 3, KeyC
-    { type: 'gesture', label: 'Swipe Up', tagLabel: 'C', gestureType: 'swipe', direction: 'up' },
+    // Tag C - 3, KeyC
     { type: 'keyboard', label: '3', tagLabel: 'C', key: '3', code: 'Digit3', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
     { type: 'keyboard', label: 'c', tagLabel: 'C', key: 'c', code: 'KeyC', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
 
-    // Tag D - Swipe Down, 4, KeyD
-    { type: 'gesture', label: 'Swipe Down', tagLabel: 'D', gestureType: 'swipe', direction: 'down' },
+    // Tag D - 4, KeyD
     { type: 'keyboard', label: '4', tagLabel: 'D', key: '4', code: 'Digit4', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
     { type: 'keyboard', label: 'd', tagLabel: 'D', key: 'd', code: 'KeyD', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
 
@@ -197,10 +193,11 @@ class SettingsController {
         if (!settings.hotkeys || settings.hotkeys.length === 0) {
             settings.hotkeys = DEFAULT_HOTKEYS;
         } else {
-            // Migration: add tagLabel to existing hotkeys that don't have it
-            settings.hotkeys = settings.hotkeys.map(hotkey =>
-                hotkey.tagLabel ? hotkey : { ...hotkey, tagLabel: 'A' }
-            );
+            // Migration: add tagLabel to existing hotkeys that don't have it.
+            // Gestures (of the old lock screen) are gone: only keys are left.
+            settings.hotkeys = settings.hotkeys
+                .filter(hotkey => hotkey.type === 'keyboard')
+                .map(hotkey => (hotkey.tagLabel ? hotkey : { ...hotkey, tagLabel: 'A' }));
         }
 
         // Older settings had a number of tag buttons: the first letters
