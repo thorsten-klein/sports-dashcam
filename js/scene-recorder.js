@@ -97,7 +97,7 @@ const SceneRecorder = {
             });
             video.pause();
             const duration = video.currentTime - start;
-            await new Promise(resolve => { recorder.onstop = resolve; recorder.stop(); });
+            await VideoRecorder.stop(recorder);
 
             // Add the length to the file, so players can show it and seek
             const recorded = new Blob(chunks, { type: recorder.mimeType });

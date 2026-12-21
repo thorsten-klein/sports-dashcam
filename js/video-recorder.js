@@ -390,6 +390,32 @@ class VideoRecorder extends BaseRecorder {
     }
 
     /**
+     * Stop a MediaRecorder: resolves once its last data is in. Firefox, when
+     * busy, may give an empty piece, then 'stop', and only then the last data.
+     */
+    static stop(recorder, wait = 1000) {
+        return new Promise(resolve => {
+            let empty = false; // the latest piece was empty: the last data may still come
+            let timer = null;
+            const done = () => {
+                clearTimeout(timer);
+                recorder.removeEventListener('dataavailable', onData);
+                resolve();
+            };
+            const onData = (event) => {
+                empty = !(event.data && event.data.size > 0);
+                if (timer && !empty) done();
+            };
+            recorder.addEventListener('dataavailable', onData);
+            recorder.addEventListener('stop', () => {
+                if (empty) timer = setTimeout(done, wait);
+                else done();
+            }, { once: true });
+            recorder.stop();
+        });
+    }
+
+    /**
      * The types to try, as [name, types (with sound first), the video-only type].
      * H.264 only in MP4: the only H.264 type the browser can stream.
      */

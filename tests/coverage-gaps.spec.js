@@ -567,6 +567,35 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
             'MediaRecorder error:', 'Error in MJPEG capture loop:'
         ]));
     });
+
+    test('recorder stop: waits for the last data after an empty piece (busy Firefox)', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            // A fake recorder: its pieces, in this order, then 'stop', then the late pieces
+            const fake = (before, after) => {
+                const recorder = new EventTarget();
+                const chunks = [];
+                recorder.addEventListener('dataavailable', (e) => { if (e.data.size > 0) chunks.push(e.data); });
+                const data = (size) => recorder.dispatchEvent(Object.assign(new Event('dataavailable'), { data: new Blob(['x'.repeat(size)]) }));
+                recorder.stop = () => setTimeout(() => {
+                    before.forEach(data);
+                    recorder.dispatchEvent(new Event('stop'));
+                    after.forEach(size => setTimeout(() => data(size), 20));
+                });
+                return { recorder, chunks };
+            };
+            const run = async (before, after) => {
+                const { recorder, chunks } = fake(before, after);
+                await VideoRecorder.stop(recorder, 200);
+                return chunks.map(c => c.size);
+            };
+            return {
+                normal: await run([5], [7]), // the data came before 'stop': at once, no wait
+                late: await run([0], [5]), // Firefox: an empty piece, 'stop', then the data
+                none: await run([0], []) // nothing more comes: not forever
+            };
+        });
+        expect(result).toEqual({ normal: [5], late: [5], none: [] });
+    });
 });
 
 test.describe('Last gaps: storage errors, small callbacks', () => {
