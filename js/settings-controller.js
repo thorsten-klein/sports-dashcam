@@ -51,6 +51,7 @@ class SettingsController {
     constructor(app) {
         this.app = app;
         this.dialog = document.getElementById('settingsDialog');
+        this.teams = new TeamSettings(document.getElementById('teamLibList'), document.getElementById('teamLibAdd'));
         this.preTagInput = document.getElementById('preTagDuration');
         this.timeshiftInput = document.getElementById('timeshiftMinutes');
         this.fullVideoInput = document.getElementById('fullVideoMinutes');
@@ -92,6 +93,7 @@ class SettingsController {
         document.getElementById('reloadApp').addEventListener('click', () => this.reloadApp());
         document.getElementById('appLoadedAt').textContent = `This version was loaded at ${new Date().toLocaleString()}.`;
         this.debugInput = document.getElementById('debugMode');
+        this.tabletInput = document.getElementById('tabletMode');
         this.renderEventToggles();
         this.keepScreenFastInput = document.getElementById('keepScreenFast');
         this.liveBufferInput = document.getElementById('liveBufferMs');
@@ -174,6 +176,7 @@ class SettingsController {
             analysisPhasePost: 0,
             analysisReaction: 1, // seconds: marked this much earlier while playing
             labels: [], // project labels: to pick, also before a video has them
+            tabletMode: null, // true / false: set by hand; null: found out (SettingsController.isTablet)
             // Developer
             debug: false, // live fullscreen shows measurements (LiveStats)
             debugHiddenEvents: [], // kinds of events left out of its log
@@ -234,6 +237,10 @@ class SettingsController {
         this.analysisInputs.forEach(input => { input.value = this.app.settings[input.id]; });
         const s = this.app.settings;
         this.debugInput.checked = Boolean(s.debug);
+        this.tabletInput.checked = SettingsController.tabletMode(s);
+        document.getElementById('tabletModeHint').textContent = SettingsController.isTablet()
+            ? 'On at the start when this device is a tablet. This device is a tablet.'
+            : 'On at the start when this device is a tablet. This device is no tablet.';
         this.eventInputs().forEach(input => { input.checked = !(s.debugHiddenEvents || []).includes(input.dataset.event); });
         this.keepScreenFastInput.checked = Boolean(s.keepScreenFast);
         this.liveBufferInput.value = String(s.liveBufferMs || 0);
@@ -387,6 +394,9 @@ class SettingsController {
         this.analysisInputs.forEach((input, i) => { this.app.settings[input.id] = analysisSeconds[i]; });
         this.app.settings.labels = this.labels;
         this.app.settings.debug = this.debugInput.checked;
+        // Like the device: back to automatic
+        this.app.settings.tabletMode = this.tabletInput.checked === SettingsController.isTablet() ? null : this.tabletInput.checked;
+        SettingsController.applyTabletMode(this.app.settings);
         this.app.settings.debugHiddenEvents = this.eventInputs().filter(input => !input.checked).map(input => input.dataset.event);
         this.app.settings.keepScreenFast = this.keepScreenFastInput.checked;
         this.app.settings.liveBufferMs = Number(this.liveBufferInput.value);
@@ -407,6 +417,25 @@ class SettingsController {
         this.app.videoRecorders.forEach(recorder => recorder.updateSettings(this.app.settings));
         this.app.updateTagButtonVisibility();
         this.close();
+    }
+
+    /**
+     * A tablet: a touch screen, at least 600 px on its short side (not a phone).
+     * iPads say they are a Mac, but they have touch points.
+     */
+    static isTablet() {
+        const touch = navigator.maxTouchPoints > 1 && window.matchMedia('(pointer: coarse), (any-pointer: coarse)').matches;
+        return touch && Math.min(screen.width, screen.height) >= 600;
+    }
+
+    /** Tablet mode on? Set by hand, else found out. */
+    static tabletMode(settings) {
+        return typeof settings.tabletMode === 'boolean' ? settings.tabletMode : SettingsController.isTablet();
+    }
+
+    /** The class "tablet-mode" on <html>: CSS and code can ask for it. */
+    static applyTabletMode(settings) {
+        document.documentElement.classList.toggle('tablet-mode', SettingsController.tabletMode(settings));
     }
 
     /** Like "12.3 MB". */
@@ -587,6 +616,9 @@ class SettingsController {
         document.getElementById('generalSettingsTab').classList.toggle('active', tab === 'general');
         document.getElementById('appSettingsTab').classList.toggle('active', tab === 'app');
         document.getElementById('appSettingsContent').classList.toggle('hidden', tab !== 'app');
+        document.getElementById('teamsSettingsTab').classList.toggle('active', tab === 'teams');
+        document.getElementById('teamsSettingsContent').classList.toggle('hidden', tab !== 'teams');
+        if (tab === 'teams') this.teams.render();
         document.getElementById('hotkeySettingsTab').classList.toggle('active', tab === 'hotkey');
         document.getElementById('remoteSettingsTab').classList.toggle('active', tab === 'remote');
         document.getElementById('remoteSettingsContent').classList.toggle('hidden', tab !== 'remote');
