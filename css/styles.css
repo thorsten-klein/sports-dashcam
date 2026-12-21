@@ -214,7 +214,7 @@ body {
     color: var(--on-surface);
 }
 
-/* QuickEdit and Studio: no footer (it still shows in the video player) */
+/* The footer: only on the Cameras tab (not in the video player either) */
 .app.no-footer {
     --footer-height: 0px;
 }
@@ -1352,21 +1352,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     height: 100%;
     object-fit: contain;
     user-select: none;
-}
-
-/* The footer, also in the player: the video and its buttons end above it */
-.fsc-wrapper .app-footer {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: var(--footer-height);
-    color: rgba(255, 255, 255, 0.6);
-}
-
-.fsc-wrapper .fsc-content,
-.fsc-wrapper .fsc-bar {
-    bottom: var(--footer-height);
 }
 
 .fsc-wrapper .toast {
