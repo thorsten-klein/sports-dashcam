@@ -1065,5 +1065,8 @@ I18n.add('de', {
     "No phone camera is connected. Connect it first, then try again.": "Keine Handy-Kamera ist verbunden. Erst verbinden, dann noch einmal versuchen.",
     "Asking the phones ...": "Die Handys werden gefragt ...",
     "Starting the phone camera again...": "Die Handy-Kamera startet neu ...",
-    "Download failed: {0}": "Download fehlgeschlagen: {0}"
+    "Download failed: {0}": "Download fehlgeschlagen: {0}",
+    "Delete copies": "Kopien löschen",
+    "Keep a copy on this phone": "Kopie auf diesem Handy behalten",
+    "The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → From connected camera.": "Das Handy nimmt auch auf, was es sendet. War das WLAN schlecht, kann das Tablet diese Kopie später herunterladen: Ganze Videos → Importieren ... → Von verbundener Kamera."
 });
