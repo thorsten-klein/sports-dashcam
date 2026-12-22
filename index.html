@@ -39,6 +39,20 @@
     <!-- Works without internet after one visit (sw.js). Only on HTTPS: not in the tests. -->
     <script>
         if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+        // The app did not start, e.g. old and new files mixed after an update:
+        // once per tab, fetch all files fresh from the server and load again.
+        window.addEventListener('load', () => setTimeout(async () => {
+            if (window.sportsDashcamApp || window.phoneSenderPage || window.phoneRemotePage) {
+                sessionStorage.removeItem('sportsDashcam_reloaded');
+                return;
+            }
+            if (sessionStorage.getItem('sportsDashcam_reloaded')) return; // tried already: no endless loop
+            sessionStorage.setItem('sportsDashcam_reloaded', '1');
+            const files = [location.href, ...[...document.querySelectorAll('script[src], link[rel=stylesheet]')].map(el => el.src || el.href)];
+            await Promise.all(files.map(url => fetch(url, { cache: 'reload' }).catch(() => {})));
+            if (window.caches) await Promise.all((await caches.keys()).map(key => caches.delete(key)));
+            location.reload();
+        }, 3000));
     </script>
     <script defer src="js/phone-store.js"></script>
     <script defer src="js/phone-offline.js"></script>
