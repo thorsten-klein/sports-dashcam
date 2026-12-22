@@ -255,6 +255,7 @@ class SettingsController {
     close() {
         this.dialog.classList.remove('active');
         this.selectedTags = null;
+        this.app.itemSettings.teamsChanged(); // Video Settings below: the new teams
     }
 
     /**

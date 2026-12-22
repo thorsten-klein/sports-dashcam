@@ -147,9 +147,29 @@ class ItemSettingsDialog {
         return ui.clipId === this.clipId && ui.analysis ? ui.analysis : Analysis.load(this.clipId);
     }
 
-    /** A line for each team of the video: its color and a choice of the teams in the settings. */
+    /**
+     * A line for each team of the video: its color and a choice of the teams in the settings.
+     * No team there yet: a hint and a button to make one first.
+     */
     renderTeams() {
         const library = TeamLibrary.load();
+        if (!library.length) {
+            const hint = document.createElement('p');
+            hint.className = 'item-settings-no-teams';
+            hint.textContent = 'No teams yet. First add a team in Settings → Teams.';
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-secondary btn-small';
+            button.id = 'itemSettingsAddTeam';
+            button.innerHTML = '<span class="material-icons">groups</span>Add a team';
+            button.addEventListener('click', () => {
+                const settings = this.app.settingsController;
+                settings.open();
+                settings.switchTab('teams');
+            });
+            this.teamsBox.replaceChildren(hint, button);
+            return;
+        }
         this.teamsBox.replaceChildren(...this.analysis().teams.map(team => {
             const row = document.createElement('div');
             row.className = 'item-settings-team';
@@ -169,6 +189,17 @@ class ItemSettingsDialog {
             row.append(dot, select);
             return row;
         }));
+    }
+
+    /** The teams in the settings changed (their dialog closed): show them, keep what was picked. */
+    teamsChanged() {
+        if (!this.dialog.classList.contains('active')) return;
+        const picked = new Map([...this.teamsBox.querySelectorAll('select')].map(s => [s.dataset.team, s.value]));
+        this.renderTeams();
+        this.teamsBox.querySelectorAll('select').forEach(select => {
+            const value = picked.get(select.dataset.team);
+            if (value !== undefined && [...select.options].some(o => o.value === value)) select.value = value;
+        });
     }
 
     /** Teams picked here: the video's teams become those of the settings. */

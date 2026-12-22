@@ -4817,6 +4817,16 @@ body.editor-maximized {
     gap: 6px;
 }
 
+.item-settings-no-teams {
+    margin: 0;
+    color: var(--on-surface-variant);
+    font-size: 13px;
+}
+
+.item-settings-teams > .btn {
+    align-self: flex-start;
+}
+
 .item-settings-team {
     display: flex;
     align-items: center;
