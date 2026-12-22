@@ -127,7 +127,9 @@ npx playwright show-report
 Test configuration is in `playwright.config.js`:
 
 - **Base URL**: http://localhost:8000
-- **Browsers**: Chromium, Firefox, WebKit
+- **Browsers**: Chromium, Firefox, WebKit (Safari)
+- **`@records`**: the tag of tests that record video or sound, or need the frames of a phone call.
+  WebKit leaves them out: on Linux it cannot do that.
 - **Retries**: 2 (in CI), 0 (locally)
 - **Trace**: On first retry
 - **Screenshots**: On failure

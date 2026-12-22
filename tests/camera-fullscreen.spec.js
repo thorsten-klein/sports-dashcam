@@ -1106,7 +1106,7 @@ test.describe('Camera video fullscreen', () => {
 
     const video = (page, fn) => page.locator('.timeshift-video').evaluate(fn);
 
-    test('a drag: only a little is loaded; another place goes into the same stream', async ({ page, browserName }) => {
+    test('a drag: only a little is loaded; another place goes into the same stream', { tag: '@records' }, async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
         await recordingSince(page, 500);
         await recordWebm(page, 4000);
@@ -1135,7 +1135,7 @@ test.describe('Camera video fullscreen', () => {
         await expect.poll(() => video(page, v => v.readyState)).toBeGreaterThanOrEqual(2);
     });
 
-    test('jumping between tag dots: backward jump keeps its buffer and does not load everything in between', async ({ page, browserName }) => {
+    test('jumping between tag dots: backward jump keeps its buffer and does not load everything in between', { tag: '@records' }, async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
         await page.evaluate(async (camId) => {
             const app = window.sportsDashcamApp;
@@ -1220,7 +1220,7 @@ test.describe('Camera video fullscreen', () => {
         expect(result.afterB.inBuf).toBe(true);
     });
 
-    test('WebM: streams the recording, then live', async ({ page, browserName }) => {
+    test('WebM: streams the recording, then live', { tag: '@records' }, async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
         await recordingSince(page, 500);
         await recordWebm(page, 4000);
@@ -1286,7 +1286,7 @@ test.describe('Camera video fullscreen', () => {
         expect(dropped).toEqual({ live: true, kind: null });
     });
 
-    test('WebM: loads more while it plays, frees what was played, jumps over a gap', async ({ page, browserName }) => {
+    test('WebM: loads more while it plays, frees what was played, jumps over a gap', { tag: '@records' }, async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
         await recordingSince(page, 500);
         // Two recordings with 1.5 s between them
@@ -1323,7 +1323,7 @@ test.describe('Camera video fullscreen', () => {
         await expect.poll(async () => (await player(page)).live, { timeout: 15000 }).toBe(true);
     });
 
-    test('WebM without MediaSource: plays one file, loads it again with newer pieces', async ({ page }) => {
+    test('WebM without MediaSource: plays one file, loads it again with newer pieces', { tag: '@records' }, async ({ page }) => {
         await recordingSince(page, 500);
         await recordWebm(page, 3000);
         await enter(page);

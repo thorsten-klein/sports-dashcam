@@ -352,7 +352,7 @@ test.describe('Field settings', () => {
         await expect(page.locator(`#fullvideo-${ids.video.id} .tag-notes span`).last()).toHaveText('First half');
     });
 
-    test('Video Settings: the field of a WebM video, a missing video, a video that cannot play', async ({ page }) => {
+    test('Video Settings: the field of a WebM video, a missing video, a video that cannot play', { tag: '@records' }, async ({ page }) => {
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             // A short WebM clip

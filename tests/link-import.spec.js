@@ -68,7 +68,7 @@ const remove = (page, name) => page.evaluate(async (name) => (await navigator.st
 test.describe('Import as link', () => {
     test.beforeEach(async ({ page }) => setup(page));
 
-    test('only a link is kept; the video plays from its file', async ({ page }) => {
+    test('only a link is kept; the video plays from its file', { tag: '@records' }, async ({ page }) => {
         const id = await importAsLink(page);
         expect(await stored(page, id)).toEqual({ data: null, handle: 'match.webm', linked: true });
         const length = await page.evaluate(async (id) => Utils.videoDuration((await window.sportsDashcamApp.cacheManager.getClip(id)).data), id);
@@ -86,7 +86,7 @@ test.describe('Import as link', () => {
         await expect(page.locator('#itemLinkState')).toHaveText(/^Found \(/);
     });
 
-    test('the file is gone: a clear message in the player, the Studio and Video Settings', async ({ page }) => {
+    test('the file is gone: a clear message in the player, the Studio and Video Settings', { tag: '@records' }, async ({ page }) => {
         const id = await importAsLink(page);
         await remove(page, 'match.webm');
         await page.evaluate(() => {
@@ -119,7 +119,7 @@ test.describe('Import as link', () => {
         await expect(page.locator('#toast')).toHaveText('The video was not found');
     });
 
-    test('another file of another length: asked first; Cancel keeps the old link', async ({ page }) => {
+    test('another file of another length: asked first; Cancel keeps the old link', { tag: '@records' }, async ({ page }) => {
         const id = await importAsLink(page);
         await settings(page);
         await page.evaluate(() => { window.__pick = ['other.webm']; });
@@ -136,7 +136,7 @@ test.describe('Import as link', () => {
         expect((await stored(page, id)).handle).toBe('other.webm');
     });
 
-    test('not allowed to read it: it says so', async ({ page }) => {
+    test('not allowed to read it: it says so', { tag: '@records' }, async ({ page }) => {
         const id = await importAsLink(page);
         const message = await page.evaluate(async (id) => {
             const app = window.sportsDashcamApp;
@@ -157,7 +157,7 @@ test.describe('Import as link', () => {
         await expect(page.locator('#itemLinkState')).toHaveText('Not allowed to read it');
     });
 
-    test('a video copied into the app has no file section; a project takes linked videos that are there', async ({ page }) => {
+    test('a video copied into the app has no file section; a project takes linked videos that are there', { tag: '@records' }, async ({ page }) => {
         await importAsLink(page);
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
@@ -178,7 +178,7 @@ test.describe('Import as link', () => {
         expect(project).toEqual([2, 1]);
     });
 
-    test('a browser that cannot link: it says so; Import as copy opens the file input', async ({ page }) => {
+    test('a browser that cannot link: it says so; Import as copy opens the file input', { tag: '@records' }, async ({ page }) => {
         await page.evaluate(() => { delete window.showOpenFilePicker; });
         await page.locator('#fullVideosTab').click();
         await page.locator('#importFullVideosBtn').click();
@@ -196,7 +196,7 @@ test.describe('Import as link', () => {
         await expect.poll(() => page.evaluate(() => window.__picked)).toBe(true);
     });
 
-    test('the picker fails: a message; closed without a file: nothing', async ({ page }) => {
+    test('the picker fails: a message; closed without a file: nothing', { tag: '@records' }, async ({ page }) => {
         await page.evaluate(() => { window.showOpenFilePicker = async () => { throw new Error('broken'); }; });
         await page.locator('#fullVideosTab').click();
         await page.locator('#importFullVideosBtn').click();

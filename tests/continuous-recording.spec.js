@@ -253,7 +253,7 @@ test.describe('Continuous recording', () => {
         expect(result.indexes).toContain('cameraTime');
     });
 
-    test('recording type: the GPU codec first, if it can be streamed; asked once', async ({ page }) => {
+    test('recording type: the GPU codec first, if it can be streamed; asked once', { tag: '@records' }, async ({ page }) => {
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const rec = new VideoRecorder(document.createElement('video'), 'gpu', app.settings, app.cacheManager);
@@ -325,7 +325,7 @@ test.describe('Continuous recording', () => {
         expect(result).toEqual({ keys: [true, false], first: true, size: 4, type: 'video/mp4', from: true, none: 5 });
     });
 
-    test('H.264 in MP4 first when it can be recorded and streamed; codec names and checks', async ({ page }) => {
+    test('H.264 in MP4 first when it can be recorded and streamed; codec names and checks', { tag: '@records' }, async ({ page }) => {
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const supported = MediaRecorder.isTypeSupported;
@@ -368,7 +368,7 @@ test.describe('Continuous recording', () => {
         expect(result.mjpeg).toBe('JPEG');
     });
 
-    test('the camera card and Camera Settings show how the camera records', async ({ page }) => {
+    test('the camera card and Camera Settings show how the camera records', { tag: '@records' }, async ({ page }) => {
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             // A camera without a stream: only its codec label and picture element

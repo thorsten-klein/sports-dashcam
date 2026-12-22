@@ -55,7 +55,7 @@ test.describe('Tag scenes from full videos', () => {
         await page.waitForFunction(() => window.sportsDashcamApp.playerControls);
     }
 
-    test('tags a WebM scene at the playback position', async ({ page }) => {
+    test('tags a WebM scene at the playback position', { tag: '@records' }, async ({ page }) => {
         await addWebmFullVideo(page);
         await openFullVideo(page);
         const buttons = page.locator('#playerTagButtons .timeshift-tag');
@@ -202,7 +202,7 @@ test.describe('Tag scenes from full videos', () => {
         expect(r.filename).toMatch(/-at-3s$/);
     });
 
-    test('a video without an MP4 index is recorded again, and the buttons follow the tag letters', async ({ page }) => {
+    test('a video without an MP4 index is recorded again, and the buttons follow the tag letters', { tag: '@records' }, async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             app.settings.enabledTags = ['A', 'B', 'C', 'D', 'E', 'F'];

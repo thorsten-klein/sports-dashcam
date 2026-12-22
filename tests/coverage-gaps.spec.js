@@ -395,7 +395,7 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
         await app.editorUI.open(tag);
     }, frames);
 
-    test('editor export: without the length step the file is still saved; a failed export shows a message', async ({ page }) => {
+    test('editor export: without the length step the file is still saved; a failed export shows a message', { tag: '@records' }, async ({ page }) => {
         await openInEditor(page, 3);
         await page.evaluate(() => { WebmJoin.join = async () => { throw new Error('cannot join'); }; });
         const exportWebm = async () => {
@@ -436,7 +436,7 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
         await expect(page.locator('#fieldInfo')).toContainText('Not saved');
     });
 
-    test('scene recorder: blocked sound records the picture only', async ({ page }) => {
+    test('scene recorder: blocked sound records the picture only', { tag: '@records' }, async ({ page }) => {
         const result = await page.evaluate(async () => {
             const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
             SceneRecorder.audioContext = async () => null;
@@ -464,7 +464,7 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
         await expect(page.locator('#tagsList .tag-item').first()).toContainText('9.0s (90 frames)');
     });
 
-    test('utils: a WebM without length, a stray element in a list, a new date on top', async ({ page }) => {
+    test('utils: a WebM without length, a stray element in a list, a new date on top', { tag: '@records' }, async ({ page }) => {
         const result = await page.evaluate(async () => {
             // A WebM straight from the recorder has no length in its header
             const c = document.createElement('canvas');
@@ -500,7 +500,7 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
         expect(result.second).toBe(true);
     });
 
-    test('recorders: errors and fallbacks', async ({ page }) => {
+    test('recorders: errors and fallbacks', { tag: '@records' }, async ({ page }) => {
         const result = await page.evaluate(async () => {
             const cm = window.sportsDashcamApp.cacheManager;
             const settings = { preTagDuration: 1, postTagDuration: 1 };
@@ -658,7 +658,7 @@ test.describe('Last gaps: storage errors, small callbacks', () => {
         expect(await page.locator('#editorVideo').evaluate(v => v.playbackRate)).toBe(0.5);
     });
 
-    test('scene recorder without manual frames (like Firefox) still records', async ({ page }) => {
+    test('scene recorder without manual frames (like Firefox) still records', { tag: '@records' }, async ({ page }) => {
         const size = await page.evaluate(async () => {
             const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
             const proto = window.CanvasCaptureMediaStreamTrack && CanvasCaptureMediaStreamTrack.prototype;

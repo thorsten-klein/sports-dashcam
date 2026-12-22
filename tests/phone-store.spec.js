@@ -38,7 +38,7 @@ test.describe('Phone: a copy on the phone', () => {
         await page.evaluate(() => indexedDB.deleteDatabase(PhoneStore.DB_NAME));
     });
 
-    test('off by default; on: it records what is sent; the PC can list and download it', async ({ page }) => {
+    test('off by default; on: it records what is sent; the PC can list and download it', { tag: '@records' }, async ({ page }) => {
         await page.locator('#settingsBtn').click();
         // Opens on General; Streaming has the camera
         await expect(page.locator('#phoneGeneralTab')).toBeVisible();
@@ -336,7 +336,7 @@ test.describe('Tablet: the phone camera', () => {
         await expect(page.locator('.context-menu-item', { hasText: 'From connected camera' })).toHaveCount(0);
     });
 
-    test('a copy on the phone: listed, downloaded, then a full video here', async ({ page }) => {
+    test('a copy on the phone: listed, downloaded, then a full video here', { tag: '@records' }, async ({ page }) => {
         await linkedPhone(page);
         await page.evaluate(() => { PhoneReceiver.PIECE_BYTES = 256; }); // many pieces
         await openFromCamera(page);

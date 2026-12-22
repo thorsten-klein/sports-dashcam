@@ -39,7 +39,7 @@ const saved = (page) => page.evaluate((ids) => {
     });
 }, ids);
 
-test('a goal while live: asks who, live goes on; the Studio has it when the video is saved', async ({ page }) => {
+test('a goal while live: asks who, live goes on; the Studio has it when the video is saved', { tag: '@records' }, async ({ page }) => {
     await record(page);
     await page.waitForTimeout(1500);
     await page.locator(event).click();

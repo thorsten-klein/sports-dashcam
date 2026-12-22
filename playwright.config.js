@@ -31,6 +31,8 @@ module.exports = defineConfig({
     },
     {
       name: 'webkit', // Safari
+      // WebKit for Linux has no MediaRecorder and gives no phone frames. (Safari has both.)
+      grepInvert: /@records/,
       use: {
         ...devices['Desktop Safari'],
         // Both make the tests about twice as fast:

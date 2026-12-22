@@ -77,7 +77,7 @@ test.describe('Download from the settings', () => {
         expect(labels).toEqual(['webm', 'webm', 'mp4']);
     });
 
-    test('an MJPEG tag is made into a WebM video, with progress', async ({ page }) => {
+    test('an MJPEG tag is made into a WebM video, with progress', { tag: '@records' }, async ({ page }) => {
         await openTag(page, { clipId: 'mj', frames: 4, isMjpeg: true, filename: 'Corner' });
         const [download] = await Promise.all([
             page.waitForEvent('download'),
@@ -93,7 +93,7 @@ test.describe('Download from the settings', () => {
         await expect(toast(page)).toContainText('No frames available for download');
     });
 
-    test('the download of an MJPEG video can be cancelled', async ({ page }) => {
+    test('the download of an MJPEG video can be cancelled', { tag: '@records' }, async ({ page }) => {
         await openTag(page, { clipId: 'long', frames: 40, isMjpeg: true });
         let downloads = 0;
         page.on('download', () => { downloads++; });

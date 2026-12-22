@@ -53,7 +53,7 @@ test.describe('Device and demo cameras', () => {
         await open(page);
     });
 
-    test('Demo: a clock and players; it records; disconnect, reconnect and remove stop its picture', async ({ page }) => {
+    test('Demo: a clock and players; it records; disconnect, reconnect and remove stop its picture', { tag: '@records' }, async ({ page }) => {
         await page.evaluate(() => window.sportsDashcamApp.openAddCameraDialog());
         await page.locator('#sourceDemoBtn').click();
         await expect(page.locator('#demoSourceGroup')).toBeVisible();

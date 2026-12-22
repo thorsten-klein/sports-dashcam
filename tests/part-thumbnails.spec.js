@@ -89,7 +89,7 @@ const noPicture = (page, count) => page.evaluate((count) => {
 test.describe('Thumbnails of the parts of a long recording', () => {
     test.beforeEach(async ({ page }) => { await open(page); });
 
-    test('each part shows the picture', async ({ page, browserName }) => {
+    test('each part shows the picture', { tag: '@records' }, async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox makes a key frame only about every 10 s');
         await startRecording(page);
         await expect.poll(async () => (await savedParts(page)).length, { timeout: 20000 }).toBeGreaterThanOrEqual(2);
@@ -97,14 +97,14 @@ test.describe('Thumbnails of the parts of a long recording', () => {
         for (const url of await savedParts(page)) expect(await brightness(page, url)).toBeGreaterThan(40);
     });
 
-    test('no picture ready at first: tries again, not black', async ({ page }) => {
+    test('no picture ready at first: tries again, not black', { tag: '@records' }, async ({ page }) => {
         await makeVideo(page, '#2e7d32');
         await noPicture(page, 2);
         expect(await brightness(page, await thumbnail(page))).toBeGreaterThan(40);
         expect(await page.evaluate(() => window.__missed)).toBe(2);
     });
 
-    test('never a picture, or no video at all: no thumbnail, not a black one', async ({ page }) => {
+    test('never a picture, or no video at all: no thumbnail, not a black one', { tag: '@records' }, async ({ page }) => {
         await makeVideo(page, '#2e7d32');
         await noPicture(page, Infinity);
         expect(await thumbnail(page)).toBeNull();
@@ -112,7 +112,7 @@ test.describe('Thumbnails of the parts of a long recording', () => {
         expect(await thumbnail(page)).toBeNull();
     });
 
-    test('a video that does not load or does not seek: no endless wait', async ({ page }) => {
+    test('a video that does not load or does not seek: no endless wait', { tag: '@records' }, async ({ page }) => {
         await makeVideo(page, '#000000');
         // No seek: the dark picture from the start
         await page.evaluate(() => {
@@ -130,12 +130,12 @@ test.describe('Thumbnails of the parts of a long recording', () => {
         })).toBeNull();
     });
 
-    test('a video that is really dark keeps its dark picture', async ({ page }) => {
+    test('a video that is really dark keeps its dark picture', { tag: '@records' }, async ({ page }) => {
         await makeVideo(page, '#000000');
         expect(await brightness(page, await thumbnail(page))).toBeLessThan(10);
     });
 
-    test('app in the background: parts are saved at once, the thumbnails come when it is back', async ({ page, browserName }) => {
+    test('app in the background: parts are saved at once, the thumbnails come when it is back', { tag: '@records' }, async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox makes a key frame only about every 10 s');
         const hide = (hidden) => page.evaluate((hidden) => {
             Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });

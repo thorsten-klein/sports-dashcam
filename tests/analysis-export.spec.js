@@ -44,7 +44,7 @@ test.describe('Studio export', () => {
         });
     });
 
-    test('no options: the defaults; nothing to export: an error', async ({ page }) => {
+    test('no options: the defaults; nothing to export: an error', { tag: '@records' }, async ({ page }) => {
         const r = await page.evaluate(async () => {
             const clip = await window.__webm();
             const job = { name: 'all', title: 'T', ranges: window.__ranges([0.1, 0.4]) };
@@ -78,7 +78,7 @@ test.describe('Studio export', () => {
         expect(r).toEqual(['mp4', 8, null, 4]);
     });
 
-    test('a normal MP4: recorded (no sound device: muted); one scene: cut or recorded', async ({ page }) => {
+    test('a normal MP4: recorded (no sound device: muted); one scene: cut or recorded', { tag: '@records' }, async ({ page }) => {
         test.setTimeout(60000);
         const r = await page.evaluate(async () => {
             const data = await (await fetch('/tests/fixtures/camera.mp4')).blob();
@@ -99,7 +99,7 @@ test.describe('Studio export', () => {
         expect(r).toEqual(['webm', 'webm', true, 1]);
     });
 
-    test('recording: cancelled before and while playing; the WebM fix fails: the raw recording', async ({ page }) => {
+    test('recording: cancelled before and while playing; the WebM fix fails: the raw recording', { tag: '@records' }, async ({ page }) => {
         test.setTimeout(60000);
         const r = await page.evaluate(async () => {
             const clip = await window.__mjpeg();

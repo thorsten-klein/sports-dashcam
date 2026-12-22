@@ -85,7 +85,7 @@ test.describe('Player: the bar', () => {
     });
 
     for (const kind of ['mjpeg', 'webm']) {
-        test(`${kind}: repeat plays again at the end`, async ({ page }) => {
+        test(`${kind}: repeat plays again at the end`, { tag: kind === 'webm' ? '@records' : [] }, async ({ page }) => {
             await page.evaluate(() => FullscreenControls.store(FullscreenControls.REPEAT_KEY, true));
             await open(page, kind);
             await page.evaluate(() => {

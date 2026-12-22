@@ -104,7 +104,7 @@ test.describe('Editor', () => {
         await ready(page);
     });
 
-    test('Editor tab is empty at first, "Open in ..." opens a video', async ({ page }) => {
+    test('Editor tab is empty at first, "Open in ..." opens a video', { tag: '@records' }, async ({ page }) => {
         await page.locator('#editorTab').click();
         await expect(page.locator('#editorEmpty')).toBeVisible();
         await expect(page.locator('#editorMain')).toBeHidden();
@@ -628,7 +628,7 @@ test.describe('Editor', () => {
         await page.locator('#exportDownloads [data-format="webm"]').click();
     };
 
-    test('export makes a video with the drawing time added', async ({ page }) => {
+    test('export makes a video with the drawing time added', { tag: '@records' }, async ({ page }) => {
         await addMjpegTag(page, { frames: 10, duration: 1 });
         await openInEditor(page, 'clip_ed_m');
         await page.evaluate(() => {
@@ -651,7 +651,7 @@ test.describe('Editor', () => {
         expect(seconds).toBeLessThan(2.8);
     });
 
-    test('export of a WebM video with sound, and cancel', async ({ page }) => {
+    test('export of a WebM video with sound, and cancel', { tag: '@records' }, async ({ page }) => {
         await addWebmTag(page);
         await openInEditor(page, 'clip_ed_w');
         await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.duration > 1);

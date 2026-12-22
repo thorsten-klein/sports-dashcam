@@ -678,7 +678,7 @@ test.describe('Player detection and polygons', () => {
         })).toEqual([null, null]);
     });
 
-    test('a normal video is followed too', async ({ page }) => {
+    test('a normal video is followed too', { tag: '@records' }, async ({ page }) => {
         await openVideo(page, { webm: true });
         await detect(page);
         await playerTool(page, 'polygon');

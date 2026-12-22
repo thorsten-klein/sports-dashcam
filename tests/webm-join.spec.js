@@ -53,7 +53,7 @@ test.describe('WebM join', () => {
         }, expression);
     }
 
-    test('tag clips, full videos and downloads play all segments', async ({ page }) => {
+    test('tag clips, full videos and downloads play all segments', { tag: '@records' }, async ({ page }) => {
         await record(page, 7);
 
         const clip = await page.evaluate(async () => {
@@ -164,7 +164,7 @@ test.describe('WebM join', () => {
         expect(result.tail).toEqual({ durations: [83], scale: null, clusterTimes: [0] });
     });
 
-    test('the joined file has an index: each entry is the place of a key frame; a jump while it plays lands there', async ({ page }) => {
+    test('the joined file has an index: each entry is the place of a key frame; a jump while it plays lands there', { tag: '@records' }, async ({ page }) => {
         const result = await page.evaluate(async () => {
             const W = WebmJoin;
             // Raw WebM of the browser: Firefox makes only the first frame a key frame

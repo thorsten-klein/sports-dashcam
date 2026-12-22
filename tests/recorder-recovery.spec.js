@@ -28,7 +28,7 @@ test.describe('Recorder keeps recording', () => {
 
     const wait = (page, ms) => page.evaluate((t) => new Promise(r => setTimeout(r, t)), ms);
 
-    test('a paused video plays again while recording', async ({ page }) => {
+    test('a paused video plays again while recording', { tag: '@records' }, async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             window.__rec = new VideoRecorder(window.__video, 'keep', app.settings, app.cacheManager);
@@ -57,7 +57,7 @@ test.describe('Recorder keeps recording', () => {
         expect(await page.evaluate(() => window.__plays)).toBe(0);
     });
 
-    test('a recorder that stops by itself (after an error) is made new', async ({ page }) => {
+    test('a recorder that stops by itself (after an error) is made new', { tag: '@records' }, async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             // With its own stream, like a phone camera
@@ -88,7 +88,7 @@ test.describe('Recorder keeps recording', () => {
         expect(await page.evaluate(() => window.__logs)).toContain('MediaRecorder stopped working; starting a new one');
     });
 
-    test('the capture of the video is kept for a new recorder while it is live', async ({ page }) => {
+    test('the capture of the video is kept for a new recorder while it is live', { tag: '@records' }, async ({ page }) => {
         const result = await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             const rec = new VideoRecorder(window.__video, 'cap', app.settings, app.cacheManager);
@@ -101,7 +101,7 @@ test.describe('Recorder keeps recording', () => {
         expect(result).toEqual({ same: true, fresh: true });
     });
 
-    test('a recorder that cannot start is made new; not after stop', async ({ page }) => {
+    test('a recorder that cannot start is made new; not after stop', { tag: '@records' }, async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const start = MediaRecorder.prototype.start;

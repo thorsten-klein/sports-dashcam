@@ -449,7 +449,7 @@ test.describe('Studio', () => {
         expect(start).toBe(0);
     });
 
-    test('play and click a phase tag: starts a new phase at the current cursor (playing and paused)', async ({ page }) => {
+    test('play and click a phase tag: starts a new phase at the current cursor (playing and paused)', { tag: '@records' }, async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         // Undo & Redo start disabled when nothing to do
@@ -653,8 +653,9 @@ test.describe('Studio', () => {
     test('the bars: a right click or long press on an item: Info, Adjust or Delete', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
-        await page.evaluate(() => {
+        await page.evaluate(async () => {
             const ui = window.sportsDashcamApp.editorUI;
+            await ui.voices.load('fv_m'); // else a slow load removes the voice added here
             const a = ui.analysis.analysis;
             a.addEvent('offense', 'team-a', 2);
             a.endPhase('phases', 6);
@@ -847,7 +848,7 @@ test.describe('Studio', () => {
         expect(await off(ids[1])).toEqual([]);
     });
 
-    test('Move (to <time>): grey while the marker is at the selected event', async ({ page }) => {
+    test('Move (to <time>): grey while the marker is at the selected event', { tag: '@records' }, async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         const add = (time) => page.evaluate((time) => {
@@ -3160,7 +3161,7 @@ test.describe('Studio', () => {
         await expect(scene).toBeDisabled();
     });
 
-    test('a collection with overlapping items: it plays on, nothing twice; the export has each part once', async ({ page }) => {
+    test('a collection with overlapping items: it plays on, nothing twice; the export has each part once', { tag: '@records' }, async ({ page }) => {
         await addWebmVideo(page, { ms: 9000 });
         await openStudio(page, 'fv_w');
         await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.duration > 8);
@@ -3334,7 +3335,7 @@ test.describe('Studio', () => {
         await expect.poll(() => rows.evaluate(r => r.style.maxHeight)).toBe('');
     });
 
-    test('a click on an item: the marker of the progress bar moves at once, not after the picture', async ({ page }) => {
+    test('a click on an item: the marker of the progress bar moves at once, not after the picture', { tag: '@records' }, async ({ page }) => {
         await addWebmVideo(page);
         await openStudio(page, 'fv_w');
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => a.addEvent('goal', 'team-a', 1.5)));
@@ -4281,7 +4282,7 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisPlaylistBadge')).toBeHidden();
     });
 
-    test('export: fast cut, recorded with text, a package, one per scene; cancel; errors', async ({ page }) => {
+    test('export: fast cut, recorded with text, a package, one per scene; cancel; errors', { tag: '@records' }, async ({ page }) => {
         test.setTimeout(120000);
         await addWebmVideo(page, { ms: 3000 });
         await openStudio(page, 'fv_w');
@@ -4518,7 +4519,7 @@ test.describe('Studio', () => {
         await toast(page, 'Loaded novideo.json');
     });
 
-    test('the parts of a match: join them, with their analyses', async ({ page }) => {
+    test('the parts of a match: join them, with their analyses', { tag: '@records' }, async ({ page }) => {
         const start = Date.now() - 3600000;
         // Two MJPEG parts that follow each other, one far away, one of another camera
         await addMjpegVideo(page, { id: 'p1', frames: 4, duration: 4, start });
