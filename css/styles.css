@@ -1510,6 +1510,85 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 28px;
 }
 
+/* From the Studio: "Tag", a big red circle at the bottom right, above the bar */
+.fsc-studio-tag {
+    position: absolute;
+    right: max(20px, env(safe-area-inset-right));
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 96px);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    border: 3px solid rgba(255, 255, 255, 0.85);
+    border-radius: 50%;
+    background: #d32f2f;
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+    cursor: pointer;
+    transition: bottom 0.2s;
+}
+
+.fsc-studio-tag .material-icons {
+    font-size: 36px;
+}
+
+.fsc-studio-tag:active {
+    background: #b71c1c;
+}
+
+.fsc-studio-tag.hidden {
+    display: none;
+}
+
+/* The bar is hidden: the button goes down to the corner */
+.fsc-wrapper.fsc-hidden .fsc-studio-tag {
+    bottom: max(20px, env(safe-area-inset-bottom));
+}
+
+/* The Tag tab of the Studio over the video, at the right */
+.fsc-wrapper > .analysis-panel.player-tag-sheet {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    width: min(420px, 92vw);
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0 max(12px, env(safe-area-inset-right)) 12px 12px;
+    overflow-y: auto;
+    border-top: none;
+    border-left: 1px solid var(--outline);
+    background: var(--surface);
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.5);
+}
+
+.player-tag-sheet-head {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0 6px;
+    background: var(--surface);
+    font-weight: 600;
+}
+
+/* No layout editing over the video */
+.player-tag-sheet .layout-edit-bar {
+    display: none;
+}
+
+.player-tag-sheet .analysis-marking {
+    position: static;
+    margin: 0;
+    box-shadow: none;
+}
+
 /* Top left: open in QuickDraw or Studio */
 .fsc-editor {
     position: absolute;

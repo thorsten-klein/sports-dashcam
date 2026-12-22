@@ -450,7 +450,7 @@ class EditorUI {
 
     /**
      * The fullscreen player of full videos, at this time. Closed: back here,
-     * where the player was.
+     * where the player was. From the Studio it has a "Tag" button.
      */
     openPlayer() {
         if (!this.item || !this.player) return;
@@ -459,6 +459,8 @@ class EditorUI {
         this.app.openVideoPlayer(this.item, {
             at: time,
             playing,
+            onTag: this.analysis.studio ? () => this.analysis.tagOverPlayer() : null,
+            stayAtEnd: this.analysis.studio, // the Studio: it stays open at the end
             onClose: (at) => {
                 if (this.player && Number.isFinite(at)) this.seek(at);
             }

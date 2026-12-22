@@ -2323,6 +2323,7 @@ class AnalysisUI {
         this.selected = { eventId: event.id };
         this.refresh();
         if (type.ask) await this.pickInvolved();
+        this.playerSheet?.done();
     }
 
     endPhase(groupId, time = this.time) {
@@ -2330,6 +2331,43 @@ class AnalysisUI {
         const event = this.change(a => a.endPhase(groupId, time));
         this.selected = { eventId: event.id };
         this.refresh();
+        this.playerSheet?.done();
+    }
+
+    /**
+     * The fullscreen player, opened from the Studio: "Tag" shows the Tag tab
+     * over the video. The video waits. After a tag it plays on. Closed
+     * without a tag: it plays on only if it played before.
+     */
+    tagOverPlayer() {
+        const controls = this.app.playerControls;
+        if (!controls || this.playerSheet) return;
+        const { player } = controls;
+        const playing = player.playing;
+        player.pause();
+        this.editor.seek(player.time); // the tag goes where the video is
+        const tab = PanelFloat.tabElement('tag');
+        const home = { parent: tab.parentNode, next: tab.nextSibling, hidden: tab.classList.contains('hidden') };
+        const sheet = document.createElement('div');
+        sheet.className = 'analysis-panel player-tag-sheet';
+        sheet.innerHTML = `<div class="player-tag-sheet-head"><span>Tag</span>
+            <button type="button" class="icon-button" title="Close: the video goes on as before"><span class="material-icons">close</span></button></div>`;
+        tab.classList.remove('hidden');
+        sheet.append(tab);
+        this.app.playerLayer.append(sheet);
+        const state = {};
+        const end = (play) => {
+            if (this.playerSheet !== state) return;
+            this.playerSheet = null;
+            home.parent.insertBefore(tab, home.next);
+            tab.classList.toggle('hidden', home.hidden);
+            sheet.remove();
+            if (play && this.app.playerControls === controls) controls.player.play();
+        };
+        state.done = () => end(true);
+        this.playerSheet = state;
+        sheet.querySelector('button').addEventListener('click', () => end(playing));
+        this.app.playerEnd.signal.addEventListener('abort', () => end(false));
     }
 
     /** A substitution for a team (default: the picked one), at the time the key was pressed. */
@@ -2339,6 +2377,7 @@ class AnalysisUI {
         this.changeCourt(result.teamId, time, a => a.substitute(result.teamId, time, result.out, result.into));
         this.selected = { teamId: result.teamId, time };
         this.refresh();
+        this.playerSheet?.done();
     }
 
     /**

@@ -7,7 +7,8 @@
  *
  * The bar is over the video. Pinned: it stays. Else it hides after a while;
  * a tap shows it again.
- * Repeat: at the end the video plays again from the start. Else it closes.
+ * Repeat: at the end the video plays again from the start. Else it closes
+ * (`stayAtEnd`: it stays open there, e.g. from the Studio).
  * Both are kept for the next time.
  *
  * On the picture: tap: play / pause. With the bar hidden, a tap only shows it. More taps in the left or right quarter
@@ -26,9 +27,10 @@ class FullscreenControls {
     static SPEEDS = [0.1, 0.25, 0.5, 1, 1.5, 2];
 
     /** `createPlayer(onUpdate)` gives a player of the Editor (video or MJPEG). */
-    constructor(wrapper, createPlayer, onLeave) {
+    constructor(wrapper, createPlayer, onLeave, { stayAtEnd = false } = {}) {
         this.wrapper = wrapper;
         this.onLeave = onLeave;
+        this.stayAtEnd = stayAtEnd;
         this.bar = document.createElement('div');
         this.bar.className = 'fsc-bar';
         this.bar.innerHTML = `
@@ -143,7 +145,8 @@ class FullscreenControls {
     setRepeat(on) {
         this.repeat = on;
         this.repeatBtn.classList.toggle('active', on);
-        this.repeatBtn.title = on ? 'Repeat is on: tap to close at the end' : 'Repeat: play again at the end';
+        const off = this.stayAtEnd ? 'Repeat is on: tap to stop at the end' : 'Repeat is on: tap to close at the end';
+        this.repeatBtn.title = on ? off : 'Repeat: play again at the end';
         FullscreenControls.store(FullscreenControls.REPEAT_KEY, on);
     }
 
@@ -187,7 +190,7 @@ class FullscreenControls {
         if (this.repeat) {
             player.seek(0);
             player.play();
-        } else {
+        } else if (!this.stayAtEnd) {
             this.onLeave();
         }
     }
@@ -224,7 +227,7 @@ class FullscreenControls {
 
     /** On a button, a menu or a dialog: not a gesture. */
     onControl(e) {
-        return Boolean(e.target.closest('.fsc-bar, button, .context-menu, .dialog-overlay, .toast'));
+        return Boolean(e.target.closest('.fsc-bar, button, .context-menu, .dialog-overlay, .toast, .player-tag-sheet'));
     }
 
     /** A press that is no tap or swipe on the picture. */

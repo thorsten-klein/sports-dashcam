@@ -817,7 +817,7 @@ class SportsDashcamApp {
      * `at`: start there (s); `playing`: false, it stands still;
      * `onClose(time)`: called with the time when the player closes.
      */
-    async openVideoPlayer(tag, { at = null, playing = true, onClose = null } = {}) {
+    async openVideoPlayer(tag, { at = null, playing = true, onClose = null, onTag = null, stayAtEnd = false } = {}) {
         if (!tag.clipId) {
             console.warn('No clip ID available for this tag');
             return;
@@ -830,6 +830,10 @@ class SportsDashcamApp {
         this.playerOnClose = onClose;
         this.playerContent.innerHTML = '<div class="player-loading"><div class="spinner"></div><span class="player-loading-text"></span></div>';
         document.getElementById('playerTagButtons').classList.add('hidden');
+        // "Tag" (from the Studio): shown once the video is there
+        const studioTag = document.getElementById('playerStudioTag');
+        studioTag.classList.add('hidden');
+        studioTag.onclick = onTag;
         layer.classList.remove('hidden');
         layer.classList.add('opening');
         setTimeout(() => layer.classList.remove('opening'), SportsDashcamApp.OPENING_MS);
@@ -859,7 +863,8 @@ class SportsDashcamApp {
             }
 
             this.showPlayerTagButtons(tag, clip);
-            this.renderPlayer(clip);
+            this.renderPlayer(clip, stayAtEnd);
+            studioTag.classList.toggle('hidden', !onTag);
             const { player } = this.playerControls;
             if (at !== null) player.seek(at);
             if (!playing) player.pause();
@@ -889,15 +894,15 @@ class SportsDashcamApp {
         this.playerContent.replaceChildren(message);
     }
 
-    /** The picture (a video, or an image for MJPEG) and its controls. It plays at once. */
-    renderPlayer(clip) {
+    /** The picture (a video, or an image for MJPEG) and its controls. It plays at once. `stayAtEnd`: open at the end. */
+    renderPlayer(clip, stayAtEnd = false) {
         const { signal } = this.playerEnd;
         this.playerContent.innerHTML = Array.isArray(clip.data)
             ? '<img id="playerImage" alt="" draggable="false">'
             : '<video id="videoPlayer" playsinline></video>';
         const media = this.playerContent.firstChild;
         const controls = new FullscreenControls(this.playerLayer, (onUpdate) => EditorUI.createPlayer(clip, media, media, onUpdate, this.cacheManager),
-            () => this.closeVideoPlayer());
+            () => this.closeVideoPlayer(), { stayAtEnd });
         // Not an endless wait: say it (the reason is in the console)
         if (media.tagName === 'VIDEO') media.addEventListener('error', () => {
             this.showPlayerMessage(`The video could not play: ${media.error?.message || 'error ' + media.error?.code}. Close it and open it again.`);
