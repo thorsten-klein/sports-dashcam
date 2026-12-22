@@ -165,7 +165,6 @@ class SportsDashcamApp {
 
         // Settings Dialog
         document.getElementById('settingsBtn').addEventListener('click', () => this.openSettingsDialog());
-        this.initInfoDialog();
         document.getElementById('cancelSettings').addEventListener('click', () => this.closeSettingsDialog());
         document.getElementById('saveSettings').addEventListener('click', () => this.saveSettings());
 
@@ -358,8 +357,11 @@ class SportsDashcamApp {
 
     openSettingsDialog() { this.settingsController.open(); }
 
-    /** The About dialog: support and imprint. ×, OK, Escape or a click beside it: close. */
-    initInfoDialog() {
+    /**
+     * The About dialog: support and imprint. ×, OK, Escape or a click beside it: close.
+     * On every page: the phone pages have the info button too.
+     */
+    static initInfoDialog() {
         const dialog = document.getElementById('infoDialog');
         const close = () => dialog.classList.remove('active');
         document.getElementById('infoBtn').addEventListener('click', () => dialog.classList.add('active'));
@@ -1352,6 +1354,7 @@ class SportsDashcamApp {
 // "?remote=<peerId>": a phone remote (Settings → Remote control).
 const startApp = async () => {
     I18n.init(); // the language: also for the phone pages
+    SportsDashcamApp.initInfoDialog();
     const params = new URLSearchParams(location.search);
     const sendTo = params.get('send');
     if (sendTo) {

@@ -117,6 +117,10 @@ body {
 .header-content {
     padding: 6px 16px; /* low, to leave room for the content */
     padding-right: 32px; /* curved screen edges: Settings not at the very end */
+    /* Not under the camera cutout (notch) of a phone: its safe space */
+    padding-top: max(6px, env(safe-area-inset-top));
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(32px, env(safe-area-inset-right));
     display: flex;
     justify-content: space-between;
     align-items: center;
