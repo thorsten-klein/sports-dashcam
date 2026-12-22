@@ -1513,6 +1513,8 @@
                 <div class="form-group" id="phoneSourceGroup">
                     <small class="form-hint">Scan the code with your phone (click on the QR code to show it bigger). Tap Start on the phone to start streaming its video and audio directly from the phone to this device.</small>
                     <div class="phone-qr" id="phoneQr"></div>
+                    <video class="phone-preview hidden" id="phonePreview" muted autoplay playsinline></video>
+                    <div class="phone-status" id="phoneStatus"></div>
                     <div class="phone-scan-row hidden" id="phoneScanRow">
                         <span>Offline? Pair the phone manually by scanning the QR-code from your phone.</span>
                         <button type="button" class="btn btn-secondary btn-small phone-scan-btn">
@@ -1520,8 +1522,6 @@
                             Scan
                         </button>
                     </div>
-                    <video class="phone-preview hidden" id="phonePreview" muted autoplay playsinline></video>
-                    <div class="phone-status" id="phoneStatus"></div>
                     <a class="phone-link" id="phoneLink" target="_blank" rel="noopener"></a>
                     <small class="form-hint form-warning hidden" id="phoneHint"></small>
                 </div>
