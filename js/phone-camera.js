@@ -1225,7 +1225,11 @@ class PhoneSenderPage {
         document.getElementById('phoneStoreClear').addEventListener('click', async () => {
             await this.store.clear();
             this.showStore();
+            if (document.getElementById('phoneVideosDialog').classList.contains('active')) this.showVideos();
         });
+        document.getElementById('phoneShowVideos').addEventListener('click', () => this.showVideos());
+        document.getElementById('closePhoneVideos').addEventListener('click', () => this.hideVideos());
+        document.getElementById('phonePlayerClose').addEventListener('click', () => PhoneSenderPage.closePlayer());
         this.startBtn.addEventListener('click', () => this.start());
         // The phone turned (or the size changed): show the new size
         this.preview.addEventListener('resize', () => this.updateCameraInfo());
@@ -1509,6 +1513,124 @@ class PhoneSenderPage {
     closeSettings() {
         this.settingsDialog.classList.remove('active');
         document.getElementById('phoneSettingsPreview').srcObject = null;
+        this.hideVideos();
+    }
+
+    /** A dialog with the copies on this phone, newest first: thumbnail, name, length, size, buttons. */
+    async showVideos() {
+        const list = document.getElementById('phoneVideoList');
+        this.hideVideos();
+        document.getElementById('phoneVideosDialog').classList.add('active');
+        const videos = await this.store.list().catch(() => []);
+        if (!videos.length) {
+            list.textContent = 'No copies on this phone';
+            return;
+        }
+        const rows = await Promise.all(videos.map(video => this.videoRow(video)));
+        list.replaceChildren(...rows.filter(Boolean));
+    }
+
+    /** Close the list and free its files. */
+    hideVideos() {
+        document.getElementById('phoneVideosDialog').classList.remove('active');
+        document.getElementById('phoneVideoList').replaceChildren();
+        document.getElementById('phoneVideosStatus').textContent = '';
+        for (const url of this.videoUrls || []) URL.revokeObjectURL(url);
+        this.videoUrls = [];
+    }
+
+    /** One copy of the list. Null if it is gone. */
+    async videoRow(video) {
+        const blob = await this.store.file(video.id).catch(() => null);
+        if (!blob) return null;
+        const url = URL.createObjectURL(blob);
+        this.videoUrls.push(url);
+        const filename = PhoneSenderPage.videoFilename(video);
+        const row = document.createElement('div');
+        row.className = 'phone-video-row';
+        row.innerHTML = `
+            <button type="button" class="phone-video-open phone-video-thumb" aria-label="Play">
+                <span class="material-icons">play_circle</span>
+            </button>
+            <button type="button" class="phone-video-open phone-video-info">
+                <span class="phone-video-name"></span>
+                <span class="phone-video-meta"></span>
+            </button>
+            <div class="phone-video-actions">
+                <a class="icon-button phone-video-download" title="Download" aria-label="Download">
+                    <span class="material-icons">download</span>
+                </a>
+                <button type="button" class="icon-button phone-video-share hidden" title="Share" aria-label="Share">
+                    <span class="material-icons">share</span>
+                </button>
+                <button type="button" class="icon-button phone-video-delete" title="Delete" aria-label="Delete">
+                    <span class="material-icons">delete</span>
+                </button>
+            </div>`;
+        const start = new Date(video.start);
+        const seconds = Math.round((video.end - video.start) / 1000);
+        row.querySelector('.phone-video-name').textContent = video.name;
+        row.querySelector('.phone-video-meta').textContent =
+            `${Utils.formatDate(start)} ${Utils.formatTime(start)} · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · ${Utils.formatBytes(video.size)}`;
+        for (const open of row.querySelectorAll('.phone-video-open')) open.addEventListener('click', () => PhoneSenderPage.play(url));
+        const remove = row.querySelector('.phone-video-delete');
+        if (video.id === this.store.video?.id) remove.remove(); // still being recorded
+        else remove.addEventListener('click', () => this.deleteVideo(video, row));
+        const download = row.querySelector('.phone-video-download');
+        download.href = url;
+        download.download = filename;
+        const file = new File([blob], filename, { type: video.type });
+        const share = row.querySelector('.phone-video-share');
+        if (navigator.canShare?.({ files: [file] })) {
+            share.classList.remove('hidden');
+            share.addEventListener('click', () => PhoneSenderPage.share(file));
+        }
+        // The thumbnail comes later: it needs the video to load
+        Utils.thumbnailFromVideoBlob(blob).then((image) => {
+            if (image) row.querySelector('.phone-video-thumb').style.backgroundImage = `url("${image}")`;
+        });
+        return row;
+    }
+
+    /** Delete one copy, after asking. */
+    async deleteVideo(video, row) {
+        if (!confirm(`Delete this video? ${video.name}, ${Utils.formatDate(new Date(video.start))} ${Utils.formatTime(new Date(video.start))}`)) return;
+        await this.store.remove(video.id);
+        row.remove();
+        const list = document.getElementById('phoneVideoList');
+        if (!list.children.length) list.textContent = 'No copies on this phone';
+        this.showStore();
+    }
+
+    /** A file name like "Phone camera 20261222-142233.webm". */
+    static videoFilename(video) {
+        const name = video.name.replace(/[\\/:*?"<>|]+/g, '-');
+        return `${name} ${Utils.formatTimestamp(new Date(video.start))}.${/mp4/.test(video.type) ? 'mp4' : 'webm'}`;
+    }
+
+    /** Share a copy, e.g. to a messenger or the phone's files. Cancelled: nothing. */
+    static async share(file) {
+        try {
+            await navigator.share({ files: [file], title: file.name });
+        } catch (error) {
+            if (error.name !== 'AbortError') document.getElementById('phoneVideosStatus').textContent = `Could not share: ${error.message}`;
+        }
+    }
+
+    /** Play a copy over the whole page. */
+    static play(url) {
+        const video = document.getElementById('phonePlayerVideo');
+        video.src = url;
+        document.getElementById('phonePlayer').classList.remove('hidden');
+        video.play().catch(() => {}); // no autoplay: the user taps play
+    }
+
+    static closePlayer() {
+        const video = document.getElementById('phonePlayerVideo');
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+        document.getElementById('phonePlayer').classList.add('hidden');
     }
 
     /** Save: the values are in use already; keep them. */

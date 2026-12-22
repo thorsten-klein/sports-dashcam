@@ -96,6 +96,94 @@ test.describe('Phone: a copy on the phone', () => {
         expect(await page.evaluate(() => window.__reloaded)).toBe(true);
     });
 
+    test('Show videos: each copy with thumbnail; tap plays it; download and share', async ({ page }) => {
+        await page.evaluate(() => {
+            const page = window.phoneSenderPage;
+            const start = Date.UTC(2026, 11, 22, 14, 0, 0);
+            const videos = [
+                { id: 'a', name: 'Phone camera', start, end: start + 75000, type: 'video/webm', size: 2048 },
+                { id: 'b', name: 'Left/goal', start, end: start + 5000, type: 'video/mp4', size: 1024 },
+                { id: 'gone', name: 'Gone', start, end: start, type: 'video/webm', size: 0 }
+            ];
+            page.store.list = async () => videos;
+            page.store.file = async (id) => (id === 'gone' ? null : new Blob(['x'], { type: 'video/webm' }));
+            page.store.video = { id: 'b' }; // still being recorded: no Delete
+            window.__removed = [];
+            page.store.remove = async (id) => { window.__removed.push(id); };
+            page.store.usage = async () => ({ count: 1, bytes: 1024 });
+            Utils.thumbnailFromVideoBlob = async () => (window.__thumbs = (window.__thumbs || 0) + 1) === 1 ? 'data:image/png;base64,AA' : null;
+            window.__shared = [];
+            navigator.canShare = ({ files }) => files[0].name.endsWith('.webm');
+            navigator.share = async ({ files }) => {
+                window.__shared.push(files[0].name);
+                if (window.__shareError) throw Object.assign(new Error(window.__shareError), { name: window.__shareError });
+            };
+        });
+        await page.locator('#settingsBtn').click();
+        await page.locator('#phoneShowVideos').click();
+        const rows = page.locator('#phoneVideoList .phone-video-row');
+        await expect(rows).toHaveCount(2); // the gone one is left out
+        await expect(rows.nth(0).locator('.phone-video-meta')).toContainText('1:15 · 2 KB');
+        await expect(rows.nth(0).locator('.phone-video-download')).toHaveAttribute('download', /^Phone camera \d{8}-\d{6}\.webm$/);
+        await expect(rows.nth(1).locator('.phone-video-download')).toHaveAttribute('download', /^Left-goal \d{8}-\d{6}\.mp4$/);
+        await expect(rows.nth(0).locator('.phone-video-download')).toHaveAttribute('href', /^blob:/);
+        await expect.poll(() => rows.nth(0).locator('.phone-video-thumb').evaluate(e => e.style.backgroundImage)).toContain('data:image/png');
+        // Share: only where the phone can share this file
+        await expect(rows.nth(1).locator('.phone-video-share')).toBeHidden();
+        await rows.nth(0).locator('.phone-video-share').click();
+        await expect.poll(() => page.evaluate(() => window.__shared.length)).toBe(1);
+        await page.evaluate(() => { window.__shareError = 'AbortError'; });
+        await rows.nth(0).locator('.phone-video-share').click();
+        await expect.poll(() => page.evaluate(() => window.__shared.length)).toBe(2);
+        await expect(page.locator('#phoneVideosStatus')).toBeEmpty();
+        await page.evaluate(() => { window.__shareError = 'NotAllowedError'; });
+        await rows.nth(0).locator('.phone-video-share').click();
+        await expect(page.locator('#phoneVideosStatus')).toHaveText('Could not share: NotAllowedError');
+        // A tap on the picture or the name plays it over the whole page; X closes
+        for (const part of ['.phone-video-thumb', '.phone-video-info']) {
+            await rows.nth(0).locator(part).click();
+            await expect(page.locator('#phonePlayer')).toBeVisible();
+            await expect(page.locator('#phonePlayerVideo')).toHaveAttribute('src', /^blob:/);
+            await page.locator('#phonePlayerClose').click();
+            await expect(page.locator('#phonePlayer')).toBeHidden();
+        }
+        // Delete: asks first; Cancel keeps it, OK deletes it. Not the one being recorded.
+        await expect(rows.nth(1).locator('.phone-video-delete')).toHaveCount(0);
+        page.once('dialog', d => d.dismiss());
+        await rows.nth(0).locator('.phone-video-delete').click();
+        await expect(rows).toHaveCount(2);
+        page.once('dialog', d => d.accept());
+        await rows.nth(0).locator('.phone-video-delete').click();
+        await expect(rows).toHaveCount(1);
+        expect(await page.evaluate(() => window.__removed)).toEqual(['a']);
+        await expect(page.locator('#phoneStoreInfo')).toHaveText(/^1 copy on this phone/);
+        // The last one goes too: the list says so
+        await page.evaluate(() => { window.phoneSenderPage.store.video = null; });
+        await page.evaluate(() => {
+            const page = window.phoneSenderPage;
+            const row = document.querySelector('#phoneVideoList .phone-video-row');
+            window.confirm = () => true;
+            return page.deleteVideo({ id: 'b', name: 'Left/goal', start: 0 }, row);
+        });
+        await expect(page.locator('#phoneVideoList')).toHaveText('No copies on this phone');
+        // All deleted while the list shows: the list says so; X closes it, back to the settings
+        await page.evaluate(() => {
+            window.phoneSenderPage.store.list = async () => [];
+            window.phoneSenderPage.store.clear = async () => {};
+            document.getElementById('phoneStoreClear').disabled = false;
+            document.getElementById('phoneStoreClear').click();
+        });
+        await expect(page.locator('#phoneVideoList')).toHaveText('No copies on this phone');
+        await page.locator('#closePhoneVideos').click();
+        await expect(page.locator('#phoneVideosDialog')).not.toHaveClass(/active/);
+        await expect(page.locator('#phoneSettingsDialog')).toHaveClass(/active/);
+        // Closing the settings closes the list too
+        await page.locator('#phoneShowVideos').click();
+        await expect(page.locator('#phoneVideosDialog')).toHaveClass(/active/);
+        await page.evaluate(() => window.phoneSenderPage.closeSettings());
+        await expect(page.locator('#phoneVideosDialog')).not.toHaveClass(/active/);
+    });
+
     test('another codec than chosen: the phone says why', async ({ page }) => {
         const reasons = await page.evaluate(() => {
             window.__oldChrome = PhoneCamera.oldChrome;

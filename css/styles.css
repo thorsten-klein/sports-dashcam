@@ -9408,8 +9408,8 @@ span.analysis-player {
 /* Phone settings: the copies kept on the phone */
 .phone-store-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
     margin-top: 8px;
     font-size: 13px;
@@ -9641,4 +9641,117 @@ span.analysis-player {
 #phoneSettingsDialog .dialog {
     height: 90%;
     max-height: none;
+}
+
+/* Phone settings: the list of copies */
+.phone-video-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.phone-store-info {
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--on-surface-variant);
+}
+
+.phone-video-row {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+    grid-template-areas: "thumb info actions";
+    align-items: center;
+    column-gap: 12px;
+}
+
+/* Portrait phone: the buttons below the name and date */
+@media (orientation: portrait) {
+    .phone-video-row {
+        grid-template-columns: 96px minmax(0, 1fr);
+        grid-template-areas: "thumb info" "thumb actions";
+    }
+}
+
+.phone-video-open {
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.phone-video-thumb {
+    grid-area: thumb;
+    width: 96px;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: #000 center / cover no-repeat;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.phone-video-info {
+    grid-area: info;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.phone-video-actions {
+    grid-area: actions;
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.phone-video-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.phone-video-meta {
+    font-size: 12px;
+    color: var(--on-surface-variant);
+}
+
+.phone-video-download {
+    text-decoration: none;
+}
+
+.phone-video-share.hidden {
+    display: none;
+}
+
+/* Phone: the player of a copy, over everything */
+.phone-player {
+    position: fixed;
+    inset: 0;
+    z-index: 9000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+}
+
+.phone-player.hidden {
+    display: none;
+}
+
+.phone-player video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.phone-player-close {
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top));
+    right: max(8px, env(safe-area-inset-right));
+    z-index: 1;
+    background: rgba(0, 0, 0, 0.5);
 }

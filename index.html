@@ -1198,8 +1198,12 @@
                         Keep a copy on this phone
                     </label>
                     <small class="form-hint">The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → From connected camera.</small>
+                    <div class="phone-store-info" id="phoneStoreInfo"></div>
                     <div class="phone-store-row">
-                        <span id="phoneStoreInfo"></span>
+                        <button type="button" class="btn btn-secondary btn-small" id="phoneShowVideos">
+                            <span class="material-icons">video_library</span>
+                            Show videos
+                        </button>
                         <button type="button" class="btn btn-secondary btn-small" id="phoneStoreClear">
                             <span class="material-icons">delete</span>
                             Delete copies
@@ -1281,6 +1285,28 @@
         </div>
     </div>
 
+    <!-- Phone: the copies; tap one to play it; download or share it -->
+    <div class="dialog-overlay" id="phoneVideosDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Videos on this phone</h2>
+                <button class="icon-button" id="closePhoneVideos" aria-label="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <small class="form-hint" id="phoneVideosStatus"></small>
+                <div class="phone-video-list" id="phoneVideoList"></div>
+            </div>
+        </div>
+    </div>
+    <!-- Phone: plays one copy of the list -->
+    <div class="phone-player hidden" id="phonePlayer">
+        <button type="button" class="icon-button phone-player-close" id="phonePlayerClose" aria-label="Close">
+            <span class="material-icons">close</span>
+        </button>
+        <video id="phonePlayerVideo" controls playsinline></video>
+    </div>
     <!-- Editor settings: the field on the video and its real size -->
     <div class="dialog-overlay field-dialog" id="editorFieldDialog">
         <div class="dialog dialog-full">
