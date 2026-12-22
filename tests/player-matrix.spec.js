@@ -183,6 +183,7 @@ test.describe('Collections that fill themselves', () => {
         const edit = page.locator('#analysisCollectionEditDialog');
         await expect(edit).toHaveClass(/active/);
         await expect(page.locator('#analysisCollectionEditName')).toHaveValue('Type: Events · Events: Goal');
+        await expect(page.locator('#analysisCollectionEditName')).not.toBeFocused(); // no keyboard on a tablet
         await expect(page.locator('#analysisCollectionEditCount')).toHaveText('2 items now');
         const chips = page.locator('#analysisCollectionEditFilters');
         await expect(chips.locator('[data-kind-chip]')).toHaveText(['All', 'Phases', 'Events', 'Labels']);
@@ -249,22 +250,39 @@ test.describe('Collections that fill themselves', () => {
         await expect(dialog(page)).toHaveClass(/active/);
         await expect(page.locator('#analysisMatrixPick')).toBeVisible();
         const row = page.locator('#analysisMatrixTable tbody tr', { has: page.locator('.analysis-player', { hasText: /^7$/ }) });
-        // Also a "–" field can be picked here
-        await expect(row.locator('button.analysis-matrix-field.zero').first()).toBeVisible();
-        await row.locator('button.analysis-matrix-field[title$="· Offense · Goal: 1"]').click();
-        await expect(page.locator('#modalInput')).toHaveValue(/#7.* · Offense · Goal$/);
+        // Also a "–" field can be picked here; one or more, on and off; Apply at the bottom, which does not scroll
+        const apply = page.locator('#analysisMatrixApply');
+        await expect(apply).toBeDisabled();
+        const goal = row.locator('button.analysis-matrix-field[title$="· Offense · Goal: 1"]');
+        const kick = row.locator('button.analysis-matrix-field[title$="· Defense · Kick-in: 1"]');
+        const zero = row.locator('button.analysis-matrix-field.zero').first();
+        await expect(zero).toBeVisible();
+        await zero.click();
+        await expect(zero).toHaveClass(/picked/);
+        await zero.click();
+        await expect(zero).not.toHaveClass(/picked/);
+        await goal.click();
+        await kick.click();
+        await expect(page.locator('#analysisMatrixPicked')).toHaveText('2 fields picked');
+        const actions = await page.locator('#analysisMatrixActions').boundingBox();
+        await page.locator('.analysis-matrix-scroll').evaluate(el => { el.scrollTop = el.scrollHeight; el.scrollLeft = el.scrollWidth; });
+        expect(await page.locator('#analysisMatrixActions').boundingBox()).toEqual(actions);
+        await apply.click();
+        await expect(page.locator('#modalInput')).toHaveValue(/#7.* · Offense · Goal \+ #7.* · Defense · Kick-in$/);
         await page.locator('#modalOk').click();
         await expect(dialog(page)).not.toHaveClass(/active/);
-        await expect(count(page)).toHaveText('1 item');
+        // The scenes of either field
+        await expect(count(page)).toHaveText('2 items');
         // Another goal in offense with #7 on the court: it joins
         await addEvent(page, 'goal', 6);
-        await expect(count(page)).toHaveText('2 items');
-        // In defense: not that field
+        await expect(count(page)).toHaveText('3 items');
+        // A goal in defense: neither field
         await addEvent(page, 'goal', 15);
-        await expect(count(page)).toHaveText('2 items');
+        await expect(count(page)).toHaveText('3 items');
         // The matrix by its own button: a field shows in the List again, no new collection
         await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
         await page.locator('#analysisMatrixBtn').click();
         await expect(page.locator('#analysisMatrixPick')).toBeHidden();
+        await expect(page.locator('#analysisMatrixActions')).toBeHidden();
     });
 });

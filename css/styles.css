@@ -9416,6 +9416,20 @@ span.analysis-player {
     max-width: min(96vw, 1400px);
 }
 
+/* Pick: a picked field, and how many there are (left of the buttons) */
+.analysis-matrix-field.picked {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 1px;
+    background: rgba(14, 165, 233, 0.25);
+}
+
+.analysis-matrix-picked {
+    margin-right: auto;
+    align-self: center;
+    font-size: 13px;
+    color: var(--on-surface-variant);
+}
+
 .analysis-matrix-bar {
     display: flex;
     flex-wrap: wrap;
@@ -9437,6 +9451,7 @@ span.analysis-player {
 .analysis-matrix-scroll {
     max-height: 70vh;
     overflow: auto;
+    overscroll-behavior: contain;
     border: 1px solid var(--outline-solid);
     border-radius: var(--border-radius-sm);
 }

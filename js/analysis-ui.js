@@ -448,6 +448,8 @@ class AnalysisUI {
         this.matrixTable = $('analysisMatrixTable');
         $('analysisMatrixBtn').addEventListener('click', () => this.openMatrix());
         $('analysisMatrixClose').addEventListener('click', () => this.closeDialog(this.matrixDialog));
+        $('analysisMatrixCancel').addEventListener('click', () => this.closeDialog(this.matrixDialog));
+        $('analysisMatrixApply').addEventListener('click', () => this.applyMatrixPick());
         this.ruleCache = new Map(); // a collection's rule: its items, while nothing changed
         this.matrixTeam.addEventListener('change', () => this.renderMatrix());
 
@@ -861,7 +863,10 @@ class AnalysisUI {
     /** `pick`: a field makes a collection (Collections → From Player Matrix), else it shows in the List. */
     openMatrix(pick = false) {
         this.matrixPick = pick;
+        this.matrixPicked = new Map(); // pick: the picked fields, key → { name, filter }
         document.getElementById('analysisMatrixPick').classList.toggle('hidden', !pick);
+        document.getElementById('analysisMatrixActions').classList.toggle('hidden', !pick);
+        this.showMatrixPicked();
         const a = this.analysis;
         const current = a.team(this.matrixTeam.value) ? this.matrixTeam.value : (this.currentTeam() || a.teams[0]?.id);
         this.matrixTeam.replaceChildren(...a.teams.map(t => new Option(t.name, t.id, false, t.id === current)));
@@ -969,7 +974,16 @@ class AnalysisUI {
                 if (pickable) {
                     button.type = 'button';
                     const name = `${a.playerLabel(`${team.id}:${player.number}`)} · ${phase.name} · ${event.name}`;
-                    button.addEventListener('click', () => (this.matrixPick ? this.collectionFromRule(name, { kind: 'filter', filter }) : this.useMatrixFilter(filter)));
+                    const key = JSON.stringify(filter);
+                    button.classList.toggle('picked', Boolean(this.matrixPicked?.has(key)));
+                    button.addEventListener('click', () => {
+                        if (!this.matrixPick) return this.useMatrixFilter(filter);
+                        // Pick: on or off; Apply makes the collection
+                        if (this.matrixPicked.has(key)) this.matrixPicked.delete(key);
+                        else this.matrixPicked.set(key, { name, filter });
+                        button.classList.toggle('picked', this.matrixPicked.has(key));
+                        this.showMatrixPicked();
+                    });
                 }
                 cell.append(button);
             }));
@@ -982,6 +996,20 @@ class AnalysisUI {
             cell.textContent = 'This team has no players.';
         }
         this.matrixTable.append(head, body);
+    }
+
+    /** Pick: how many fields; Apply only with one. */
+    showMatrixPicked() {
+        const count = this.matrixPicked.size;
+        document.getElementById('analysisMatrixPicked').textContent = count ? `${count} field${count === 1 ? '' : 's'} picked` : '';
+        document.getElementById('analysisMatrixApply').disabled = count === 0;
+    }
+
+    /** Apply: a collection with the scenes of any of the picked fields. */
+    applyMatrixPick() {
+        const fields = [...this.matrixPicked.values()];
+        const filter = fields.length === 1 ? fields[0].filter : { op: 'any', not: false, items: fields.map(f => f.filter) };
+        this.collectionFromRule(fields.map(f => f.name).join(' + '), { kind: 'filter', filter });
     }
 
     /** A field of the matrix: its filter in the List (Extended Filter). */
@@ -1978,8 +2006,7 @@ class AnalysisUI {
         }
         const name = document.getElementById('analysisCollectionEditName');
         name.value = collection ? collection.name : this.basicFilterText() || 'All items';
-        this.editDialog.classList.add('active'); // over the dialog of all collections
-        name.select();
+        this.editDialog.classList.add('active'); // over the dialog of all collections (no focus: no keyboard on a tablet)
     }
 
     /** The dialog: the chips of the draft filter, and how many items it has now. */
