@@ -3569,19 +3569,7 @@ class AnalysisUI {
      */
     async takeTeam(id, libraryId) {
         const library = TeamLibrary.team(libraryId);
-        await this.editSetup(s => {
-            const team = s.teams.find(t => t.id === id);
-            if (!library) {
-                delete team.library;
-                team.players.forEach(p => delete p.sid);
-                return;
-            }
-            Object.assign(team, { library: library.id, name: library.name, color: library.color });
-            team.players = library.squad.filter(p => /^[^\s:]+$/.test(p.number))
-                .filter((p, i, all) => all.findIndex(o => o.number === p.number) === i)
-                .map(p => ({ number: p.number, name: p.name, sid: p.id }))
-                .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
-        });
+        await this.editSetup(s => Analysis.takeTeam(s.teams.find(t => t.id === id), library));
         if (library && this.analysis.team(id)?.library === library.id) this.openSquad(id);
     }
 

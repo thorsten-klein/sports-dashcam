@@ -4810,6 +4810,31 @@ body.editor-maximized {
     gap: 12px;
 }
 
+/* Video Settings: a line for each team, its color and the team of the settings */
+.item-settings-teams {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.item-settings-team {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.item-settings-team-color {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+}
+
+.item-settings-team select {
+    flex: 1;
+    min-width: 0;
+}
+
 .item-settings-categories {
     display: flex;
     flex-wrap: wrap;

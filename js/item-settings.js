@@ -1,6 +1,6 @@
 /**
  * ItemSettingsDialog - settings of one tag or full video:
- * its name, category (tags), field and notes. Also its download.
+ * its name, teams, category (tags), field and notes. Also its download.
  *
  * The field is the same as in the Editor: set here, the Editor has it.
  */
@@ -18,6 +18,7 @@ class ItemSettingsDialog {
         this.categoryGroup = document.getElementById('itemSettingsCategoryGroup');
         this.categories = document.getElementById('itemSettingsCategories');
         this.fieldSummary = document.getElementById('itemFieldSummary');
+        this.teamsBox = document.getElementById('itemSettingsTeams');
 
         document.getElementById('closeItemSettings').addEventListener('click', () => this.close());
         document.getElementById('cancelItemSettings').addEventListener('click', () => this.close());
@@ -40,6 +41,7 @@ class ItemSettingsDialog {
         this.fieldSummary.textContent = EditorFieldDialog.describe(this.field);
 
         const app = this.app;
+        this.renderTeams();
         this.categoryGroup.classList.toggle('hidden', isFullVideo);
         this.label = record.label || 'A';
         if (!isFullVideo) this.renderCategories();
@@ -139,9 +141,61 @@ class ItemSettingsDialog {
         }
     }
 
-    save() {
+    /** The analysis of this video: the one open in the Studio, else the saved one (or a new one). */
+    analysis() {
+        const ui = this.app.editorUI.analysis;
+        return ui.clipId === this.clipId && ui.analysis ? ui.analysis : Analysis.load(this.clipId);
+    }
+
+    /** A line for each team of the video: its color and a choice of the teams in the settings. */
+    renderTeams() {
+        const library = TeamLibrary.load();
+        this.teamsBox.replaceChildren(...this.analysis().teams.map(team => {
+            const row = document.createElement('div');
+            row.className = 'item-settings-team';
+            const dot = document.createElement('span');
+            dot.className = 'item-settings-team-color';
+            dot.style.background = team.color;
+            const select = document.createElement('select');
+            select.dataset.team = team.id;
+            select.setAttribute('aria-label', `Team ${team.name}`);
+            const own = team.library ? 'Own team (not from the settings)' : `Own team: ${team.name}`;
+            select.append(new Option(own, ''), ...library.map(t => new Option(t.name, t.id)));
+            if (team.library && !library.some(t => t.id === team.library)) select.add(new Option('(deleted in the settings)', team.library));
+            select.value = team.library || '';
+            select.addEventListener('change', () => {
+                dot.style.background = TeamLibrary.team(select.value)?.color || team.color;
+            });
+            row.append(dot, select);
+            return row;
+        }));
+    }
+
+    /** Teams picked here: the video's teams become those of the settings. */
+    async saveTeams() {
+        const before = this.analysis();
+        const picked = [...this.teamsBox.querySelectorAll('select')]
+            .filter(select => select.value !== (before.team(select.dataset.team)?.library || ''));
+        if (!picked.length) return true;
+        const edit = (setup) => picked.forEach(select => {
+            const team = setup.teams.find(t => t.id === select.dataset.team);
+            if (team) Analysis.takeTeam(team, TeamLibrary.team(select.value));
+        });
+        const ui = this.app.editorUI.analysis;
+        // Open in the Studio: like a change there (undo, questions)
+        if (before === ui.analysis) {
+            await ui.editSetup(edit);
+            return ui.analysis !== before; // false: not done (e.g. events would go)
+        }
+        edit(before);
+        before.save(this.clipId);
+        return true;
+    }
+
+    async save() {
         const record = this.record;
         if (!record) return;
+        if (!(await this.saveTeams())) return;
         const app = this.app;
         const filename = this.nameInput.value.trim() || record.filename;
         const notes = this.notesInput.value.trim();

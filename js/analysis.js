@@ -863,6 +863,23 @@ class Analysis {
         localStorage.setItem(Analysis.NAMES_KEY, JSON.stringify(list));
     }
 
+    /**
+     * A team of a video becomes a team of the settings (`library`): its name,
+     * color and squad with the default numbers. null: an own team again.
+     */
+    static takeTeam(team, library) {
+        if (!library) {
+            delete team.library;
+            team.players.forEach(p => delete p.sid);
+            return;
+        }
+        Object.assign(team, { library: library.id, name: library.name, color: library.color });
+        team.players = library.squad.filter(p => /^[^\s:]+$/.test(p.number))
+            .filter((p, i, all) => all.findIndex(o => o.number === p.number) === i)
+            .map(p => ({ number: p.number, name: p.name, sid: p.id }))
+            .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+    }
+
     /** Is there a saved analysis for this video? */
     static has(clipId) {
         return Boolean(Analysis.readAll()[clipId]);
