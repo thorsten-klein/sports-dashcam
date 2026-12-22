@@ -191,13 +191,15 @@ body {
     --footer-height: 24px;
 }
 
-/* Footer: one low line. The tag buttons float just above it. */
+/* Footer: one low line. The tag buttons float just above it. At the left:
+   a tablet's own bar (e.g. its taskbar handle) may lie over the middle. */
 .app-footer {
     flex: none;
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 2px;
+    padding-left: max(12px, env(safe-area-inset-left));
     height: var(--footer-height);
     white-space: nowrap;
     font-size: 11px;
