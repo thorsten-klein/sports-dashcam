@@ -1761,7 +1761,7 @@ test.describe('Phone camera (phone side)', () => {
             sender.settings.codec = 'auto';
             sender.call.peerConnection = {
                 getStats: async () => new Map([
-                    ['o', { type: 'outbound-rtp', kind: 'video', codecId: 'c' }],
+                    ['o', { type: 'outbound-rtp', kind: 'video', codecId: 'c', powerEfficientEncoder: true }],
                     ['x', { type: 'outbound-rtp', kind: 'video', codecId: 'missing' }],
                     ['c', { mimeType: 'video/H264' }]
                 ])
@@ -1770,7 +1770,7 @@ test.describe('Phone camera (phone side)', () => {
             const line = page.cameraInfo.textContent;
             // Older browsers: "mediaType"; no codec in the numbers: the sender's first codec, or none
             sender.call.peerConnection.getStats = async () => new Map([
-                ['o', { type: 'outbound-rtp', mediaType: 'video', codecId: 'c' }], ['c', { mimeType: 'video/VP9' }]]);
+                ['o', { type: 'outbound-rtp', mediaType: 'video', codecId: 'c', powerEfficientEncoder: false }], ['c', { mimeType: 'video/VP9' }]]);
             const older = await sender.usedCodec();
             sender.call.peerConnection.getStats = async () => new Map();
             sender.call.peerConnection.getSenders = () => [{ track: { kind: 'video' }, getParameters: () => ({ codecs: [{ mimeType: 'video/VP8' }] }) }];
@@ -1793,10 +1793,10 @@ test.describe('Phone camera (phone side)', () => {
         expect(info.vp8).toMatch(/Codec: VP8$/);
         expect(info.other).toMatch(/Codec: VP8$/);
         expect(info.guess).toBe('VP9');
-        expect(info.line).toMatch(/Codec: H\.264$/);
+        expect(info.line).toMatch(/Codec: H\.264 \(video chip\)$/);
         expect(info.turned).toContain('180×320');
         // Not the chosen one (Auto: H.264), and this phone did not offer it: it says so
-        expect([info.older, info.fromSender, info.unknown, info.noSender]).toEqual(['VP9 (this phone cannot send H.264)', 'VP8 (this phone cannot send H.264)', '', '']);
+        expect([info.older, info.fromSender, info.unknown, info.noSender]).toEqual(['VP9 (processor; this phone cannot send H.264)', 'VP8 (this phone cannot send H.264)', '', '']);
     });
 
     test('saved settings are loaded on the next visit', async ({ page }) => {

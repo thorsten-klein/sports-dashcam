@@ -100,7 +100,7 @@ test.describe('Phone: a copy on the phone', () => {
                 sender.codecReason({ localDescription: null, remoteDescription: null }, 'VP8')
             ];
         });
-        expect(reasons).toEqual(['the PC cannot take H.264', 'this phone cannot send H.264', '', '', 'this phone cannot send H.264']);
+        expect(reasons).toEqual(['the PC cannot take H.264', 'this phone cannot send H.264', 'the H.264 encoder of this phone failed', '', 'this phone cannot send H.264']);
     });
 
     test('the database fails: an error, not a hang', async ({ page }) => {

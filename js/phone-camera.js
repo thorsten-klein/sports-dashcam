@@ -676,10 +676,14 @@ class PhoneSender {
         if (!pc) return '';
         const stats = await pc.getStats();
         let codec = '';
+        let chip; // true: the video chip encodes; false: the processor; undefined: not known
         stats.forEach(report => {
             // Older browsers call "kind" "mediaType"
             const video = (report.kind || report.mediaType) === 'video';
-            if (report.type === 'outbound-rtp' && video && stats.get(report.codecId)) codec = stats.get(report.codecId).mimeType;
+            if (report.type === 'outbound-rtp' && video && stats.get(report.codecId)) {
+                codec = stats.get(report.codecId).mimeType;
+                chip = report.powerEfficientEncoder;
+            }
         });
         if (!codec) {
             // No codec in the numbers: the first codec of the video sender
@@ -689,14 +693,15 @@ class PhoneSender {
         }
         if (!codec) return '';
         const name = VideoRecorder.codecName(codec);
-        const reason = this.codecReason(pc, name);
-        return reason ? `${name} (${reason})` : name;
+        const notes = [chip === true ? 'video chip' : chip === false ? 'processor' : '', this.codecReason(pc, name)].filter(Boolean);
+        return notes.length ? `${name} (${notes.join('; ')})` : name;
     }
 
     /**
      * Why the call does not use the chosen codec: this phone did not offer
-     * it, or the PC left it out of its answer (it cannot decode it). '' if
-     * the call uses it, or the reason is not known.
+     * it, the PC left it out of its answer (it cannot decode it), or both
+     * have it: then the phone's encoder failed, and the browser switched to
+     * another codec by itself. '' if the call uses it.
      */
     codecReason(pc, used) {
         const want = PhoneCamera.CODECS[this.settings.codec] || 'H264';
@@ -705,7 +710,7 @@ class PhoneSender {
         const has = (description) => new RegExp(`a=rtpmap:\\d+ ${want}/`, 'i').test((description && description.sdp) || '');
         if (!has(pc.localDescription)) return `this phone cannot send ${name}`;
         if (!has(pc.remoteDescription)) return `the PC cannot take ${name}`;
-        return '';
+        return `the ${name} encoder of this phone failed`;
     }
 
     /** Tell the PC what this phone turns: it turns the rest. */
