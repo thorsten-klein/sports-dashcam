@@ -9556,3 +9556,8 @@ span.analysis-player {
     margin: 0 0 12px;
     text-align: center;
 }
+
+/* Add Camera: wider, so its hints wrap less */
+#addCameraDialog .dialog {
+    max-width: 680px;
+}
