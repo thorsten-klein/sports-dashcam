@@ -149,7 +149,7 @@ class EditorDrawing {
         // Only the first finger: a second one while drawing is ignored
         this.canvas.addEventListener('pointerdown', (e) => {
             if (this.pointerId !== null) return;
-            if (this.editor.gesturesOn?.(e)) return; // Studio, not in Draw: a tap plays or pauses
+            if (this.editor.drawingOff) return; // Studio, not in Draw: a tap plays or pauses, no shape is picked
 
             // No browser default: it would take the focus from the text field
             e.preventDefault();
@@ -877,18 +877,6 @@ class EditorDrawing {
      * Select tool: pick the top shape under the pointer, and drag it.
      * On an end of the selected line or arrow: drag only that end.
      */
-    /**
-     * This press is for the drawing: a tool to draw with is picked, a text is
-     * typed, or a shape (or one of its handles) is under it.
-     */
-    wants(e) {
-        if (this.tool !== 'select' || this.textAt) return true;
-        this.hitSize = e.pointerType === 'mouse' ? EditorDrawing.HIT : EditorDrawing.HIT_TOUCH;
-        const point = this.toPicture(e);
-        const r = this.pictureRect();
-        const [x, y] = [r.x + point[0] * r.w, r.y + point[1] * r.h];
-        return this.handleAt(this.selected, x, y, r) >= 0 || Boolean(this.shapeAt(x, y, r));
-    }
 
     startSelect(e, point) {
         const r = this.pictureRect();

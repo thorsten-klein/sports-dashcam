@@ -149,6 +149,7 @@ class EditorUI {
         requestAnimationFrame(() => { // the tab is not visible yet
             this.analysis.updateRateOverflow();
             if (studio) this.analysis.float.placeAll(); // the size of the Studio is known now
+            this.analysis.dropDrawTool(); // a tool from QuickDraw: only in the Draw tab
             this.board.render();
         });
         this.updateControls(); // the drawings are on this bar only in QuickDraw
@@ -715,17 +716,27 @@ class EditorUI {
     }
 
     /**
-     * The Studio with a video, the Draw tab is not on the screen, and the press
-     * `e` is not for the drawing (a picked tool, a shape under it).
+     * A tap or swipe on the video plays or moves it: the Studio with a video, the Draw tab
+     * is not on the screen, and the press `e` did not close the sidebar.
      */
     gesturesOn(e = null) {
         if (!this.main.classList.contains('studio') || !this.player) return false;
-        if (e && (this.board.wants(e) || e === this.analysis.closingPress)) return false; // it closed the sidebar
-        // The Draw tab is on the screen: in the sidebar or in its own window.
-        // It has no box of its own (display: contents): the box it is in counts.
+        return !this.drawTabShown() && e !== this.analysis.closingPress;
+    }
+
+    /** The Studio without the Draw tab on the screen: the shapes can not be picked or drawn. */
+    get drawingOff() {
+        return this.main.classList.contains('studio') && !this.drawTabShown();
+    }
+
+    /**
+     * The Draw tab is on the screen: in the sidebar or in its own window.
+     * It has no box of its own (display: contents): the box it is in counts.
+     */
+    drawTabShown() {
         const draw = document.getElementById('analysisPanelDraw');
         const box = draw.closest('.analysis-float, .analysis-panel');
-        return draw.classList.contains('hidden') || box.offsetWidth === 0;
+        return !draw.classList.contains('hidden') && box.offsetWidth > 0;
     }
 
     /** Stop playing (e.g. when the user leaves the Editor tab or starts to draw). */

@@ -503,14 +503,12 @@ test.describe('Studio', () => {
         await openStudio(page, 'fv_m');
         const titles = page.locator('#analysisPanel .analysis-section-title:visible');
         await expect(titles).toHaveText(['Phases', 'Events', 'On the court']);
-        const texts = { Filter: 'Extended Filter', Play: 'Play scenes', Help: 'Keys', Save: 'Save', Load: 'Load' };
+        const texts = { Filter: 'Extended Filter', Save: 'Save metadata', Load: 'Load metadata' };
         for (const [id, text] of Object.entries(texts)) await expect(page.locator(`#analysis${id}Btn`)).toContainText(text);
-        // The buttons for scenes: in the List tab footer (Play scenes + Export) and filter mode
-        const listFoot = page.locator('#analysisPanelList .analysis-panel-foot button');
-        await expect(listFoot.first()).toBeHidden();
+        // The List tab: no footer, its buttons above the list, and the filter mode
         await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
-        await expect(listFoot).toHaveCount(2);
-        await expect(listFoot.first()).toBeVisible();
+        await expect(page.locator('#analysisPanelList .analysis-panel-foot')).toHaveCount(0);
+        await expect(page.locator('#analysisListMeta button')).toHaveText([/Jump to current position/, /Full filtered list/, /All items/]);
         await expect(page.locator('#analysisListFilterMode [data-filter-mode]')).toHaveText(['Basic Filter', 'Extended Filter …']);
         // The selected event: in the Info tab, which does not open by itself
         const hint = page.locator('#analysisInfoEmpty');
@@ -1191,7 +1189,9 @@ test.describe('Studio', () => {
         await page.locator('#studioTab').click();
         await page.keyboard.press('Control+z');
         await toast(page, 'Nothing to undo');
-        // A drawing, then an event: undone from the newest, redone again
+        // A drawing (in the Draw tab: only there), then an event: undone from the newest, redone again
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('draw', true));
+        await page.locator('#analysisPanelDraw .editor-tool[data-tool="arrow"]').click();
         await draw();
         await seek(page, 3);
         await page.keyboard.press('5');
@@ -1545,6 +1545,93 @@ test.describe('Studio', () => {
         await page.setViewportSize({ width: 800, height: 1280 });
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('info', true));
         await docked();
+    });
+
+    test('a shape selected on the video: the Del key deletes it (like its Delete button), not the selected item', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.locator('#analysisOpeners [data-panel-tab="draw"]').click();
+        // An event is selected; then a shape is drawn and picked on the video
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => a.addEvent('goal', 'team-a', 2)));
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI;
+            ui.analysis.select({ eventId: ui.analysis.analysis.events[0].id });
+            ui.seek(4);
+        });
+        const canvas = await page.locator('#editorCanvas').boundingBox();
+        await page.locator('#analysisPanelDraw .editor-tool[data-tool="line"]').click();
+        await page.mouse.move(canvas.x + canvas.width * 0.3, canvas.y + canvas.height * 0.3);
+        await page.mouse.down();
+        await page.mouse.move(canvas.x + canvas.width * 0.5, canvas.y + canvas.height * 0.5, { steps: 5 });
+        await page.mouse.up();
+        const state = () => page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI;
+            return { shapes: ui.board.shapes.length, events: ui.analysis.analysis.events.length };
+        });
+        expect(await state()).toEqual({ shapes: 1, events: 1 });
+        await page.locator('#analysisPanelDraw .editor-tool[data-tool="select"]').click();
+        // The middle of the line, on the page
+        const onLine = await page.evaluate(() => {
+            const { board } = window.sportsDashcamApp.editorUI;
+            const [[x1, y1], [x2, y2]] = board.shapes[0].points;
+            const r = board.pictureRect();
+            const box = board.canvas.getBoundingClientRect();
+            return { x: box.left + r.x + (x1 + x2) / 2 * r.w, y: box.top + r.y + (y1 + y2) / 2 * r.h };
+        });
+        await page.mouse.click(onLine.x, onLine.y);
+        await expect.poll(() => page.evaluate(() => Boolean(window.sportsDashcamApp.editorUI.board.selected))).toBe(true);
+        await page.keyboard.press('Delete');
+        await expect.poll(state).toEqual({ shapes: 0, events: 1 });
+    });
+
+    test('a shape is picked only in the Draw tab; another tab lets it go, a tap on it there plays', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        const onLine = await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI;
+            const { board } = ui;
+            board.addDrawing(1);
+            board.change(() => board.shapes.push({ tool: 'line', time: 1, color: '#FF00FF', width: 8, points: [[0.2, 0.2], [0.8, 0.8]] }));
+            ui.seek(1);
+            const r = board.pictureRect();
+            const box = board.canvas.getBoundingClientRect();
+            return { x: box.left + r.x + 0.4 * r.w, y: box.top + r.y + 0.4 * r.h };
+        });
+        const picked = () => page.evaluate(() => Boolean(window.sportsDashcamApp.editorUI.board.selected));
+        const playing = () => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active);
+        await page.locator('#analysisOpeners [data-panel-tab="draw"]').click();
+        await page.mouse.click(onLine.x, onLine.y);
+        await expect.poll(picked).toBe(true);
+        // Another tab: no shape picked any more
+        await page.locator('#analysisOpeners [data-panel-tab="tag"]').click();
+        await expect.poll(picked).toBe(false);
+        // A tap on the shape there: it plays, the shape is not picked
+        await page.mouse.click(onLine.x, onLine.y);
+        await expect.poll(playing).toBe(true);
+        expect(await picked()).toBe(false);
+    });
+
+    test('tablet: a drawing tool is on only while the Draw tab is open', async ({ page }) => {
+        await page.setViewportSize({ width: 800, height: 1280 });
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        const tool = () => page.evaluate(() => window.sportsDashcamApp.editorUI.board.tool);
+        const line = page.locator('#analysisPanelDraw .editor-tool[data-tool="line"]');
+        const opener = (tab) => page.locator(`#analysisOpeners [data-panel-tab="${tab}"]`);
+        for (const tab of ['info', 'tag', 'list', 'collections', 'settings']) {
+            await opener('draw').click();
+            await line.click();
+            expect(await tool(), tab).toBe('line');
+            await opener(tab).click();
+            await expect.poll(tool, { message: tab }).toBe('select');
+            await expect(line).not.toHaveClass(/active/);
+        }
+        // The Draw tab closed with its opener: off too
+        await opener('draw').click();
+        await line.click();
+        await opener('draw').click();
+        await expect(page.locator('#analysisPanel')).toBeHidden();
+        await expect.poll(tool).toBe('select');
     });
 
     test('not pinned, open: a tap on the video only closes the sidebar, it does not play (each opener)', async ({ page }) => {
@@ -2924,6 +3011,33 @@ test.describe('Studio', () => {
         await expect(rows).toHaveCount(1);
     });
 
+    test('"Play scene" left of "Play Collection": greyed out without a selected item; plays it, pauses at its end', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => {
+            a.collect(a.addCollection('Best'), [a.addEvent('goal', 'team-a', 3).id, a.addEvent('goal', 'team-a', 20).id]);
+        }));
+        await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
+        const scene = page.locator('#analysisCollectionPlayScene');
+        const box = async (el) => el.boundingBox();
+        expect((await box(scene)).x).toBeLessThan((await box(page.locator('#analysisCollectionPlay'))).x);
+        await expect(scene).toBeDisabled();
+        await page.locator('#analysisCollectionsList .analysis-result').first().click();
+        await expect(scene).toBeEnabled();
+        const ui = 'window.sportsDashcamApp.editorUI';
+        const to = await page.evaluate(`${ui}.analysis.collectionScene().to`);
+        await page.evaluate(`${ui}.seek(30)`); // elsewhere: it goes back to the scene
+        await scene.click();
+        await expect.poll(() => page.evaluate(`${ui}.runner.active`)).toBe(true);
+        expect(await page.evaluate(`${ui}.player.time`)).toBeLessThan(to);
+        // At its end: paused
+        await expect.poll(() => page.evaluate(`${ui}.runner.active`), { timeout: 15000 }).toBe(false);
+        expect(await page.evaluate(`${ui}.player.time`)).toBeCloseTo(to, 0);
+        // Nothing selected: grey again
+        await page.keyboard.press('Escape');
+        await expect(scene).toBeDisabled();
+    });
+
     test('"Play Collection" is "Pause Collection" while it plays; paused, it plays on from there', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
@@ -3816,15 +3930,14 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisListFilters')).toBeHidden();
         await expect(page.locator('#analysisListRows .analysis-result')).toHaveCount(1);
 
-        // Export modal (opened from List footer): Per player options & modes
+        // Export modal: one file for all, or one per scene; the modes
         await exportList(page);
-        await page.locator('#analysisExportFor [data-for="players"]').click();
-        await expect(page.locator('#analysisPerPlayer')).toBeVisible();
-        await expect(page.locator('#analysisResultsSummary')).toHaveText('1 event · 1 scene · 1 player · 0:12.00 in all');
-        await page.locator('#analysisExportBasis').selectOption('court');
-        await page.locator('#analysisExportTeam').selectOption('team-b');
-        await expect(page.locator('#analysisResultsSummary')).toHaveText('1 event · 0 scenes · 0 players · 0:00.00 in all');
-        await expect(page.locator('#analysisExportBtn')).toBeDisabled();
+        await expect(page.locator('#analysisExportFor .choice-btn')).toHaveText(['One for all scenes', 'One per scene']);
+        await expect(page.locator('#analysisExportMode .choice-btn').nth(1)).toHaveText('Video with Overlays');
+        await page.locator('#analysisExportFor [data-for="scenes"]').click();
+        await expect(page.locator('#analysisResultsSummary')).toHaveText('1 event · 1 scene · 1 file · 0:12.00 in all');
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.jobs().map(j => [j.name, j.ranges.length]))).toEqual([[expect.stringMatching(/-01-Goal/), 1]]);
+        await expect(page.locator('#analysisExportBtn')).toBeEnabled();
         for (const mode of ['recorded', 'package', 'fast']) {
             await page.locator(`#analysisExportMode [data-mode="${mode}"]`).click();
             await expect(page.locator('#analysisExportHint')).not.toBeEmpty();
@@ -3835,7 +3948,7 @@ test.describe('Studio', () => {
         expect(await time(page)).toBe(15);
         await expect(page.locator('#analysisSelected .analysis-select-type')).toHaveValue('goal');
         // The options are kept
-        expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_analysisExport')))).toMatchObject({ mode: 'fast', for: 'players', team: 'team-b', basis: 'court' });
+        expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_analysisExport')))).toMatchObject({ mode: 'fast', for: 'scenes' });
         await clickScenes(page, '#analysisFilterBtn');
         await page.locator('#analysisFilterClose').click();
         await clickScenes(page, '#analysisFilterBtn');
@@ -3916,7 +4029,7 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisPlaylistBadge')).toBeHidden();
     });
 
-    test('export: fast cut, recorded with text, a package, one per player; cancel; errors', async ({ page }) => {
+    test('export: fast cut, recorded with text, a package, one per scene; cancel; errors', async ({ page }) => {
         test.setTimeout(120000);
         await addWebmVideo(page, { ms: 3000 });
         await openStudio(page, 'fv_w');
@@ -3931,9 +4044,9 @@ test.describe('Studio', () => {
             a.updateEvent(goal.id, { players: ['team-a:7', 'team-b:3'], note: 'Nice <b>' });
             ui.changed();
         });
-        const exportAs = async (mode, perPlayer = false) => {
+        const exportAs = async (mode, perScene = false) => {
             await exportList(page);
-            await page.locator(`#analysisExportFor [data-for="${perPlayer ? 'players' : 'all'}"]`).click();
+            await page.locator(`#analysisExportFor [data-for="${perScene ? 'scenes' : 'all'}"]`).click();
             await page.locator(`#analysisExportMode [data-mode="${mode}"]`).click();
             const download = page.waitForEvent('download', { timeout: 60000 });
             await page.locator('#analysisExportBtn').click();
@@ -3942,13 +4055,8 @@ test.describe('Studio', () => {
         expect(await exportAs('fast')).toMatch(/^Cam 2-[0-9-]+-List\.webm$/);
         await toast(page, 'Exported Cam 2-');
         expect(await exportAs('package')).toMatch(/-List\.zip$/);
-        expect(await exportAs('fast', true)).toBe('07.webm'); // one player with scenes: one file
-        await page.evaluate(() => { window.sportsDashcamApp.editorUI.analysis.exportOptions.basis = 'court'; });
-        await page.evaluate(() => {
-            const a = window.sportsDashcamApp.editorUI.analysis.analysis;
-            a.setOnCourt('team-a', 0, ['1', '2']);
-        });
-        expect(await exportAs('fast', true)).toMatch(/-players\.zip$/);
+        // One per scene: the two scenes, two files in a ZIP
+        expect(await exportAs('fast', true)).toMatch(/^Cam 2-[0-9-]+-scenes\.zip$/);
         expect(await exportAs('recorded')).toMatch(/-List\.webm$/);
 
         // The text box on a recorded frame: the scenes of that moment, with notes

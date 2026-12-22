@@ -6299,9 +6299,8 @@ span.analysis-player {
     font-size: 16px;
 }
 
-/* Filter dialog: saved filters, per player */
-.analysis-saved-filters,
-.analysis-per-player {
+/* Filter dialog: saved filters */
+.analysis-saved-filters {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -6318,20 +6317,7 @@ span.analysis-player {
     width: auto;
 }
 
-.analysis-per-player.hidden {
-    display: none;
-}
-
-.analysis-per-player label {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 0;
-    font-size: 13px;
-}
-
-.analysis-saved-filters select,
-.analysis-per-player select {
+.analysis-saved-filters select {
     padding: 5px 8px;
     border: 1px solid var(--outline-solid);
     border-radius: var(--border-radius-sm);

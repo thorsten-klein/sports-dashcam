@@ -367,15 +367,15 @@ class AnalysisUI {
         } catch (error) {
             // Defaults
         }
-        this.exportOptions = { mode: 'fast', for: 'all', basis: 'involved', ...saved };
+        this.exportOptions = { mode: 'fast', ...saved };
+        // Files: one for all, or one per scene (an old "one per player": one for all)
+        this.exportOptions.for = saved.for === 'scenes' ? 'scenes' : 'all';
         document.querySelectorAll('#analysisExportMode .choice-btn').forEach(button => {
             button.addEventListener('click', () => this.setExport({ mode: button.dataset.mode }));
         });
         document.querySelectorAll('#analysisExportFor .choice-btn').forEach(button => {
             button.addEventListener('click', () => this.setExport({ for: button.dataset.for }));
         });
-        $('analysisExportTeam').addEventListener('change', (e) => this.setExport({ team: e.target.value }));
-        $('analysisExportBasis').addEventListener('change', (e) => this.setExport({ basis: e.target.value }));
 
         // Help
         this.helpDialog = $('analysisHelpDialog');
@@ -392,6 +392,7 @@ class AnalysisUI {
             this.renderCollections();
         });
         $('analysisCollectionPlay').addEventListener('click', () => this.toggleCollectionPlay());
+        $('analysisCollectionPlayScene').addEventListener('click', () => this.playCollectionScene());
         // Dialog: all collections
         this.manageDialog = $('analysisManageDialog');
         this.manageRows = $('analysisManageRows');
@@ -1280,6 +1281,16 @@ class AnalysisUI {
     /** Show or hide the sidebar. Its keys work in both cases. */
     showPanel(show) {
         this.editor.main.classList.toggle('panel-closed', !show);
+        this.dropDrawTool();
+    }
+
+    /** The Studio: a drawing tool and a picked shape only while the Draw tab is on the screen. Else: Select, none. */
+    dropDrawTool() {
+        const board = this.editor.board;
+        if (!this.editor.drawingOff || (board.tool === 'select' && !board.selected)) return;
+        board.setTool('select', { toggle: false });
+        board.selected = null;
+        board.render();
     }
 
     /** Pinned: the sidebar is next to the video. Not pinned: it lies over the video. */
@@ -1326,6 +1337,7 @@ class AnalysisUI {
 
     /** Active: the tab open in the sidebar. Floating: its window is shown. */
     markOpeners() {
+        this.dropDrawTool(); // another tab, a window shown or hidden
         document.querySelectorAll('[data-panel-tab]').forEach(button => {
             const tab = button.dataset.panelTab;
             const floating = Boolean(this.float?.isFloating(tab));
@@ -2616,10 +2628,10 @@ class AnalysisUI {
         if (voice) await this.editor.voices.setTime(voice, time);
     }
 
-    /** Delete key: a shape selected in the selected drawing goes first, not the whole drawing. */
+    /** Delete key: a shape picked on the video goes first (like its Delete button), not the selected item. */
     deleteKey() {
         const { board } = this.editor;
-        if (this.selectedDrawing() && board.selected) board.removeSelected();
+        if (board.selected) board.removeSelected();
         else this.deleteSelected();
     }
 
@@ -3909,17 +3921,10 @@ class AnalysisUI {
 
     /** Change the export options (kept for the next time) and show them. */
     setExport(change) {
-        const a = this.analysis;
         const o = Object.assign(this.exportOptions, change);
-        if (!a.team(o.team)) o.team = a.teams.length ? a.teams[0].id : '';
         localStorage.setItem(AnalysisUI.EXPORT_KEY, JSON.stringify(o));
         document.querySelectorAll('#analysisExportMode .choice-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === o.mode));
         document.querySelectorAll('#analysisExportFor .choice-btn').forEach(b => b.classList.toggle('active', b.dataset.for === o.for));
-        document.getElementById('analysisPerPlayer').classList.toggle('hidden', o.for !== 'players');
-        const team = document.getElementById('analysisExportTeam');
-        team.innerHTML = '';
-        a.teams.forEach(t => team.add(new Option(t.name, t.id, false, t.id === o.team)));
-        document.getElementById('analysisExportBasis').value = o.basis;
         document.getElementById('analysisExportHint').textContent = {
             fast: 'Cut without encoding again: quick, full quality. For WebM and the app\'s own MP4 recordings. Other videos are recorded (takes as long as the scenes).',
             recorded: 'Played and recorded with your drawings and a text box (event, team, players, note). Takes as long as the scenes.',
@@ -4165,20 +4170,16 @@ class AnalysisUI {
         return this.allScenes().filter(s => ids.includes(s.event.id));
     }
 
-    /** What to export: one job for all scenes, or one per player. */
+    /** What to export: one job for all scenes, or one per scene (in time order, numbered). */
     jobs() {
-        const scenes = this.toExport();
-        const name = AnalysisExport.safe(this.editor.item.filename);
-        const o = this.exportOptions;
-        if (o.for !== 'players') return [{ name: `${name}-${this.exportFrom ? AnalysisExport.safe(this.exportFrom.name) : 'scenes'}`, title: this.editor.item.filename, ranges: Analysis.ranges(scenes) }];
-        const team = this.analysis.team(o.team);
-        if (!team) return [];
-        return team.players.map(p => {
-            const key = `${team.id}:${p.number}`;
-            const own = scenes.filter(s => (o.basis === 'court' ? s.players : s.involved).includes(key));
-            const label = `${p.number.padStart(2, '0')}${p.name ? `-${p.name}` : ''}`;
-            return own.length ? { name: AnalysisExport.safe(label), title: `${this.editor.item.filename}: #${p.number} ${p.name}`.trim(), ranges: Analysis.ranges(own) } : null;
-        }).filter(Boolean);
+        const ranges = Analysis.ranges(this.toExport());
+        const title = this.editor.item.filename;
+        const name = AnalysisExport.safe(title);
+        if (this.exportOptions.for !== 'scenes') return [{ name: `${name}-${this.exportFrom ? AnalysisExport.safe(this.exportFrom.name) : 'scenes'}`, title, ranges }];
+        return ranges.map((range, i) => {
+            const text = range.scenes.map(s => this.label(s).title).join(' + ');
+            return { name: `${name}-${String(i + 1).padStart(2, '0')}-${AnalysisExport.safe(text)}`, title: `${title}: ${text}`, ranges: [range] };
+        });
     }
 
     renderResults() {
@@ -4186,7 +4187,7 @@ class AnalysisUI {
         const jobs = this.jobs();
         const ranges = jobs.reduce((n, j) => n + j.ranges.length, 0);
         const total = jobs.reduce((sum, j) => sum + j.ranges.reduce((s, r) => s + r.to - r.from, 0), 0);
-        const files = this.exportOptions.for === 'players' ? ` · ${jobs.length} player${jobs.length === 1 ? '' : 's'}` : '';
+        const files = this.exportOptions.for === 'scenes' ? ` · ${jobs.length} file${jobs.length === 1 ? '' : 's'}` : '';
         document.getElementById('analysisResultsSummary').textContent =
             `${scenes.length} event${scenes.length === 1 ? '' : 's'}${this.exportFrom ? '' : ' match'} · ${ranges} scene${ranges === 1 ? '' : 's'}${files} · ${EditorUI.clock(total)} in all`;
         const list = document.getElementById('analysisResultsList');
@@ -4256,7 +4257,7 @@ class AnalysisUI {
                 labels: (scene) => this.label(scene)
             });
             if (result) {
-                const base = jobs.length === 1 ? jobs[0].name : `${AnalysisExport.safe(this.editor.item.filename)}-players`;
+                const base = jobs.length === 1 ? jobs[0].name : `${AnalysisExport.safe(this.editor.item.filename)}-scenes`;
                 const name = `${base}.${result.extension}`;
                 AnalysisUI.download(result.blob, name);
                 this.app.showToast(`Exported ${name}`);
@@ -4285,8 +4286,24 @@ class AnalysisUI {
         this.renderCollectionPlay();
     }
 
-    /** "Play Collection", or "Pause Collection" while it plays. */
+    /** The selected item of the collection, if one is: its scene. */
+    collectionScene() {
+        const id = this.selectedId();
+        return this.collected().find(s => s.event.id === id) || null;
+    }
+
+    /** Play scene: the selected item of the collection from its start; playing pauses at its end. */
+    playCollectionScene() {
+        const scene = this.collectionScene();
+        this.leavePlaylist();
+        this.item = { id: scene.event.id, inside: false };
+        this.editor.seek(scene.from);
+        if (!this.editor.runner.active) this.editor.togglePlay();
+    }
+
+    /** "Play Collection", or "Pause Collection" while it plays. "Play scene": only with an item selected. */
     renderCollectionPlay() {
+        document.getElementById('analysisCollectionPlayScene').disabled = !this.collectionScene();
         const playing = Boolean(this.playlist) && this.playlist.collectionId === this.currentCollection()?.id && this.editor.runner.active;
         if (playing === this.collectionPlaying) return;
         this.collectionPlaying = playing;
@@ -4356,7 +4373,7 @@ class AnalysisUI {
     watchItem() {
         if (!this.item) return;
         const { player, runner } = this.editor;
-        const scene = this.analysis.scenes(player.duration, this.defaults()).find(s => s.event.id === this.item.id);
+        const scene = this.allScenes().find(s => s.event.id === this.item.id); // also a tag
         if (!scene) { // removed
             this.item = null;
             return;
