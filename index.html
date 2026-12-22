@@ -633,6 +633,11 @@
                                         <div class="analysis-tool-group">
                                             <button type="button" class="analysis-tool" id="analysisCollectionManage" title="All collections, also the empty ones"><span class="material-icons">list</span>Manage</button>
                                         </div>
+                                        <div class="analysis-list-meta" id="analysisCollectionMeta">
+                                            <div class="analysis-list-count" id="analysisCollectionCount"></div>
+                                            <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisCollectionToCurrent" title="Scroll the collection to the current video position"><span class="material-icons">my_location</span>Jump to current position</button>
+                                            <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisCollectionFull" title="Show the collection in a big window"><span class="material-icons">open_in_full</span>Full collection</button>
+                                        </div>
                                         <div class="analysis-results-list analysis-jump-list analysis-collections" id="analysisCollectionsList"></div>
                                         <!-- Always at the bottom: it does not scroll -->
                                         <div class="analysis-panel-foot">
@@ -994,7 +999,10 @@
     <div class="dialog-overlay" id="analysisFullListDialog">
         <div class="dialog analysis-full-list" role="dialog" aria-modal="true" aria-labelledby="analysisFullListTitle">
             <div class="dialog-header">
-                <h2 id="analysisFullListTitle">Full list</h2>
+                <div class="analysis-full-list-head">
+                    <h2 id="analysisFullListTitle">Full list</h2>
+                    <div class="analysis-full-list-count" id="analysisFullListCount"></div>
+                </div>
                 <button class="icon-button" id="analysisFullListClose" title="Close">
                     <span class="material-icons">close</span>
                 </button>

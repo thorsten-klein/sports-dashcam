@@ -276,19 +276,27 @@ class AnalysisUI {
         $('analysisFilterFold').addEventListener('click', toggleFold);
         $('analysisFilterBtn').addEventListener('click', () => this.openFilter());
         $('analysisListToCurrent').addEventListener('click', () => this.scrollListToCurrent());
-        // Full list: its rows in a big window, and back
+        $('analysisCollectionToCurrent').addEventListener('click', () => this.scrollListToCurrent(this.collectionsList));
+        // Full list, Full collection: its rows in a big window, and back (after `home`)
         const full = $('analysisFullListDialog');
-        $('analysisListFull').addEventListener('click', () => {
-            $('analysisFullListBody').append(this.listRows);
+        this.fullOf = null; // open: { rows, home }
+        const openFull = (rows, home) => {
+            this.fullOf = { rows, home };
+            $('analysisFullListBody').append(rows);
+            this.updateFullTitle();
             full.classList.add('active');
-        });
+        };
+        $('analysisListFull').addEventListener('click', () => openFull(this.listRows, $('analysisListMeta')));
+        $('analysisCollectionFull').addEventListener('click', () => openFull(this.collectionsList, $('analysisCollectionMeta')));
         const closeFull = () => {
             full.classList.remove('active');
-            $('analysisListMeta').after(this.listRows);
+            this.fullOf.home.after(this.fullOf.rows);
+            this.fullOf = null;
         };
         // Its room for 3: measured when its size changes (shown, another width, new items, the Full list),
         // after the layout. Right after drawing, a row is not its final height yet.
-        new ResizeObserver(() => this.fitListRows()).observe(this.listRows);
+        const rowsObserver = new ResizeObserver(entries => entries.forEach(entry => this.fitRows(entry.target)));
+        [this.listRows, $('analysisCollectionsList')].forEach(rows => rowsObserver.observe(rows));
         $('analysisFullListClose').addEventListener('click', closeFull);
         // A click on an item: it goes there (its own click), then the window closes. Not its menu.
         $('analysisFullListBody').addEventListener('click', (e) => {
@@ -1460,7 +1468,7 @@ class AnalysisUI {
         // Without titles and hints
         const count = this.listRows.querySelectorAll('.analysis-list-item').length;
         document.getElementById('analysisListCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
-        document.getElementById('analysisFullListTitle').textContent = `Full list (${count} item${count === 1 ? '' : 's'})`;
+        this.updateFullTitle();
         document.getElementById('analysisListToCurrent').disabled = count === 0;
     }
 
@@ -1470,13 +1478,13 @@ class AnalysisUI {
     }
 
     /** Scroll the List tab: at the top is the first item at the video position, else the nearest one before it. It is marked shortly. */
-    scrollListToCurrent() {
-        const items = [...this.listRows.querySelectorAll('[data-time]')];
+    scrollListToCurrent(rows = this.listRows) {
+        const items = [...rows.querySelectorAll('[data-time]')];
         const time = (el) => Number(el.dataset.time);
         const near = Math.max(Analysis.SAME_TIME, this.editor.player.frame / 2 + 0.001);
         const latest = Math.max(...items.map(time).filter(t => t <= this.time + near));
         const target = items.find(el => Math.abs(time(el) - latest) <= near) || items[0]; // all are later: the first
-        this.listRows.scrollTop += target.getBoundingClientRect().top - this.listRows.getBoundingClientRect().top;
+        rows.scrollTop += target.getBoundingClientRect().top - rows.getBoundingClientRect().top;
         // A short mark on it; a new click starts it again
         target.classList.remove('analysis-list-flash');
         void target.offsetWidth;
@@ -1485,17 +1493,46 @@ class AnalysisUI {
     }
 
     /**
-     * Portrait: the List has room for 3 items, it scrolls for the others. Not in the Full list.
-     * 3 times a scene's row: its size does not change with the selection or the time.
+     * The title of the big window and a small line below it.
+     * The List: "Full list - N items", its filters below. A collection: "Full collection - <name>", "N items" below.
      */
-    fitListRows() {
-        const rows = this.listRows;
+    updateFullTitle() {
+        if (!this.fullOf) return;
+        const count = this.fullOf.rows.querySelectorAll('.analysis-list-item').length;
+        const items = `${count} item${count === 1 ? '' : 's'}`;
+        const list = this.fullOf.rows === this.listRows;
+        document.getElementById('analysisFullListTitle').textContent = list
+            ? `Full list - ${items}` : `Full collection - ${this.currentCollection()?.name ?? ''}`;
+        document.getElementById('analysisFullListCount').textContent = list ? this.listFilterText() : items;
+    }
+
+    /** The filters of the List that pick something (not "All"), e.g. "Type: Events · Teams: Team A". */
+    listFilterText() {
+        if (this.listFilterMode === 'extended') return 'Extended Filter';
+        const a = this.analysis;
+        const names = (list) => list.map(x => x.name).join(', ');
+        const types = [...a.types, this.substitutionFilterType()].filter(t => this.jumpTypes.has(t.id));
+        return [
+            ['Type:', names(AnalysisUI.LIST_KINDS.filter(([kind]) => this.listKinds.has(kind)).map(([, name]) => ({ name })))],
+            ['Teams:', names(a.teams.filter(t => this.jumpTeams.has(t.id)))],
+            ['Phases:', names(types.filter(t => this.kindOf(t.id) === 'phase'))],
+            ['Events:', names(types.filter(t => this.kindOf(t.id) !== 'phase'))],
+            ['Players:', (this.jumpWho?.players || []).map(k => a.playerLabel(k, a.teams.length > 1)).join(', ')]
+        ].filter(([, text]) => text).map(([name, text]) => `${name} ${text}`).join(' · ');
+    }
+
+    /**
+     * Portrait: the List and a Collection are as high as 3 items (also with fewer), they scroll
+     * for the others. Not in the Full list. 3 times a scene's row: its size does not change with
+     * the selection or the time. No scene there: the last one seen, else about 69 px.
+     */
+    fitRows(rows) {
         if (!rows.offsetParent) return; // hidden: nothing to measure
-        const sample = rows.querySelector('.analysis-scene-item') || rows.firstElementChild;
+        this.rowHeight = rows.querySelector('.analysis-scene-item')?.offsetHeight || this.rowHeight || 69;
         const small = matchMedia('(orientation: portrait)').matches && !rows.closest('#analysisFullListBody');
         const { rowGap, paddingTop, paddingBottom } = getComputedStyle(rows);
-        const room = (h) => 3 * h + 2 * parseFloat(rowGap) + parseFloat(paddingTop) + parseFloat(paddingBottom);
-        rows.style.maxHeight = small && sample ? `${room(sample.offsetHeight)}px` : '';
+        const room = 3 * this.rowHeight + 2 * parseFloat(rowGap) + parseFloat(paddingTop) + parseFloat(paddingBottom);
+        rows.style.height = small ? `${room}px` : '';
     }
 
     /** A row for a scene with its menu; a click: go there, playing pauses at its end. `more`: more entries for the menu. */
@@ -1755,6 +1792,10 @@ class AnalysisUI {
         if (!current) this.collectionSelect.add(new Option('No collection with items exists yet.', ''));
         this.collectionSelect.disabled = !current;
         this.collectionsList.replaceChildren(...rows);
+        const count = inside.length;
+        document.getElementById('analysisCollectionCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
+        document.getElementById('analysisCollectionToCurrent').disabled = count === 0;
+        this.updateFullTitle();
         this.renderManage();
     }
 

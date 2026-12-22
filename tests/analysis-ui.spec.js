@@ -2734,12 +2734,13 @@ test.describe('Studio', () => {
         const dialog = page.locator('#analysisFullListDialog');
         await expect(dialog).toHaveClass(/active/);
         await expect(dialog.locator('#analysisListRows .analysis-list-item')).toHaveCount(count);
-        await expect(page.locator('#analysisFullListTitle')).toHaveText(`Full list (${count} items)`);
+        await expect(page.locator('#analysisFullListTitle')).toHaveText(`Full list - ${count} items`);
+        await expect(page.locator('#analysisFullListCount')).toBeHidden(); // no filter
         // Numbered
         expect(await dialog.locator('.analysis-list-item').last().evaluate(el => getComputedStyle(el, '::before').content)).toBe('counter(item) "."');
         // Many: only the rows scroll, the header stays
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => { for (let i = 0; i < 40; i++) a.addEvent('goal', 'team-a', i); }));
-        await expect(page.locator('#analysisFullListTitle')).toHaveText(`Full list (${count + 40} items)`);
+        await expect(page.locator('#analysisFullListTitle')).toHaveText(`Full list - ${count + 40} items`);
         const head = await dialog.locator('.dialog-header').boundingBox();
         await dialog.locator('#analysisListRows').evaluate(r => { r.scrollTop = 1e6; });
         await dialog.locator('.dialog').evaluate(d => { d.scrollTop = 1e6; });
@@ -2805,6 +2806,94 @@ test.describe('Studio', () => {
         await chip('').click();
         await expect(items).toHaveCount(4);
         await expect(chip('event')).toHaveCount(0);
+    });
+
+    test('Full list: below its title the filters that pick something, not "All"', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => { a.addEvent('goal', 'team-a', 3); a.addEvent('foul', 'team-b', 6); }));
+        await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
+        const filters = page.locator('#analysisFullListCount');
+        const openFull = async () => {
+            await page.locator('#analysisListFull').click();
+            await expect(page.locator('#analysisFullListDialog')).toHaveClass(/active/);
+        };
+        const closeFull = async () => {
+            await page.keyboard.press('Escape');
+            await expect(page.locator('#analysisFullListDialog')).not.toHaveClass(/active/);
+        };
+        await page.locator('#analysisListFilters [data-kind-chip="event"]').click();
+        await page.locator('#analysisListFilters .analysis-jump-line[data-kind="team"] .analysis-jump-chip', { hasText: 'Team A' }).click();
+        await page.locator('#analysisListFilters .analysis-jump-chip', { hasText: 'Goal' }).first().click();
+        await openFull();
+        await expect(page.locator('#analysisFullListTitle')).toHaveText('Full list - 1 item');
+        await expect(filters).toHaveText('Type: Events · Teams: Team A · Events: Goal');
+        await closeFull();
+        // Players and a phase too
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            const phase = ui.analysis.types.find(t => ui.kindOf(t.id) === 'phase');
+            ui.jumpTypes.add(phase.id);
+            ui.jumpWho = { players: [ui.analysis.teams[0].id + ':1'], where: 'involved', match: 'one' };
+            ui.jumpChanged();
+        });
+        await openFull();
+        await expect(filters).toContainText('Phases: ');
+        await expect(filters).toContainText('Players: ');
+        await closeFull();
+        // The Extended Filter: just its name
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.setListFilterMode('extended'));
+        await openFull();
+        await expect(filters).toHaveText('Extended Filter');
+    });
+
+    test('collections in portrait: Manage beside the dropdown, room for 3 items; count, Jump to current position, Full collection', async ({ page }) => {
+        await page.setViewportSize({ width: 400, height: 860 });
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => {
+            const ids = [3, 9, 15, 21, 27].map(t => a.addEvent('goal', 'team-a', t).id);
+            a.collect(a.addCollection('Best'), ids);
+            a.collect(a.addCollection('One'), ids.slice(0, 1));
+        }));
+        await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
+        const select = await page.locator('#analysisCollectionSelect').boundingBox();
+        const manage = await page.locator('#analysisCollectionManage').boundingBox();
+        expect(Math.abs(select.y + select.height / 2 - (manage.y + manage.height / 2))).toBeLessThanOrEqual(2);
+        expect(manage.x).toBeGreaterThan(select.x + select.width - 1);
+        await expect(page.locator('#analysisCollectionCount')).toHaveText('5 items');
+        const list = page.locator('#analysisCollectionsList');
+        const height = () => list.evaluate(r => r.clientHeight);
+        await expect.poll(height).toBeGreaterThan(150);
+        const three = await height();
+        expect(await list.evaluate(r => r.scrollHeight > r.clientHeight)).toBe(true);
+        // Jump to current position: the item at the video's time at the top
+        await list.evaluate(r => { r.scrollTop = r.scrollHeight; });
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(9));
+        await page.locator('#analysisCollectionToCurrent').click();
+        await expect.poll(() => list.evaluate(r => {
+            const first = [...r.children].find(c => c.getBoundingClientRect().bottom > r.getBoundingClientRect().top + 1);
+            return Number(first.dataset.time);
+        })).toBe(9);
+        // Full collection: its title, all of them; a click on one goes there and brings them back
+        await page.locator('#analysisCollectionFull').click();
+        const dialog = page.locator('#analysisFullListDialog');
+        await expect(dialog).toHaveClass(/active/);
+        await expect(page.locator('#analysisFullListTitle')).toHaveText('Full collection - Best');
+        await expect(page.locator('#analysisFullListCount')).toHaveText('5 items');
+        await expect(dialog.locator('#analysisCollectionsList .analysis-list-item')).toHaveCount(5);
+        await dialog.locator('.analysis-result').first().click();
+        await expect(dialog).not.toHaveClass(/active/);
+        await expect(page.locator('#analysisPanelCollections #analysisCollectionsList')).toHaveCount(1);
+        // Only 1 item: still the room of 3
+        await page.locator('#analysisCollectionSelect').selectOption({ label: 'One · 1' });
+        await expect(page.locator('#analysisCollectionCount')).toHaveText('1 item');
+        expect(await height()).toBe(three);
+        await page.locator('#analysisCollectionFull').click();
+        await expect(page.locator('#analysisFullListTitle')).toHaveText('Full collection - One');
+        await expect(page.locator('#analysisFullListCount')).toHaveText('1 item');
+        await page.keyboard.press('Escape');
+        await expect(dialog).not.toHaveClass(/active/);
     });
 
     test('list in portrait: room for 3 items, it scrolls; the Full list shows all', async ({ page }) => {

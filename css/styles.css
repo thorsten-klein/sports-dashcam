@@ -6931,9 +6931,26 @@ span.analysis-player {
         bottom: 0;
     }
 
-    /* The List keeps its room for 3 items (fitListRows); else the tab scrolls */
-    .editor-main.studio #analysisListRows {
+    /* The List and a Collection keep their room for 3 items (fitRows); else the tab scrolls */
+    .editor-main.studio :is(#analysisListRows, #analysisCollectionsList) {
         flex-shrink: 0;
+        overflow-y: auto;
+    }
+
+    /* Collections: Manage right of the dropdown */
+    .editor-main.studio > .analysis-panel > .analysis-panel-collections:not(.hidden) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .editor-main.studio .analysis-panel-collections > :not(.analysis-collection-select, .analysis-tool-group) {
+        grid-column: 1 / -1;
+    }
+
+    .editor-main.studio .analysis-panel-collections > .analysis-collection-select {
+        margin-bottom: 0;
     }
 
     .editor-main.studio > .analysis-panel [role="tabpanel"]:not(.layout-editing) > .layout-edit-bar {
@@ -7231,6 +7248,20 @@ span.analysis-player {
 }
 
 /* The Full list: 90% of the screen; only the rows scroll */
+/* The title, a small count below it (Full collection) */
+.analysis-full-list-head {
+    min-width: 0;
+}
+
+.analysis-full-list-count {
+    font-size: 12px;
+    color: var(--on-surface-variant);
+}
+
+.analysis-full-list-count:empty {
+    display: none;
+}
+
 #analysisFullListDialog .analysis-full-list {
     display: flex;
     flex-direction: column;
