@@ -42,6 +42,8 @@ test.describe('Phone in landscape', () => {
         await page.evaluate(() => {
             const { board } = window.sportsDashcamApp.editorUI;
             board.addShape({ id: 'a', tool: 'line', time: 0, color: '#FFEB3B', width: 4, points: [[0.1, 0.2], [0.4, 0.2]] });
+            window.sportsDashcamApp.editorUI.analysis.openTab('draw', true); // shapes are picked only there
+            document.getElementById('studioHost').scrollTop = 0; // the video in view again
         });
         const cdp = await context.newCDPSession(page);
         const swipe = async (fx, fy, dy) => {

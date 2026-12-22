@@ -25,6 +25,7 @@ class AnalysisUI {
     static EDGE_PX = 24;
     static PANEL_KEY = 'sportsDashcam_analysisPanelWidth';
     static LANES_KEY = 'sportsDashcam_analysisBarsHidden';
+    static ZOOM_KEY = 'sportsDashcam_analysisBarsZoom';
     static PANEL_HIDDEN_KEY = 'sportsDashcam_analysisPanelHidden';
     static PANEL_UNPINNED_KEY = 'sportsDashcam_analysisPanelUnpinned';
     static LIST_FILTERS_FOLDED_KEY = 'sportsDashcam_analysisListFiltersFolded';
@@ -99,6 +100,9 @@ class AnalysisUI {
         // Its width, kept: reading it after the page changed makes the browser lay it out (slow while dragging)
         this.lanesSize = null;
         new ResizeObserver(() => { this.lanesSize = null; }).observe(this.lanes);
+        // The zoom of last time (the bars may not be on the screen yet: no scrolling now)
+        const savedZoom = Number(localStorage.getItem(AnalysisUI.ZOOM_KEY));
+        if (savedZoom > 1 && savedZoom <= AnalysisUI.MAX_ZOOM) this.showZoom(savedZoom);
         this.showLanes(localStorage.getItem(AnalysisUI.LANES_KEY) !== '1');
         $('analysisLanesToggle').addEventListener('click', () => {
             const show = $('analysisLanes').classList.contains('closed');
@@ -1156,13 +1160,19 @@ class AnalysisUI {
             viewX = head >= 0 && head <= view.clientWidth ? head : view.clientWidth / 2;
         }
         const part = (view.scrollLeft + viewX) / width; // the place under viewX, 0..1
-        this.zoom = next;
-        this.lanes.style.width = `${next * 100}%`;
-        document.getElementById('analysisZoomValue').textContent = `${next}×`;
+        this.showZoom(next);
+        localStorage.setItem(AnalysisUI.ZOOM_KEY, String(next)); // kept for next time
         this.lanesWidth = this.lanesSize = this.lanes.offsetWidth;
         this.lanes.style.setProperty('--lanes-width', `${this.lanesWidth}px`);
         view.scrollLeft = part * this.lanesWidth - viewX;
         this.keepLabels();
+    }
+
+    /** The zoom of the bars: their width and its number. */
+    showZoom(zoom) {
+        this.zoom = zoom;
+        this.lanes.style.width = `${zoom * 100}%`;
+        document.getElementById('analysisZoomValue').textContent = `${zoom}×`;
     }
 
     /**
@@ -2134,8 +2144,7 @@ class AnalysisUI {
     /** Zoomed in: below the bars, the video times at the start and the end of the part in view. */
     showLanesWindow() {
         const box = document.getElementById('analysisLanesWindow');
-        box.classList.toggle('hidden', this.zoom === 1);
-        document.getElementById('analysisLanes').classList.toggle('zoomed', this.zoom > 1);
+        box.classList.toggle('unzoomed', this.zoom === 1); // its line stays
         if (this.zoom === 1) return;
         const view = this.lanesScroll.getBoundingClientRect();
         const all = this.lanes.getBoundingClientRect();

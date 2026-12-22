@@ -4236,7 +4236,7 @@ test.describe('Studio bars: press and slide', () => {
         await page.setViewportSize({ width: 1280, height: 800 });
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
-        for (let z = 1; z < zoom; z++) await page.locator('#analysisZoomIn').click();
+        for (let z = 1; z < zoom; z *= 2) await page.locator('#analysisZoomIn').click(); // each click: twice as wide
         const lane = await page.locator('#analysisLanes .analysis-lane').nth(1).boundingBox();
         const lanes = await page.locator('#analysisLanesContent').boundingBox(); // the whole width of the video (zoomed: wider)
         return (x) => ({ x: lanes.x + lanes.width * x, y: lane.y + lane.height / 2 });
@@ -4250,6 +4250,7 @@ test.describe('Studio bars: press and slide', () => {
         await setup(page);
         const box = page.locator('#analysisLanesWindow');
         await expect(box).toBeHidden();
+        const room = await box.evaluate(el => el.offsetHeight); // its line is there at 1× too
         await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(0));
         await page.locator('#analysisZoomIn').click();
         await expect(box).toBeVisible();
@@ -4277,8 +4278,35 @@ test.describe('Studio bars: press and slide', () => {
             return boxes.filter(p => r.bottom > p.getBoundingClientRect().bottom + 0.5).map(p => p.id || p.className);
         });
         expect(cut).toEqual([]);
+        expect((await box.boundingBox()).height).toBe(14);
         await page.locator('#analysisZoomOut').click();
         await expect(box).toBeHidden();
+        expect(room).toBe(14);
+    });
+
+    test('the zoom of the bars is kept after a reload', async ({ page }) => {
+        await setup(page, 4);
+        await expect(page.locator('#analysisZoomValue')).toHaveText('4×');
+        await page.reload();
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        await openStudio(page, 'fv_m');
+        await expect(page.locator('#analysisZoomValue')).toHaveText('4×');
+        const ratio = () => page.evaluate(() => Math.round(document.getElementById('analysisLanesContent').offsetWidth / document.getElementById('analysisLanesScroll').clientWidth));
+        await expect.poll(ratio).toBe(4);
+        await expect(page.locator('#analysisLanesWindow')).toBeVisible();
+        // The playhead is in view
+        const head = await page.locator('.analysis-playhead').boundingBox();
+        const view = await page.locator('#analysisLanesScroll').boundingBox();
+        expect(head.x).toBeGreaterThanOrEqual(view.x - 1);
+        expect(head.x).toBeLessThanOrEqual(view.x + view.width);
+        // Zoomed out: kept too
+        for (let i = 0; i < 2; i++) await page.locator('#analysisZoomOut').click();
+        await page.reload();
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        await openStudio(page, 'fv_m');
+        await expect(page.locator('#analysisZoomValue')).toHaveText('1×');
     });
 
     test('mouse: a long press and a move: the playhead moves live, and stays there', async ({ page }) => {
