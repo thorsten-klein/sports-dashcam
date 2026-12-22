@@ -1427,7 +1427,7 @@ class AnalysisUI {
         document.getElementById('analysisListToCurrent').disabled = count === 0;
     }
 
-    /** Scroll the List tab: at the top is the first item at the video position, else the nearest one before it. */
+    /** Scroll the List tab: at the top is the first item at the video position, else the nearest one before it. It is marked shortly. */
     scrollListToCurrent() {
         const items = [...this.listRows.querySelectorAll('[data-time]')];
         const time = (el) => Number(el.dataset.time);
@@ -1435,6 +1435,11 @@ class AnalysisUI {
         const latest = Math.max(...items.map(time).filter(t => t <= this.time + near));
         const target = items.find(el => Math.abs(time(el) - latest) <= near) || items[0]; // all are later: the first
         this.listRows.scrollTop += target.getBoundingClientRect().top - this.listRows.getBoundingClientRect().top;
+        // A short mark on it; a new click starts it again
+        target.classList.remove('analysis-list-flash');
+        void target.offsetWidth;
+        target.classList.add('analysis-list-flash');
+        target.addEventListener('animationend', () => target.classList.remove('analysis-list-flash'), { once: true });
     }
 
     /** A row for a scene with its menu; a click: go there, playing pauses at its end. `more`: more entries for the menu. */

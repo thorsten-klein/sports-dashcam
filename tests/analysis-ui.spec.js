@@ -607,6 +607,11 @@ test.describe('Studio', () => {
             await seek(page, at);
             await jump.click();
             await expect.poll(first).toBe(shown);
+            // Marked shortly: only this item, then not any more
+            const flash = page.locator('#analysisListRows .analysis-list-flash');
+            await expect(flash).toHaveCount(1);
+            await expect(flash).toHaveAttribute('data-time', shown);
+            await expect(flash).toHaveCount(0);
         }
     });
 
