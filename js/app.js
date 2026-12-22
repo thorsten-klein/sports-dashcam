@@ -243,7 +243,26 @@ class SportsDashcamApp {
         // Import videos as tags or full videos
         const bindImport = (buttonId, inputId, ui) => {
             const input = document.getElementById(inputId);
-            document.getElementById(buttonId).addEventListener('click', () => input.click());
+            // A copy in the app, or a link: the video stays where it is (e.g. an external drive)
+            const button = document.getElementById(buttonId);
+            const asLink = async () => {
+                if (!CacheManager.canLink) {
+                    await Modal.alert('This browser cannot link to files. Chrome and Edge on a computer can. Import as a copy instead.', { title: 'Import as link' });
+                    return;
+                }
+                const picked = await Utils.pickVideoFiles().catch(error => {
+                    this.showToast(`Import failed: ${error.message}`);
+                    return [];
+                });
+                if (picked?.length) await ui.importVideos(picked);
+            };
+            button.addEventListener('click', () => {
+                const r = button.getBoundingClientRect();
+                ContextMenu.open([
+                    { icon: 'content_copy', text: 'Import as copy', run: () => input.click() },
+                    { icon: 'link', text: 'Import as link', run: asLink }
+                ], r.left, r.bottom);
+            });
             input.addEventListener('change', async () => {
                 await ui.importVideos(Array.from(input.files));
                 input.value = ''; // allow importing the same file again

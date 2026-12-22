@@ -217,9 +217,9 @@
                         <div class="tag-filters" id="tagFilters">
                             <span class="filter-label-text">Filter:</span>
                             <span class="label-filters device-filters" id="tagDeviceFilters" title="Who tagged"></span>
-                            <button class="btn btn-secondary btn-small tags-import-btn" id="importTagsBtn" title="Import videos">
+                            <button class="btn btn-secondary btn-small tags-import-btn" id="importTagsBtn" title="Import videos: as a copy, or as a link to the file">
                                 <span class="material-icons">upload</span>
-                                Import
+                                Import ...
                             </button>
                             <input type="file" id="importTagsInput" accept="video/*" multiple hidden>
                         </div>
@@ -251,9 +251,9 @@
                     <!-- Full Videos Tab Content -->
                     <div class="tab-content hidden" id="fullVideosTabContent">
                         <div class="list-toolbar">
-                            <button class="btn btn-secondary btn-small tags-import-btn" id="importFullVideosBtn" title="Import videos">
+                            <button class="btn btn-secondary btn-small tags-import-btn" id="importFullVideosBtn" title="Import videos: as a copy, or as a link to the file">
                                 <span class="material-icons">upload</span>
-                                Import
+                                Import ...
                             </button>
                             <input type="file" id="importFullVideosInput" accept="video/*" multiple hidden>
                         </div>
@@ -1278,6 +1278,26 @@
                             Download (mjpeg)
                         </button>
                     </div>
+                </div>
+                <!-- A linked video: where its file is, and choose it again (moved, other drive) -->
+                <div class="form-group hidden" id="itemSettingsLink">
+                    <label>Video file</label>
+                    <div class="item-link">
+                        <span class="material-icons item-link-icon" id="itemLinkIcon">link</span>
+                        <span class="item-link-name" id="itemLinkName" data-no-i18n></span>
+                        <span class="item-link-state" id="itemLinkState"></span>
+                    </div>
+                    <div class="item-downloads">
+                        <button type="button" class="btn btn-secondary" id="itemLinkCheck" title="Look if the file is there">
+                            <span class="material-icons">refresh</span>
+                            Check
+                        </button>
+                        <button type="button" class="btn btn-secondary" id="itemLinkChoose" title="Choose where the file of this video is now">
+                            <span class="material-icons">folder_open</span>
+                            Choose file
+                        </button>
+                    </div>
+                    <small class="form-hint">The video is not copied into the app. It stays where it was imported from, e.g. on an external drive. The browser shows only the name of the file, not its folder.</small>
                 </div>
                 <!-- All the Studio has for this video, in one file: for another device (VideoMetadata) -->
                 <div class="form-group">

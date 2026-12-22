@@ -75,12 +75,37 @@ const Utils = {
      * A name that is already taken gets -2, -3, ...
      * Returns one entry per file: { id, filename, duration, thumbnail, size, mimeType }.
      */
+    /**
+     * Pick videos to import. Where the browser can, they stay where they are
+     * (a link, no copy): [{ file, handle }]. Else the files of `input` are copied.
+     * Null: the file input is used instead.
+     */
+    async pickVideoFiles() {
+        if (!CacheManager.canLink) return null;
+        try {
+            const handles = await window.showOpenFilePicker({
+                multiple: true,
+                id: 'import-videos',
+                types: [{ description: 'Videos', accept: { 'video/*': ['.mp4', '.webm', '.mov', '.mkv', '.m4v', '.avi'] } }]
+            });
+            return Promise.all(handles.map(async handle => ({ file: await handle.getFile(), handle })));
+        } catch (error) {
+            if (error.name === 'AbortError') return [];
+            throw error;
+        }
+    },
+
+    /**
+     * Import videos: a File is copied into the app, { file, handle } is a
+     * link to the file where it is. Returns [{ id, filename, ... }].
+     */
     async importVideoFiles(files, takenNames, cacheManager, idPrefix) {
         const stamp = Utils.formatTimestamp(new Date());
         const names = new Set(takenNames);
         const imported = [];
+        const items = files.map(item => (item instanceof Blob ? { file: item, handle: null } : item));
 
-        for (const file of files) {
+        for (const { file, handle } of items) {
             const base = `Imported-${stamp}-${file.name.replace(/\.[^.]+$/, '')}`;
             let filename = base;
             for (let n = 2; names.has(filename); n++) filename = `${base}-${n}`;
@@ -89,9 +114,9 @@ const Utils = {
             const id = `${idPrefix}_${Date.now()}_${imported.length}`;
             const duration = await Utils.videoDuration(file);
             const thumbnail = await Utils.thumbnailFromVideoBlob(file);
-            await cacheManager.storeClip(id, 'imported', file, {
-                type: 'imported', mimeType: file.type, duration, originalName: file.name
-            });
+            const metadata = { type: 'imported', mimeType: file.type, duration, originalName: file.name, ...(handle && { linked: true }) };
+            if (handle) await cacheManager.putClip({ id, cameraId: 'imported', handle, data: null, metadata, timestamp: Date.now() });
+            else await cacheManager.storeClip(id, 'imported', file, metadata);
             imported.push({ id, filename, duration, thumbnail, size: file.size, mimeType: file.type });
         }
         return imported;

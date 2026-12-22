@@ -28,6 +28,8 @@ class ItemSettingsDialog {
         document.getElementById('downloadMjpeg').addEventListener('click', () => this.app.downloadMjpeg(this.item));
         document.getElementById('abortDownload').addEventListener('click', () => this.app.abortDownload());
         document.getElementById('saveMetadata').addEventListener('click', () => this.saveMetadata());
+        document.getElementById('itemLinkCheck').addEventListener('click', () => this.showLink(true));
+        document.getElementById('itemLinkChoose').addEventListener('click', () => this.chooseLinkedFile());
         this.offsetInput = document.getElementById('metadataOffset');
         // Typed, the wheel on it, or − and +: always in steps of 1 s
         this.offsetInput.addEventListener('input', () => this.checkOffset());
@@ -66,6 +68,7 @@ class ItemSettingsDialog {
         if (!isFullVideo) this.renderCategories();
         this.item = isFullVideo ? app.fullVideoUI.playerItem(record) : record;
         this.showDownloads(record);
+        this.showLink(false);
         this.setOffset(0); // another video of the game: set it each time
         this.dialog.classList.add('active');
     }
@@ -76,6 +79,67 @@ class ItemSettingsDialog {
     }
 
     /** The real format: MP4 (H.264, most tablets) or WebM. MJPEG is made into WebM, or kept. */
+    /**
+     * A linked video: its file name and if it is there. `ask`: may ask the
+     * browser to read it (after a click), else only what is allowed already.
+     */
+    async showLink(ask) {
+        const clipId = this.clipId;
+        const handle = await this.app.cacheManager.linkOf(clipId).catch(() => null);
+        if (clipId !== this.clipId) return;
+        const box = document.getElementById('itemSettingsLink');
+        box.classList.toggle('hidden', !handle);
+        if (!handle) return;
+        document.getElementById('itemLinkName').textContent = handle.name;
+        const state = document.getElementById('itemLinkState');
+        const icon = document.getElementById('itemLinkIcon');
+        const allowed = await handle.queryPermission({ mode: 'read' }).catch(() => 'denied');
+        let text = 'Not checked yet';
+        let kind = 'unknown';
+        if (ask || allowed === 'granted') {
+            try {
+                text = `Found (${Utils.formatBytes((await CacheManager.linkedFile(handle)).size)})`;
+                kind = 'ok';
+            } catch (error) {
+                text = error.reason === 'permission' ? 'Not allowed to read it' : 'Not found. Is its drive connected?';
+                kind = 'missing';
+            }
+        }
+        if (clipId !== this.clipId) return;
+        state.textContent = text;
+        state.dataset.state = kind;
+        icon.textContent = kind === 'missing' ? 'link_off' : 'link';
+    }
+
+    /** Choose where the file of this linked video is now. */
+    async chooseLinkedFile() {
+        let handle;
+        try {
+            [handle] = await window.showOpenFilePicker({
+                id: 'import-videos',
+                types: [{ description: 'Videos', accept: { 'video/*': ['.mp4', '.webm', '.mov', '.mkv', '.m4v', '.avi'] } }]
+            });
+        } catch (error) {
+            if (error.name !== 'AbortError') this.app.showToast(error.message);
+            return;
+        }
+        const file = await handle.getFile();
+        // Another length than before? It may be a different video.
+        const duration = await Utils.videoDuration(file);
+        if (this.duration && duration && Math.abs(duration - this.duration) > 1) {
+            const ok = await Modal.confirm(`"${file.name}" is ${VideoMetadata.clock(duration).replace('+', '')} long, the video was ${VideoMetadata.clock(this.duration).replace('+', '')}. Is it the same video? Its Studio, drawings and tags stay at their times.`, { title: 'Choose file', ok: 'Use it' });
+            if (!ok) return;
+        }
+        try {
+            await this.app.cacheManager.relinkClip(this.clipId, handle);
+        } catch (error) {
+            this.app.showToast(error.message);
+            return;
+        }
+        this.app.showToast(`Linked to "${file.name}"`);
+        this.showLink(false);
+    }
+
     async showDownloads(record) {
         const isMjpeg = Boolean(this.item.isMjpeg);
         const type = document.getElementById('downloadVideoType');

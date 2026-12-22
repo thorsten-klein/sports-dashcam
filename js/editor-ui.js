@@ -256,12 +256,17 @@ class EditorUI {
     /** Open a tag or full video (the same object the video player gets) in the Editor or the Studio (`tab`). */
     async open(item, { show = true, tab = 'editor' } = {}) {
         this.close();
-        const clip = await this.app.cacheManager.getPlayableClip(item.clipId, (share) => this.showPreparing(share, show && tab));
+        let missing = null;
+        const clip = await this.app.cacheManager.getPlayableClip(item.clipId, (share) => this.showPreparing(share, show && tab)).catch(error => {
+            if (!(error instanceof LinkedVideoError)) throw error;
+            missing = error; // a linked file that is not there
+            return null;
+        });
         this.preparing.classList.add('hidden');
         if (show) this.app.switchTab(tab);
         if (!clip) {
             this.saveItem(null);
-            this.showEmpty('The video was not found. It may have been deleted.');
+            this.showEmpty(missing ? missing.message : 'The video was not found. It may have been deleted.');
             return;
         }
 

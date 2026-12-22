@@ -222,6 +222,8 @@ class CacheManager {
      * kills the page right after could lose the video, but keep its list entry.
      */
     _putSafely(record) {
+        // A linked video: only the link is stored, never the file itself
+        if (record.handle) record = { ...record, data: null };
         const transaction = this.db.transaction(['clips'], 'readwrite', { durability: 'strict' });
         transaction.objectStore('clips').put(record);
         return new Promise((resolve, reject) => {
@@ -252,7 +254,52 @@ class CacheManager {
      */
     async getClip(clipId) {
         if (!this.db) { console.error('Database not initialized'); return null; }
-        return this._req(this.db.transaction(['clips'], 'readonly').objectStore('clips').get(clipId));
+        const clip = await this._req(this.db.transaction(['clips'], 'readonly').objectStore('clips').get(clipId));
+        if (clip?.handle) clip.data = await CacheManager.linkedFile(clip.handle);
+        return clip;
+    }
+
+    /** Can videos be linked (kept where they are) instead of copied? Chrome and Edge on a computer. */
+    static get canLink() {
+        return typeof window.showOpenFilePicker === 'function';
+    }
+
+    /**
+     * The file of a linked video. It throws a LinkedVideoError with a clear
+     * text if it is not there (deleted, moved, its drive not connected) or
+     * may not be read.
+     */
+    static async linkedFile(handle) {
+        let allowed = await handle.queryPermission({ mode: 'read' }).catch(() => 'denied');
+        // Asking needs a click: opening a video is one
+        if (allowed === 'prompt') allowed = await handle.requestPermission({ mode: 'read' }).catch(() => 'prompt');
+        if (allowed !== 'granted') {
+            throw new LinkedVideoError(`The app may not read "${handle.name}" yet. Open the video again and allow it.`, 'permission', handle.name);
+        }
+        try {
+            return await handle.getFile();
+        } catch (error) {
+            throw new LinkedVideoError(`The video file "${handle.name}" was not found. Is its drive connected? Was it moved or deleted? Choose it again in the Video Settings.`, 'missing', handle.name);
+        }
+    }
+
+    /** Link the clip `clipId` to another file (a FileSystemFileHandle). Its old index goes. */
+    async relinkClip(clipId, handle) {
+        const clip = await this._req(this.db.transaction(['clips'], 'readonly').objectStore('clips').get(clipId));
+        if (!clip) throw new Error('The video was not found');
+        const file = await CacheManager.linkedFile(handle);
+        clip.handle = handle;
+        clip.metadata = { ...clip.metadata, mimeType: file.type, originalName: file.name, linked: true };
+        await this._putSafely(clip);
+        await this.deleteIndex(clipId);
+        await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').delete(CacheManager.framesOf(clipId)));
+        return file;
+    }
+
+    /** The link of a clip (null: stored in the app), without reading the file. */
+    async linkOf(clipId) {
+        const clip = await this._req(this.db.transaction(['clips'], 'readonly').objectStore('clips').get(clipId));
+        return clip?.handle || null;
     }
 
     /**
@@ -441,5 +488,15 @@ class CacheManager {
         const store = this.db.transaction(['voices'], 'readwrite').objectStore('voices');
         const keys = await this._req(store.index('clipId').getAllKeys(clipId));
         await Promise.all(keys.map(key => this._req(store.delete(key))));
+    }
+}
+
+/** A linked video file that cannot be read. `reason`: 'missing' or 'permission'. */
+class LinkedVideoError extends Error {
+    constructor(message, reason, name) {
+        super(message);
+        this.name = 'LinkedVideoError';
+        this.reason = reason;
+        this.fileName = name;
     }
 }
