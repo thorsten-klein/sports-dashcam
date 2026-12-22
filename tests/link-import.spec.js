@@ -112,6 +112,11 @@ test.describe('Import as link', () => {
         await expect(page.locator('#itemLinkState')).toHaveText(/^Found/);
         await expect(page.locator('#toast')).toHaveText('Linked to "moved.webm"');
         expect((await stored(page, id)).handle).toBe('moved.webm');
+
+        // The video was deleted meanwhile: it says so
+        await page.evaluate(() => { window.sportsDashcamApp.cacheManager.relinkClip = async () => { throw new Error('The video was not found'); }; });
+        await page.locator('#itemLinkChoose').click();
+        await expect(page.locator('#toast')).toHaveText('The video was not found');
     });
 
     test('another file of another length: asked first; Cancel keeps the old link', async ({ page }) => {

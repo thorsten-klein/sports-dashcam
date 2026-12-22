@@ -193,7 +193,7 @@ class VideoMetadata {
      * becomes a full video of the file's camera, from that time, so its tags
      * are found in it. Returns { video: changes for the record, made, failed, outside }.
      */
-    static async restoreTags(app, data, clipId, onProgress = () => {}, offset = 0, record = {}) {
+    static async restoreTags(app, data, clipId, onProgress, offset = 0, record = {}) {
         const none = { video: null, made: 0, failed: 0, outside: 0 };
         const fileStart = data.video?.start;
         if (!data.tags?.length || !data.video?.cameraId || !Number.isFinite(fileStart)) return none;
