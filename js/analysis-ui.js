@@ -119,6 +119,7 @@ class AnalysisUI {
         // The pin is only there while the sidebar is open and can lie over the video.
         document.addEventListener('pointerdown', (e) => {
             if (!this.editor.main.classList.contains('panel-unpinned') || !$('analysisPanelPin').offsetWidth) return;
+            if (matchMedia('(orientation: portrait)').matches) return; // docked at the bottom: it stays
             const draw = $('analysisPanelDraw');
             if (this.panel.contains(draw) && !draw.classList.contains('hidden')) return;
             const inside = '#analysisPanel, #analysisPanelResizer, #analysisOpeners, .analysis-float, .dialog-overlay, .toast, .context-menu';

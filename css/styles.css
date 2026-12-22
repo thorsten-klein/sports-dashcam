@@ -6906,7 +6906,7 @@ span.analysis-player {
         max-height: 50%;
         margin: 0;
         padding: 6px 12px 8px;
-        overflow-y: auto;
+        overflow: visible; /* the pin and Edit lie on its line; the tab scrolls */
         border-top: 3px solid var(--primary-color); /* where it ends: easy to see */
         background: var(--background);
         box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
@@ -6914,6 +6914,28 @@ span.analysis-player {
 
     .editor-main.studio.maximized.panel-unpinned > .analysis-panel {
         bottom: var(--openers-bar);
+    }
+
+    .editor-main.studio.panel-unpinned > .analysis-panel > [role="tabpanel"]:not(.hidden) {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    /* On the bold line, in its middle */
+    .editor-main.studio.panel-unpinned #analysisPanelPin {
+        top: -15px;
+    }
+
+    .editor-main.studio.panel-unpinned > .analysis-panel [role="tabpanel"]:not(.layout-editing) > .layout-edit-bar {
+        top: -16px;
+    }
+
+    .editor-main.studio.panel-unpinned :is(#analysisPanelPin, .layout-edit-start) {
+        border: 1px solid var(--primary-color);
+        background: var(--background);
     }
 
     .editor-main.studio.panel-unpinned > .analysis-panel :is(.analysis-marking, .analysis-panel-foot) {

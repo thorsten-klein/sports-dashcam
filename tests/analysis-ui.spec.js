@@ -1506,9 +1506,13 @@ test.describe('Studio', () => {
         const openers = await page.locator('#analysisOpeners').boundingBox();
         expect(Math.abs(panel.y + panel.height - openers.y)).toBeLessThanOrEqual(1);
         expect(panel.width).toBeGreaterThanOrEqual(399);
-        // No room of its own for the pin: it lies over the first box
-        const first = await page.locator('#analysisButtons > section:first-child').boundingBox();
-        expect(first.y).toBeLessThan((await pin.boundingBox()).y + 10);
+        // The pin lies on its top line (no room of its own), and its tab scrolls
+        const middle = (await pin.boundingBox()).y + 13;
+        expect(Math.abs(middle - panel.y)).toBeLessThanOrEqual(3);
+        expect(await page.evaluate(() => getComputedStyle(document.getElementById('analysisPanelTag')).overflowY)).toBe('auto');
+        // A tap beside it: it stays
+        await page.locator('#editorStage').click({ position: { x: 20, y: 20 } });
+        await expect(page.locator('#analysisPanel')).toBeVisible();
         // The page has the room of the sidebar more below
         await expect.poll(room).toBeCloseTo(pinned + panel.height, 0);
         // Pinned again: its own place, no more room
