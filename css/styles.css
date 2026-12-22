@@ -9549,3 +9549,10 @@ span.analysis-player {
 .video-overlay .phone-scan-row {
     pointer-events: auto;
 }
+
+/* Add Camera: the hint above the QR code */
+#phoneSourceGroup > .form-hint:first-child {
+    display: block;
+    margin: 0 0 12px;
+    text-align: center;
+}
