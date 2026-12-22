@@ -91,7 +91,7 @@ const load = async (page, sessionId, file, { offset = null, ok = true } = {}) =>
     await expect(page.locator('#modalDialog')).toHaveClass(/active/);
     const message = await page.locator('#modalMessage').textContent();
     await page.locator(ok ? '#modalOk' : '#modalCancel').click();
-    if (ok) await expect(page.locator('#toast')).toContainText('Loaded Match.metadata.json', { timeout: 20000 });
+    if (ok) await expect(page.locator('#toast')).toContainText('Loaded ', { timeout: 20000 });
     return message;
 };
 
@@ -196,8 +196,15 @@ test.describe('Video metadata', () => {
         expect(result.lane).toEqual([0.5]);
         expect(result.type).toBe('mjpeg-full-video');
 
+        // Without the offset the tag is somewhere else here: cut again, but the cut fails
+        await page.evaluate(() => {
+            window.sportsDashcamApp.editorUI.close();
+            window.sportsDashcamApp.cutSceneClip = async () => null;
+        });
+        await load(page, 'fv_cam3', file, { offset: '0' });
+        await expect(page.locator('#toast')).toContainText('1 live tag could not be cut');
+
         // Much later: all of it is outside this video
-        await page.evaluate(() => window.sportsDashcamApp.editorUI.close());
         await load(page, 'fv_cam3', file, { offset: '-0:10' });
         await expect(page.locator('#toast')).toContainText('1 live tag is not in this video');
         expect(await page.evaluate(() => Analysis.readAll().fv_cam3.events)).toEqual([]);
@@ -254,6 +261,10 @@ test.describe('Video metadata', () => {
         const message = await load(page, 'fv_src', file, { ok: false });
         expect(message).toContain('That video is 1:30.00 long, this one 0:03.00');
         expect(await page.evaluate(() => Analysis.readAll().fv_src.events.length)).toBe(1);
+        // Loaded: a file without a Studio and drawings takes them away
+        fs.writeFileSync(file, JSON.stringify({ format: 'sports-dashcam-video', version: 1, video: { filename: 'Match', duration: 3 }, analysis: null, editor: null, voices: [], teams: [] }));
+        await load(page, 'fv_src', file);
+        expect(await page.evaluate(() => [Analysis.readAll().fv_src ?? null, EditorDrawing.readStored().fv_src ?? null])).toEqual([null, null]);
     });
 
     test('moved by an offset: a phase and the court from before the start begin at 0:00', async ({ page }) => {

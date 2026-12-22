@@ -104,6 +104,63 @@ test.describe('Video Settings: teams', () => {
     });
 });
 
+test.describe('Video Settings: teams, more', () => {
+    test('an own team and one deleted in the settings; another team picked', async ({ page }) => {
+        await setup(page, [EAGLES]);
+        await page.evaluate(() => {
+            const a = Analysis.load('fv_t');
+            a.teams = [{ id: 'own', name: 'Lions', color: '#ff0000', players: [] }, { id: 'old', name: 'Gone', color: '#00ff00', library: 'lib_gone', players: [] }];
+            a.save('fv_t');
+        });
+        await open(page);
+        const selects = page.locator('.item-settings-team select');
+        await expect(selects.nth(0).locator('option:checked')).toHaveText('Own team: Lions');
+        await expect(selects.nth(1).locator('option:checked')).toHaveText('(deleted in the settings)');
+        await selects.nth(0).selectOption('lib_eagles');
+        await expect(selects.nth(0)).toHaveValue('lib_eagles');
+        await page.locator('#saveItemSettings').click();
+        await expect.poll(() => savedTeams(page).then(t => t.map(x => [x.name, x.library]))).toEqual([['Eagles', 'lib_eagles'], ['Gone', 'lib_gone']]);
+    });
+
+    test('"Add a team" opens the Teams settings; back: the new team can be added', async ({ page }) => {
+        await setup(page, []);
+        await open(page);
+        await page.locator('#itemSettingsAddTeam').click();
+        await expect(page.locator('#teamsSettingsTab')).toHaveClass(/active/);
+        await page.locator('#teamLibAdd').click();
+        await page.evaluate(() => window.sportsDashcamApp.settingsController.close());
+        await expect(page.locator('#itemSettingsTeamAdd')).toBeVisible();
+        await page.locator('#itemSettingsTeamAdd').click();
+        await expect(page.locator('.item-settings-team select option:checked')).toHaveText('Team A');
+        // Video Settings closed: a change of the teams does nothing here
+        await page.locator('#cancelItemSettings').click();
+        await page.evaluate(() => window.sportsDashcamApp.itemSettings.teamsChanged());
+        expect(await page.evaluate(() => {
+            localStorage.setItem(Analysis.SETUP_KEY, '{bad');
+            Analysis.dropTeam('nope'); // a broken setup: nothing to change
+            return localStorage.getItem(Analysis.SETUP_KEY);
+        })).toBe('{bad');
+    });
+
+    test('open in the Studio: saved like a change there; deleted in the settings: gone there too', async ({ page }) => {
+        await setup(page, [EAGLES]);
+        await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            await app.editorUI.open(app.fullVideoUI.playerItem(window.__video), { tab: 'studio' });
+        });
+        await open(page);
+        await page.locator('#itemSettingsTeamAdd').click();
+        await page.locator('#saveItemSettings').click();
+        const studioTeams = () => page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.analysis.teams.map(t => t.name));
+        await expect.poll(studioTeams).toEqual(['Eagles']);
+        await page.evaluate(() => window.sportsDashcamApp.openSettingsDialog());
+        await page.evaluate(() => window.sportsDashcamApp.settingsController.switchTab('teams'));
+        await page.locator('.team-lib-remove').first().click();
+        await page.locator('#modalOk').click();
+        await expect.poll(studioTeams).toEqual([]);
+    });
+});
+
 test.describe('Video Settings: team colors on a touch screen', () => {
     // Firefox has no mobile mode (isMobile)
     test.skip(({ browserName }) => browserName === 'firefox', 'no isMobile in Firefox');

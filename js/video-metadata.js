@@ -285,13 +285,12 @@ class VideoMetadata {
         return tag;
     }
 
-    static toBase64(blob) {
-        return new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
-            reader.onerror = () => reject(reader.error);
-            reader.readAsDataURL(blob);
-        });
+    static async toBase64(blob) {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let text = '';
+        // In pieces: a long voice is too big for one call
+        for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return btoa(text);
     }
 
     static fromBase64(base64, type) {

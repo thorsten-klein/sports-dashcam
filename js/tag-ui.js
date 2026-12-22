@@ -285,7 +285,7 @@ class TagUI {
 
         // The real duration is in the clip. Looked up once: loading a clip is slow.
         if (tag.clipId && !tag.durationKnown) {
-            this.cacheManager.getClip(tag.clipId).catch(() => null).then(clip => {
+            this.cacheManager.getClip(tag.clipId).then(clip => {
                 if (clip && clip.metadata && clip.metadata.duration !== undefined) {
                     tag.durationKnown = true;
                     const actualDuration = clip.metadata.duration;
