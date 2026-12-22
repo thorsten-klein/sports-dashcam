@@ -3836,17 +3836,18 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     background: rgba(0, 0, 0, 0.8);
 }
 
-/* The Editor over the whole window (its fullscreen button): like the browser's
-   own fullscreen of an element, but the browser stays as it is. Below the dialogs. */
+/* The Editor over the window (its fullscreen button): like the browser's
+   own fullscreen of an element, but the browser stays as it is. Below the dialogs.
+   Below the top bar: it stays; the tabs bar is covered (--top-bar-bottom, EditorUI). */
 .editor-main.maximized {
     position: fixed !important;
-    inset: 0 !important;
+    inset: var(--top-bar-bottom, 0px) 0 0 0 !important;
     z-index: 950;
     box-sizing: border-box !important;
     width: 100% !important;
     min-width: 0 !important;
     max-width: none !important;
-    height: 100% !important;
+    height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
     margin: 0 !important;
@@ -8118,10 +8119,13 @@ span.analysis-player {
 .editor-main.studio.maximized {
     --main-width: calc(100vw - 20px - max(32px, env(safe-area-inset-right))); /* without its padding */
     overflow-y: auto;
+    /* Rows: tools, video, buttons, seek bar, bars, sidebar. Room left (e.g. the
+       bars hidden) goes to the sidebar, not as gaps between the rows. */
+    grid-template-rows: auto auto auto auto auto minmax(max-content, 1fr);
 }
 
 .editor-main.studio.maximized .editor-stage-area {
-    height: min(70vh, var(--video-height));
+    height: min(calc(70vh - var(--top-bar-bottom, 0px)), var(--video-height));
 }
 
 /* The shape of the video, like outside of fullscreen: no black bars */
@@ -8139,7 +8143,7 @@ span.analysis-player {
 
     .editor-main.studio.maximized:not(.panel-unpinned) > :is(.analysis-panel, .analysis-panel-resizer),
     .editor-main.studio.maximized > .analysis-openers {
-        height: calc(100dvh - 16px);
+        height: calc(100dvh - 16px - var(--top-bar-bottom, 0px));
     }
 
     /* Only the rail is at the right edge: little room there */
@@ -8218,7 +8222,7 @@ span.analysis-player {
     }
 
     .editor-main.studio.maximized .editor-stage-area {
-        height: min(max(100px, 100dvh - 150px), var(--video-height));
+        height: min(max(100px, 100dvh - 150px - var(--top-bar-bottom, 0px)), var(--video-height));
     }
 
     .editor-main.maximized {

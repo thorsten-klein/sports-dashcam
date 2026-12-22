@@ -72,6 +72,7 @@ class EditorUI {
         this.watchSeekBar(this.seekBar);
         this.fullscreenBtn = document.getElementById('editorFullscreen');
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
+        window.addEventListener('resize', () => { if (this.maximized) EditorUI.placeBelowTopBar(); });
         this.stage = document.getElementById('editorStage');
         this.preparing = document.getElementById('editorPreparing');
         this.stageFullscreenBtn = document.getElementById('editorStageFullscreen');
@@ -437,13 +438,23 @@ class EditorUI {
         return this.main.classList.contains('maximized');
     }
 
-    /** The Editor over the whole window (it does not start playing). Again (or Escape): back. */
+    /**
+     * Fullscreen starts below the top bar: the top bar stays, the tabs bar is
+     * covered. Its height changes, e.g. with the screen turned.
+     */
+    static placeBelowTopBar() {
+        const bottom = document.querySelector('.app-header').getBoundingClientRect().bottom;
+        document.documentElement.style.setProperty('--top-bar-bottom', `${Math.max(0, bottom)}px`);
+    }
+
+    /** The Editor over the window below the top bar (it does not start playing). Again (or Escape): back. */
     toggleFullscreen() {
         this.setMaximized(!this.maximized);
     }
 
     setMaximized(on) {
         if (on === this.maximized) return;
+        EditorUI.placeBelowTopBar();
         this.main.classList.toggle('maximized', on);
         document.body.classList.toggle('editor-maximized', on); // the page below does not scroll
         this.updateFullscreenButton();
