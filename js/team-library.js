@@ -32,6 +32,41 @@ class TeamLibrary {
         localStorage.setItem(TeamLibrary.KEY, JSON.stringify(teams));
     }
 
+    /**
+     * A round button in the color; a click shows the 20 colors to pick from.
+     * `pick(color)`: one was picked (the button shows it already).
+     */
+    static colorButton(value, pick, title = 'Color') {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'team-color-btn';
+        button.title = title;
+        button.style.background = value;
+        button.setAttribute('aria-haspopup', 'menu');
+        button.addEventListener('click', () => {
+            const grid = document.createElement('div');
+            grid.className = 'editor-colors team-colors';
+            grid.append(...TeamLibrary.COLORS.map(color => {
+                const swatch = document.createElement('button');
+                swatch.type = 'button';
+                swatch.className = 'editor-color' + (color === value ? ' active' : '');
+                swatch.style.backgroundColor = color;
+                swatch.dataset.color = color;
+                swatch.title = 'Color';
+                swatch.addEventListener('click', () => {
+                    ContextMenu.close();
+                    value = color;
+                    button.style.background = color;
+                    pick(color);
+                });
+                return swatch;
+            }));
+            const { left, bottom } = button.getBoundingClientRect();
+            ContextMenu.open([grid], left, bottom + 4, button);
+        });
+        return button;
+    }
+
     static team(id) {
         return TeamLibrary.load().find(t => t.id === id) || null;
     }
@@ -55,7 +90,11 @@ class TeamSettings {
     constructor(box, addButton) {
         this.box = box;
         addButton.addEventListener('click', () => {
-            this.edit(teams => teams.push({ id: Analysis.newId('lib'), name: `Team ${teams.length + 1}`, color: '#0ea5e9', squad: [] }));
+            this.edit(teams => {
+                // The first color no team has yet
+                const color = TeamLibrary.COLORS.find(c => !teams.some(t => t.color === c)) || TeamLibrary.COLORS[0];
+                teams.push({ id: Analysis.newId('lib'), name: `Team ${teams.length + 1}`, color, squad: [] });
+            });
             this.box.lastElementChild?.querySelector('.team-lib-name')?.select();
         });
     }
@@ -84,7 +123,6 @@ class TeamSettings {
         card.className = 'team-lib-card';
         card.innerHTML = `
             <div class="team-lib-head">
-                <input type="color" title="Color">
                 <input type="text" class="team-lib-name" placeholder="Name" title="Name">
                 <button type="button" class="icon-button team-lib-remove" title="Delete this team"><span class="material-icons">delete</span></button>
             </div>
@@ -92,8 +130,7 @@ class TeamSettings {
             <button type="button" class="btn btn-secondary btn-small team-lib-add"><span class="material-icons">person_add</span>Add player</button>`;
         const $ = (selector) => card.querySelector(selector);
         const change = (fn) => this.edit(teams => fn(teams.find(t => t.id === team.id)), false);
-        $('[type=color]').value = team.color;
-        $('[type=color]').addEventListener('change', (e) => change(t => { t.color = e.target.value; }));
+        $('.team-lib-head').prepend(TeamLibrary.colorButton(team.color, color => change(t => { t.color = color; })));
         $('.team-lib-name').value = team.name;
         $('.team-lib-name').addEventListener('change', (e) => change(t => { t.name = e.target.value.trim(); }));
         $('.team-lib-remove').addEventListener('click', async () => {

@@ -4844,12 +4844,12 @@ body.editor-maximized {
     height: 36px;
 }
 
-.item-settings-team .item-settings-team-color {
+.team-color-btn {
     flex: none;
     width: 28px;
     height: 28px;
     padding: 0;
-    border: 2px solid var(--outline-solid);
+    border: 2px solid #ffffff;
     border-radius: 50%;
     cursor: pointer;
 }
@@ -4858,6 +4858,15 @@ body.editor-maximized {
 .editor-colors.team-colors {
     display: grid;
     grid-template-columns: repeat(5, 28px);
+}
+
+/* Each color with a white ring; the picked one with a blue ring around it */
+.team-colors .editor-color {
+    border-color: #ffffff;
+}
+
+.team-colors .editor-color.active {
+    box-shadow: 0 0 0 2px var(--primary-color);
 }
 
 .item-settings-categories {
@@ -9045,16 +9054,6 @@ span.analysis-player {
 
 .form-group .team-lib-card input {
     padding: 8px 10px;
-}
-
-.form-group .team-lib-head input[type="color"] {
-    flex: none;
-    width: 36px;
-    height: 36px;
-    padding: 2px;
-    border: 1px solid var(--outline-solid);
-    border-radius: var(--border-radius-sm);
-    background: none;
 }
 
 .form-group .team-lib-name,
