@@ -594,6 +594,27 @@ test.describe('Studio', () => {
         expect(await selected()).toEqual({ eventId: id });
     });
 
+    test('Overlays off: no shapes, also when the video stands at the frame of the drawing', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => {
+            const ed = window.sportsDashcamApp.editorUI;
+            ed.board.addDrawing(1);
+            ed.board.change(() => ed.board.shapes.push({ tool: 'line', time: 1, color: '#FF00FF', width: 30, points: [[0.2, 0.2], [0.8, 0.8]] }));
+            ed.seek(1);
+        });
+        // The middle of the board: on the line, or empty
+        const ink = () => page.evaluate(() => {
+            const c = window.sportsDashcamApp.editorUI.board.canvas;
+            return c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data[3];
+        });
+        await expect.poll(ink).toBe(255);
+        await page.locator('#editorOverlays').click();
+        await expect.poll(ink).toBe(0);
+        await page.locator('#editorOverlays').click();
+        await expect.poll(ink).toBe(255);
+    });
+
     test('Adjust of a drawing: its picture shows the shapes', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
@@ -2734,13 +2755,13 @@ test.describe('Studio', () => {
         const dialog = page.locator('#analysisFullListDialog');
         await expect(dialog).toHaveClass(/active/);
         await expect(dialog.locator('#analysisListRows .analysis-list-item')).toHaveCount(count);
-        await expect(page.locator('#analysisFullListTitle')).toHaveText(`Full list - ${count} items`);
+        await expect(page.locator('#analysisFullListTitle')).toHaveText(`Full filtered list - ${count} items`);
         await expect(page.locator('#analysisFullListCount')).toBeHidden(); // no filter
         // Numbered
         expect(await dialog.locator('.analysis-list-item').last().evaluate(el => getComputedStyle(el, '::before').content)).toBe('counter(item) "."');
         // Many: only the rows scroll, the header stays
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => { for (let i = 0; i < 40; i++) a.addEvent('goal', 'team-a', i); }));
-        await expect(page.locator('#analysisFullListTitle')).toHaveText(`Full list - ${count + 40} items`);
+        await expect(page.locator('#analysisFullListTitle')).toHaveText(`Full filtered list - ${count + 40} items`);
         const head = await dialog.locator('.dialog-header').boundingBox();
         await dialog.locator('#analysisListRows').evaluate(r => { r.scrollTop = 1e6; });
         await dialog.locator('.dialog').evaluate(d => { d.scrollTop = 1e6; });
@@ -2826,7 +2847,7 @@ test.describe('Studio', () => {
         await page.locator('#analysisListFilters .analysis-jump-line[data-kind="team"] .analysis-jump-chip', { hasText: 'Team A' }).click();
         await page.locator('#analysisListFilters .analysis-jump-chip', { hasText: 'Goal' }).first().click();
         await openFull();
-        await expect(page.locator('#analysisFullListTitle')).toHaveText('Full list - 1 item');
+        await expect(page.locator('#analysisFullListTitle')).toHaveText('Full filtered list - 1 item');
         await expect(filters).toHaveText('Type: Events · Teams: Team A · Events: Goal');
         await closeFull();
         // Players and a phase too
@@ -2845,6 +2866,36 @@ test.describe('Studio', () => {
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.setListFilterMode('extended'));
         await openFull();
         await expect(filters).toHaveText('Extended Filter');
+    });
+
+    test('All items: the big window shows the List without its filters; closed, the filters are back', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => {
+            a.addEvent('goal', 'team-a', 3);
+            a.addEvent('foul', 'team-b', 6);
+            a.setOnCourt('team-a', 9, ['1', '2']);
+        }));
+        await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
+        const rows = page.locator('#analysisListRows .analysis-list-item');
+        const all = await rows.count();
+        await page.locator('#analysisListFilters [data-kind-chip="event"]').click();
+        await page.locator('#analysisListFilters .analysis-jump-chip', { hasText: 'Goal' }).first().click();
+        await expect(rows).toHaveCount(1);
+        await page.locator('#analysisListAll').click();
+        const dialog = page.locator('#analysisFullListDialog');
+        await expect(dialog).toHaveClass(/active/);
+        await expect(page.locator('#analysisFullListTitle')).toHaveText(`All items - ${all} items`);
+        await expect(page.locator('#analysisFullListCount')).toBeHidden();
+        await expect(rows).toHaveCount(all);
+        await page.keyboard.press('Escape');
+        await expect(dialog).not.toHaveClass(/active/);
+        await expect(rows).toHaveCount(1);
+        // A click on an item: it goes there, the window closes, the filters are back
+        await page.locator('#analysisListAll').click();
+        await page.locator('#analysisFullListBody .analysis-result').last().click();
+        await expect(dialog).not.toHaveClass(/active/);
+        await expect(rows).toHaveCount(1);
     });
 
     test('collections in portrait: Manage beside the dropdown, room for 3 items; count, Jump to current position, Full collection', async ({ page }) => {

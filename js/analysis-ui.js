@@ -287,11 +287,22 @@ class AnalysisUI {
             full.classList.add('active');
         };
         $('analysisListFull').addEventListener('click', () => openFull(this.listRows, $('analysisListMeta')));
+        // All items: the List without its filters, while the window is open
+        this.listAll = false;
+        $('analysisListAll').addEventListener('click', () => {
+            this.listAll = true;
+            this.renderPanelList();
+            openFull(this.listRows, $('analysisListMeta'));
+        });
         $('analysisCollectionFull').addEventListener('click', () => openFull(this.collectionsList, $('analysisCollectionMeta')));
         const closeFull = () => {
             full.classList.remove('active');
             this.fullOf.home.after(this.fullOf.rows);
             this.fullOf = null;
+            if (this.listAll) {
+                this.listAll = false;
+                this.renderPanelList(); // its filters again
+            }
         };
         // Its room for 3: measured when its size changes (shown, another width, new items, the Full list),
         // after the layout. Right after drawing, a row is not its final height yet.
@@ -1416,7 +1427,7 @@ class AnalysisUI {
         const tags = this.editor.videoTags().sort((a, b) => a.time - b.time);
         const key = JSON.stringify([
             tags.map(({ tag, time }) => [tag.id, tag.label, tag.name, time, this.editor.shownAt(time)]),
-            player.duration, this.eventsKey(), this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho, [...this.listKinds],
+            player.duration, this.eventsKey(), this.defaults(), tab, this.listAll, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho, [...this.listKinds],
             board.drawings.length, drawings.map(f => [f, board.visible(f.time).length, this.editor.shownStart(f), this.editor.atDrawing(f)]),
             voiceItems.map(v => [v.id, v.time, v.duration, v.freeze, Boolean(v.off)])
         ]);
@@ -1438,10 +1449,10 @@ class AnalysisUI {
         // One flat list in time order: scenes, substitutions, tags, drawings, voices
         const { editor } = this;
         const entries = [
-            ...(extended ? this.listScenes(tab) : this.jumpScenes(tab)).map(scene => ({
+            ...(this.listAll ? this.analysis.scenes(player.duration, this.defaults()) : extended ? this.listScenes(tab) : this.jumpScenes(tab)).map(scene => ({
                 kind: this.kindOf(scene.event.typeId), time: scene.start, make: () => item(scene), current: () => scene.event.id === this.selectedId()
             })),
-            ...(extended ? [] : this.jumpSubstitutions(tab)).map(lineup => ({
+            ...(this.listAll ? this.analysis.lineups : extended ? [] : this.jumpSubstitutions(tab)).map(lineup => ({
                 kind: 'substitution', time: lineup.time, make: () => this.substitutionItem(lineup), current: () => this.selectedLineup() === lineup
             })),
             ...tags.map(place => ({
@@ -1457,7 +1468,7 @@ class AnalysisUI {
             this.listFilters.replaceChildren(this.listKindLine(kinds), ...this.jumpLines(tab, Boolean(this.jumpWho)));
         }
         const picked = this.listKinds;
-        const shown = extended ? entries : entries.filter(e => !picked.size || picked.has(e.kind));
+        const shown = extended || this.listAll ? entries : entries.filter(e => !picked.size || picked.has(e.kind));
         const rows = shown.map(entry => entry.make());
         this.listMarks = shown.map((entry, i) => [rows[i].firstElementChild, entry.current]); // its row, and if it is selected
         this.markListCurrent();
@@ -1494,7 +1505,7 @@ class AnalysisUI {
 
     /**
      * The title of the big window and a small line below it.
-     * The List: "Full list - N items", its filters below. A collection: "Full collection - <name>", "N items" below.
+     * The List: "Full filtered list - N items", its filters below; all of it: "All items - N items". A collection: "Full collection - <name>", "N items" below.
      */
     updateFullTitle() {
         if (!this.fullOf) return;
@@ -1502,8 +1513,8 @@ class AnalysisUI {
         const items = `${count} item${count === 1 ? '' : 's'}`;
         const list = this.fullOf.rows === this.listRows;
         document.getElementById('analysisFullListTitle').textContent = list
-            ? `Full list - ${items}` : `Full collection - ${this.currentCollection()?.name ?? ''}`;
-        document.getElementById('analysisFullListCount').textContent = list ? this.listFilterText() : items;
+            ? `${this.listAll ? 'All items' : 'Full filtered list'} - ${items}` : `Full collection - ${this.currentCollection()?.name ?? ''}`;
+        document.getElementById('analysisFullListCount').textContent = list ? (this.listAll ? '' : this.listFilterText()) : items;
     }
 
     /** The filters of the List that pick something (not "All"), e.g. "Type: Events · Teams: Team A". */

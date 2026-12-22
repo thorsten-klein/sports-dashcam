@@ -7234,14 +7234,16 @@ span.analysis-player {
 /* How many rows the list has now */
 .analysis-list-meta {
     display: flex;
+    flex-wrap: wrap; /* narrow: the buttons on a second line, each on one line */
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 6px;
     flex-shrink: 0;
 }
 
 .analysis-list-count {
     flex-shrink: 0;
+    margin-right: auto;
     color: var(--on-surface-variant);
     font-size: 12px;
     font-weight: 600;
@@ -7311,6 +7313,7 @@ span.analysis-player {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    white-space: nowrap;
     padding: 2px 8px;
     font-size: 11.5px;
 }

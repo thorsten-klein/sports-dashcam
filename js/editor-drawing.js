@@ -1082,7 +1082,7 @@ class EditorDrawing {
         this.ctx.clearRect(0, 0, w, h);
         const r = this.pictureRect();
         const view = this.view();
-        const through = this.editor.playsThrough; // without the shapes
+        const through = this.editor.overlaysHidden; // without the shapes
         const playing = Boolean(this.editor.runner && this.editor.runner.active);
         if (!through) this.drawAll(this.ctx, r, this.time(), playing);
         this.editor.detection.update();

@@ -565,9 +565,9 @@ class EditorUI {
         if (this.player) this.updateControls();
     }
 
-    /** Playing with overlays off: none show. */
-    get playsThrough() {
-        return Boolean(this.runner && this.runner.active) && !this.overlaysOn;
+    /** Overlays off: no shapes show, playing or not (also not at the frame of a drawing). */
+    get overlaysHidden() {
+        return !this.overlaysOn;
     }
 
     /** Switch only this drawing off or on. Off: no stop there, also not in the export. */
