@@ -1510,6 +1510,7 @@ test.describe('Phone camera (phone side)', () => {
 
     test('settings change audio and are remembered', async ({ page }) => {
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await expect(page.locator('#phoneSettingsDialog')).toHaveClass(/active/);
         await expect(page.locator('#phoneSendsInfo')).toHaveText('Not sending yet');
         await expect(page.locator('#phoneAudio')).toBeChecked();
@@ -1518,6 +1519,7 @@ test.describe('Phone camera (phone side)', () => {
 
         // Save before streaming: used on Start
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await page.locator('#phoneAudio').uncheck();
         await page.locator('#savePhoneSettings').click();
         await page.locator('#phoneSenderStart').click();
@@ -1530,6 +1532,7 @@ test.describe('Phone camera (phone side)', () => {
 
         // Change while streaming: camera reopens and calls again
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await page.locator('#phoneAudio').check();
         await page.locator('#savePhoneSettings').click();
         await page.waitForFunction(() => window.__calls && window.__calls.length === 2);
@@ -1699,6 +1702,7 @@ test.describe('Phone camera (phone side)', () => {
             return [s.settings.height, s.settings.frameRate, s.turn.rotation, s.turn.mirrored, s.settings.codec, s.settings.audio];
         });
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await expect(page.locator('#phoneResolution')).toHaveValue('1080');
         await expect(page.locator('#phoneSendsInfo')).not.toBeEmpty();
 
@@ -1715,11 +1719,13 @@ test.describe('Phone camera (phone side)', () => {
         // Open and close without a change: nothing sent
         const count = (await sent()).length;
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await page.locator('#closePhoneSettings').click();
         expect((await sent()).length).toBe(count);
 
         // Save keeps a change; a new codec calls again; sound off opens the camera again
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await page.locator('#phoneCodec').selectOption('vp8');
         await page.locator('#phoneAudio').uncheck();
         await page.locator('#savePhoneSettings').click();
@@ -1730,6 +1736,7 @@ test.describe('Phone camera (phone side)', () => {
         // A setting that cannot be used: a message
         await page.evaluate(() => { window.phoneSenderPage.sender.applyLocal = async () => { throw new Error('busy'); }; });
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await page.locator('#phoneFrameRate').selectOption('25');
         await expect(page.locator('#phoneSenderStatus')).toContainText('Could not apply settings: busy');
         await page.locator('#savePhoneSettings').click();
@@ -1807,6 +1814,7 @@ test.describe('Phone camera (phone side)', () => {
         expect(await page.evaluate(() => window.phoneSenderPage.sender.settings))
             .toEqual({ height: 2160, frameRate: 60, audio: false, codec: 'auto' });
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await expect(page.locator('#phoneAudio')).not.toBeChecked();
         await page.locator('#closePhoneSettings').click();
         await expect(page.locator('#phoneSettingsDialog')).not.toHaveClass(/active/);
@@ -1898,6 +1906,7 @@ test.describe('Phone camera (phone side)', () => {
         await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
         await page.evaluate(() => { window.__gumFail = true; });
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         // Sound off: the camera opens again, and fails
         await page.locator('#phoneAudio').uncheck();
         await expect(status(page)).toHaveText('Could not apply settings: denied');

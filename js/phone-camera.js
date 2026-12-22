@@ -1248,6 +1248,9 @@ class PhoneSenderPage {
         // Top bar: settings (resolution, frame rate, audio)
         this.settingsDialog = document.getElementById('phoneSettingsDialog');
         document.getElementById('settingsBtn').addEventListener('click', () => this.openSettings());
+        for (const tab of this.settingsDialog.querySelectorAll('.phone-tab')) {
+            tab.addEventListener('click', () => PhoneSenderPage.showTab(tab.dataset.tab));
+        }
         document.getElementById('closePhoneSettings').addEventListener('click', () => this.cancelSettings());
         document.getElementById('cancelPhoneSettings').addEventListener('click', () => this.cancelSettings());
         document.getElementById('savePhoneSettings').addEventListener('click', () => this.saveSettings());
@@ -1434,7 +1437,16 @@ class PhoneSenderPage {
         this.showStore();
         this.atOpen = this.dialogValues(); // Cancel goes back to these
         this.showSent();
+        PhoneSenderPage.showTab('phoneGeneralTab');
         this.settingsDialog.classList.add('active');
+    }
+
+    /** Show one tab of the phone settings (its id), hide the others. */
+    static showTab(id) {
+        for (const tab of document.querySelectorAll('#phoneSettingsDialog .phone-tab')) {
+            tab.classList.toggle('active', tab.dataset.tab === id);
+            document.getElementById(tab.dataset.tab).classList.toggle('hidden', tab.dataset.tab !== id);
+        }
     }
 
     dialogValues() {

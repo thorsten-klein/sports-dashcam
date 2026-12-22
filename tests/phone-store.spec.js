@@ -40,6 +40,13 @@ test.describe('Phone: a copy on the phone', () => {
 
     test('off by default; on: it records what is sent; the PC can list and download it', async ({ page }) => {
         await page.locator('#settingsBtn').click();
+        // Opens on General; Streaming has the camera
+        await expect(page.locator('#phoneGeneralTab')).toBeVisible();
+        await expect(page.locator('#phoneStreamingTab')).toBeHidden();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
+        await expect(page.locator('.phone-tab[data-tab="phoneStreamingTab"]')).toHaveClass(/active/);
+        await expect(page.locator('#phoneGeneralTab')).toBeHidden();
+        await page.locator('.phone-tab[data-tab="phoneGeneralTab"]').click();
         await expect(page.locator('#phoneKeepCopy')).not.toBeChecked();
         await expect(page.locator('#phoneStoreInfo')).toHaveText(/^No copies on this phone · Recorded as (H\.264|VP8|VP9)$/);
         await expect(page.locator('#phoneStoreClear')).toBeDisabled();
@@ -75,6 +82,7 @@ test.describe('Phone: a copy on the phone', () => {
         expect(answers.gone).toBe('This video is not on the phone any more.');
 
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneGeneralTab"]').click();
         await expect(page.locator('#phoneStoreInfo')).toContainText('1 copy on this phone');
         await page.locator('#phoneStoreClear').click();
         await expect(page.locator('#phoneStoreInfo')).toHaveText(/^No copies on this phone · /);
@@ -83,6 +91,7 @@ test.describe('Phone: a copy on the phone', () => {
     test('Settings → Reload app: the page loads again', async ({ page }) => {
         await page.evaluate(() => { PhoneSenderPage.reload = () => { window.__reloaded = true; }; });
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneGeneralTab"]').click();
         await page.locator('#phoneReload').click();
         expect(await page.evaluate(() => window.__reloaded)).toBe(true);
     });

@@ -1178,7 +1178,36 @@
                     <span class="material-icons">close</span>
                 </button>
             </div>
+            <div class="phone-tabs">
+                <button type="button" class="phone-tab active" data-tab="phoneGeneralTab">General</button>
+                <button type="button" class="phone-tab" data-tab="phoneStreamingTab">Streaming</button>
+            </div>
             <div class="dialog-content">
+                <div class="phone-tab-content" id="phoneGeneralTab">
+                <div class="form-group phone-reload-row">
+                    <button type="button" class="btn btn-secondary btn-small" id="phoneReload">
+                        <span class="material-icons">refresh</span>
+                        Reload app
+                    </button>
+                    <small class="form-hint">Loads the app again, e.g. when the picture stays bad. A recording on the PC goes on; the phone connects again.</small>
+                </div>
+                <!-- PhoneStore: a copy of the video on this phone, for the tablet to download later -->
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="phoneKeepCopy">
+                        Keep a copy on this phone
+                    </label>
+                    <small class="form-hint">The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → From connected camera.</small>
+                    <div class="phone-store-row">
+                        <span id="phoneStoreInfo"></span>
+                        <button type="button" class="btn btn-secondary btn-small" id="phoneStoreClear">
+                            <span class="material-icons">delete</span>
+                            Delete copies
+                        </button>
+                    </div>
+                </div>
+                </div>
+                <div class="phone-tab-content hidden" id="phoneStreamingTab">
                 <div class="form-group">
                     <label>What is sent</label>
                     <div class="phone-settings-preview">
@@ -1242,28 +1271,7 @@
                         Send microphone audio
                     </label>
                 </div>
-                <!-- PhoneStore: a copy of the video on this phone, for the tablet to download later -->
-                <div class="form-group">
-                    <label class="checkbox-label">
-                        <input type="checkbox" id="phoneKeepCopy">
-                        Keep a copy on this phone
-                    </label>
-                    <small class="form-hint">The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → From connected camera.</small>
-                    <div class="phone-store-row">
-                        <span id="phoneStoreInfo"></span>
-                        <button type="button" class="btn btn-secondary btn-small" id="phoneStoreClear">
-                            <span class="material-icons">delete</span>
-                            Delete copies
-                        </button>
-                    </div>
-                </div>
                 <small class="form-hint">The same settings as in the Camera Settings on the PC. A change here goes to the PC, and the other way.</small>
-                <div class="form-group phone-reload-row">
-                    <button type="button" class="btn btn-secondary btn-small" id="phoneReload">
-                        <span class="material-icons">refresh</span>
-                        Reload app
-                    </button>
-                    <small class="form-hint">Loads the app again, e.g. when the picture stays bad. A recording on the PC goes on; the phone connects again.</small>
                 </div>
             </div>
             <div class="dialog-actions">
