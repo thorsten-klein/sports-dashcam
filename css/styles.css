@@ -9561,3 +9561,30 @@ span.analysis-player {
 #addCameraDialog .dialog {
     max-width: 680px;
 }
+
+/* The phone page fits the visible screen: its height is measured (some
+   phone browsers count the address bar in 100dvh, then the page scrolls) */
+.sender-mode .app {
+    height: 100vh; /* browsers without dvh (e.g. older Samsung Internet) */
+    height: var(--app-height, 100dvh);
+}
+
+/* "No internet connection? ... Show": one short line */
+.phone-offline-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    text-align: left;
+}
+
+.phone-offline-row .btn {
+    flex: none;
+    width: auto;
+    padding: 4px 10px;
+}
+
+/* The black box before Start: a smaller text */
+.phone-sender-hint {
+    font-size: 16px;
+}

@@ -1104,6 +1104,10 @@ class PhoneSenderPage {
 
         // Keep the top bar. Hide the dashboard.
         document.body.classList.add('sender-mode');
+        // The page as high as the visible screen, also where 100dvh counts the address bar
+        const fit = () => document.documentElement.style.setProperty('--app-height', `${window.innerHeight}px`);
+        fit();
+        window.addEventListener('resize', fit);
         document.getElementById('phoneSender').classList.remove('hidden');
 
         this.sender = new PhoneSender(targetId, {
