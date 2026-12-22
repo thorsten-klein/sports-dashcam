@@ -626,7 +626,9 @@ test.describe('Phone camera (PC side)', () => {
         await expect(status).toHaveText('Connected');
         await page.evaluate((id) => window.sportsDashcamApp.toggleRecording(id), camera.id);
         await expect(status).toHaveText('Recording');
-        await page.waitForTimeout(1500); // some video to save
+        // Some video to save: a stored piece, not a fixed time (a busy Firefox stores late)
+        await expect.poll(() => page.evaluate(async (id) =>
+            (await window.sportsDashcamApp.cacheManager.getRecordingChunks(id, 0, Date.now())).length, camera.id), { timeout: 15000 }).toBeGreaterThan(0);
 
         // The phone says "stopped" on its data connection
         await page.evaluate((peerId) => {
