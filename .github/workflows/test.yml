@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox]
+        browser: [chromium, firefox, webkit]    # webkit: Safari
         shard: [1, 2, 3, 4]    # each browser's tests in 4 parts, at the same time
     name: Tests (${{ matrix.browser }} ${{ matrix.shard }}/4)
     steps:
@@ -35,7 +35,7 @@ jobs:
       - name: Install Python dependencies
         run: pip install Pillow
 
-      # Only this job's browser: far fewer system packages (no WebKit ones).
+      # Only this job's browser: far fewer system packages.
       # A slow Ubuntu mirror once took 29 min for all of them.
       - name: Install Playwright browser and system deps
         run: npx playwright install --with-deps ${{ matrix.browser }}

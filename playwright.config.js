@@ -29,11 +29,10 @@ module.exports = defineConfig({
       // No sound device, like on CI (see above)
       use: { ...devices['Desktop Firefox'], launchOptions: { env: { ...process.env, PULSE_SERVER: 'unix:/nonexistent' } } },
     },
-    // TODO: find out why webkit tests take so long
-    // {
-    //   name: 'webkit',
-    //   use: { ...devices['Desktop Safari'] },
-    // },
+    {
+      name: 'webkit', // Safari
+      use: { ...devices['Desktop Safari'] },
+    },
   ],
 
   webServer: {
