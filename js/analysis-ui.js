@@ -111,10 +111,7 @@ class AnalysisUI {
         $('analysisPanelPin').addEventListener('click', () => {
             const pin = this.editor.main.classList.contains('panel-unpinned');
             localStorage.setItem(AnalysisUI.PANEL_UNPINNED_KEY, pin ? '0' : '1');
-            // Pinned: it stays where it is on the screen, the page scrolls to it
-            const before = this.panel.getBoundingClientRect().top;
             this.pinPanel(pin);
-            if (pin && matchMedia('(orientation: portrait)').matches) this.keepPanelAt(before);
         });
         // Not pinned: a click outside hides it. The click still does its own work.
         // Not in the Draw tab: there you draw on the video and pick the next tool.
@@ -122,7 +119,6 @@ class AnalysisUI {
         // The pin is only there while the sidebar is open and can lie over the video.
         document.addEventListener('pointerdown', (e) => {
             if (!this.editor.main.classList.contains('panel-unpinned') || !$('analysisPanelPin').offsetWidth) return;
-            if (matchMedia('(orientation: portrait)').matches) return; // docked at the bottom: it stays
             const draw = $('analysisPanelDraw');
             if (this.panel.contains(draw) && !draw.classList.contains('hidden')) return;
             const inside = '#analysisPanel, #analysisPanelResizer, #analysisOpeners, .analysis-float, .dialog-overlay, .toast, .context-menu';
@@ -131,9 +127,8 @@ class AnalysisUI {
         // The tabs of the sidebar, and the buttons on the video that open it
         this.panelList = $('analysisPanelList');
         this.listRows = $('analysisListRows');
-        this.listTabs = $('analysisListTabs');
         this.listFilters = $('analysisListFilters');
-        [this.listTabs, $('analysisJumpTabs')].forEach(box => this.watchTabs(box));
+        this.watchTabs($('analysisJumpTabs'));
         // Tabs can float in their own windows (PanelFloat); the sidebar shows one of the others
         this.panel = $('analysisPanel');
         this.float = new PanelFloat(this);
@@ -280,9 +275,9 @@ class AnalysisUI {
         $('analysisListToCurrent').addEventListener('click', () => this.scrollListToCurrent());
         this.exportFrom = null; // Filter / Export dialog: null: Extended Filter; else export only these: { name, ids }
         const ids = (scenes) => scenes.map(s => s.event.id);
-        $('analysisListExport').addEventListener('click', () => this.openFilter({ name: 'List', ids: ids(this.listScenes(this.shownTab())) }));
+        $('analysisListExport').addEventListener('click', () => this.openFilter({ name: 'List', ids: ids(this.listScenes()) }));
         $('analysisCollectionExport').addEventListener('click', () => this.openFilter({ name: this.currentCollection().name, ids: ids(this.collected()) }));
-        $('analysisPlayBtn').addEventListener('click', () => this.togglePlaylist(this.listScenes(this.shownTab())));
+        $('analysisPlayBtn').addEventListener('click', () => this.togglePlaylist(this.listScenes()));
         $('analysisSaveBtn').addEventListener('click', () => this.saveFile());
         this.joinBtn.addEventListener('click', () => this.joinParts());
         this.loadInput = $('analysisLoadInput');
@@ -1247,8 +1242,6 @@ class AnalysisUI {
     /** Pinned: the sidebar is next to the video. Not pinned: it lies over the video. */
     pinPanel(pin) {
         this.editor.main.classList.toggle('panel-unpinned', !pin);
-        this.editor.main.style.setProperty('--pin-space', '0px');
-        this.editor.main.style.setProperty('--pin-above', '0px');
         const button = document.getElementById('analysisPanelPin');
         button.setAttribute('aria-pressed', String(pin));
         button.title = pin ? 'Unpin: show the sidebar over the video' : 'Pin: show the sidebar next to the video';
@@ -1256,22 +1249,7 @@ class AnalysisUI {
     }
 
     /**
-     * Scroll the Studio so the sidebar's top is at `top` on the screen.
-     * The page cannot scroll that far: room above it (--pin-above) or below
-     * the page (--pin-space), until it is unpinned.
-     */
-    keepPanelAt(top) {
-        const host = document.getElementById('studioHost');
-        const { style } = this.editor.main;
-        const away = () => this.panel.getBoundingClientRect().top - top;
-        style.setProperty('--pin-above', `${Math.max(0, -away() - host.scrollTop)}px`);
-        const room = host.scrollHeight - host.clientHeight - host.scrollTop;
-        style.setProperty('--pin-space', `${Math.max(0, away() - room)}px`);
-        host.scrollTop += away();
-    }
-
-    /**
-     * Portrait, not pinned: the sidebar lies over the bottom of the page.
+     * Portrait: the sidebar lies over the bottom of the page.
      * The page gets as much room below, so it scrolls to what is hidden.
      */
     watchPanelCover() {
@@ -1380,7 +1358,7 @@ class AnalysisUI {
     }
 
     /** The scenes shown in the List tab for `tab` (Basic Filter or Extended Filter). */
-    listScenes(tab = this.shownTab()) {
+    listScenes(tab = 'all') {
         if (this.listFilterMode === 'extended') {
             return this.matching().filter(s => tab === 'all' || s.group.id === tab);
         }
@@ -1395,12 +1373,12 @@ class AnalysisUI {
         if (this.panelList.classList.contains('hidden')) return;
         this.checkJumpPlayers();
         const { player, board, voices } = this.editor;
-        const tab = this.shownTab();
+        const tab = 'all'; // the List has no tabs: all of it
         const extended = this.listFilterMode === 'extended';
-        const drawings = tab === 'all' || tab === 'drawing' ? this.editor.shownDrawings() : [];
-        const voiceItems = tab === 'all' || tab === 'drawing' ? voices.items : [];
-        // Tags made live (a full video): in "All" and in "Labels", like their marks on the timeline
-        const tags = tab === 'all' || tab === 'labels' ? this.editor.videoTags().sort((a, b) => a.time - b.time) : [];
+        const drawings = this.editor.shownDrawings();
+        const voiceItems = voices.items;
+        // Tags made live (a full video), like their marks on the timeline
+        const tags = this.editor.videoTags().sort((a, b) => a.time - b.time);
         const key = JSON.stringify([
             tags.map(({ tag, time }) => [tag.id, tag.label, tag.name, time, this.editor.shownAt(time)]),
             player.duration, this.eventsKey(), this.selected, this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho,
@@ -1409,7 +1387,6 @@ class AnalysisUI {
         ]);
         if (key === this.panelListKey) return;
         this.panelListKey = key;
-        this.renderJumpTabs(this.listTabs, tab);
         document.getElementById('analysisFilterBasic').classList.toggle('active', !extended);
         document.getElementById('analysisFilterBtn').classList.toggle('active', extended);
         const foldBtn = document.getElementById('analysisFilterFold');
@@ -1417,42 +1394,26 @@ class AnalysisUI {
         foldBtn.setAttribute('aria-expanded', String(!this.listFiltersFolded));
         foldBtn.title = this.listFiltersFolded ? 'Expand basic filters' : 'Fold basic filters';
         foldBtn.querySelector('.material-icons').textContent = this.listFiltersFolded ? 'expand_more' : 'expand_less';
-        const showBasic = !extended && !this.listFiltersFolded && tab !== 'labels';
+        const showBasic = !extended && !this.listFiltersFolded;
         this.listFilters.classList.toggle('hidden', !showBasic);
         if (showBasic) this.listFilters.replaceChildren(...this.jumpLines(tab));
         const rows = [];
-        if (tab !== 'drawing' && tab !== 'labels') {
-            if (extended) {
-                const scenes = this.listScenes(tab);
-                rows.push(...(scenes.length ? scenes.map(scene => {
-                    const row = this.jumpRow(scene, tab);
-                    row.classList.toggle('current', scene.event.id === this.selectedId());
-                    return this.listItem(scene, row);
-                }) : [this.hint('No scene matches the filter.')]));
-            } else {
-                rows.push(...this.jumpRows(tab, scene => {
-                    const row = this.jumpRow(scene, tab);
-                    row.classList.toggle('current', scene.event.id === this.selectedId());
-                    return this.listItem(scene, row);
-                }, lineup => this.substitutionItem(lineup)));
-            }
-        }
-        if (tags.length) rows.push(...(tab === 'all' ? [this.drawingsTitle('Labels')] : []), ...tags.map(t => this.tagItem(t)));
-        if (tab === 'all') {
-            const overlays = [
-                ...drawings.map(f => ({ time: f.time, render: () => this.drawingItem(f) })),
-                ...voiceItems.map((v, i) => ({ time: v.time, render: () => this.voiceItem(v, i) }))
-            ].sort((a, b) => a.time - b.time);
-            rows.push(this.drawingsTitle('Overlays'), ...overlays.map(o => o.render()));
-            if (overlays.length === 0) rows.push(this.hint(board.drawings.length ? 'None for these filters.' : 'No overlays yet.'));
-        } else if (tab === 'drawing') {
-            rows.push(this.drawingsTitle());
-            rows.push(...drawings.map(f => this.drawingItem(f)));
-            if (drawings.length === 0) rows.push(this.hint(this.editor.drawingsHint()));
-            rows.push(this.drawingsTitle('Voice'));
-            rows.push(...voiceItems.map((v, i) => this.voiceItem(v, i)));
-            if (voiceItems.length === 0) rows.push(this.hint('No voice overlays yet. Click the microphone on the Voice bar to record one.'));
-        }
+        const item = (scene) => {
+            const row = this.jumpRow(scene, tab);
+            row.classList.toggle('current', scene.event.id === this.selectedId());
+            return this.listItem(scene, row);
+        };
+        // One flat list in time order: scenes, substitutions, tags, drawings, voices
+        const { editor } = this;
+        const entries = [
+            ...(extended ? this.listScenes(tab) : this.jumpScenes(tab)).map(scene => ({ time: scene.start, make: () => item(scene) })),
+            ...(extended ? [] : this.jumpSubstitutions(tab)).map(lineup => ({ time: lineup.time, make: () => this.substitutionItem(lineup) })),
+            ...tags.map(place => ({ time: editor.shownAt(place.time), make: () => this.tagItem(place) })),
+            ...drawings.map(f => ({ time: editor.shownStart(f), make: () => this.drawingItem(f) })),
+            ...voiceItems.map((v, i) => ({ time: editor.shownStart(v), make: () => this.voiceItem(v, i) }))
+        ].sort((a, b) => a.time - b.time);
+        rows.push(...entries.map(entry => entry.make()));
+        if (!rows.length) rows.push(extended ? this.hint('No scene matches the filter.') : this.jumpEmpty(tab));
         const scroll = this.listRows.scrollTop;
         this.listRows.replaceChildren(...rows);
         this.listRows.scrollTop = scroll;
@@ -4178,7 +4139,7 @@ class AnalysisUI {
 
     // ── Play the scenes one after another ──────────────────────────────────
 
-    togglePlaylist(scenes = this.listScenes(this.shownTab())) {
+    togglePlaylist(scenes = this.listScenes()) {
         if (this.playlist) this.stopPlaylist();
         else this.startPlaylist(scenes);
     }

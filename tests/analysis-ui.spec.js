@@ -1487,55 +1487,35 @@ test.describe('Studio', () => {
         await expect(opener('tag')).toBeHidden();
     });
 
-    test('portrait: not pinned, the sidebar is docked above the openers; the page can scroll to what it hides', async ({ page }) => {
+    test('portrait: the sidebar is docked above the openers, no pin; the page can scroll to what it hides', async ({ page }) => {
         await page.setViewportSize({ width: 400, height: 860 });
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         await expect(page.locator('#analysisSettingsOpener')).toHaveText(/Options/);
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('tag', true));
-        const pin = page.locator('#analysisPanelPin');
-        await expect(pin).toBeVisible();
-        const room = () => page.evaluate(() => {
-            const main = document.getElementById('editorMain');
-            return parseFloat(getComputedStyle(main).paddingBottom);
-        });
-        const pinned = await room();
-        await pin.click();
-        await expect(pin).toHaveAttribute('aria-pressed', 'false');
-        const panel = await page.locator('#analysisPanel').boundingBox();
-        const openers = await page.locator('#analysisOpeners').boundingBox();
-        expect(Math.abs(panel.y + panel.height - openers.y)).toBeLessThanOrEqual(1);
-        expect(panel.width).toBeGreaterThanOrEqual(399);
-        // The pin lies on its top line (no room of its own), and its tab scrolls
-        const middle = (await pin.boundingBox()).y + 13;
-        expect(Math.abs(middle - panel.y)).toBeLessThanOrEqual(3);
+        await expect(page.locator('#analysisPanelPin')).toBeHidden();
+        const docked = async () => {
+            const panel = await page.locator('#analysisPanel').boundingBox();
+            const openers = await page.locator('#analysisOpeners').boundingBox();
+            expect(Math.abs(panel.y + panel.height - openers.y)).toBeLessThanOrEqual(1);
+            expect(panel.width).toBeGreaterThanOrEqual(page.viewportSize().width - 1);
+            return panel;
+        };
+        const panel = await docked();
+        // Edit lies on its top line, and its tab scrolls
+        const edit = await page.locator('#analysisPanelTag .layout-edit-start').boundingBox();
+        expect(Math.abs(edit.y + edit.height / 2 - panel.y)).toBeLessThanOrEqual(3);
         expect(await page.evaluate(() => getComputedStyle(document.getElementById('analysisPanelTag')).overflowY)).toBe('auto');
         // A tap beside it: it stays
         await page.locator('#editorStage').click({ position: { x: 20, y: 20 } });
         await expect(page.locator('#analysisPanel')).toBeVisible();
         // The page has the room of the sidebar more below
-        await expect.poll(room).toBeCloseTo(pinned + panel.height, 0);
-        // Pinned again: its own place, no more room. It stays where it is on the screen.
-        await pin.click();
-        expect(Math.abs((await page.locator('#analysisPanel').boundingBox()).y - panel.y)).toBeLessThanOrEqual(2);
-        // Looks the same: only the pin changes
-        expect((await page.locator('#analysisPanel').boundingBox()).height).toBeCloseTo(panel.height, 0);
-        await expect.poll(room).toBeLessThan(pinned + panel.height - 1);
-        // The short Info tab: also no jump (the page gets room below for it)
-        await pin.click();
-        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('info', true));
-        const info = await page.locator('#analysisPanel').boundingBox();
-        await pin.click();
-        expect(Math.abs((await page.locator('#analysisPanel').boundingBox()).y - info.y)).toBeLessThanOrEqual(2);
-        // A tablet: the page is shorter than the screen. Pinned, it still sits on the openers.
+        const room = () => page.evaluate(() => parseFloat(getComputedStyle(document.getElementById('editorMain')).paddingBottom));
+        await expect.poll(room).toBeCloseTo(57 + panel.height, 0);
+        // A tablet, and the short tab Info: also docked
         await page.setViewportSize({ width: 800, height: 1280 });
-        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('tag', true));
-        await pin.click();
-        await expect(pin).toHaveAttribute('aria-pressed', 'false');
-        await pin.click();
-        const tag = await page.locator('#analysisPanel').boundingBox();
-        const bar = await page.locator('#analysisOpeners').boundingBox();
-        expect(Math.abs(tag.y + tag.height - bar.y)).toBeLessThanOrEqual(2);
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('info', true));
+        await docked();
     });
 
     test('the sidebar: not pinned it lies over the video, which keeps its size; kept after a reload', async ({ page }) => {
@@ -1619,7 +1599,7 @@ test.describe('Studio', () => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         const tabs = page.locator('#analysisOpeners [data-panel-tab]');
-        await expect(tabs).toHaveText([/Info/, /Draw/, /Tag/, /List/, /Collections/, /Settings/]);
+        await expect(tabs).toHaveText([/Info/, /Draw/, /Tag/, /List/, /Collections/, /Options/]);
         await expect(page.locator('#editorTools [data-tool]')).toHaveCount(0);
         await expect(page.locator('[data-tool="pen"]')).toBeHidden(); // Tag is open
         await tabs.nth(1).click();
@@ -1645,12 +1625,14 @@ test.describe('Studio', () => {
         await expect(arrow).toBeVisible();
     });
 
-    test('the tabs: one line that scrolls sideways; the open tab is in view', async ({ page }) => {
-        await page.setViewportSize({ width: 1024, height: 768 });
+    test('the tabs of Jump to: one line that scrolls sideways; the open tab is in view', async ({ page }) => {
         await withList(page);
-        // A long name: not enough room in the list either
+        await page.setViewportSize({ width: 400, height: 860 });
+        // A long name: not enough room
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => { a.groups[0].name = 'Phases of the whole match'; }));
-        for (const [id, last] of [['#analysisListTabs', '[data-tab="drawing"]']]) {
+        await page.keyboard.press('j');
+        await expect(page.locator('#editorJumpDialog')).toHaveClass(/active/);
+        for (const [id, last] of [['#analysisJumpTabs', '[data-tab="drawing"]']]) {
             const box = page.locator(id);
             const tabs = box.locator('.analysis-jump-tab');
             const left = () => box.evaluate(b => b.scrollLeft);
@@ -1679,11 +1661,9 @@ test.describe('Studio', () => {
             await expect.poll(() => inView(box.locator(last))).toBe(true);
             await tabs.first().evaluate(b => b.click());
             await expect.poll(() => inView(tabs.first())).toBe(true);
-            await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
         }
-        // Enough room (the dialog): the wheel does nothing
+        // Enough room: the wheel does nothing
         await page.setViewportSize({ width: 1400, height: 900 });
-        await page.keyboard.press('j');
         const jump = page.locator('#analysisJumpTabs');
         await jump.dispatchEvent('wheel', { deltaY: 500 });
         expect(await jump.evaluate(b => b.scrollLeft)).toBe(0);
@@ -1944,14 +1924,12 @@ test.describe('Studio', () => {
 
     test('changes of players in the list and in Jump to: in time order, own tab, filters, menu', async ({ page }) => {
         await withList(page);
-        const tab = (name) => page.locator(`#analysisListTabs [data-tab="${name}"]`);
         const chip = (type) => page.locator(`#analysisListFilters [data-type="${type}"]`);
         const rows = page.locator('#analysisListRows .analysis-result');
         const menu = async (n, text) => {
             await page.locator('#analysisListRows .analysis-list-menu').nth(n).click();
             await page.locator('.context-menu-item', { hasText: text }).click();
         };
-        await expect(tab('court')).toHaveCount(0); // no separate Substitutions tab
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => {
             a.setOnCourt('team-a', 0, ['1', '4']);
             a.setOnCourt('team-a', 12, ['1', '7']);
@@ -1960,7 +1938,6 @@ test.describe('Studio', () => {
         const lineup = '0:00.00SubstitutionOn courtOn: #1, #4Team A';
         const change = '0:12.00SubstitutionOn courtOut: #4In: #7Team A';
         const out = '0:14.00SubstitutionOn courtOut: #7Team A';
-        await expect(tab('court')).toHaveCount(0); // no separate Substitutions tab even when substitutions exist
         await expect(rows).toHaveText([/Offense/, lineup, /Defense/, change, out, /Goal/]);
         // A click goes there and selects it
         await rows.nth(3).click();
@@ -2264,7 +2241,6 @@ test.describe('Studio', () => {
         const filter = page.locator('#analysisFilterTree');
         const jobs = () => page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.jobs().map(j => [j.name.split('-').pop(), j.ranges.length]));
         const close = () => page.locator('#analysisFilterCancel').click();
-        const tab = (name) => page.locator(`#analysisListTabs [data-tab="${name}"]`);
         const button = page.locator('#analysisListExport');
         // The list: with its tab and filters
         await button.click();
@@ -2274,15 +2250,6 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisSavedFilters')).toBeHidden();
         await expect(results).toHaveCount(4);
         await close();
-        await tab('events').click();
-        await button.click();
-        await expect(results).toHaveText([/Goal/, /Foul/]);
-        await expect(page.locator('#analysisResultsSummary')).toContainText('2 events · 1 scene'); // they overlap: joined
-        expect(await jobs()).toEqual([['List', 1]]);
-        await close();
-        // No scenes in this tab
-        await tab('drawing').click();
-        await expect(button).toBeDisabled();
         // A collection
         await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
         await page.locator('#analysisCollectionExport').click();
@@ -2619,7 +2586,6 @@ test.describe('Studio', () => {
         await expect(page.locator('#editorMarkers .editor-marker')).toHaveCount(0);
         const drawings = () => page.evaluate(() => window.sportsDashcamApp.editorUI.board.drawings.map(f => [f.time, f.duration, Boolean(f.off)]));
         // By its time in the list, or its mark
-        await page.locator('#analysisListTabs [data-tab="drawing"]').click();
         await expect(page.locator('#analysisListRows .editor-drawing .editor-drawing-tags .analysis-jump-phase')).toHaveText(['Offense', 'Team A']);
         await page.locator('#analysisListRows .editor-drawing-time').click();
         expect(await time(page)).toBe(8);
@@ -2696,12 +2662,10 @@ test.describe('Studio', () => {
         const box = page.locator('#analysisListRows');
         const rows = box.locator('.analysis-result');
         const drawings = box.locator('.editor-drawing');
-        const tab = (name) => page.locator(`#analysisListTabs [data-tab="${name}"]`);
         const chip = (type) => panel.locator(`.analysis-jump-chip[data-type="${type}"]`);
-        await expect(tab('all')).toHaveClass(/active/);
+        await expect(page.locator('#analysisPanelList .analysis-jump-tab')).toHaveCount(0); // no tabs: all of it
         await expect(rows).toHaveCount(3);
-        await expect(box.locator('.analysis-setup-title')).toHaveText(['Overlays']);
-        await expect(box).toContainText('No overlays yet.');
+        await expect(box.locator('.analysis-setup-title')).toHaveCount(0); // flat: no sections
         const count = page.locator('#analysisListCount');
         await expect(count).toHaveText('3 items');
         // Drawings: a new one comes at once; a click goes there
@@ -2711,30 +2675,15 @@ test.describe('Studio', () => {
         await expect(count).toHaveText('4 items');
         await seek(page, 5);
         await expect(drawings).not.toHaveClass(/current/);
-        await tab('drawing').click();
-        await expect(rows).toHaveCount(0);
-        await expect(count).toHaveText('1 item');
         await drawings.locator('.editor-drawing-time').click();
         expect(await time(page)).toBe(21);
         await expect(drawings).toHaveClass(/current/);
         // Events: with the phase they are in
-        await tab('events').click();
-        await expect(rows).toHaveText([/Goal.*Events.*GoalDefenseTeam A/]);
-        await expect(drawings).toHaveCount(0);
-        await tab('phases').click();
-        await expect(rows).toHaveCount(2);
-        // No filters of events here. A filter counts in each tab that shows it, and in the dialog
-        await expect(chip('goal')).toHaveCount(0);
+        await expect(rows.filter({ hasText: 'Goal' })).toHaveText([/Goal.*Events.*GoalDefenseTeam A/]);
+        // A filter counts here and in the dialog
         await chip('offense').click();
-        await expect(rows).toHaveText([/Offense/]);
-        await tab('events').click();
-        await expect(box).toHaveText('None of these yet.');
-        await expect(count).toHaveText('0 items');
-        await tab('drawing').click();
-        await expect(box.locator('.analysis-setup-title')).toHaveText(['Drawings', 'Voice']);
-        await expect(box).toContainText('None for these filters.');
+        await expect(rows.filter({ hasText: 'Offense' })).toHaveCount(1);
         await page.locator('#editorJumpTo').click();
-        await expect(page.locator('#analysisJumpTabs [data-tab="drawing"]')).toHaveClass(/active/);
         await expect(page.locator('#analysisJumpFilters [data-type="offense"]')).toHaveClass(/active/);
         await page.locator('#analysisJumpTabs [data-tab="all"]').click();
         await page.locator('#analysisJumpFilters [data-kind="phase"] [data-type=""]').click();
@@ -2759,14 +2708,10 @@ test.describe('Studio', () => {
         await expect.poll(() => scrolls('analysisListRows')).toBe(true);
         expect(await scrolls('analysisPanel')).toBe(false);
         await drawings.scrollIntoViewIfNeeded();
-        await expect(page.locator('#analysisListTabs')).toBeInViewport({ ratio: 1 });
         await expect(page.locator('#analysisListFilters')).toBeInViewport({ ratio: 1 });
         // Also on a phone, below the video
         await page.setViewportSize({ width: 390, height: 844 });
         await expect.poll(() => scrolls('analysisListRows')).toBe(true);
-        // Another tab starts at the top
-        await tab('events').click();
-        expect(await box.evaluate(el => el.scrollTop)).toBe(0);
     });
 
     test('list: Rename gives an entry its own name; kept; empty: the name of its type', async ({ page }) => {
