@@ -9525,16 +9525,15 @@ span.analysis-player {
 }
 
 .phone-qr-full-code {
-    width: min(95vw, 95vh);
-    padding: 48px 16px 16px;
-    box-sizing: border-box;
+    /* Square, with room around it in the panel (95% of the screen) and for X */
+    width: min(85vw, 85vh);
+    height: min(85vw, 85vh);
 }
 
 .phone-qr-full-code svg {
     display: block;
     width: 100%;
-    height: auto;
-    max-height: calc(95vh - 64px);
+    height: 100%;
 }
 
 .phone-qr-full-close {
