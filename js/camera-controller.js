@@ -1766,7 +1766,7 @@ class CameraController {
                 <div class="phone-qr phone-qr-small"></div>
                 <div class="phone-waiting">Scan with your phone</div>
                 <div class="phone-scan-row hidden">
-                    <span>Alternative: Scan Phone QR-code manually</span>
+                    <span>Offline? Pair the phone manually by scanning the QR-code from your phone.</span>
                     <button type="button" class="btn btn-secondary btn-small phone-scan-btn">
                         <span class="material-icons">qr_code_scanner</span>
                         Scan

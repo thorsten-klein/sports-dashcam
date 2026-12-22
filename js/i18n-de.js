@@ -1069,7 +1069,7 @@ I18n.add('de', {
     "Delete copies": "Kopien löschen",
     "Keep a copy on this phone": "Kopie auf diesem Handy behalten",
     "The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → From connected camera.": "Das Handy nimmt auch auf, was es sendet. War das WLAN schlecht, kann das Tablet diese Kopie später herunterladen: Ganze Videos → Importieren ... → Von verbundener Kamera.",
-    "Alternative: Scan Phone QR-code manually": "Alternative: QR-Code des Handys manuell scannen",
+    "Offline? Pair the phone manually by scanning the QR-code from your phone.": "Offline? Das Handy manuell koppeln: den QR-Code vom Handy scannen.",
     "Scan": "Scannen",
     "Scan Phone QR-code": "QR-Code des Handys scannen",
     "Hold the code in front of the camera.": "Den Code vor die Kamera halten.",
