@@ -140,6 +140,7 @@ class EditorFieldDialog {
     constructor(app) {
         this.app = app;
         this.none = true; // no field
+        this.custom = false; // "Custom" was pressed: any size
         this.corners = null;
         this.bows = null;
         this.dragging = -1; // 0..3: corner, 4..7: middle of side (dragging - 4)
@@ -170,10 +171,13 @@ class EditorFieldDialog {
         document.getElementById('saveEditorField').addEventListener('click', () => this.save());
         this.sizeButtons.forEach(button => button.addEventListener('click', () => {
             this.before = this.snapshot();
-            this.none = button.dataset.size === 'none';
-            if (!this.none) [this.lengthInput.value, this.widthInput.value] = button.dataset.size.split('x');
+            const { size } = button.dataset;
+            this.none = size === 'none';
+            this.custom = size === 'custom';
+            if (!this.none && !this.custom) [this.lengthInput.value, this.widthInput.value] = size.split('x');
             this.onSize();
             this.rememberChange();
+            if (this.custom) this.lengthInput.select(); // type the size now
         }));
         this.undoBtn = document.getElementById('fieldUndo');
         this.redoBtn = document.getElementById('fieldRedo');
@@ -186,7 +190,10 @@ class EditorFieldDialog {
         document.getElementById('fieldZoomReset').addEventListener('click', () => this.setZoom(1));
         this.moveBtn.addEventListener('click', () => this.setPanMode(!this.panMode));
         for (const input of [this.lengthInput, this.widthInput]) {
-            input.addEventListener('input', () => this.onSize());
+            input.addEventListener('input', () => {
+                this.custom = false; // a size of a button marks that button
+                this.onSize();
+            });
             // Typing a size is one step for Undo
             input.addEventListener('focus', () => { this.before = this.snapshot(); });
             input.addEventListener('change', () => this.rememberChange());
@@ -245,6 +252,7 @@ class EditorFieldDialog {
         this.dialog.classList.add('active');
         const done = new Promise(resolve => { this.resolve = resolve; });
         this.none = !calibration;
+        this.custom = false;
         this.updateHistory();
         this.onSize();
         this.setZoom(1);
@@ -316,8 +324,10 @@ class EditorFieldDialog {
     /** The button of the size now is marked; the rest follows. */
     onSize() {
         const { length, width } = this.size();
-        const now = this.none ? 'none' : `${length}x${width}`;
-        this.sizeButtons.forEach(button => button.classList.toggle('active', button.dataset.size === now));
+        const buttons = [...this.sizeButtons];
+        const known = !this.custom && buttons.some(button => button.dataset.size === `${length}x${width}`);
+        const now = this.none ? 'none' : known ? `${length}x${width}` : 'custom';
+        buttons.forEach(button => button.classList.toggle('active', button.dataset.size === now));
         // None: only the picture
         [this.setup, this.hint, this.resetBtn].forEach(el => el.classList.toggle('hidden', this.none));
         this.fit(); // the free space changed
@@ -506,12 +516,13 @@ class EditorFieldDialog {
 
     /** The whole state: none or not, size, corners and bows. */
     snapshot() {
-        return JSON.stringify({ none: this.none, corners: this.corners, bows: this.bows, length: this.lengthInput.value, width: this.widthInput.value });
+        return JSON.stringify({ none: this.none, custom: this.custom, corners: this.corners, bows: this.bows, length: this.lengthInput.value, width: this.widthInput.value });
     }
 
     restore(state) {
-        const { none, corners, bows, length, width } = JSON.parse(state);
+        const { none, custom, corners, bows, length, width } = JSON.parse(state);
         this.none = none;
+        this.custom = custom;
         this.corners = corners;
         this.bows = bows;
         this.lengthInput.value = length;

@@ -240,12 +240,24 @@ test.describe('Field settings', () => {
         const buttons = page.locator('#editorFieldDialog [data-size]');
         await expect(buttons.first()).toHaveText('None');
         await expect(buttons.nth(1)).toHaveText('105m x 68m');
-        for (const button of (await buttons.all()).slice(1)) {
+        for (const button of (await buttons.all()).slice(1, -1)) {
             await button.click();
             await expect(button).toHaveClass(/active/);
             const [length, width] = await page.evaluate(() => Object.values(window.sportsDashcamApp.editorUI.fieldDialog.size()));
             await expect(button).toHaveText(`${length}m x ${width}m`);
         }
+        // Custom: the size stays, and can be typed at once
+        const custom = size(page, 'custom');
+        await expect(custom).toHaveText('Custom');
+        await custom.click();
+        await expect(custom).toHaveClass(/active/);
+        await expect(page.locator('#fieldLength')).toHaveValue('28');
+        await page.keyboard.type('30');
+        await expect(page.locator('#fieldLength')).toHaveValue('30');
+        await expect(custom).toHaveClass(/active/);
+        // The size of a button: that one is marked
+        await page.locator('#fieldLength').fill('28');
+        await expect(size(page, '28x15')).toHaveClass(/active/);
         await page.locator('#cancelEditorField').click();
     });
 

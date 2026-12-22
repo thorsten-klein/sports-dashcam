@@ -1472,7 +1472,7 @@ test.describe('Editor field (true perspective)', () => {
 
         // A wrong size is not saved
         await page.locator('#fieldLength').fill('0');
-        await expect(size('40x20')).not.toHaveClass(/active/);
+        await expect(size('custom')).toHaveClass(/active/);
         await expect(page.locator('#fieldInfo')).toContainText('do not make a field');
         await page.locator('#saveEditorField').click();
         await expect(page.locator('#fieldInfo')).toContainText('Not saved');
