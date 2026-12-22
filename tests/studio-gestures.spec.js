@@ -78,15 +78,23 @@ test.describe('Studio: taps on the video', () => {
         await expect.poll(async () => (await state(page)).playing).toBe(true);
     });
 
-    test('a press on a shape or with a picked tool is for the drawing', async ({ page }) => {
+    test('a press on a shape is for the drawing only in the Draw tab; elsewhere it plays', async ({ page }) => {
         await page.evaluate(() => {
             const { board } = window.sportsDashcamApp.editorUI;
             board.addShape({ id: 'a', tool: 'line', time: 10, color: '#FFEB3B', width: 4, points: [[0.3, 0.5], [0.7, 0.5]] });
         });
-        await tap(page, 0.5); // on the line
+        // The Tag tab: a tap on the line plays, the line is not picked
+        await tap(page, 0.5);
+        await expect.poll(async () => (await state(page)).playing).toBe(true);
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.board.selected)).toBe(null);
+        await page.evaluate(() => { const ed = window.sportsDashcamApp.editorUI; ed.pause(); ed.seek(10); });
+        // The Draw tab: it picks the line, no play; no taps at all there
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('draw', true));
+        await page.waitForTimeout(350); // not a double tap with the last one
+        await tap(page, 0.5);
         await page.waitForTimeout(300);
         expect((await state(page)).playing).toBe(false);
-        await page.evaluate(() => window.sportsDashcamApp.editorUI.board.setTool('arrow'));
+        expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.board.selected?.id)).toBe('a');
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.gesturesOn(new PointerEvent('pointerdown')))).toBe(false);
     });
 

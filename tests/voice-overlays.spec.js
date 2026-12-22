@@ -135,14 +135,9 @@ test.describe('Voice overlays', () => {
         await expect(lane.locator('.analysis-voice')).toHaveClass(/selected/);
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(4, 0);
 
-        // List sidebar: "Overlays" section under All, and "Drawings" + "Voice" sections under Overlays tab
+        // List sidebar: flat, in time order (no sections)
         await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
-        await page.locator('#analysisListTabs [data-tab="all"]').click();
-        await expect(page.locator('#analysisListRows .analysis-setup-title')).toHaveText(['Overlays']);
-        const overlaysTab = page.locator('#analysisListTabs [data-tab="drawing"]');
-        await expect(overlaysTab).toHaveText('Overlays');
-        await overlaysTab.click();
-        await expect(page.locator('#analysisListRows .analysis-setup-title')).toHaveText(['Drawings', 'Voice']);
+        await expect(page.locator('#analysisListRows .analysis-setup-title')).toHaveCount(0);
         const voiceRow = page.locator('#analysisListRows .analysis-list-item', { has: page.locator('.analysis-voice-item') });
         await expect(voiceRow).toContainText('Voice 1');
         await expect(voiceRow).toContainText('freeze');
@@ -302,7 +297,6 @@ test.describe('Voice overlays', () => {
 
         // "Play from here" in the List → Overlays → Voice menu: it plays from 4 s
         await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
-        await page.locator('#analysisListTabs [data-tab="drawing"]').click();
         await page.locator('#analysisListRows .analysis-list-item', { has: page.locator('.analysis-voice-item') }).locator('.analysis-list-menu').click();
         await page.locator('.context-menu-item', { hasText: 'Play from here' }).click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active)).toBe(true);

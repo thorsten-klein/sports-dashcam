@@ -40,8 +40,15 @@ test.describe('Phone: a copy on the phone', () => {
 
     test('off by default; on: it records what is sent; the PC can list and download it', async ({ page }) => {
         await page.locator('#settingsBtn').click();
+        // Opens on General; Streaming has the camera
+        await expect(page.locator('#phoneGeneralTab')).toBeVisible();
+        await expect(page.locator('#phoneStreamingTab')).toBeHidden();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
+        await expect(page.locator('.phone-tab[data-tab="phoneStreamingTab"]')).toHaveClass(/active/);
+        await expect(page.locator('#phoneGeneralTab')).toBeHidden();
+        await page.locator('.phone-tab[data-tab="phoneGeneralTab"]').click();
         await expect(page.locator('#phoneKeepCopy')).not.toBeChecked();
-        await expect(page.locator('#phoneStoreInfo')).toHaveText('No copies on this phone');
+        await expect(page.locator('#phoneStoreInfo')).toHaveText(/^No copies on this phone · Recorded as (H\.264|VP8|VP9)$/);
         await expect(page.locator('#phoneStoreClear')).toBeDisabled();
         await page.locator('#phoneKeepCopy').check();
         await page.locator('#savePhoneSettings').click();
@@ -75,9 +82,150 @@ test.describe('Phone: a copy on the phone', () => {
         expect(answers.gone).toBe('This video is not on the phone any more.');
 
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneGeneralTab"]').click();
         await expect(page.locator('#phoneStoreInfo')).toContainText('1 copy on this phone');
         await page.locator('#phoneStoreClear').click();
-        await expect(page.locator('#phoneStoreInfo')).toHaveText('No copies on this phone');
+        await expect(page.locator('#phoneStoreInfo')).toHaveText(/^No copies on this phone · /);
+    });
+
+    test('Settings → Reload app: the page loads again', async ({ page }) => {
+        await page.evaluate(() => { PhoneSenderPage.reload = () => { window.__reloaded = true; }; });
+        await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneGeneralTab"]').click();
+        await page.locator('#phoneReload').click();
+        expect(await page.evaluate(() => window.__reloaded)).toBe(true);
+    });
+
+    test('Show videos: each copy with thumbnail; tap plays it; download and share', async ({ page }) => {
+        await page.evaluate(() => {
+            const page = window.phoneSenderPage;
+            const start = Date.UTC(2026, 11, 22, 14, 0, 0);
+            const videos = [
+                { id: 'a', name: 'Phone camera', start, end: start + 75000, type: 'video/webm', size: 2048 },
+                { id: 'b', name: 'Left/goal', start, end: start + 5000, type: 'video/mp4', size: 1024 },
+                { id: 'gone', name: 'Gone', start, end: start, type: 'video/webm', size: 0 }
+            ];
+            page.store.list = async () => videos;
+            page.store.file = async (id) => (id === 'gone' ? null : new Blob(['x'], { type: 'video/webm' }));
+            page.store.video = { id: 'b' }; // still being recorded: no Delete
+            window.__removed = [];
+            page.store.remove = async (id) => { window.__removed.push(id); };
+            page.store.usage = async () => ({ count: 1, bytes: 1024 });
+            Utils.thumbnailFromVideoBlob = async () => (window.__thumbs = (window.__thumbs || 0) + 1) === 1 ? 'data:image/png;base64,AA' : null;
+            window.__shared = [];
+            navigator.canShare = ({ files }) => files[0].name.endsWith('.webm');
+            navigator.share = async ({ files }) => {
+                window.__shared.push(files[0].name);
+                if (window.__shareError) throw Object.assign(new Error(window.__shareError), { name: window.__shareError });
+            };
+        });
+        await page.locator('#settingsBtn').click();
+        await page.locator('#phoneShowVideos').click();
+        const rows = page.locator('#phoneVideoList .phone-video-row');
+        await expect(rows).toHaveCount(2); // the gone one is left out
+        await expect(rows.nth(0).locator('.phone-video-meta')).toContainText('1:15 · 2 KB');
+        await expect(rows.nth(0).locator('.phone-video-download')).toHaveAttribute('download', /^Phone camera \d{8}-\d{6}\.webm$/);
+        await expect(rows.nth(1).locator('.phone-video-download')).toHaveAttribute('download', /^Left-goal \d{8}-\d{6}\.mp4$/);
+        await expect(rows.nth(0).locator('.phone-video-download')).toHaveAttribute('href', /^blob:/);
+        await expect.poll(() => rows.nth(0).locator('.phone-video-thumb').evaluate(e => e.style.backgroundImage)).toContain('data:image/png');
+        // Share: only where the phone can share this file
+        await expect(rows.nth(1).locator('.phone-video-share')).toBeHidden();
+        await rows.nth(0).locator('.phone-video-share').click();
+        await expect.poll(() => page.evaluate(() => window.__shared.length)).toBe(1);
+        await page.evaluate(() => { window.__shareError = 'AbortError'; });
+        await rows.nth(0).locator('.phone-video-share').click();
+        await expect.poll(() => page.evaluate(() => window.__shared.length)).toBe(2);
+        await expect(page.locator('#phoneVideosStatus')).toBeEmpty();
+        await page.evaluate(() => { window.__shareError = 'NotAllowedError'; });
+        await rows.nth(0).locator('.phone-video-share').click();
+        await expect(page.locator('#phoneVideosStatus')).toHaveText('Could not share: NotAllowedError This phone does not share this video: use Download.');
+        await page.evaluate(() => { window.__shareError = 'DataError'; });
+        await rows.nth(0).locator('.phone-video-share').click();
+        await expect(page.locator('#phoneVideosStatus')).toHaveText('Could not share: DataError');
+        // Shared as WebM or MP4: Chrome refuses "video/x-matroska"
+        expect(await page.evaluate(() => ['video/x-matroska', 'video/webm', 'video/mp4', ''].map(PhoneSenderPage.shareType)))
+            .toEqual(['video/webm', 'video/webm', 'video/mp4', 'video/webm']);
+        // A tap on the picture or the name plays it over the whole page; X closes
+        for (const part of ['.phone-video-thumb', '.phone-video-info']) {
+            await rows.nth(0).locator(part).click();
+            await expect(page.locator('#phonePlayer')).toBeVisible();
+            await expect(page.locator('#phonePlayerVideo')).toHaveAttribute('src', /^blob:/);
+            await page.locator('#phonePlayerClose').click();
+            await expect(page.locator('#phonePlayer')).toBeHidden();
+        }
+        // Delete: asks first; Cancel keeps it, OK deletes it. Not the one being recorded.
+        await expect(rows.nth(1).locator('.phone-video-delete')).toHaveCount(0);
+        // The app's own dialog, not the browser's: it fails the test if one comes
+        page.on('dialog', d => { throw new Error(`a browser dialog: ${d.message()}`); });
+        await rows.nth(0).locator('.phone-video-delete').click();
+        await expect(page.locator('#modalDialog')).toHaveClass(/active/);
+        await expect(page.locator('#modalMessage')).toContainText('Delete "Phone camera" from');
+        await page.locator('#modalCancel').click();
+        await expect(rows).toHaveCount(2);
+        await rows.nth(0).locator('.phone-video-delete').click();
+        await page.locator('#modalOk').click();
+        await expect(rows).toHaveCount(1);
+        expect(await page.evaluate(() => window.__removed)).toEqual(['a']);
+        await expect(page.locator('#phoneStoreInfo')).toHaveText(/^1 copy on this phone/);
+        // The last one goes too: the list says so
+        await page.evaluate(() => { window.phoneSenderPage.store.video = null; });
+        await page.evaluate(() => {
+            const page = window.phoneSenderPage;
+            const row = document.querySelector('#phoneVideoList .phone-video-row');
+            Modal.confirm = async () => true;
+            return page.deleteVideo({ id: 'b', name: 'Left/goal', start: 0 }, row);
+        });
+        await expect(page.locator('#phoneVideoList')).toHaveText('No copies on this phone');
+        // All deleted while the list shows: the list says so; X closes it, back to the settings
+        await page.evaluate(() => {
+            window.phoneSenderPage.store.list = async () => [];
+            window.phoneSenderPage.store.clear = async () => {};
+            document.getElementById('phoneStoreClear').disabled = false;
+            document.getElementById('phoneStoreClear').click();
+        });
+        await expect(page.locator('#phoneVideoList')).toHaveText('No copies on this phone');
+        await page.locator('#closePhoneVideos').click();
+        await expect(page.locator('#phoneVideosDialog')).not.toHaveClass(/active/);
+        await expect(page.locator('#phoneSettingsDialog')).toHaveClass(/active/);
+        // Closing the settings closes the list too
+        await page.locator('#phoneShowVideos').click();
+        await expect(page.locator('#phoneVideosDialog')).toHaveClass(/active/);
+        await page.evaluate(() => window.phoneSenderPage.closeSettings());
+        await expect(page.locator('#phoneVideosDialog')).not.toHaveClass(/active/);
+    });
+
+    test('another codec than chosen: the phone says why', async ({ page }) => {
+        const reasons = await page.evaluate(() => {
+            window.__oldChrome = PhoneCamera.oldChrome;
+            PhoneCamera.oldChrome = () => 0; // not the test browser's own version
+            const sender = window.phoneSenderPage.sender;
+            const sdp = (codecs) => ({ sdp: codecs.map((c, i) => `a=rtpmap:${96 + i} ${c}/90000`).join('\r\n') });
+            const pc = (local, remote) => ({ localDescription: sdp(local), remoteDescription: remote && sdp(remote) });
+            return [
+                sender.codecReason(pc(['VP8', 'H264'], ['VP8']), 'VP8'),
+                sender.codecReason(pc(['VP8'], ['VP8']), 'VP8'),
+                sender.codecReason(pc(['VP8', 'H264'], ['VP8', 'H264']), 'VP8'),
+                sender.codecReason(pc(['H264'], ['H264']), 'H.264'),
+                sender.codecReason({ localDescription: null, remoteDescription: null }, 'VP8')
+            ];
+        });
+        expect(reasons).toEqual(['the PC cannot take H.264', 'this phone cannot send H.264', 'the H.264 encoder of this phone failed; an update of the browser may help', '', 'this phone cannot send H.264']);
+        // An old Chrome: it says so and how to update
+        const old = await page.evaluate(() => {
+            const day = Date.UTC(2026, 11, 22);
+            const ua = (v, extra = '') => `Mozilla/5.0 (Linux; Android 12) Chrome/${v}.0.0.0 Mobile Safari/537.36${extra}`;
+            const real = window.__oldChrome;
+            const versions = [ua(120), ua(155), ua(120, ' SamsungBrowser/20.0'), 'Mozilla/5.0 Firefox/130.0'].map(u => real(u, day));
+            PhoneCamera.oldChrome = () => 120;
+            const sender = window.phoneSenderPage.sender;
+            const sdp = { sdp: 'a=rtpmap:96 VP8/90000\r\na=rtpmap:97 H264/90000' };
+            const reason = sender.codecReason({ localDescription: sdp, remoteDescription: sdp }, 'VP8');
+            PhoneCamera.oldChrome = real;
+            return { versions, reason, now: typeof real() };
+        });
+        expect(old.versions).toEqual([120, 0, 0, 0]);
+        expect(old.reason).toBe('the H.264 encoder of this phone failed; Chrome 120 is old: update it in the Play Store');
+        expect(old.now).toBe('number');
     });
 
     test('the database fails: an error, not a hang', async ({ page }) => {
@@ -247,10 +395,20 @@ test.describe('Tablet: the phone camera', () => {
             return [receiver.onOfflineCode('code'), sender.onServer(false), sender.onRestart(null), sender.onLinked(null)].map(v => v === undefined);
         });
         expect(result).toEqual([true, true, true, true]);
-        // With sound: Opus where the browser has it; without: never
-        const types = await page.evaluate(() => [PhoneStore.mimeType(true), PhoneStore.mimeType(false)]);
-        expect(types[0]).toContain('opus');
-        expect(types[1]).not.toContain('opus');
+        // Without sound: never an audio codec; the names of the codecs; the bitrate by size
+        const types = await page.evaluate(() => {
+            const track = (w, h) => ({ getVideoTracks: () => [{ getSettings: () => ({ width: w, height: h }) }] });
+            return {
+                sound: typeof PhoneStore.mimeType(true),
+                silent: PhoneStore.mimeType(false),
+                names: ['video/mp4;codecs=avc1', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', ''].map(PhoneStore.codecName),
+                bitrates: [PhoneStore.bitrate(track(1920, 1080)), PhoneStore.bitrate(track(1280, 720)), PhoneStore.bitrate({ getVideoTracks: () => [] })]
+            };
+        });
+        expect(types.sound).toBe('string');
+        expect(types.silent).not.toMatch(/opus|mp4a/);
+        expect(types.names).toEqual(['H.264', 'H.264', 'VP9', 'VP8', 'VP8', "the browser's own"]);
+        expect(types.bitrates).toEqual([6000000, 3000000, 3000000]);
     });
 
     test('asking a phone that is gone or silent: an error', async ({ page }) => {

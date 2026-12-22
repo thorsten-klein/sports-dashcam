@@ -25,6 +25,7 @@ class AnalysisUI {
     static EDGE_PX = 24;
     static PANEL_KEY = 'sportsDashcam_analysisPanelWidth';
     static LANES_KEY = 'sportsDashcam_analysisBarsHidden';
+    static ZOOM_KEY = 'sportsDashcam_analysisBarsZoom';
     static PANEL_HIDDEN_KEY = 'sportsDashcam_analysisPanelHidden';
     static PANEL_UNPINNED_KEY = 'sportsDashcam_analysisPanelUnpinned';
     static LIST_FILTERS_FOLDED_KEY = 'sportsDashcam_analysisListFiltersFolded';
@@ -51,13 +52,16 @@ class AnalysisUI {
         ['zoom', 'z', 'Zoom the bars in (with Shift: out). Also Ctrl + mouse wheel.'],
         ['filter', 'e', 'Filter & Export'],
         ['playlist', 'l', 'Play the scenes of the filter'],
-        ['setup', 'g', 'Sidebar: Settings (teams, bars, event types)']
+        ['setup', 'g', 'Sidebar: Options (teams, bars, event types)']
     ];
     static KEYS_KEY = 'sportsDashcam_analysisKeys';
     // Buttons that show a Studio key in their title, e.g. "Play scenes (L)"
     static DOUBLE_MS = 500; // a double click: at most this long, and this far apart
     static DOUBLE_PX = 10;
-    static KEY_TITLES = { analysisFilterBtn: 'filter', analysisPlayBtn: 'playlist', analysisSettingsOpener: 'setup', analysisZoomIn: 'zoom' };
+    // The kinds of items in the List, for its filter "Type:"
+    static LIST_KINDS = [['phase', 'Phases'], ['event', 'Events'], ['substitution', 'Substitutions'], ['label', 'Labels'], ['drawing', 'Drawings'], ['voice', 'Voice']];
+
+    static KEY_TITLES = { analysisFilterBtn: 'filter', analysisSettingsOpener: 'setup', analysisZoomIn: 'zoom' };
 
     constructor(editor) {
         this.editor = editor;
@@ -76,6 +80,7 @@ class AnalysisUI {
         this.lanesKey = '';
         this.stateKey = '';
         this.jumpTab = 'all'; // Jump to: 'all', the id of a bar, or 'drawing'. See shownTab()
+        this.listKinds = new Set(); // the List's "Type:" filter (see LIST_KINDS); empty: all
         this.jumpTypes = new Set(); // Jump to: the types picked (none: all). See jumpTypesIn()
         this.jumpTeams = new Set(); // Jump to: the teams picked (none: all)
         this.jumpWho = null; // Jump to: { players, where: 'involved' or 'court', match: 'one' or 'all' }, null: no player filter
@@ -95,6 +100,9 @@ class AnalysisUI {
         // Its width, kept: reading it after the page changed makes the browser lay it out (slow while dragging)
         this.lanesSize = null;
         new ResizeObserver(() => { this.lanesSize = null; }).observe(this.lanes);
+        // The zoom of last time (the bars may not be on the screen yet: no scrolling now)
+        const savedZoom = Number(localStorage.getItem(AnalysisUI.ZOOM_KEY));
+        if (savedZoom > 1 && savedZoom <= AnalysisUI.MAX_ZOOM) this.showZoom(savedZoom);
         this.showLanes(localStorage.getItem(AnalysisUI.LANES_KEY) !== '1');
         $('analysisLanesToggle').addEventListener('click', () => {
             const show = $('analysisLanes').classList.contains('closed');
@@ -113,7 +121,8 @@ class AnalysisUI {
             localStorage.setItem(AnalysisUI.PANEL_UNPINNED_KEY, pin ? '0' : '1');
             this.pinPanel(pin);
         });
-        // Not pinned: a click outside hides it. The click still does its own work.
+        // Not pinned: a click outside hides it. The click still does its own work,
+        // but not on the video: that press only closes it, it does not play (closingPress).
         // Not in the Draw tab: there you draw on the video and pick the next tool.
         // Dialogs do not count, and the buttons that show or hide it do that themselves.
         // The pin is only there while the sidebar is open and can lie over the video.
@@ -122,14 +131,15 @@ class AnalysisUI {
             const draw = $('analysisPanelDraw');
             if (this.panel.contains(draw) && !draw.classList.contains('hidden')) return;
             const inside = '#analysisPanel, #analysisPanelResizer, #analysisOpeners, .analysis-float, .dialog-overlay, .toast, .context-menu';
-            if (!e.target.closest(inside)) setPanel(false);
+            if (e.target.closest(inside)) return;
+            this.closingPress = e;
+            setPanel(false);
         }, true);
         // The tabs of the sidebar, and the buttons on the video that open it
         this.panelList = $('analysisPanelList');
         this.listRows = $('analysisListRows');
-        this.listTabs = $('analysisListTabs');
         this.listFilters = $('analysisListFilters');
-        [this.listTabs, $('analysisJumpTabs')].forEach(box => this.watchTabs(box));
+        this.watchTabs($('analysisJumpTabs'));
         // Tabs can float in their own windows (PanelFloat); the sidebar shows one of the others
         this.panel = $('analysisPanel');
         this.float = new PanelFloat(this);
@@ -137,6 +147,7 @@ class AnalysisUI {
         const savedTab = localStorage.getItem(AnalysisUI.PANEL_TAB_KEY);
         this.showPanelTab(this.float.docked(AnalysisUI.PANEL_TABS.includes(savedTab) ? savedTab : 'tag'));
         this.keepOpenersVisible();
+        this.watchPanelCover();
         this.watchRateOverflow();
         const openTab = (tab, show) => {
             // In its own window: that window shows
@@ -252,7 +263,6 @@ class AnalysisUI {
                 speedRow
             ], box.left, box.bottom + 4, e.currentTarget);
         });
-        $('analysisHelpBtn').addEventListener('click', () => this.openHelp());
         this.listFilterMode = 'basic'; // 'basic': chips in the List tab; 'extended': the Filter modal
         this.listFiltersFolded = localStorage.getItem(AnalysisUI.LIST_FILTERS_FOLDED_KEY) === '1';
         this.filterSnapshot = null; // saved before editing in the Filter modal so Close reverts
@@ -273,11 +283,47 @@ class AnalysisUI {
         $('analysisFilterFold').addEventListener('click', toggleFold);
         $('analysisFilterBtn').addEventListener('click', () => this.openFilter());
         $('analysisListToCurrent').addEventListener('click', () => this.scrollListToCurrent());
+        $('analysisCollectionToCurrent').addEventListener('click', () => this.scrollListToCurrent(this.collectionsList));
+        // Full list, Full collection: its rows in a big window, and back (after `home`)
+        const full = $('analysisFullListDialog');
+        this.fullOf = null; // open: { rows, home }
+        const openFull = (rows, home) => {
+            this.fullOf = { rows, home };
+            $('analysisFullListBody').append(rows);
+            this.updateFullTitle();
+            full.classList.add('active');
+        };
+        $('analysisListFull').addEventListener('click', () => openFull(this.listRows, $('analysisListMeta')));
+        // All items: the List without its filters, while the window is open
+        this.listAll = false;
+        $('analysisListAll').addEventListener('click', () => {
+            this.listAll = true;
+            this.renderPanelList();
+            openFull(this.listRows, $('analysisListMeta'));
+        });
+        $('analysisCollectionFull').addEventListener('click', () => openFull(this.collectionsList, $('analysisCollectionMeta')));
+        const closeFull = () => {
+            full.classList.remove('active');
+            this.fullOf.home.after(this.fullOf.rows);
+            this.fullOf = null;
+            if (this.listAll) {
+                this.listAll = false;
+                this.renderPanelList(); // its filters again
+            }
+        };
+        // Its room for 3: measured when its size changes (shown, another width, new items, the Full list),
+        // after the layout. Right after drawing, a row is not its final height yet.
+        const rowsObserver = new ResizeObserver(entries => entries.forEach(entry => this.fitRows(entry.target)));
+        [this.listRows, $('analysisCollectionsList')].forEach(rows => rowsObserver.observe(rows));
+        $('analysisFullListClose').addEventListener('click', closeFull);
+        // A click on an item: it goes there (its own click), then the window closes. Not its menu.
+        $('analysisFullListBody').addEventListener('click', (e) => {
+            if (e.target.closest('.analysis-list-item') && !e.target.closest('.analysis-list-menu')) closeFull();
+        });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && full.classList.contains('active')) closeFull(); });
         this.exportFrom = null; // Filter / Export dialog: null: Extended Filter; else export only these: { name, ids }
         const ids = (scenes) => scenes.map(s => s.event.id);
-        $('analysisListExport').addEventListener('click', () => this.openFilter({ name: 'List', ids: ids(this.listScenes(this.shownTab())) }));
         $('analysisCollectionExport').addEventListener('click', () => this.openFilter({ name: this.currentCollection().name, ids: ids(this.collected()) }));
-        $('analysisPlayBtn').addEventListener('click', () => this.togglePlaylist(this.listScenes(this.shownTab())));
         $('analysisSaveBtn').addEventListener('click', () => this.saveFile());
         this.joinBtn.addEventListener('click', () => this.joinParts());
         this.loadInput = $('analysisLoadInput');
@@ -325,15 +371,15 @@ class AnalysisUI {
         } catch (error) {
             // Defaults
         }
-        this.exportOptions = { mode: 'fast', for: 'all', basis: 'involved', ...saved };
+        this.exportOptions = { mode: 'fast', ...saved };
+        // Files: one for all, or one per scene (an old "one per player": one for all)
+        this.exportOptions.for = saved.for === 'scenes' ? 'scenes' : 'all';
         document.querySelectorAll('#analysisExportMode .choice-btn').forEach(button => {
             button.addEventListener('click', () => this.setExport({ mode: button.dataset.mode }));
         });
         document.querySelectorAll('#analysisExportFor .choice-btn').forEach(button => {
             button.addEventListener('click', () => this.setExport({ for: button.dataset.for }));
         });
-        $('analysisExportTeam').addEventListener('change', (e) => this.setExport({ team: e.target.value }));
-        $('analysisExportBasis').addEventListener('change', (e) => this.setExport({ basis: e.target.value }));
 
         // Help
         this.helpDialog = $('analysisHelpDialog');
@@ -349,7 +395,8 @@ class AnalysisUI {
             this.collectionId = this.collectionSelect.value;
             this.renderCollections();
         });
-        $('analysisCollectionPlay').addEventListener('click', () => this.startPlaylist(this.collected()));
+        $('analysisCollectionPlay').addEventListener('click', () => this.toggleCollectionPlay());
+        $('analysisCollectionPlayScene').addEventListener('click', () => this.playCollectionScene());
         // Dialog: all collections
         this.manageDialog = $('analysisManageDialog');
         this.manageRows = $('analysisManageRows');
@@ -358,6 +405,17 @@ class AnalysisUI {
             this.manageDialog.classList.add('active');
         });
         $('analysisManageNew').addEventListener('click', () => this.newCollection());
+        $('analysisManageFromBasic').addEventListener('click', () => this.openCollectionEdit());
+        // Dialog: a collection's name, and its Basic filter
+        this.editDialog = $('analysisCollectionEditDialog');
+        $('analysisCollectionEditSave').addEventListener('click', () => this.saveCollectionEdit());
+        ['analysisCollectionEditCancel', 'analysisCollectionEditClose'].forEach(id => $(id).addEventListener('click', () => this.closeDialog(this.editDialog)));
+        $('analysisCollectionEditName').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('analysisCollectionEditSave').disabled) this.saveCollectionEdit(); });
+        $('analysisCollectionEditName').addEventListener('input', () => this.checkCollectionEdit());
+        $('analysisManageFromMatrix').addEventListener('click', () => {
+            this.closeDialog(this.manageDialog);
+            this.openMatrix(true);
+        });
         ['analysisManageClose', 'analysisManageDone'].forEach(id => $(id).addEventListener('click', () => this.closeDialog(this.manageDialog)));
         this.collectDialog = $('analysisCollectDialog');
         this.collectName = $('analysisCollectName');
@@ -391,6 +449,9 @@ class AnalysisUI {
         this.matrixTable = $('analysisMatrixTable');
         $('analysisMatrixBtn').addEventListener('click', () => this.openMatrix());
         $('analysisMatrixClose').addEventListener('click', () => this.closeDialog(this.matrixDialog));
+        $('analysisMatrixCancel').addEventListener('click', () => this.closeDialog(this.matrixDialog));
+        $('analysisMatrixApply').addEventListener('click', () => this.applyMatrixPick());
+        this.ruleCache = new Map(); // a collection's rule: its items, while nothing changed
         this.matrixTeam.addEventListener('change', () => this.renderMatrix());
 
         // Dialog: who of the squad plays in this game
@@ -404,7 +465,7 @@ class AnalysisUI {
         $('analysisSquadNone').addEventListener('click', () => this.squadAll(false));
 
         // A click beside a dialog or Escape closes it
-        const dialogs = [this.filterDialog, this.helpDialog, this.manageDialog, this.collectDialog, this.lineupDialog, this.playerDialog, this.squadDialog, this.matrixDialog];
+        const dialogs = [this.filterDialog, this.helpDialog, this.manageDialog, this.collectDialog, this.lineupDialog, this.playerDialog, this.squadDialog, this.matrixDialog, this.editDialog];
         dialogs.forEach(dialog => {
             dialog.addEventListener('click', (e) => { if (e.target === dialog) this.closeDialog(dialog); });
         });
@@ -421,6 +482,7 @@ class AnalysisUI {
             this.analysis.filter = this.filterSnapshot;
             this.filterSnapshot = null;
         }
+        if (dialog === this.editDialog) this.endRuleDraft();
         dialog.classList.remove('active');
     }
 
@@ -799,7 +861,13 @@ class AnalysisUI {
 
     // ── Player Matrix ──────────────────────────────────────────────────────
 
-    openMatrix() {
+    /** `pick`: a field makes a collection (Collections → From Player Matrix), else it shows in the List. */
+    openMatrix(pick = false) {
+        this.matrixPick = pick;
+        this.matrixPicked = new Map(); // pick: the picked fields, key → { name, filter }
+        document.getElementById('analysisMatrixPick').classList.toggle('hidden', !pick);
+        document.getElementById('analysisMatrixActions').classList.toggle('hidden', !pick);
+        this.showMatrixPicked();
         const a = this.analysis;
         const current = a.team(this.matrixTeam.value) ? this.matrixTeam.value : (this.currentTeam() || a.teams[0]?.id);
         this.matrixTeam.replaceChildren(...a.teams.map(t => new Option(t.name, t.id, false, t.id === current)));
@@ -895,7 +963,8 @@ class AnalysisUI {
                 cell.classList.toggle('all', Boolean(event.all));
                 cell.style.background = tint(phase.color, count ? 14 : 7);
                 // Zero: only a dash, nothing to click. Else the number in a small round badge.
-                const button = document.createElement(count ? 'button' : 'span');
+                const pickable = count || this.matrixPick; // a new collection: also an empty field
+                const button = document.createElement(pickable ? 'button' : 'span');
                 button.className = 'analysis-matrix-field';
                 const value = document.createElement('span');
                 value.className = 'analysis-matrix-value';
@@ -903,9 +972,19 @@ class AnalysisUI {
                 button.append(value);
                 button.classList.toggle('zero', count === 0);
                 button.title = `${a.playerLabel(`${team.id}:${player.number}`)} · ${phase.name} · ${event.name}: ${count}`;
-                if (count) {
+                if (pickable) {
                     button.type = 'button';
-                    button.addEventListener('click', () => this.useMatrixFilter(filter));
+                    const name = `${a.playerLabel(`${team.id}:${player.number}`)} · ${phase.name} · ${event.name}`;
+                    const key = JSON.stringify(filter);
+                    button.classList.toggle('picked', Boolean(this.matrixPicked?.has(key)));
+                    button.addEventListener('click', () => {
+                        if (!this.matrixPick) return this.useMatrixFilter(filter);
+                        // Pick: on or off; Apply makes the collection
+                        if (this.matrixPicked.has(key)) this.matrixPicked.delete(key);
+                        else this.matrixPicked.set(key, { name, filter });
+                        button.classList.toggle('picked', this.matrixPicked.has(key));
+                        this.showMatrixPicked();
+                    });
                 }
                 cell.append(button);
             }));
@@ -918,6 +997,20 @@ class AnalysisUI {
             cell.textContent = 'This team has no players.';
         }
         this.matrixTable.append(head, body);
+    }
+
+    /** Pick: how many fields; Apply only with one. */
+    showMatrixPicked() {
+        const count = this.matrixPicked.size;
+        document.getElementById('analysisMatrixPicked').textContent = count ? `${count} field${count === 1 ? '' : 's'} picked` : '';
+        document.getElementById('analysisMatrixApply').disabled = count === 0;
+    }
+
+    /** Apply: a collection with the scenes of any of the picked fields. */
+    applyMatrixPick() {
+        const fields = [...this.matrixPicked.values()];
+        const filter = fields.length === 1 ? fields[0].filter : { op: 'any', not: false, items: fields.map(f => f.filter) };
+        this.collectionFromRule(fields.map(f => f.name).join(' + '), { kind: 'filter', filter });
     }
 
     /** A field of the matrix: its filter in the List (Extended Filter). */
@@ -988,6 +1081,7 @@ class AnalysisUI {
         this.renderLanes();
         this.renderPanelList();
         this.renderCollections();
+        this.renderCollectionPlay();
         this.renderState();
         this.showMove();
         this.updating = false;
@@ -1102,19 +1196,27 @@ class AnalysisUI {
             viewX = head >= 0 && head <= view.clientWidth ? head : view.clientWidth / 2;
         }
         const part = (view.scrollLeft + viewX) / width; // the place under viewX, 0..1
-        this.zoom = next;
-        this.lanes.style.width = `${next * 100}%`;
-        document.getElementById('analysisZoomValue').textContent = `${next}×`;
+        this.showZoom(next);
+        localStorage.setItem(AnalysisUI.ZOOM_KEY, String(next)); // kept for next time
         this.lanesWidth = this.lanesSize = this.lanes.offsetWidth;
         this.lanes.style.setProperty('--lanes-width', `${this.lanesWidth}px`);
         view.scrollLeft = part * this.lanesWidth - viewX;
         this.keepLabels();
     }
 
+    /** The zoom of the bars: their width and its number. */
+    showZoom(zoom) {
+        this.zoom = zoom;
+        this.lanes.style.width = `${zoom * 100}%`;
+        document.getElementById('analysisZoomValue').textContent = `${zoom}×`;
+    }
+
     /**
      * Drag the playhead on the bars, like the seek bar: the picture follows,
      * and it plays on after if it played. At the edge of a zoomed view the
-     * bars scroll. A click on an empty place moves it there.
+     * bars scroll. A press on an empty place (a click, also a long one) takes
+     * it there, and it follows the press.
+     * A finger that first moves up or down scrolls the page instead.
      */
     watchPlayhead() {
         const view = this.lanesScroll;
@@ -1131,18 +1233,35 @@ class AnalysisUI {
             EditorUI.fill(editor.seekBar);
             editor.preview(Number(editor.seekBar.value));
         };
-        view.addEventListener('pointerdown', (e) => {
-            if (!e.target.closest('.analysis-playhead') || editor.drag) return;
-            e.preventDefault();
+        const grab = (e) => {
             view.setPointerCapture(e.pointerId);
             editor.drag = { bar: editor.seekBar, wasPlaying: editor.runner.active };
             this.dragging = true; // the view does not follow the playhead now
             editor.runner.stop();
             move(e);
+        };
+        view.addEventListener('pointerdown', (e) => {
+            if (editor.drag || (e.target.closest('button') && !e.target.closest('.analysis-playhead'))) return;
+            if (e.target.closest('.analysis-playhead')) e.preventDefault();
+            grab(e);
         });
         view.addEventListener('pointermove', (e) => {
             if (this.dragging) move(e);
         });
+        // A finger: sideways it moves the playhead (not the bars); first up or down, the page scrolls
+        // (the browser then cancels the press). No menu on a long press.
+        let start = null; // where the finger went down
+        let sideways = null; // its first move: sideways (true) or up / down (false)
+        view.addEventListener('touchstart', (e) => {
+            start = [e.touches[0].clientX, e.touches[0].clientY];
+            sideways = null;
+        }, { passive: true });
+        view.addEventListener('touchmove', (e) => {
+            if (!this.dragging) return;
+            sideways ??= Math.abs(e.touches[0].clientX - start[0]) >= Math.abs(e.touches[0].clientY - start[1]);
+            if (sideways) e.preventDefault();
+        }, { passive: false });
+        view.addEventListener('contextmenu', (e) => { if (this.dragging) e.preventDefault(); });
         const end = (e) => {
             if (!this.dragging) return;
             this.dragging = false;
@@ -1150,11 +1269,6 @@ class AnalysisUI {
         };
         view.addEventListener('pointerup', end);
         view.addEventListener('pointercancel', end);
-        // A click on an empty place: the playhead goes there (a mark selects its event)
-        view.addEventListener('click', (e) => {
-            if (e.target.closest('button, .analysis-playhead')) return;
-            editor.seekShown(shownAt(e));
-        });
     }
 
     /**
@@ -1237,6 +1351,16 @@ class AnalysisUI {
     /** Show or hide the sidebar. Its keys work in both cases. */
     showPanel(show) {
         this.editor.main.classList.toggle('panel-closed', !show);
+        this.dropDrawTool();
+    }
+
+    /** The Studio: a drawing tool and a picked shape only while the Draw tab is on the screen. Else: Select, none. */
+    dropDrawTool() {
+        const board = this.editor.board;
+        if (!this.editor.drawingOff || (board.tool === 'select' && !board.selected)) return;
+        board.setTool('select', { toggle: false });
+        board.selected = null;
+        board.render();
     }
 
     /** Pinned: the sidebar is next to the video. Not pinned: it lies over the video. */
@@ -1245,6 +1369,29 @@ class AnalysisUI {
         const button = document.getElementById('analysisPanelPin');
         button.setAttribute('aria-pressed', String(pin));
         button.title = pin ? 'Unpin: show the sidebar over the video' : 'Pin: show the sidebar next to the video';
+        this.updatePanelCover?.();
+    }
+
+    /**
+     * Portrait: the sidebar lies over the bottom of the page.
+     * The page gets as much room below, so it scrolls to what is hidden.
+     */
+    watchPanelCover() {
+        const { main } = this.editor;
+        const panel = document.getElementById('analysisPanel');
+        const host = document.getElementById('studioHost');
+        this.updatePanelCover = () => {
+            const over = getComputedStyle(panel).position === 'fixed';
+            // A short page: the sidebar may grow up to the end of its content (more than half the screen)
+            const end = Math.max(0, ...[...main.children].filter(el => el.offsetParent && getComputedStyle(el).position !== 'fixed')
+                .map(el => el.getBoundingClientRect().bottom + host.scrollTop));
+            const room = Math.round(panel.getBoundingClientRect().bottom - end);
+            panel.style.maxHeight = over && room > 0 ? `max(50%, ${room}px)` : '';
+            main.style.setProperty('--panel-cover', `${over ? panel.offsetHeight : 0}px`);
+        };
+        const observer = new ResizeObserver(this.updatePanelCover);
+        [panel, main].forEach(el => observer.observe(el));
+        window.addEventListener('resize', this.updatePanelCover);
     }
 
     /** Show a tab of the sidebar: 'info' (the selected item), 'draw' (the tools), 'tag' (set events), 'list' (all events and phases), 'collections' or 'settings'. */
@@ -1260,6 +1407,7 @@ class AnalysisUI {
 
     /** Active: the tab open in the sidebar. Floating: its window is shown. */
     markOpeners() {
+        this.dropDrawTool(); // another tab, a window shown or hidden
         document.querySelectorAll('[data-panel-tab]').forEach(button => {
             const tab = button.dataset.panelTab;
             const floating = Boolean(this.float?.isFloating(tab));
@@ -1342,7 +1490,7 @@ class AnalysisUI {
     }
 
     /** The scenes shown in the List tab for `tab` (Basic Filter or Extended Filter). */
-    listScenes(tab = this.shownTab()) {
+    listScenes(tab = 'all') {
         if (this.listFilterMode === 'extended') {
             return this.matching().filter(s => tab === 'all' || s.group.id === tab);
         }
@@ -1357,21 +1505,23 @@ class AnalysisUI {
         if (this.panelList.classList.contains('hidden')) return;
         this.checkJumpPlayers();
         const { player, board, voices } = this.editor;
-        const tab = this.shownTab();
+        const tab = 'all'; // the List has no tabs: all of it
         const extended = this.listFilterMode === 'extended';
-        const drawings = tab === 'all' || tab === 'drawing' ? this.editor.shownDrawings() : [];
-        const voiceItems = tab === 'all' || tab === 'drawing' ? voices.items : [];
-        // Tags made live (a full video): in "All" and in "Labels", like their marks on the timeline
-        const tags = tab === 'all' || tab === 'labels' ? this.editor.videoTags().sort((a, b) => a.time - b.time) : [];
+        const drawings = this.editor.shownDrawings();
+        const voiceItems = voices.items;
+        // Tags made live (a full video), like their marks on the timeline
+        const tags = this.editor.videoTags().sort((a, b) => a.time - b.time);
         const key = JSON.stringify([
             tags.map(({ tag, time }) => [tag.id, tag.label, tag.name, time, this.editor.shownAt(time)]),
-            player.duration, this.eventsKey(), this.selected, this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho,
+            player.duration, this.eventsKey(), this.defaults(), tab, this.listAll, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho, [...this.listKinds],
             board.drawings.length, drawings.map(f => [f, board.visible(f.time).length, this.editor.shownStart(f), this.editor.atDrawing(f)]),
             voiceItems.map(v => [v.id, v.time, v.duration, v.freeze, Boolean(v.off)])
         ]);
-        if (key === this.panelListKey) return;
+        if (key === this.panelListKey) {
+            this.markListCurrent(); // another selection: no new rows (fast)
+            return;
+        }
         this.panelListKey = key;
-        this.renderJumpTabs(this.listTabs, tab);
         document.getElementById('analysisFilterBasic').classList.toggle('active', !extended);
         document.getElementById('analysisFilterBtn').classList.toggle('active', extended);
         const foldBtn = document.getElementById('analysisFilterFold');
@@ -1379,67 +1529,111 @@ class AnalysisUI {
         foldBtn.setAttribute('aria-expanded', String(!this.listFiltersFolded));
         foldBtn.title = this.listFiltersFolded ? 'Expand basic filters' : 'Fold basic filters';
         foldBtn.querySelector('.material-icons').textContent = this.listFiltersFolded ? 'expand_more' : 'expand_less';
-        const showBasic = !extended && !this.listFiltersFolded && tab !== 'labels';
+        const showBasic = !extended && !this.listFiltersFolded;
         this.listFilters.classList.toggle('hidden', !showBasic);
-        if (showBasic) this.listFilters.replaceChildren(...this.jumpLines(tab));
-        const rows = [];
-        if (tab !== 'drawing' && tab !== 'labels') {
-            if (extended) {
-                const scenes = this.listScenes(tab);
-                rows.push(...(scenes.length ? scenes.map(scene => {
-                    const row = this.jumpRow(scene, tab);
-                    row.classList.toggle('current', scene.event.id === this.selectedId());
-                    return this.listItem(scene, row);
-                }) : [this.hint('No scene matches the filter.')]));
-            } else {
-                rows.push(...this.jumpRows(tab, scene => {
-                    const row = this.jumpRow(scene, tab);
-                    row.classList.toggle('current', scene.event.id === this.selectedId());
-                    return this.listItem(scene, row);
-                }, lineup => this.substitutionItem(lineup)));
-            }
+        const item = (scene) => this.listItem(scene, this.jumpRow(scene, tab));
+        // One flat list in time order: scenes, substitutions, tags, drawings, voices
+        const { editor } = this;
+        const entries = [
+            ...(this.listAll ? this.analysis.scenes(player.duration, this.defaults()) : extended ? this.listScenes(tab) : this.jumpScenes(tab)).map(scene => ({
+                kind: this.kindOf(scene.event.typeId), time: scene.start, make: () => item(scene), current: () => scene.event.id === this.selectedId()
+            })),
+            ...(this.listAll ? this.analysis.lineups : extended ? [] : this.jumpSubstitutions(tab)).map(lineup => ({
+                kind: 'substitution', time: lineup.time, make: () => this.substitutionItem(lineup), current: () => this.selectedLineup() === lineup
+            })),
+            ...tags.map(place => ({
+                kind: 'label', time: editor.shownAt(place.time), make: () => this.tagItem(place), current: () => this.selectedTag()?.tag.id === place.tag.id
+            })),
+            ...drawings.map(f => ({ kind: 'drawing', time: editor.shownStart(f), make: () => this.drawingItem(f), current: () => this.selectedDrawing() === f })),
+            ...voiceItems.map((v, i) => ({ kind: 'voice', time: editor.shownStart(v), make: () => this.voiceItem(v, i), current: () => this.selectedVoice() === v }))
+        ].sort((a, b) => a.time - b.time);
+        // Basic filter: "Type:" first, with the kinds in the list. Players: only while one is picked
+        // (Player Matrix, Jump to), to see and drop it.
+        if (showBasic) {
+            const kinds = AnalysisUI.LIST_KINDS.filter(([kind]) => this.listKinds.has(kind) || entries.some(e => e.kind === kind));
+            this.listFilters.replaceChildren(this.listKindLine(kinds), ...this.jumpLines(tab, Boolean(this.jumpWho)));
         }
-        if (tags.length) rows.push(...(tab === 'all' ? [this.drawingsTitle('Labels')] : []), ...tags.map(t => this.tagItem(t)));
-        if (tab === 'all') {
-            const overlays = [
-                ...drawings.map(f => ({ time: f.time, render: () => this.drawingItem(f) })),
-                ...voiceItems.map((v, i) => ({ time: v.time, render: () => this.voiceItem(v, i) }))
-            ].sort((a, b) => a.time - b.time);
-            rows.push(this.drawingsTitle('Overlays'), ...overlays.map(o => o.render()));
-            if (overlays.length === 0) rows.push(this.hint(board.drawings.length ? 'None for these filters.' : 'No overlays yet.'));
-        } else if (tab === 'drawing') {
-            rows.push(this.drawingsTitle());
-            rows.push(...drawings.map(f => this.drawingItem(f)));
-            if (drawings.length === 0) rows.push(this.hint(this.editor.drawingsHint()));
-            rows.push(this.drawingsTitle('Voice'));
-            rows.push(...voiceItems.map((v, i) => this.voiceItem(v, i)));
-            if (voiceItems.length === 0) rows.push(this.hint('No voice overlays yet. Click the microphone on the Voice bar to record one.'));
-        }
+        const picked = this.listKinds;
+        const shown = extended || this.listAll ? entries : entries.filter(e => !picked.size || picked.has(e.kind));
+        const rows = shown.map(entry => entry.make());
+        this.listMarks = shown.map((entry, i) => [rows[i].firstElementChild, entry.current]); // its row, and if it is selected
+        this.markListCurrent();
+        if (!rows.length) rows.push(extended ? this.hint('No scene matches the filter.') : (picked.size ? this.hint('None of these yet.') : this.jumpEmpty(tab)));
         const scroll = this.listRows.scrollTop;
         this.listRows.replaceChildren(...rows);
         this.listRows.scrollTop = scroll;
-        const noScenes = this.listScenes(tab).length === 0; // e.g. only drawings
-        document.getElementById('analysisListExport').disabled = noScenes;
-        document.getElementById('analysisPlayBtn').disabled = noScenes;
         // Without titles and hints
         const count = this.listRows.querySelectorAll('.analysis-list-item').length;
         document.getElementById('analysisListCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
+        this.updateFullTitle();
         document.getElementById('analysisListToCurrent').disabled = count === 0;
     }
 
+    /** The List: mark the selected item (its row gets "current"). */
+    markListCurrent() {
+        this.listMarks.forEach(([row, current]) => row.classList.toggle('current', current()));
+    }
+
     /** Scroll the List tab: at the top is the first item at the video position, else the nearest one before it. It is marked shortly. */
-    scrollListToCurrent() {
-        const items = [...this.listRows.querySelectorAll('[data-time]')];
+    scrollListToCurrent(rows = this.listRows) {
+        const items = [...rows.querySelectorAll('[data-time]')];
         const time = (el) => Number(el.dataset.time);
         const near = Math.max(Analysis.SAME_TIME, this.editor.player.frame / 2 + 0.001);
         const latest = Math.max(...items.map(time).filter(t => t <= this.time + near));
         const target = items.find(el => Math.abs(time(el) - latest) <= near) || items[0]; // all are later: the first
-        this.listRows.scrollTop += target.getBoundingClientRect().top - this.listRows.getBoundingClientRect().top;
+        rows.scrollTop += target.getBoundingClientRect().top - rows.getBoundingClientRect().top;
         // A short mark on it; a new click starts it again
         target.classList.remove('analysis-list-flash');
         void target.offsetWidth;
         target.classList.add('analysis-list-flash');
         target.addEventListener('animationend', () => target.classList.remove('analysis-list-flash'), { once: true });
+    }
+
+    /**
+     * The title of the big window and a small line below it.
+     * The List: "Full filtered list - N items", its filters below; all of it: "All items - N items". A collection: "Full collection - <name>", "N items" below.
+     */
+    updateFullTitle() {
+        if (!this.fullOf) return;
+        const count = this.fullOf.rows.querySelectorAll('.analysis-list-item').length;
+        const items = `${count} item${count === 1 ? '' : 's'}`;
+        const list = this.fullOf.rows === this.listRows;
+        document.getElementById('analysisFullListTitle').textContent = list
+            ? `${this.listAll ? 'All items' : 'Full filtered list'} - ${items}` : `Full collection - ${this.currentCollection()?.name ?? ''}`;
+        document.getElementById('analysisFullListCount').textContent = list ? (this.listAll ? '' : this.listFilterText()) : items;
+    }
+
+    /** The filters of the List that pick something (not "All"), e.g. "Type: Events · Teams: Team A". */
+    listFilterText() {
+        return this.listFilterMode === 'extended' ? 'Extended Filter' : this.basicFilterText();
+    }
+
+    /** The Basic filter, as text; empty: it picks all. */
+    basicFilterText() {
+        const a = this.analysis;
+        const names = (list) => list.map(x => x.name).join(', ');
+        const types = [...a.types, this.substitutionFilterType()].filter(t => this.jumpTypes.has(t.id));
+        return [
+            ['Type:', names(AnalysisUI.LIST_KINDS.filter(([kind]) => this.listKinds.has(kind)).map(([, name]) => ({ name })))],
+            ['Teams:', names(a.teams.filter(t => this.jumpTeams.has(t.id)))],
+            ['Phases:', names(types.filter(t => this.kindOf(t.id) === 'phase'))],
+            ['Events:', names(types.filter(t => this.kindOf(t.id) !== 'phase'))],
+            ['Players:', (this.jumpWho?.players || []).map(k => a.playerLabel(k, a.teams.length > 1)).join(', ')]
+        ].filter(([, text]) => text).map(([name, text]) => `${name} ${text}`).join(' · ');
+    }
+
+    /**
+     * Portrait: the List and a Collection are as high as 3 items (also with fewer), they scroll
+     * for the others. Not in the Full list. 3 times a scene's row: its size does not change with
+     * the selection or the time. No scene there: the last one seen, else about 69 px.
+     */
+    fitRows(rows) {
+        if (!rows.offsetParent) return; // hidden: nothing to measure
+        this.rowHeight = rows.querySelector('.analysis-scene-item')?.offsetHeight || this.rowHeight || 69;
+        const small = matchMedia('(orientation: portrait)').matches && !rows.closest('#analysisFullListBody');
+        const { rowGap, paddingTop, paddingBottom } = getComputedStyle(rows);
+        const room = 3 * this.rowHeight + 2 * parseFloat(rowGap) + parseFloat(paddingTop) + parseFloat(paddingBottom);
+        rows.style.height = small ? `${room}px` : '';
     }
 
     /** A row for a scene with its menu; a click: go there, playing pauses at its end. `more`: more entries for the menu. */
@@ -1460,6 +1654,7 @@ class AnalysisUI {
             } }
         ]);
         item.dataset.time = String(scene.start);
+        item.classList.add('analysis-scene-item');
         return item;
     }
 
@@ -1686,7 +1881,7 @@ class AnalysisUI {
         const inside = this.collected();
         ['analysisCollectionPlay', 'analysisCollectionExport'].forEach(id => { document.getElementById(id).disabled = inside.length === 0; });
         const rows = inside.map(scene => {
-            const remove = { icon: 'playlist_remove', text: 'Remove from Collection', run: () => this.change(a => a.uncollect(current.id, scene.event.id)) };
+            const remove = { icon: 'playlist_remove', text: 'Drop from collection', run: () => this.change(a => a.uncollect(current.id, scene.event.id)) };
             if (scene.place) return this.tagItem(scene.place, [remove]);
             const row = this.sceneRow(scene);
             row.classList.toggle('current', scene.event.id === this.selectedId());
@@ -1698,6 +1893,11 @@ class AnalysisUI {
         if (!current) this.collectionSelect.add(new Option('No collection with items exists yet.', ''));
         this.collectionSelect.disabled = !current;
         this.collectionsList.replaceChildren(...rows);
+        const count = inside.length;
+        document.getElementById('analysisCollectionCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
+        document.getElementById('analysisCollectionToCurrent').disabled = count === 0;
+        document.getElementById('analysisCollectionPlayScene').disabled = !this.collectionScene(); // only with an item selected
+        this.updateFullTitle();
         this.renderManage();
     }
 
@@ -1708,30 +1908,42 @@ class AnalysisUI {
 
     /** A collection in the dialog: open, rename or delete it. */
     manageRow(collection) {
-        const { id, name, events } = collection;
+        const { id, name, events, rule } = collection;
         const row = document.createElement('div');
         row.className = 'analysis-lineup-row analysis-manage-row';
         row.dataset.collection = id;
-        row.innerHTML = `<button type="button" class="analysis-lineup-name" title="Open this collection"></button>
-            <button type="button" class="analysis-tool" title="Rename"><span class="material-icons">edit</span><span class="analysis-manage-text">Rename</span></button>
+        row.innerHTML = `<button type="button" class="analysis-lineup-name" title="Open this collection"><span data-no-i18n></span></button>
+            <span class="analysis-manage-count"></span>
+            <button type="button" class="analysis-tool" title="Edit"><span class="material-icons">edit</span><span class="analysis-manage-text">Edit</span></button>
             <button type="button" class="analysis-tool" title="Delete (its scenes stay in the list)"><span class="material-icons">delete</span><span class="analysis-manage-text">Delete</span></button>`;
-        const [open, rename, remove] = row.children;
-        open.textContent = `${name} · ${events.length}`;
+        const [open, size, rename, remove] = row.children;
+        open.firstElementChild.textContent = name; // the user's name: not translated
+        size.textContent = `(${events.length} item${events.length === 1 ? '' : 's'})`; // left of Edit
+        if (rule) { // it fills itself
+            const mark = document.createElement('span');
+            mark.className = 'material-icons analysis-manage-auto';
+            mark.textContent = 'autorenew';
+            open.title = 'Fills itself from its filter. Open this collection';
+            open.prepend(mark);
+        }
         open.classList.toggle('empty', events.length === 0);
         open.addEventListener('click', () => {
             this.collectionId = id;
             this.renderCollections();
             this.closeDialog(this.manageDialog);
         });
-        rename.addEventListener('click', () => this.renameCollection(collection));
+        rename.addEventListener('click', () => this.openCollectionEdit(collection));
         remove.addEventListener('click', () => this.change(a => a.removeCollection(id)));
         return row;
     }
 
-    /** All collections, with only the tags this video still has. */
+    /** All collections, with only the tags this video still has. One with a rule: also what it picks now. */
     allCollections() {
         const tags = new Set(this.editor.videoTags().map(({ tag }) => AnalysisUI.tagSceneId(tag.id)));
-        return this.analysis.allCollections().map(c => ({ ...c, events: c.events.filter(e => !Analysis.isTag(e) || tags.has(e)) }));
+        return this.analysis.allCollections().map(c => {
+            const events = c.rule ? [...new Set([...c.events, ...this.ruleIds(c.rule)])].filter(e => !c.dropped.includes(e)) : c.events;
+            return { ...c, events: events.filter(e => !Analysis.isTag(e) || tags.has(e)) };
+        });
     }
 
     /**
@@ -1761,28 +1973,133 @@ class AnalysisUI {
         return p;
     }
 
-    /** A name for a new collection. Null: cancelled or empty. */
+    /** A name for a new collection: not empty, not one that exists. Null: cancelled. */
     async askCollectionName(title, value = '') {
-        const name = await Modal.prompt('', { title, value });
-        return (name && name.trim()) || null;
+        const check = (text) => (this.collectionNameTaken(text) ? 'A collection with this name exists already.' : '');
+        const name = await Modal.prompt('', { title, value, maxLength: Analysis.NAME_MAX, check });
+        return name === null ? null : name.trim();
+    }
+
+    /** Has another collection (not `exceptId`) this name? Upper and lower case count as the same. */
+    collectionNameTaken(name, exceptId = null) {
+        const key = name.trim().toLowerCase();
+        return this.allCollections().some(c => c.id !== exceptId && c.name.trim().toLowerCase() === key);
+    }
+
+    /** The Basic filter of the List (or of the draft in the dialog) as a rule. */
+    basicRule() {
+        return { kind: 'basic', kinds: [...this.listKinds], types: [...this.jumpTypes], teams: [...this.jumpTeams], who: this.jumpWho };
+    }
+
+    /**
+     * The dialog of a collection: its name; with a Basic filter also that one.
+     * No collection: a new one, from the Basic filter of the List.
+     */
+    openCollectionEdit(collection = null) {
+        const rule = collection ? collection.rule : this.basicRule();
+        this.editing = collection; // null: new
+        document.getElementById('analysisCollectionEditTitle').textContent = collection ? 'Edit collection' : 'New collection from Basic Filter';
+        document.getElementById('analysisCollectionEditSave').textContent = collection ? 'Save' : 'Create';
+        document.getElementById('analysisCollectionEditRule').classList.toggle('hidden', rule?.kind !== 'basic');
+        document.getElementById('analysisCollectionEditMatrix').classList.toggle('hidden', rule?.kind !== 'filter');
+        if (rule?.kind === 'basic') {
+            // While it is open, the chips change a draft of the filter (the List gets its own back)
+            this.ruleDraft = [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho];
+            [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho] = [new Set(rule.kinds), new Set(rule.types), new Set(rule.teams), rule.who];
+            this.renderRuleDraft();
+        }
+        const name = document.getElementById('analysisCollectionEditName');
+        name.value = (collection ? collection.name : this.basicFilterText() || 'All items').slice(0, Analysis.NAME_MAX);
+        this.checkCollectionEdit();
+        this.editDialog.classList.add('active'); // over the dialog of all collections (no focus: no keyboard on a tablet)
+    }
+
+    /** The dialog: Save only with a name, and one no other collection has (then a warning). */
+    checkCollectionEdit() {
+        const name = document.getElementById('analysisCollectionEditName').value;
+        const taken = this.collectionNameTaken(name, this.editing?.id);
+        const warning = document.getElementById('analysisCollectionEditWarning');
+        warning.textContent = taken ? 'A collection with this name exists already.' : '';
+        warning.classList.toggle('hidden', !taken);
+        document.getElementById('analysisCollectionEditSave').disabled = !name.trim() || taken;
+    }
+
+    /** The dialog: the chips of the draft filter, and how many items it has now. */
+    renderRuleDraft() {
+        const kinds = AnalysisUI.LIST_KINDS.filter(([kind]) => ['phase', 'event', 'label'].includes(kind)); // these go into collections
+        document.getElementById('analysisCollectionEditFilters').replaceChildren(this.listKindLine(kinds), ...this.jumpLines('all', true));
+        const count = this.basicIds(this.basicRule()).length;
+        document.getElementById('analysisCollectionEditCount').textContent = `${count} item${count === 1 ? '' : 's'} now`;
+    }
+
+    /** The List's own filter again. */
+    endRuleDraft() {
+        if (!this.ruleDraft) return;
+        [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho] = this.ruleDraft;
+        this.ruleDraft = null;
+        this.renderJump();
+    }
+
+    /** Save the dialog: a new collection, or the new name (and filter). */
+    saveCollectionEdit() {
+        const rule = this.ruleDraft ? this.basicRule() : null;
+        const name = document.getElementById('analysisCollectionEditName').value.trim();
+        const collection = this.editing;
+        this.closeDialog(this.editDialog);
+        this.change(a => {
+            if (!collection) this.collectionId = a.addCollection(name, rule);
+            else {
+                a.renameCollection(collection.id, name);
+                if (rule) a.setCollectionRule(collection.id, rule);
+            }
+        });
+        if (collection) this.renderManage(); // back to all collections
+        else {
+            this.closeDialog(this.manageDialog);
+            this.openTab('collections', true);
+        }
+    }
+
+    /** A new collection with a rule (after a name): it opens in the Collections tab. */
+    async collectionFromRule(suggested, rule) {
+        const name = await this.askCollectionName('New collection', suggested);
+        if (!name) return;
+        this.closeDialog(this.manageDialog);
+        this.closeDialog(this.matrixDialog);
+        this.change(a => { this.collectionId = a.addCollection(name, JSON.parse(JSON.stringify(rule))); });
+        this.openTab('collections', true);
+    }
+
+    /**
+     * The items of a rule: the ids of the scenes and tags it picks. 'basic': like the List
+     * with that Basic filter (events, phases, tags); 'filter': the scenes of an Extended Filter.
+     * Kept until something changes (this runs often: the Collections tab, Play scene).
+     */
+    ruleIds(rule) {
+        const key = JSON.stringify([rule, this.eventsKey(), this.tagsKey(), this.editor.player.duration, this.defaults()]);
+        if (!this.ruleCache.has(key)) {
+            if (this.ruleCache.size > 50) this.ruleCache.clear();
+            this.ruleCache.set(key, rule.kind === 'basic' ? this.basicIds(rule) : this.matching(rule.filter).map(s => s.event.id));
+        }
+        return this.ruleCache.get(key);
+    }
+
+    /** The ids the List would show with this Basic filter (no drawings, voices or substitutions: not in collections). */
+    basicIds({ kinds, types, teams, who }) {
+        const now = [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho];
+        [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho] = [new Set(kinds), new Set(types), new Set(teams), who];
+        const picked = (kind) => !kinds.length || kinds.includes(kind);
+        const ids = [
+            ...this.jumpScenes('all').filter(s => picked(this.kindOf(s.event.typeId))).map(s => s.event.id),
+            ...(picked('label') ? this.editor.videoTags().map(({ tag }) => AnalysisUI.tagSceneId(tag.id)) : [])
+        ];
+        [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho] = now;
+        return ids;
     }
 
     async newCollection() {
         const name = await this.askCollectionName('New collection');
-        if (!name) return;
-        // The same name again: open that one. It may be empty, so not in the dropdown.
-        const same = this.analysis.collections.find(c => c.name === name.trim());
-        if (same) {
-            this.collectionId = same.id;
-            this.renderCollections();
-        } else {
-            this.change(a => { this.collectionId = a.addCollection(name); });
-        }
-    }
-
-    async renameCollection({ id, name }) {
-        const next = await this.askCollectionName('Rename collection', name);
-        if (next) this.change(a => a.renameCollection(id, next));
+        if (name) this.change(a => { this.collectionId = a.addCollection(name); });
     }
 
     /** The dialog "Add to Collection" for an event, a phase or a tag ("tag:" id). */
@@ -1915,6 +2232,22 @@ class AnalysisUI {
     /** The bar names stay at the left of the view. */
     keepLabels() {
         this.lanes.style.setProperty('--scroll', `${this.lanesScroll.scrollLeft}px`);
+        this.showLanesWindow();
+    }
+
+    /** Zoomed in: below the bars, the video times at the start and the end of the part in view. */
+    showLanesWindow() {
+        const box = document.getElementById('analysisLanesWindow');
+        box.classList.toggle('unzoomed', this.zoom === 1); // its line stays
+        if (this.zoom === 1) return;
+        const view = this.lanesScroll.getBoundingClientRect();
+        const all = this.lanes.getBoundingClientRect();
+        const at = (x) => {
+            const shown = Math.min(1, Math.max(0, (x - all.left) / all.width)) * this.editor.totalTime();
+            return EditorUI.clock(this.editor.videoTimeAt(shown).time);
+        };
+        document.getElementById('analysisLanesFrom').textContent = at(view.left);
+        document.getElementById('analysisLanesTo').textContent = at(view.right);
     }
 
     /** Zoomed in: the playhead (at pixel x) stays in the middle, and the bars move. */
@@ -1939,6 +2272,21 @@ class AnalysisUI {
         mark.classList.toggle('selected', selected);
         mark.addEventListener('click', onClick);
         return mark;
+    }
+
+    /**
+     * An item of the bars: a right click or a long press selects it and opens
+     * a menu: Info, Adjust (`item`, see AnalysisAdjust.open) or Delete.
+     */
+    barMenu(mark, select, item) {
+        ContextMenu.attach(mark, (x, y) => {
+            select();
+            ContextMenu.open([
+                { icon: 'info', text: 'Info', run: () => this.openTab('info', true) },
+                { icon: 'tune', text: 'Adjust', run: () => this.adjust.open(item) },
+                { icon: 'delete', text: 'Delete', run: () => this.deleteSelected() }
+            ], x, y);
+        });
     }
 
     /** Clickable yellow "!" button at the left of a lane: opens Info for the faulty element (cycling if multiple). */
@@ -1977,6 +2325,7 @@ class AnalysisUI {
                 [`${this.label(scene).title}: ${when}`, event.note, duplicate ? 'Same phase as the previous one — can be dropped.' : ''].filter(Boolean).join('\n'),
                 this.selectedId() === event.id, () => this.select({ eventId: event.id }, true));
             mark.dataset.event = event.id;
+            this.barMenu(mark, () => this.select({ eventId: event.id }, true), { eventId: event.id });
             mark.style.setProperty('--type-color', scene.type.color);
             mark.style.setProperty('--team-color', scene.team ? scene.team.color : 'transparent');
             mark.classList.toggle('has-note', event.note !== '');
@@ -1993,6 +2342,7 @@ class AnalysisUI {
             const mark = this.mark('analysis-end', event.time, `End of ${group.name} at ${EditorUI.clock(event.time)}`,
                 this.selectedId() === event.id, () => this.select({ eventId: event.id }, true));
             mark.dataset.event = event.id;
+            this.barMenu(mark, () => this.select({ eventId: event.id }, true), { eventId: event.id });
             track.appendChild(mark);
         });
         return lane;
@@ -2016,6 +2366,8 @@ class AnalysisUI {
                 isSelected, () => this.select({ teamId: lineup.teamId, time: lineup.time }, true));
             mark.style.setProperty('--team-color', team.color);
             mark.classList.toggle('wrong', Boolean(lineup.wrong));
+            const place = { teamId: lineup.teamId, time: lineup.time };
+            this.barMenu(mark, () => this.select(place, true), place);
             track.appendChild(mark);
         });
         return lane;
@@ -2044,6 +2396,7 @@ class AnalysisUI {
                 e.stopPropagation();
                 this.editor.openDrawing(drawing);
             });
+            this.barMenu(mark, () => this.editor.openDrawing(drawing), { drawing: drawing.time });
             track.appendChild(mark);
         });
         return lane;
@@ -2123,6 +2476,7 @@ class AnalysisUI {
                 e.stopPropagation();
                 this.openVoice(voice);
             });
+            this.barMenu(mark, () => this.openVoice(voice), { voiceId: voice.id });
             track.appendChild(mark);
         });
         return lane;
@@ -2482,10 +2836,10 @@ class AnalysisUI {
         if (voice) await this.editor.voices.setTime(voice, time);
     }
 
-    /** Delete key: a shape selected in the selected drawing goes first, not the whole drawing. */
+    /** Delete key: a shape picked on the video goes first (like its Delete button), not the selected item. */
     deleteKey() {
         const { board } = this.editor;
-        if (this.selectedDrawing() && board.selected) board.removeSelected();
+        if (board.selected) board.removeSelected();
         else this.deleteSelected();
     }
 
@@ -2988,8 +3342,8 @@ class AnalysisUI {
         return tab === 'all' && this.jumpTypes.has('substitution');
     }
 
-    /** The lines of filters of a tab: one for each bar, the teams, and the players. All: one for all phase bars, one for all event bars (with Substitution). */
-    jumpLines(tab) {
+    /** The lines of filters of a tab: one for each bar, the teams, and the players (`players`). All: one for all phase bars, one for all event bars (with Substitution). */
+    jumpLines(tab, players = true) {
         const { types, teams } = this.analysis;
         const lines = tab === 'all'
             ? [
@@ -3000,7 +3354,7 @@ class AnalysisUI {
         return [
             ...(teams.length ? [this.jumpTeamLine()] : []),
             ...lines.map(line => this.jumpTypeLine(line)),
-            this.jumpPlayerLine()
+            ...(players ? [this.jumpPlayerLine()] : [])
         ];
     }
 
@@ -3083,6 +3437,7 @@ class AnalysisUI {
 
     /** The filter of "Jump to" changed: show all lists again. */
     jumpChanged() {
+        if (this.ruleDraft) this.renderRuleDraft(); // the dialog of a collection: its filter
         this.editor.renderDrawings();
         this.renderJump();
     }
@@ -3348,6 +3703,25 @@ class AnalysisUI {
             ...this.jumpSubstitutions(tab).map(l => ({ time: l.time, make: () => substitutionItem(l) }))
         ].sort((a, b) => a.time - b.time).map(r => r.make());
         return rows.length ? rows : [this.jumpEmpty(tab)];
+    }
+
+    /** The List's filter "Type:": All, and a chip for each kind of item ([id, name]). */
+    listKindLine(kinds) {
+        const picked = this.listKinds;
+        const all = this.jumpChip('All', 'var(--primary-color)', !picked.size, () => {
+            picked.clear();
+            this.jumpChanged();
+        });
+        all.dataset.kindChip = '';
+        const chips = kinds.map(([kind, name]) => {
+            const chip = this.jumpChip(name, 'var(--primary-color)', picked.has(kind), () => {
+                if (!picked.delete(kind)) picked.add(kind);
+                this.jumpChanged();
+            });
+            chip.dataset.kindChip = kind;
+            return chip;
+        });
+        return this.jumpLine('kind', 'Type:', [all, ...chips]);
     }
 
     /** The text of a tab without rows. */
@@ -3756,17 +4130,10 @@ class AnalysisUI {
 
     /** Change the export options (kept for the next time) and show them. */
     setExport(change) {
-        const a = this.analysis;
         const o = Object.assign(this.exportOptions, change);
-        if (!a.team(o.team)) o.team = a.teams.length ? a.teams[0].id : '';
         localStorage.setItem(AnalysisUI.EXPORT_KEY, JSON.stringify(o));
         document.querySelectorAll('#analysisExportMode .choice-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === o.mode));
         document.querySelectorAll('#analysisExportFor .choice-btn').forEach(b => b.classList.toggle('active', b.dataset.for === o.for));
-        document.getElementById('analysisPerPlayer').classList.toggle('hidden', o.for !== 'players');
-        const team = document.getElementById('analysisExportTeam');
-        team.innerHTML = '';
-        a.teams.forEach(t => team.add(new Option(t.name, t.id, false, t.id === o.team)));
-        document.getElementById('analysisExportBasis').value = o.basis;
         document.getElementById('analysisExportHint').textContent = {
             fast: 'Cut without encoding again: quick, full quality. For WebM and the app\'s own MP4 recordings. Other videos are recorded (takes as long as the scenes).',
             recorded: 'Played and recorded with your drawings and a text box (event, team, players, note). Takes as long as the scenes.',
@@ -3998,8 +4365,7 @@ class AnalysisUI {
     }
 
     /** The scenes that match the filter. Phases only if the filter asks for them. */
-    matching() {
-        const filter = this.analysis.filter;
+    matching(filter = this.analysis.filter) {
         const phases = this.analysis.wantsPhases(filter);
         return this.analysis.scenes(this.editor.player.duration, this.defaults())
             .filter(scene => (phases || scene.group.kind !== 'phase') && Analysis.matches(filter, scene));
@@ -4012,20 +4378,16 @@ class AnalysisUI {
         return this.allScenes().filter(s => ids.includes(s.event.id));
     }
 
-    /** What to export: one job for all scenes, or one per player. */
+    /** What to export: one job for all scenes, or one per scene (in time order, numbered). */
     jobs() {
-        const scenes = this.toExport();
-        const name = AnalysisExport.safe(this.editor.item.filename);
-        const o = this.exportOptions;
-        if (o.for !== 'players') return [{ name: `${name}-${this.exportFrom ? AnalysisExport.safe(this.exportFrom.name) : 'scenes'}`, title: this.editor.item.filename, ranges: Analysis.ranges(scenes) }];
-        const team = this.analysis.team(o.team);
-        if (!team) return [];
-        return team.players.map(p => {
-            const key = `${team.id}:${p.number}`;
-            const own = scenes.filter(s => (o.basis === 'court' ? s.players : s.involved).includes(key));
-            const label = `${p.number.padStart(2, '0')}${p.name ? `-${p.name}` : ''}`;
-            return own.length ? { name: AnalysisExport.safe(label), title: `${this.editor.item.filename}: #${p.number} ${p.name}`.trim(), ranges: Analysis.ranges(own) } : null;
-        }).filter(Boolean);
+        const ranges = Analysis.ranges(this.toExport());
+        const title = this.editor.item.filename;
+        const name = AnalysisExport.safe(title);
+        if (this.exportOptions.for !== 'scenes') return [{ name: `${name}-${this.exportFrom ? AnalysisExport.safe(this.exportFrom.name) : 'scenes'}`, title, ranges }];
+        return ranges.map((range, i) => {
+            const text = range.scenes.map(s => this.label(s).title).join(' + ');
+            return { name: `${name}-${String(i + 1).padStart(2, '0')}-${AnalysisExport.safe(text)}`, title: `${title}: ${text}`, ranges: [range] };
+        });
     }
 
     renderResults() {
@@ -4033,7 +4395,7 @@ class AnalysisUI {
         const jobs = this.jobs();
         const ranges = jobs.reduce((n, j) => n + j.ranges.length, 0);
         const total = jobs.reduce((sum, j) => sum + j.ranges.reduce((s, r) => s + r.to - r.from, 0), 0);
-        const files = this.exportOptions.for === 'players' ? ` · ${jobs.length} player${jobs.length === 1 ? '' : 's'}` : '';
+        const files = this.exportOptions.for === 'scenes' ? ` · ${jobs.length} file${jobs.length === 1 ? '' : 's'}` : '';
         document.getElementById('analysisResultsSummary').textContent =
             `${scenes.length} event${scenes.length === 1 ? '' : 's'}${this.exportFrom ? '' : ' match'} · ${ranges} scene${ranges === 1 ? '' : 's'}${files} · ${EditorUI.clock(total)} in all`;
         const list = document.getElementById('analysisResultsList');
@@ -4103,7 +4465,7 @@ class AnalysisUI {
                 labels: (scene) => this.label(scene)
             });
             if (result) {
-                const base = jobs.length === 1 ? jobs[0].name : `${AnalysisExport.safe(this.editor.item.filename)}-players`;
+                const base = jobs.length === 1 ? jobs[0].name : `${AnalysisExport.safe(this.editor.item.filename)}-scenes`;
                 const name = `${base}.${result.extension}`;
                 AnalysisUI.download(result.blob, name);
                 this.app.showToast(`Exported ${name}`);
@@ -4119,7 +4481,46 @@ class AnalysisUI {
 
     // ── Play the scenes one after another ──────────────────────────────────
 
-    togglePlaylist(scenes = this.listScenes(this.shownTab())) {
+    /** The collection plays: pause it (its place is kept). Paused: on from there. Else: from its start. */
+    toggleCollectionPlay() {
+        const id = this.currentCollection()?.id;
+        const mine = this.playlist?.collectionId === id;
+        if (mine && this.editor.runner.active) this.editor.pause();
+        else if (mine) this.editor.togglePlay();
+        else {
+            this.startPlaylist(this.collected());
+            if (this.playlist) this.playlist.collectionId = id;
+        }
+        this.renderCollectionPlay();
+    }
+
+    /** The selected item of the collection, if one is: its scene. */
+    collectionScene() {
+        const id = this.selectedId();
+        return this.collected().find(s => s.event.id === id) || null;
+    }
+
+    /** Play scene: the selected item of the collection from its start; playing pauses at its end. */
+    playCollectionScene() {
+        const scene = this.collectionScene();
+        this.leavePlaylist();
+        this.item = { id: scene.event.id, inside: false };
+        this.editor.seek(scene.from);
+        if (!this.editor.runner.active) this.editor.togglePlay();
+    }
+
+    /** "Play Collection", or "Pause Collection" while it plays. */
+    renderCollectionPlay() {
+        const playing = Boolean(this.playlist) && this.playlist.collectionId === this.currentCollection()?.id && this.editor.runner.active;
+        if (playing === this.collectionPlaying) return;
+        this.collectionPlaying = playing;
+        const button = document.getElementById('analysisCollectionPlay');
+        button.querySelector('.material-icons').textContent = playing ? 'pause' : 'playlist_play';
+        button.lastChild.textContent = playing ? 'Pause Collection' : 'Play Collection';
+        button.title = playing ? 'Pause the scenes of this collection' : 'Play the scenes of this collection';
+    }
+
+    togglePlaylist(scenes = this.listScenes()) {
         if (this.playlist) this.stopPlaylist();
         else this.startPlaylist(scenes);
     }
@@ -4179,7 +4580,7 @@ class AnalysisUI {
     watchItem() {
         if (!this.item) return;
         const { player, runner } = this.editor;
-        const scene = this.analysis.scenes(player.duration, this.defaults()).find(s => s.event.id === this.item.id);
+        const scene = this.allScenes().find(s => s.event.id === this.item.id); // also a tag
         if (!scene) { // removed
             this.item = null;
             return;

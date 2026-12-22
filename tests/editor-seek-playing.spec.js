@@ -505,9 +505,9 @@ test.describe('Editor: jump while playing', () => {
         await expect(marker).toHaveClass(/off/);
         expect(await marker.evaluate(el => getComputedStyle(el, '::before').opacity)).toBe('0.4');
         expect(await page.evaluate(`${ui}.board.effectiveFreezes().length`)).toBe(1);
-        // It plays through, and the drawing does not flash
+        // Not shown, also standing at its frame; it plays through, the drawing does not flash
         await page.evaluate(`${ui}.seek(6)`);
-        await expect.poll(picture).toBe(true);
+        await expect.poll(picture).toBe(false);
         await page.locator('#editorPlay').click();
         await expect.poll(picture, { intervals: [20] }).toBe(false);
         await expect.poll(() => page.evaluate(`${ui}.player.time`), { timeout: 1500 }).toBeGreaterThan(6.4);

@@ -33,3 +33,12 @@ test('info button: the About dialog with the coffee link and the imprint; it clo
     await page.locator('#infoTitle').click();
     await expect(dialog).toHaveClass(/active/);
 });
+
+test('the phone page: the info button opens the About dialog too', async ({ page }) => {
+    await page.goto('/?send=pc-peer');
+    await page.waitForFunction(() => window.phoneSenderPage);
+    await page.locator('#infoBtn').click();
+    await expect(page.locator('#infoDialog')).toHaveClass(/active/);
+    await page.locator('#infoOk').click();
+    await expect(page.locator('#infoDialog')).not.toHaveClass(/active/);
+});

@@ -198,19 +198,59 @@ test.describe('QuickDraw: move or delete a tag', () => {
         await expect(page.locator('#analysisAdjustDialog')).toHaveClass(/active/);
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Drawing');
         await page.locator('#analysisAdjustCancel').click();
-        // Narrow overflow menu also has "Adjust drawing ..."
+        // Narrow: Freeze and Duration go into the menu of "…"; Adjust stays in the row, left of Disable
         await page.evaluate(() => {
             document.getElementById('quickMore').classList.add('hidden');
             document.getElementById('editorDrawingMore').classList.remove('hidden');
         });
+        await expect(page.locator('#quickAdjust')).toBeVisible();
+        expect(await page.evaluate(() => document.getElementById('quickAdjust').nextElementSibling.id)).toBe('editorDrawingOff');
         await page.locator('#editorDrawingMore').click();
-        await page.locator('.context-menu-item', { hasText: 'Adjust drawing' }).click();
-        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Drawing');
-        await page.locator('#analysisAdjustCancel').click();
-        await page.evaluate(() => {
+        await expect(page.locator('.context-menu-item', { hasText: 'Adjust' })).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        // Freeze and Duration in the dialog: saved with Save, not with Cancel
+        const drawing = () => page.evaluate(() => {
             const { board } = window.sportsDashcamApp.editorUI;
-            board.removeDrawing(board.drawings[0]);
+            const d = board.drawings[0];
+            return d && { freeze: d.freeze !== false, duration: board.drawingDuration(d) };
         });
+        const start = await drawing();
+        await page.locator('#quickAdjust').click();
+        await expect(page.locator('#analysisAdjustDrawingRow')).toBeVisible();
+        await expect(page.locator('#analysisAdjustFreeze')).toBeChecked();
+        await expect(page.locator('#analysisAdjustDuration')).toHaveText(`${start.duration.toFixed(1)} s`);
+        // Its names in full: none is cut
+        for (const name of await page.locator('#analysisAdjustDrawingRow .analysis-adjust-name').all()) {
+            expect(await name.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        }
+        await page.locator('#analysisAdjustDrawingRow [data-duration="0.2"]').click();
+        await page.locator('#analysisAdjustDrawingRow [data-duration="0.2"]').click();
+        await page.locator('#analysisAdjustFreeze').uncheck();
+        await page.locator('#analysisAdjustCancel').click();
+        expect(await drawing()).toEqual(start);
+        await page.locator('#quickAdjust').click();
+        await page.locator('#analysisAdjustDrawingRow [data-duration="0.2"]').click();
+        await page.locator('#analysisAdjustDrawingRow [data-duration="-0.2"]').click();
+        await page.locator('#analysisAdjustDrawingRow [data-duration="0.2"]').click();
+        await page.locator('#analysisAdjustFreeze').uncheck();
+        await page.locator('#analysisAdjustSave').click();
+        expect(await drawing()).toEqual({ freeze: false, duration: Math.round((start.duration + 0.2) * 100) / 100 });
+        // Unchanged: Save keeps them
+        await page.locator('#quickAdjust').click();
+        await expect(page.locator('#analysisAdjustFreeze')).not.toBeChecked();
+        await page.locator('#analysisAdjustSave').click();
+        expect((await drawing()).freeze).toBe(false);
+        // Delete, red, left of Cancel: asks first
+        await page.locator('#quickAdjust').click();
+        await expect(page.locator('#analysisAdjustDelete')).toBeVisible();
+        expect(await page.evaluate(() => document.getElementById('analysisAdjustDelete').nextElementSibling.id)).toBe('analysisAdjustCancel');
+        await page.locator('#analysisAdjustDelete').click();
+        await page.locator('#modalCancel').click();
+        await expect(page.locator('#analysisAdjustDialog')).toHaveClass(/active/);
+        await page.locator('#analysisAdjustDelete').click();
+        await page.locator('#modalOk').click();
+        await expect(page.locator('#analysisAdjustDialog')).not.toHaveClass(/active/);
+        expect(await drawing()).toBeUndefined();
         await expect(moment).toBeHidden();
         // With nothing selected, Adjust is disabled again
         await page.evaluate(() => {

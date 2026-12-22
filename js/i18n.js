@@ -10,7 +10,6 @@
  *   I18n.set('de')       // save it; the app loads again
  *
  * Keys with {0}, {1} ... are patterns: 'Tag {0} at {1}' also fits 'Tag B at 0:04'.
- * A text that needs another word in one place: <span data-i18n="Settings (sidebar)">Settings</span>.
  * Material icon names, typed text and [data-no-i18n] stay as they are.
  */
 const I18n = {
@@ -125,12 +124,6 @@ const I18n = {
     translateText(node) {
         // Already taken out again (e.g. an icon name replaced at once): nothing to do
         if (!node.parentElement || this.skipped(node.parentElement)) return;
-        const key = node.parentElement?.dataset.i18n;
-        if (key) {
-            const out = this.t(key);
-            if (out !== key && out !== node.nodeValue) node.nodeValue = out;
-            return;
-        }
         const out = this.t(node.nodeValue);
         if (out !== node.nodeValue) node.nodeValue = out;
     },

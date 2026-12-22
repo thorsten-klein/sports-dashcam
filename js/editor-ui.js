@@ -72,6 +72,7 @@ class EditorUI {
         this.watchSeekBar(this.seekBar);
         this.fullscreenBtn = document.getElementById('editorFullscreen');
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
+        window.addEventListener('resize', () => { if (this.maximized) EditorUI.placeBelowTopBar(); });
         this.stage = document.getElementById('editorStage');
         this.preparing = document.getElementById('editorPreparing');
         this.stageFullscreenBtn = document.getElementById('editorStageFullscreen');
@@ -148,6 +149,7 @@ class EditorUI {
         requestAnimationFrame(() => { // the tab is not visible yet
             this.analysis.updateRateOverflow();
             if (studio) this.analysis.float.placeAll(); // the size of the Studio is known now
+            this.analysis.dropDrawTool(); // a tool from QuickDraw: only in the Draw tab
             this.board.render();
         });
         this.updateControls(); // the drawings are on this bar only in QuickDraw
@@ -437,13 +439,23 @@ class EditorUI {
         return this.main.classList.contains('maximized');
     }
 
-    /** The Editor over the whole window (it does not start playing). Again (or Escape): back. */
+    /**
+     * Fullscreen starts below the top bar: the top bar stays, the tabs bar is
+     * covered. Its height changes, e.g. with the screen turned.
+     */
+    static placeBelowTopBar() {
+        const bottom = document.querySelector('.app-header').getBoundingClientRect().bottom;
+        document.documentElement.style.setProperty('--top-bar-bottom', `${Math.max(0, bottom)}px`);
+    }
+
+    /** The Editor over the window below the top bar (it does not start playing). Again (or Escape): back. */
     toggleFullscreen() {
         this.setMaximized(!this.maximized);
     }
 
     setMaximized(on) {
         if (on === this.maximized) return;
+        EditorUI.placeBelowTopBar();
         this.main.classList.toggle('maximized', on);
         document.body.classList.toggle('editor-maximized', on); // the page below does not scroll
         this.updateFullscreenButton();
@@ -554,9 +566,9 @@ class EditorUI {
         if (this.player) this.updateControls();
     }
 
-    /** Playing with overlays off: none show. */
-    get playsThrough() {
-        return Boolean(this.runner && this.runner.active) && !this.overlaysOn;
+    /** Overlays off: no shapes show, playing or not (also not at the frame of a drawing). */
+    get overlaysHidden() {
+        return !this.overlaysOn;
     }
 
     /** Switch only this drawing off or on. Off: no stop there, also not in the export. */
@@ -704,17 +716,27 @@ class EditorUI {
     }
 
     /**
-     * The Studio with a video, the Draw tab is not on the screen, and the press
-     * `e` is not for the drawing (a picked tool, a shape under it).
+     * A tap or swipe on the video plays or moves it: the Studio with a video, the Draw tab
+     * is not on the screen, and the press `e` did not close the sidebar.
      */
     gesturesOn(e = null) {
         if (!this.main.classList.contains('studio') || !this.player) return false;
-        if (e && this.board.wants(e)) return false;
-        // The Draw tab is on the screen: in the sidebar or in its own window.
-        // It has no box of its own (display: contents): the box it is in counts.
+        return !this.drawTabShown() && e !== this.analysis.closingPress;
+    }
+
+    /** The Studio without the Draw tab on the screen: the shapes can not be picked or drawn. */
+    get drawingOff() {
+        return this.main.classList.contains('studio') && !this.drawTabShown();
+    }
+
+    /**
+     * The Draw tab is on the screen: in the sidebar or in its own window.
+     * It has no box of its own (display: contents): the box it is in counts.
+     */
+    drawTabShown() {
         const draw = document.getElementById('analysisPanelDraw');
         const box = draw.closest('.analysis-float, .analysis-panel');
-        return draw.classList.contains('hidden') || box.offsetWidth === 0;
+        return !draw.classList.contains('hidden') && box.offsetWidth > 0;
     }
 
     /** Stop playing (e.g. when the user leaves the Editor tab or starts to draw). */
@@ -740,6 +762,8 @@ class EditorUI {
         this.pendingInto = null;
         this.player.seek(time);
         if (playOn && playing) this.runner.play({ holdHere });
+        // The marker and the time move at once, not when the picture is there (slow on a tablet)
+        this.updateControls();
     }
 
     // ── Time with the freezes ────────────────────────────────────────────────
@@ -1037,8 +1061,8 @@ class EditorUI {
         players.append(follow);
         document.getElementById('quickDetection').before(progress);
         document.getElementById('quickDetectionBox').append(info);
-        // What goes into the menu of "…", step by step: 1 freeze, duration and
-        // adjust; 2 also the player tools; 3 also Player Detection
+        // What goes into the menu of "…", step by step: 1 freeze and duration;
+        // 2 also the player tools; 3 also Player Detection. Adjust stays.
         const fold = (level) => {
             this.quickMore.classList.toggle('hidden', level >= 1);
             players.classList.toggle('quick-players-folded', level >= 2);
@@ -1070,7 +1094,7 @@ class EditorUI {
 
     /**
      * QuickDraw, no room for the buttons (see fitDrawingMore): the menu of the
-     * "…" button: freeze, duration and adjust of the drawing here; on a small
+     * "…" button: freeze and duration of the drawing here; on a small
      * screen also the player tools and Player Detection.
      */
     openDrawingMenu() {
@@ -1094,7 +1118,7 @@ class EditorUI {
             items.push(tools);
         }
         if (drawing) {
-            items.push(this.freezeRow(drawing), this.durationRow(drawing), { icon: 'tune', text: 'Adjust drawing ...', run: () => this.adjustDrawing(drawing) });
+            items.push(this.freezeRow(drawing), this.durationRow(drawing)); // Adjust is always in the row
         }
         // Not empty: without a drawing and the player tools the button is off
         const { left, bottom } = this.drawingMoreBtn.getBoundingClientRect();

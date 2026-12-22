@@ -117,6 +117,10 @@ body {
 .header-content {
     padding: 6px 16px; /* low, to leave room for the content */
     padding-right: 32px; /* curved screen edges: Settings not at the very end */
+    /* Not under the camera cutout (notch) of a phone: its safe space */
+    padding-top: max(6px, env(safe-area-inset-top));
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(32px, env(safe-area-inset-right));
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -187,13 +191,15 @@ body {
     --footer-height: 24px;
 }
 
-/* Footer: one low line. The tag buttons float just above it. */
+/* Footer: one low line. The tag buttons float just above it. At the left:
+   a tablet's own bar (e.g. its taskbar handle) may lie over the middle. */
 .app-footer {
     flex: none;
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 2px;
+    padding-left: max(12px, env(safe-area-inset-left));
     height: var(--footer-height);
     white-space: nowrap;
     font-size: 11px;
@@ -2262,6 +2268,10 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 /* Settings: many tabs and long hints, so wider */
 .dialog-settings {
     max-width: 900px;
+    /* One size for all tabs: it does not jump when another tab opens */
+    width: min(900px, calc(100% - 48px));
+    height: calc(100dvh - 48px);
+    max-height: 900px;
 }
 
 .dialog-small {
@@ -3576,6 +3586,18 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 /* Full phone link in Camera Settings: wraps, can be selected */
+/* Camera Settings: the phone link and its QR button */
+.camera-link-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.camera-link-row .camera-link {
+    flex: 1;
+    min-width: 0;
+}
+
 .camera-link {
     padding: 10px 12px;
     border-radius: 8px;
@@ -3820,17 +3842,18 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     background: rgba(0, 0, 0, 0.8);
 }
 
-/* The Editor over the whole window (its fullscreen button): like the browser's
-   own fullscreen of an element, but the browser stays as it is. Below the dialogs. */
+/* The Editor over the window (its fullscreen button): like the browser's
+   own fullscreen of an element, but the browser stays as it is. Below the dialogs.
+   Below the top bar: it stays; the tabs bar is covered (--top-bar-bottom, EditorUI). */
 .editor-main.maximized {
     position: fixed !important;
-    inset: 0 !important;
+    inset: var(--top-bar-bottom, 0px) 0 0 0 !important;
     z-index: 950;
     box-sizing: border-box !important;
     width: 100% !important;
     min-width: 0 !important;
     max-width: none !important;
-    height: 100% !important;
+    height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
     margin: 0 !important;
@@ -3898,7 +3921,7 @@ body.editor-maximized {
 }
 
 /* Only in QuickDraw */
-.editor-main.studio :is(#editorDrawingMore, #quickMore) {
+.editor-main.studio :is(#editorDrawingMore, #quickMore, #quickAdjust) {
     display: none;
 }
 
@@ -6276,9 +6299,30 @@ span.analysis-player {
     font-size: 16px;
 }
 
-/* Filter dialog: saved filters, per player */
-.analysis-saved-filters,
-.analysis-per-player {
+/* A name that can not be used: why */
+.modal-warning {
+    margin: 6px 0 0;
+    color: #f59e0b;
+}
+
+/* Collections dialog: how many items, left of Edit */
+.analysis-manage-count {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--on-surface-variant);
+    white-space: nowrap;
+}
+
+/* Collections dialog: the mark of one that fills itself */
+.analysis-manage-auto {
+    margin-right: 4px;
+    font-size: 16px;
+    vertical-align: -3px;
+    color: var(--primary-color);
+}
+
+/* Filter dialog: saved filters */
+.analysis-saved-filters {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -6295,20 +6339,7 @@ span.analysis-player {
     width: auto;
 }
 
-.analysis-per-player.hidden {
-    display: none;
-}
-
-.analysis-per-player label {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 0;
-    font-size: 13px;
-}
-
-.analysis-saved-filters select,
-.analysis-per-player select {
+.analysis-saved-filters select {
     padding: 5px 8px;
     border: 1px solid var(--outline-solid);
     border-radius: var(--border-radius-sm);
@@ -6866,6 +6897,80 @@ span.analysis-player {
     transform: rotate(45deg);
 }
 
+/* Portrait: the sidebar is docked at the bottom, above the openers, over the
+   page. A bold line at its top, with Edit on it. At most half the screen: its
+   tab scrolls. The page gets that much room below (--panel-cover), to scroll
+   to what it hides. No pin: it is always like this. */
+@media (orientation: portrait) {
+    .editor-main.studio {
+        padding-bottom: calc(var(--openers-bar) + var(--panel-cover, 0px));
+    }
+
+    .editor-main.studio > .analysis-panel {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: calc(var(--footer-height) + var(--openers-bar));
+        z-index: 7;
+        box-sizing: border-box;
+        max-height: 50%;
+        margin: 0;
+        padding: 6px 12px 8px;
+        overflow: visible; /* Edit lies on its line; the tab scrolls */
+        border-top: 3px solid var(--primary-color);
+        background: var(--background);
+        box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
+    }
+
+    .editor-main.studio.maximized > .analysis-panel {
+        bottom: var(--openers-bar);
+    }
+
+    .editor-main.studio > .analysis-panel > [role="tabpanel"]:not(.hidden) {
+        display: flex;
+        flex: 0 1 auto; /* also Collections: it shrinks to the sidebar and scrolls */
+        flex-direction: column;
+        gap: 8px;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    .editor-main.studio > .analysis-panel :is(.analysis-marking, .analysis-panel-foot) {
+        bottom: 0;
+    }
+
+    /* The List and a Collection keep their room for 3 items (fitRows); else the tab scrolls */
+    .editor-main.studio :is(#analysisListRows, #analysisCollectionsList) {
+        flex-shrink: 0;
+        overflow-y: auto;
+    }
+
+    /* Collections: Manage right of the dropdown */
+    .editor-main.studio > .analysis-panel > .analysis-panel-collections:not(.hidden) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .editor-main.studio .analysis-panel-collections > :not(.analysis-collection-select, .analysis-tool-group) {
+        grid-column: 1 / -1;
+    }
+
+    .editor-main.studio .analysis-panel-collections > .analysis-collection-select {
+        margin-bottom: 0;
+    }
+
+    .editor-main.studio > .analysis-panel [role="tabpanel"]:not(.layout-editing) > .layout-edit-bar {
+        top: -16px;
+    }
+
+    .editor-main.studio .layout-edit-start {
+        border: 1px solid var(--primary-color);
+        background: var(--background);
+    }
+}
+
 /* Not pinned: the sidebar lies over the right side from the video down to the bottom.
    The toolbar at the top stays free and the video keeps its size. */
 @media (min-width: 1000px) and (orientation: landscape) {
@@ -7137,23 +7242,86 @@ span.analysis-player {
 /* How many rows the list has now */
 .analysis-list-meta {
     display: flex;
+    flex-wrap: wrap; /* narrow: the buttons on a second line, each on one line */
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 6px;
     flex-shrink: 0;
 }
 
 .analysis-list-count {
     flex-shrink: 0;
+    margin-right: auto;
     color: var(--on-surface-variant);
     font-size: 12px;
     font-weight: 600;
+}
+
+/* The Full list: 90% of the screen; only the rows scroll */
+/* The title, a small count below it (Full collection) */
+.analysis-full-list-head {
+    min-width: 0;
+}
+
+.analysis-full-list-count {
+    font-size: 12px;
+    color: var(--on-surface-variant);
+}
+
+.analysis-full-list-count:empty {
+    display: none;
+}
+
+#analysisFullListDialog .analysis-full-list {
+    display: flex;
+    flex-direction: column;
+    width: 90%;
+    max-width: none;
+    height: 90%;
+    max-height: none;
+    overflow: hidden; /* the header stays */
+}
+
+/* Numbered: 1., 2., ... */
+#analysisFullListBody > .analysis-panel-list {
+    counter-reset: item;
+}
+
+#analysisFullListBody .analysis-list-item {
+    counter-increment: item;
+}
+
+#analysisFullListBody .analysis-list-item::before {
+    content: counter(item) ".";
+    flex-shrink: 0;
+    min-width: 2.2em;
+    align-self: center;
+    color: var(--on-surface-variant);
+    font-size: 13px;
+    font-weight: 600;
+    text-align: right;
+}
+
+#analysisFullListBody {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
+}
+
+#analysisFullListBody > .analysis-panel-list {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
 }
 
 .analysis-list-to-current {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    white-space: nowrap;
     padding: 2px 8px;
     font-size: 11.5px;
 }
@@ -7387,6 +7555,13 @@ span.analysis-player {
     gap: 8px;
 }
 
+/* Landscape: Manage above the dropdown */
+@media (orientation: landscape) {
+    .analysis-panel-collections > .analysis-tool-group {
+        order: -1;
+    }
+}
+
 /* The buttons at the bottom of the tabs List and Collections */
 .analysis-panel-foot {
     position: sticky;
@@ -7576,7 +7751,8 @@ span.analysis-player {
 .context-menu {
     position: fixed;
     z-index: 3500;
-    min-width: 150px;
+    min-width: 180px;
+    max-width: calc(100vw - 16px);
     padding: 4px;
     border: 1px solid var(--outline-solid);
     border-radius: var(--border-radius-sm);
@@ -7588,6 +7764,7 @@ span.analysis-player {
     display: flex;
     align-items: center;
     gap: 10px;
+    white-space: nowrap; /* one line each: the menu is as wide as its longest */
     width: 100%;
     min-height: 40px;
     padding: 0 12px;
@@ -8102,10 +8279,13 @@ span.analysis-player {
 .editor-main.studio.maximized {
     --main-width: calc(100vw - 20px - max(32px, env(safe-area-inset-right))); /* without its padding */
     overflow-y: auto;
+    /* Rows: tools, video, buttons, seek bar, bars, sidebar. Room left (e.g. the
+       bars hidden) goes to the sidebar, not as gaps between the rows. */
+    grid-template-rows: auto auto auto auto auto minmax(max-content, 1fr);
 }
 
 .editor-main.studio.maximized .editor-stage-area {
-    height: min(70vh, var(--video-height));
+    height: min(calc(70vh - var(--top-bar-bottom, 0px)), var(--video-height));
 }
 
 /* The shape of the video, like outside of fullscreen: no black bars */
@@ -8123,7 +8303,7 @@ span.analysis-player {
 
     .editor-main.studio.maximized:not(.panel-unpinned) > :is(.analysis-panel, .analysis-panel-resizer),
     .editor-main.studio.maximized > .analysis-openers {
-        height: calc(100dvh - 16px);
+        height: calc(100dvh - 16px - var(--top-bar-bottom, 0px));
     }
 
     /* Only the rail is at the right edge: little room there */
@@ -8202,7 +8382,7 @@ span.analysis-player {
     }
 
     .editor-main.studio.maximized .editor-stage-area {
-        height: min(max(100px, 100dvh - 150px), var(--video-height));
+        height: min(max(100px, 100dvh - 150px - var(--top-bar-bottom, 0px)), var(--video-height));
     }
 
     .editor-main.maximized {
@@ -8402,6 +8582,25 @@ span.analysis-player {
 }
 
 /* Studio bars: zoomed in, they scroll sideways */
+/* Below the bars, always this line (nothing moves on zoom). Zoomed in: the times at the ends of the part in view */
+.analysis-lanes-window {
+    display: flex;
+    justify-content: space-between;
+    height: 14px;
+    font-size: 11px;
+    line-height: 14px;
+    font-variant-numeric: tabular-nums;
+    color: var(--on-surface-variant);
+}
+
+.analysis-lanes-window.unzoomed {
+    visibility: hidden;
+}
+
+.analysis-lanes.closed .analysis-lanes-window {
+    display: none;
+}
+
 .analysis-lanes-scroll {
     overflow-x: auto;
     overflow-y: hidden;
@@ -8416,6 +8615,23 @@ span.analysis-player {
 
 .analysis-lanes.closed .analysis-zoom {
     display: none;
+}
+
+/* Hidden bars: no room below "Show bars" either */
+.analysis-lanes.closed {
+    margin-bottom: 0;
+}
+
+.analysis-lanes.closed .analysis-lanes-head {
+    margin-bottom: 0;
+}
+
+/* Narrow screens: the sidebar is below the bars (wide ones: beside them) */
+@media (max-width: 999px), (orientation: portrait) {
+    .editor-main.studio > .analysis-lanes.closed ~ .analysis-panel {
+        margin-top: 2px;
+        padding-top: 4px;
+    }
 }
 
 /* The line above the bars: hide them at the left, zoom at the right */
@@ -9080,6 +9296,11 @@ span.analysis-player {
     .editor-main.studio .analysis-panel .analysis-section > :not(.analysis-section-title) + :not(.analysis-section-title) {
         margin-top: 6px;
     }
+
+    /* Plain blocks (Options: the teams, the bars) beside the title too, not under it */
+    .editor-main.studio .analysis-panel .analysis-section > :is(#analysisSetupTeams, #analysisSetupGroups) {
+        display: flow-root;
+    }
 }
 
 /* ── Settings, Teams: each team with its squad ── */
@@ -9216,6 +9437,20 @@ span.analysis-player {
     max-width: min(96vw, 1400px);
 }
 
+/* Pick: a picked field, and how many there are (left of the buttons) */
+.analysis-matrix-field.picked {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 1px;
+    background: rgba(14, 165, 233, 0.25);
+}
+
+.analysis-matrix-picked {
+    margin-right: auto;
+    align-self: center;
+    font-size: 13px;
+    color: var(--on-surface-variant);
+}
+
 .analysis-matrix-bar {
     display: flex;
     flex-wrap: wrap;
@@ -9237,6 +9472,7 @@ span.analysis-player {
 .analysis-matrix-scroll {
     max-height: 70vh;
     overflow: auto;
+    overscroll-behavior: contain;
     border: 1px solid var(--outline-solid);
     border-radius: var(--border-radius-sm);
 }
@@ -9404,8 +9640,8 @@ span.analysis-player {
 /* Phone settings: the copies kept on the phone */
 .phone-store-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
     margin-top: 8px;
     font-size: 13px;
@@ -9510,27 +9746,31 @@ span.analysis-player {
 
 .phone-qr-full-panel {
     position: relative;
-    width: 95vw;
-    height: 95vh;
+    /* % of the overlay, not vh: on tablets vh is taller than the visible page */
+    width: 95%;
+    height: 95%;
+    box-sizing: border-box;
+    padding: 56px 16px 16px; /* the top keeps room for X */
     display: flex;
     align-items: center;
     justify-content: center;
     border-radius: 16px;
     background: #fff;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    container-type: size;
 }
 
 .phone-qr-full-code {
-    width: min(95vw, 95vh);
-    padding: 48px 16px 16px;
-    box-sizing: border-box;
+    /* A square as big as the panel's free space; older browsers: a safe guess */
+    width: min(80vw, 60vh);
+    width: min(100cqw, 100cqh);
+    aspect-ratio: 1;
 }
 
 .phone-qr-full-code svg {
     display: block;
     width: 100%;
-    height: auto;
-    max-height: calc(95vh - 64px);
+    height: 100%;
 }
 
 .phone-qr-full-close {
@@ -9545,9 +9785,9 @@ span.analysis-player {
     cursor: zoom-in;
 }
 
-/* The overlay lets clicks through to the video; its Scan button takes them */
-.video-overlay .phone-scan-row {
-    pointer-events: auto;
+/* A waiting phone camera in fullscreen: a big QR code, easy to scan */
+.camera-fullscreen .phone-qr-small {
+    width: min(60vh, 60vw);
 }
 
 /* Add Camera: the hint above the QR code */
@@ -9560,4 +9800,221 @@ span.analysis-player {
 /* Add Camera: wider, so its hints wrap less */
 #addCameraDialog .dialog {
     max-width: 680px;
+}
+
+/* The phone page fits the visible screen: its height is measured (some
+   phone browsers count the address bar in 100dvh, then the page scrolls) */
+.sender-mode .app {
+    height: 100vh; /* browsers without dvh (e.g. older Samsung Internet) */
+    height: var(--app-height, 100dvh);
+}
+
+/* "No internet connection? ... Show": one short line */
+.phone-offline-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    text-align: left;
+}
+
+.phone-offline-row .btn {
+    flex: none;
+    width: auto;
+    padding: 4px 10px;
+}
+
+/* The black box before Start: a smaller text */
+.phone-sender-hint {
+    font-size: 16px;
+}
+
+/* Phone settings: Reload app */
+.phone-reload-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 12px;
+}
+
+/* Phone settings: the tabs Streaming and General */
+.phone-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--outline);
+    background: rgba(15, 23, 42, 0.6);
+    flex-shrink: 0;
+}
+
+.phone-tab {
+    flex: 1;
+    padding: 12px 16px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--on-surface-variant);
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.phone-tab.active {
+    color: var(--primary-light);
+    border-bottom-color: var(--primary-color);
+    background: rgba(14, 165, 233, 0.08);
+}
+
+.phone-tab-content.hidden {
+    display: none;
+}
+
+/* Phone settings: always 90% of the visible page, so a tab switch does not
+   change its size. % of the overlay, not vh: vh counts the address bar too. */
+#phoneSettingsDialog .dialog {
+    height: 90%;
+    max-height: none;
+}
+
+/* Phone settings: the list of copies */
+.phone-video-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.phone-store-info {
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--on-surface-variant);
+}
+
+.phone-video-row {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+    grid-template-areas: "thumb info actions";
+    align-items: center;
+    column-gap: 12px;
+}
+
+/* Portrait phone: the buttons below the name and date */
+@media (orientation: portrait) {
+    .phone-video-row {
+        grid-template-columns: 96px minmax(0, 1fr);
+        grid-template-areas: "thumb info" "thumb actions";
+    }
+}
+
+.phone-video-open {
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.phone-video-thumb {
+    grid-area: thumb;
+    width: 96px;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: #000 center / cover no-repeat;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.phone-video-info {
+    grid-area: info;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.phone-video-actions {
+    grid-area: actions;
+    display: flex;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.phone-video-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.phone-video-meta {
+    font-size: 12px;
+    color: var(--on-surface-variant);
+}
+
+.phone-video-download {
+    text-decoration: none;
+}
+
+.phone-video-share.hidden {
+    display: none;
+}
+
+/* Phone: the player of a copy, over everything */
+.phone-player {
+    position: fixed;
+    inset: 0;
+    z-index: 9000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+}
+
+.phone-player.hidden {
+    display: none;
+}
+
+.phone-player video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.phone-player-close {
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top));
+    right: max(8px, env(safe-area-inset-right));
+    z-index: 1;
+    background: rgba(0, 0, 0, 0.5);
+}
+
+/* Adjust dialog, a drawing: Freeze and Duration in one line */
+.analysis-adjust-drawing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+}
+
+.analysis-adjust-drawing.hidden {
+    display: none;
+}
+
+.analysis-adjust-freeze,
+.analysis-adjust-duration {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* As wide as their word (the other names of the dialog are 44 px) */
+.analysis-adjust-drawing .analysis-adjust-name {
+    width: auto;
+    white-space: nowrap;
+}
+
+.analysis-adjust-duration output {
+    min-width: 44px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
 }

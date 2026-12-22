@@ -82,7 +82,7 @@ test.describe('Studio: the fullscreen player', () => {
         expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
     });
 
-    test('maximize fills the window, without browser fullscreen', async ({ page }) => {
+    test('maximize fills the window below the top bar (it stays), without browser fullscreen', async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             await app.editorUI.open(app.fullVideoUI.playerItem(window.__video), { tab: 'studio' });
@@ -92,8 +92,17 @@ test.describe('Studio: the fullscreen player', () => {
         expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
         const box = await page.locator('#editorMain').boundingBox();
         const size = page.viewportSize();
+        const bar = await page.locator('.app-header').boundingBox();
         expect(Math.round(box.width)).toBe(size.width);
-        expect(Math.round(box.height)).toBe(size.height);
+        expect(Math.round(box.y)).toBe(Math.round(bar.y + bar.height));
+        expect(Math.round(box.y + box.height)).toBe(size.height);
+        await expect(page.locator('.app-header .header-content')).toBeVisible();
+        await expect(page.locator('#settingsBtn')).toBeVisible();
+        // The screen turns: still right below it
+        await page.setViewportSize({ width: size.height, height: size.width });
+        const gap = () => page.evaluate(() => Math.round(document.getElementById('editorMain').getBoundingClientRect().top - document.querySelector('.app-header').getBoundingClientRect().bottom));
+        await expect.poll(gap).toBe(0);
+        await page.setViewportSize(size);
         await page.keyboard.press('Escape');
         await expect(page.locator('#editorMain')).not.toHaveClass(/maximized/);
     });

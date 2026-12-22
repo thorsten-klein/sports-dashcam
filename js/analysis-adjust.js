@@ -29,7 +29,16 @@ class AnalysisAdjust {
             this.ui.editor.app.openInMenu(this.point, this.saveOpenBtn, { open: (view, fullscreen) => this.saveAndOpen(view, fullscreen) });
         });
         this.deleteBtn = $('analysisAdjustDelete');
-        this.deleteBtn.addEventListener('click', () => this.deleteTag());
+        this.deleteBtn.addEventListener('click', () => this.deleteItem());
+        // A drawing: freeze and duration, saved with Save
+        this.drawingRow = $('analysisAdjustDrawingRow');
+        this.freezeInput = $('analysisAdjustFreeze');
+        this.freezeInput.addEventListener('change', () => { this.freeze = this.freezeInput.checked; });
+        this.durationOut = $('analysisAdjustDuration');
+        this.drawingRow.querySelectorAll('[data-duration]').forEach(button => button.addEventListener('click', () => {
+            this.duration = Math.min(60, Math.max(0.2, Math.round((this.duration + Number(button.dataset.duration)) * 100) / 100));
+            this.durationOut.textContent = `${this.duration.toFixed(1)} s`;
+        }));
         this.eventRow = $('analysisAdjustEventRow');
         this.eventBtn = $('analysisAdjustEvent');
         this.eventBtn.addEventListener('click', () => this.pickEvent());
@@ -124,6 +133,11 @@ class AnalysisAdjust {
             this.begin = this.end = this.mark = item.drawing;
             title = 'Drawing';
             hint = 'Its shapes move along. It stays between the drawings before and after it.';
+            this.freeze = drawing.freeze !== false;
+            this.duration = editor.board.drawingDuration(drawing);
+            this.freezeInput.checked = this.freeze;
+            this.freezeInput.disabled = Boolean(drawing.off);
+            this.durationOut.textContent = `${this.duration.toFixed(1)} s`;
         } else if (item.voiceId) {
             this.point = editor.voices.items.find(v => v.id === item.voiceId);
             this.begin = this.end = this.mark = this.point.time;
@@ -147,7 +161,8 @@ class AnalysisAdjust {
             this.dialog.querySelector(`[data-side="${side}"]`).classList.toggle('hidden', !sides.includes(side));
         });
         document.getElementById('analysisAdjustLength').classList.toggle('hidden', this.kind === 'point');
-        this.deleteBtn.classList.toggle('hidden', !item.tag);
+        this.deleteBtn.classList.toggle('hidden', !item.tag && !drawing);
+        this.drawingRow.classList.toggle('hidden', !drawing);
         this.saveOpenBtn.classList.toggle('hidden', !(item.tag && host.openIn));
         this.eventRow.classList.toggle('hidden', !item.tag);
         this.dialog.classList.add('active');
@@ -252,9 +267,19 @@ class AnalysisAdjust {
             const size = [Math.round(width * scale), Math.round(height * scale)];
             if (this.picture.width !== size[0] || this.picture.height !== size[1]) [this.picture.width, this.picture.height] = size;
             this.picture.getContext('2d').drawImage(media, 0, 0, ...size);
+            if (this.item.drawing !== undefined) this.drawShapes(size);
         }
         this.track.style.setProperty('--now', this.percent(time));
         this.rafId = requestAnimationFrame(() => this.draw());
+    }
+
+    /** A drawing: its shapes on the picture, as at its own time (also while it moves). */
+    drawShapes([w, h]) {
+        const { board } = this.ui.editor;
+        const time = this.item.drawing;
+        const ctx = this.picture.getContext('2d');
+        const view = board.view();
+        board.visible(time).forEach(d => EditorDrawing.drawShape(ctx, EditorDrawing.placed(d, time), { x: 0, y: 0, w, h }, view));
     }
 
     close() {
@@ -291,8 +316,12 @@ class AnalysisAdjust {
             return null;
         }
         if (item.drawing !== undefined) {
-            if (changed) this.ui.editor.board.moveDrawing(this.point, mark); // open() has asked
-            this.ui.editor.openDrawing(this.point);
+            const { editor } = this.ui;
+            const drawing = this.point;
+            if (changed) editor.board.moveDrawing(drawing, mark); // open() has asked
+            if (this.duration !== editor.board.drawingDuration(drawing)) editor.board.setDrawingDuration(drawing, this.duration);
+            if (this.freeze !== (drawing.freeze !== false)) editor.setFreeze(drawing, this.freeze);
+            editor.openDrawing(drawing);
             return;
         }
         if (item.voiceId) {
@@ -317,8 +346,14 @@ class AnalysisAdjust {
         await this.host.openIn(tag, view, fullscreen);
     }
 
-    /** A tag: delete it, after a question. */
-    async deleteTag() {
+    /** Delete the tag or drawing, after a question. */
+    async deleteItem() {
+        if (this.item.drawing !== undefined) {
+            if (!(await Modal.confirm('Delete this drawing and its shapes?', { ok: 'Delete', danger: true }))) return;
+            this.close();
+            this.ui.editor.board.removeDrawing(this.point);
+            return;
+        }
         const tag = this.point;
         if (!(await Modal.confirm(`Delete tag ${tag.label || 'A'} and its clip?`, { ok: 'Delete', danger: true }))) return;
         this.close();

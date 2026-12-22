@@ -141,7 +141,20 @@ const PhoneCamera = {
     },
 
     /** The video codecs to pick in Camera Settings. 'auto': H.264 (most phones encode it with the GPU). */
-    CODECS: { auto: 'H264', h264: 'H264', vp8: 'VP8', vp9: 'VP9' },
+    CODECS: { auto: 'H264', h264: 'H264', h264only: 'H264', vp8: 'VP8', vp9: 'VP9' },
+
+    /**
+     * The version of an old Chrome, else 0. Chrome 138 came out in June
+     * 2025, then about one every 4 weeks: 10 behind is about 9 months.
+     * Samsung Internet and other browsers: 0, their versions differ.
+     */
+    oldChrome(userAgent = navigator.userAgent, now = Date.now()) {
+        const match = /Chrome\/(\d+)/.exec(userAgent);
+        if (!match || /SamsungBrowser|Edg|OPR/.test(userAgent)) return 0;
+        const today = 138 + Math.floor((now - Date.UTC(2025, 5, 24)) / (28 * 24 * 3600 * 1000));
+        const version = Number(match[1]);
+        return version <= today - 10 ? version : 0;
+    },
 
     /**
      * The codec a call will use, e.g. "H.264": the chosen one (Auto: H.264)
@@ -155,10 +168,36 @@ const PhoneCamera = {
         return VideoRecorder.codecName(`video/${name}`);
     },
 
-    /** An SDP transform that puts this codec (a CODECS key) first. */
+    /**
+     * An SDP transform that puts this codec (a CODECS key) first.
+     * "h264only" (an experiment): H.264 and nothing else, so the browser
+     * cannot switch to VP8 when its H.264 encoder fails.
+     */
     codecTransform(codec) {
         const name = PhoneCamera.CODECS[codec] || 'H264';
+        if (codec === 'h264only') return (sdp) => PhoneCamera.onlyCodec(sdp, name);
         return (sdp) => PhoneCamera.preferCodec(sdp, name);
+    },
+
+    /** Keep only the video codec `name` in the SDP (and its repair stream "rtx"). Not in it: unchanged. */
+    onlyCodec(sdp, name) {
+        const lines = sdp.split('\r\n');
+        const start = lines.findIndex(line => line.startsWith('m=video'));
+        if (start === -1) return sdp;
+        let end = lines.findIndex((line, i) => i > start && line.startsWith('m='));
+        if (end === -1) end = lines.length;
+        const section = lines.slice(start, end);
+        const matches = (re) => section.map(line => line.match(re)).filter(Boolean);
+        const keep = new Set(matches(new RegExp(`^a=rtpmap:(\\d+) ${name}/90000`, 'i')).map(m => m[1]));
+        if (keep.size === 0) return sdp;
+        matches(/^a=fmtp:(\d+) apt=(\d+)/).forEach(([, rtx, apt]) => { if (keep.has(apt)) keep.add(rtx); });
+        const dropped = (line) => {
+            const m = /^a=(rtpmap|fmtp|rtcp-fb):(\d+)/.exec(line);
+            return Boolean(m) && !keep.has(m[2]);
+        };
+        const parts = section[0].split(' ');
+        const head = [...parts.slice(0, 3), ...parts.slice(3).filter(p => keep.has(p))].join(' ');
+        return [...lines.slice(0, start), head, ...section.slice(1).filter(line => !dropped(line)), ...lines.slice(end)].join('\r\n');
     },
 
     /** Put the codec `name` (e.g. "VP8") first in the video line of the SDP. */
@@ -195,6 +234,7 @@ class PhoneReceiver {
         this.onOfflineCode = onOfflineCode; // a new code for the QR code (offline pairing), or '' once used
         this.offline = null; // OfflineLink: pairing without internet (js/phone-offline.js)
         this.offlineCode = ''; // its offer, for the QR code
+        this.offerPending = false; // the offer is being made: the QR code waits for it
         this.offlinePeer = null;
         this.onStream = onStream;
         this.onEnd = onEnd;
@@ -298,6 +338,7 @@ class PhoneReceiver {
         const link = new OfflineLink();
         this.offline = link;
         this.offlineCode = '';
+        this.offerPending = true;
         link.on('open', () => {
             const peer = new OfflinePeer(link, this.peerId);
             this.offlinePeer = peer;
@@ -314,6 +355,7 @@ class PhoneReceiver {
         });
         const code = await link.offer().catch(() => ''); // e.g. stopped meanwhile
         if (this.offline !== link) return;
+        this.offerPending = false;
         this.offlineCode = code;
         this.onOfflineCode(code);
     }
@@ -323,6 +365,7 @@ class PhoneReceiver {
         const link = this.offline;
         this.offline = null;
         this.offlineCode = '';
+        this.offerPending = false;
         if (this.offlinePeer) this.offlinePeer.destroy();
         this.offlinePeer = null;
         if (link) link.close();
@@ -548,7 +591,7 @@ class PhoneSender {
 
     constructor(targetId, { onStatus, onSettings = () => {}, onRestart = () => {}, onServer = () => {} }) {
         this.onServer = onServer; // true: the PeerJS server answered; false: it cannot be reached
-        this.onLinked = () => {}; // a call works now (PeerJS or offline)
+        this.onLinked = () => {}; // a call works now (PeerJS or offline); null: not any more
         this.offlineLink = null; // OfflineLink: calls go over it instead of PeerJS (no internet)
         this.onRestart = onRestart; // the camera was opened again: its new stream
         this.store = null; // copies kept on this phone (PhoneStore), to send to the PC
@@ -676,10 +719,14 @@ class PhoneSender {
         if (!pc) return '';
         const stats = await pc.getStats();
         let codec = '';
+        let chip; // true: the video chip encodes; false: the processor; undefined: not known
         stats.forEach(report => {
             // Older browsers call "kind" "mediaType"
             const video = (report.kind || report.mediaType) === 'video';
-            if (report.type === 'outbound-rtp' && video && stats.get(report.codecId)) codec = stats.get(report.codecId).mimeType;
+            if (report.type === 'outbound-rtp' && video && stats.get(report.codecId)) {
+                codec = stats.get(report.codecId).mimeType;
+                chip = report.powerEfficientEncoder;
+            }
         });
         if (!codec) {
             // No codec in the numbers: the first codec of the video sender
@@ -687,7 +734,29 @@ class PhoneSender {
             const codecs = (sender && sender.getParameters().codecs) || [];
             codec = codecs.length ? codecs[0].mimeType : '';
         }
-        return codec ? VideoRecorder.codecName(codec) : '';
+        if (!codec) return '';
+        const name = VideoRecorder.codecName(codec);
+        const notes = [chip === true ? 'video chip' : chip === false ? 'processor' : '', this.codecReason(pc, name)].filter(Boolean);
+        return notes.length ? `${name} (${notes.join('; ')})` : name;
+    }
+
+    /**
+     * Why the call does not use the chosen codec: this phone did not offer
+     * it, the PC left it out of its answer (it cannot decode it), or both
+     * have it: then the phone's encoder failed, and the browser switched to
+     * another codec by itself. '' if the call uses it.
+     */
+    codecReason(pc, used) {
+        const want = PhoneCamera.CODECS[this.settings.codec] || 'H264';
+        const name = VideoRecorder.codecName(`video/${want}`);
+        if (used === name) return '';
+        const has = (description) => new RegExp(`a=rtpmap:\\d+ ${want}/`, 'i').test((description && description.sdp) || '');
+        if (!has(pc.localDescription)) return `this phone cannot send ${name}`;
+        if (!has(pc.remoteDescription)) return `the PC cannot take ${name}`;
+        // An old browser is the usual cause, e.g. after a reset of the phone
+        const old = PhoneCamera.oldChrome();
+        if (old) return `the ${name} encoder of this phone failed; Chrome ${old} is old: update it in the Play Store`;
+        return `the ${name} encoder of this phone failed; an update of the browser may help`;
     }
 
     /** Tell the PC what this phone turns: it turns the rest. */
@@ -806,6 +875,7 @@ class PhoneSender {
         clearTimeout(this.peerTimer);
         clearTimeout(this.serverTimer);
         clearInterval(this.healTimer);
+        this.onLinked(null);
         const { call, control, peer } = this;
         this.call = null; // first, so their events are ignored
         this.control = null;
@@ -887,6 +957,7 @@ class PhoneSender {
         let linked = false;
         const lost = () => {
             if (this.call !== call) return;
+            if (linked) this.onLinked(null);
             this.onStatus(this.networkError ? PhoneCamera.PHONE_NETWORK_ERROR : 'Connection lost. Retrying...');
             this._callLater(PhoneCamera.RETRY_MS);
         };
@@ -1087,6 +1158,15 @@ class PhoneSender {
  * PhoneSenderPage - the page the phone sees after scanning the QR code.
  */
 class PhoneSenderPage {
+    /**
+     * Settings → "Reload app": load the page again. Tests replace it: a real
+     * reload would throw away the coverage measured in the page.
+     */
+    /* c8 ignore next 3 */
+    static reload() {
+        location.reload();
+    }
+
     static SETTINGS_KEY = 'sportsDashcam_phoneSettings';
     static LANDSCAPE_KEY = 'sportsDashcam_phoneLandscape';
 
@@ -1104,6 +1184,10 @@ class PhoneSenderPage {
 
         // Keep the top bar. Hide the dashboard.
         document.body.classList.add('sender-mode');
+        // The page as high as the visible screen, also where 100dvh counts the address bar
+        const fit = () => document.documentElement.style.setProperty('--app-height', `${window.innerHeight}px`);
+        fit();
+        window.addEventListener('resize', fit);
         document.getElementById('phoneSender').classList.remove('hidden');
 
         this.sender = new PhoneSender(targetId, {
@@ -1120,8 +1204,14 @@ class PhoneSenderPage {
         this.offline = null; // OfflineLink
         this.offlineCode = ''; // the answer, for the QR code
         this.sender.onServer = (ok) => { if (!ok && !this.autoShown) this.showOfflineCode(true); };
-        this.sender.onLinked = (call) => { if (!(call instanceof OfflineCall)) this.closeOffline(); };
+        this.sender.onLinked = (call) => {
+            this.paired = Boolean(call);
+            // PeerJS won: the offline pairing is not needed
+            if (call && !(call instanceof OfflineCall)) this.closeOffline();
+            this.updateOffline();
+        };
         document.getElementById('phoneOfflineShow').addEventListener('click', () => this.showOfflineCode());
+        document.getElementById('phoneReload').addEventListener('click', () => PhoneSenderPage.reload());
         document.getElementById('phoneOfflineHide').addEventListener('click', () => this.offlineBox(false));
         // A tap on the code: as big as the screen; X closes it
         document.getElementById('phoneOfflineQr').addEventListener('click', () => PhoneCamera.bigQr(document.getElementById('phoneOfflineQr')));
@@ -1139,7 +1229,11 @@ class PhoneSenderPage {
         document.getElementById('phoneStoreClear').addEventListener('click', async () => {
             await this.store.clear();
             this.showStore();
+            if (document.getElementById('phoneVideosDialog').classList.contains('active')) this.showVideos();
         });
+        document.getElementById('phoneShowVideos').addEventListener('click', () => this.showVideos());
+        document.getElementById('closePhoneVideos').addEventListener('click', () => this.hideVideos());
+        document.getElementById('phonePlayerClose').addEventListener('click', () => PhoneSenderPage.closePlayer());
         this.startBtn.addEventListener('click', () => this.start());
         // The phone turned (or the size changed): show the new size
         this.preview.addEventListener('resize', () => this.updateCameraInfo());
@@ -1162,6 +1256,9 @@ class PhoneSenderPage {
         // Top bar: settings (resolution, frame rate, audio)
         this.settingsDialog = document.getElementById('phoneSettingsDialog');
         document.getElementById('settingsBtn').addEventListener('click', () => this.openSettings());
+        for (const tab of this.settingsDialog.querySelectorAll('.phone-tab')) {
+            tab.addEventListener('click', () => PhoneSenderPage.showTab(tab.dataset.tab));
+        }
         document.getElementById('closePhoneSettings').addEventListener('click', () => this.cancelSettings());
         document.getElementById('cancelPhoneSettings').addEventListener('click', () => this.cancelSettings());
         document.getElementById('savePhoneSettings').addEventListener('click', () => this.saveSettings());
@@ -1179,10 +1276,10 @@ class PhoneSenderPage {
         this.refreshCodec();
     }
 
-    /** "No internet connection? ... Show": only with an offer of the tablet, and while not linked offline. */
+    /** "No internet connection? ... Show": only with an offer of the PC, and while not paired. */
     updateOffline() {
         const linked = Boolean(this.offline && this.offline.open);
-        document.getElementById('phoneOfflineRow').classList.toggle('hidden', !this.offer || linked);
+        document.getElementById('phoneOfflineRow').classList.toggle('hidden', !this.offer || linked || Boolean(this.paired));
     }
 
     offlineBox(on) {
@@ -1313,7 +1410,9 @@ class PhoneSenderPage {
     /** How many copies are on the phone, and their size. */
     async showStore() {
         const { count, bytes } = await this.store.usage().catch(() => ({ count: 0, bytes: 0 }));
-        document.getElementById('phoneStoreInfo').textContent = count ? `${count} cop${count === 1 ? 'y' : 'ies'} on this phone, ${Utils.formatBytes(bytes)}` : 'No copies on this phone';
+        const codec = PhoneStore.codecName(PhoneStore.mimeType(Boolean(this.sender.settings.audio)));
+        const copies = count ? `${count} cop${count === 1 ? 'y' : 'ies'} on this phone, ${Utils.formatBytes(bytes)}` : 'No copies on this phone';
+        document.getElementById('phoneStoreInfo').textContent = `${copies} · Recorded as ${codec}`;
         document.getElementById('phoneStoreClear').disabled = !count;
     }
 
@@ -1346,7 +1445,16 @@ class PhoneSenderPage {
         this.showStore();
         this.atOpen = this.dialogValues(); // Cancel goes back to these
         this.showSent();
+        PhoneSenderPage.showTab('phoneGeneralTab');
         this.settingsDialog.classList.add('active');
+    }
+
+    /** Show one tab of the phone settings (its id), hide the others. */
+    static showTab(id) {
+        for (const tab of document.querySelectorAll('#phoneSettingsDialog .phone-tab')) {
+            tab.classList.toggle('active', tab.dataset.tab === id);
+            document.getElementById(tab.dataset.tab).classList.toggle('hidden', tab.dataset.tab !== id);
+        }
     }
 
     dialogValues() {
@@ -1409,6 +1517,135 @@ class PhoneSenderPage {
     closeSettings() {
         this.settingsDialog.classList.remove('active');
         document.getElementById('phoneSettingsPreview').srcObject = null;
+        this.hideVideos();
+    }
+
+    /** A dialog with the copies on this phone, newest first: thumbnail, name, length, size, buttons. */
+    async showVideos() {
+        const list = document.getElementById('phoneVideoList');
+        this.hideVideos();
+        document.getElementById('phoneVideosDialog').classList.add('active');
+        const videos = await this.store.list().catch(() => []);
+        if (!videos.length) {
+            list.textContent = 'No copies on this phone';
+            return;
+        }
+        const rows = await Promise.all(videos.map(video => this.videoRow(video)));
+        list.replaceChildren(...rows.filter(Boolean));
+    }
+
+    /** Close the list and free its files. */
+    hideVideos() {
+        document.getElementById('phoneVideosDialog').classList.remove('active');
+        document.getElementById('phoneVideoList').replaceChildren();
+        document.getElementById('phoneVideosStatus').textContent = '';
+        for (const url of this.videoUrls || []) URL.revokeObjectURL(url);
+        this.videoUrls = [];
+    }
+
+    /** One copy of the list. Null if it is gone. */
+    async videoRow(video) {
+        const blob = await this.store.file(video.id).catch(() => null);
+        if (!blob) return null;
+        const url = URL.createObjectURL(blob);
+        this.videoUrls.push(url);
+        const filename = PhoneSenderPage.videoFilename(video);
+        const row = document.createElement('div');
+        row.className = 'phone-video-row';
+        row.innerHTML = `
+            <button type="button" class="phone-video-open phone-video-thumb" aria-label="Play">
+                <span class="material-icons">play_circle</span>
+            </button>
+            <button type="button" class="phone-video-open phone-video-info">
+                <span class="phone-video-name"></span>
+                <span class="phone-video-meta"></span>
+            </button>
+            <div class="phone-video-actions">
+                <a class="icon-button phone-video-download" title="Download" aria-label="Download">
+                    <span class="material-icons">download</span>
+                </a>
+                <button type="button" class="icon-button phone-video-share hidden" title="Share" aria-label="Share">
+                    <span class="material-icons">share</span>
+                </button>
+                <button type="button" class="icon-button phone-video-delete" title="Delete" aria-label="Delete">
+                    <span class="material-icons">delete</span>
+                </button>
+            </div>`;
+        const start = new Date(video.start);
+        const seconds = Math.round((video.end - video.start) / 1000);
+        row.querySelector('.phone-video-name').textContent = video.name;
+        row.querySelector('.phone-video-meta').textContent =
+            `${Utils.formatDate(start)} ${Utils.formatTime(start)} · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · ${Utils.formatBytes(video.size)}`;
+        for (const open of row.querySelectorAll('.phone-video-open')) open.addEventListener('click', () => PhoneSenderPage.play(url));
+        const remove = row.querySelector('.phone-video-delete');
+        if (video.id === this.store.video?.id) remove.remove(); // still being recorded
+        else remove.addEventListener('click', () => this.deleteVideo(video, row));
+        const download = row.querySelector('.phone-video-download');
+        download.href = url;
+        download.download = filename;
+        const file = new File([blob], filename, { type: PhoneSenderPage.shareType(video.type) });
+        const share = row.querySelector('.phone-video-share');
+        if (navigator.canShare?.({ files: [file] })) {
+            share.classList.remove('hidden');
+            share.addEventListener('click', () => PhoneSenderPage.share(file));
+        }
+        // The thumbnail comes later: it needs the video to load
+        Utils.thumbnailFromVideoBlob(blob).then((image) => {
+            if (image) row.querySelector('.phone-video-thumb').style.backgroundImage = `url("${image}")`;
+        });
+        return row;
+    }
+
+    /** Delete one copy, after asking. */
+    async deleteVideo(video, row) {
+        const when = `${Utils.formatDate(new Date(video.start))} ${Utils.formatTime(new Date(video.start))}`;
+        if (!(await Modal.confirm(`Delete "${video.name}" from ${when}?`, { ok: 'Delete', danger: true }))) return;
+        await this.store.remove(video.id);
+        row.remove();
+        const list = document.getElementById('phoneVideoList');
+        if (!list.children.length) list.textContent = 'No copies on this phone';
+        this.showStore();
+    }
+
+    /**
+     * The type to share a copy as. Chrome on Android shares only some types;
+     * its H.264 in WebM is "video/x-matroska", which it refuses. It is WebM.
+     */
+    static shareType(type) {
+        return /mp4/.test(type) ? 'video/mp4' : 'video/webm';
+    }
+
+    /** A file name like "Phone camera 20261222-142233.webm". */
+    static videoFilename(video) {
+        const name = video.name.replace(/[\\/:*?"<>|]+/g, '-');
+        return `${name} ${Utils.formatTimestamp(new Date(video.start))}.${/mp4/.test(video.type) ? 'mp4' : 'webm'}`;
+    }
+
+    /** Share a copy, e.g. to a messenger or the phone's files. Cancelled: nothing. */
+    static async share(file) {
+        try {
+            await navigator.share({ files: [file], title: file.name });
+        } catch (error) {
+            if (error.name === 'AbortError') return;
+            const hint = error.name === 'NotAllowedError' ? ' This phone does not share this video: use Download.' : '';
+            document.getElementById('phoneVideosStatus').textContent = `Could not share: ${error.message}${hint}`;
+        }
+    }
+
+    /** Play a copy over the whole page. */
+    static play(url) {
+        const video = document.getElementById('phonePlayerVideo');
+        video.src = url;
+        document.getElementById('phonePlayer').classList.remove('hidden');
+        video.play().catch(() => {}); // no autoplay: the user taps play
+    }
+
+    static closePlayer() {
+        const video = document.getElementById('phonePlayerVideo');
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+        document.getElementById('phonePlayer').classList.add('hidden');
     }
 
     /** Save: the values are in use already; keep them. */

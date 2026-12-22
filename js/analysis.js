@@ -209,7 +209,10 @@ class Analysis {
             .filter(l => Number.isFinite(Number(l.time)) && teamIds.has(l.teamId))
             .map(l => ({ teamId: String(l.teamId), time: Number(l.time), players: (l.players || []).map(String), ...(l.full && { full: true }), ...(l.wrong && { wrong: { out: l.wrong.out.map(String), into: l.wrong.into.map(String) } }) }));
         // Only what was filled, created or changed: see allCollections(). hidden: one of a player that was deleted
-        this.collections = (data.collections || []).map(c => ({ id: String(c.id), name: String(c.name || ''), events: (c.events || []).map(String), ...(c.hidden && { hidden: true }) }));
+        this.collections = (data.collections || []).map(c => ({
+            id: String(c.id), name: String(c.name || '').slice(0, Analysis.NAME_MAX), events: (c.events || []).map(String), ...(c.hidden && { hidden: true }),
+            ...(c.rule && { rule: c.rule, dropped: (c.dropped || []).map(String) })
+        }));
         this.filter = data.filter && data.filter.items ? data.filter : Analysis.emptyFilter();
         this.imported = (data.imported || []).map(String);
         this.sort();
@@ -342,14 +345,17 @@ class Analysis {
      * is the player's "teamId:number"; not the deleted ones): [{ id, name, events }].
      * name of a player's: the one you gave it, else the player. events: the ids of
      * the events and phases, and of tags ("tag:" id: the Studio knows if they still exist).
+     * rule (if it has one): it fills itself from a filter (the Studio knows the items);
+     * dropped: the items taken out of it by hand.
      */
     allCollections() {
         const players = this.teams.flatMap(team => team.players.map(p => `${team.id}:${p.number}`));
         return [
             ...this.collections.filter(c => !Analysis.ofPlayer(c.id)),
             ...players.map(id => this.collections.find(c => c.id === id) || { id, name: '', events: [] }).filter(c => !c.hidden)
-        ].map(({ id, name, events }) => ({
-            id, name: name || this.playerLabel(id, this.teams.length > 1), events: events.filter(e => this.event(e) || Analysis.isTag(e))
+        ].map(({ id, name, events, rule, dropped }) => ({
+            id, name: name || this.playerLabel(id, this.teams.length > 1), events: events.filter(e => this.event(e) || Analysis.isTag(e)),
+            ...(rule && { rule, dropped })
         }));
     }
 
@@ -369,15 +375,22 @@ class Analysis {
         return collection;
     }
 
-    /** A new collection. Returns its id. */
-    addCollection(name) {
+    static NAME_MAX = 80; // a collection's name: at most this many characters
+
+    /** A new collection; with a rule it fills itself (see allCollections). Returns its id. */
+    addCollection(name, rule = null) {
         const id = Analysis.newId('collection');
-        this.collections.push({ id, name, events: [] });
+        this.collections.push({ id, name: name.slice(0, Analysis.NAME_MAX), events: [], ...(rule && { rule, dropped: [] }) });
         return id;
     }
 
     renameCollection(id, name) {
-        this.collection(id).name = name;
+        this.collection(id).name = name.slice(0, Analysis.NAME_MAX);
+    }
+
+    /** A new rule for a collection that fills itself (the items taken out stay out). */
+    setCollectionRule(id, rule) {
+        this.collection(id).rule = rule;
     }
 
     /** One of a player would come back by itself: keep in mind that it is deleted. */
@@ -390,6 +403,7 @@ class Analysis {
     collect(id, eventIds) {
         const collection = this.collection(id);
         collection.events = [...new Set([...collection.events, ...eventIds])];
+        if (collection.rule) collection.dropped = collection.dropped.filter(e => !eventIds.includes(e)); // back in
         // Parts of a match: deleted in one part, but used in another one
         if (collection.events.length > 0) delete collection.hidden;
     }
@@ -398,6 +412,7 @@ class Analysis {
     uncollect(id, eventId) {
         const collection = this.collections.find(c => c.id === id);
         collection.events = collection.events.filter(e => e !== eventId);
+        if (collection.rule) collection.dropped = [...new Set([...collection.dropped, eventId])]; // its rule does not bring it back
     }
 
     /** Change an event: typeId (same bar), teamId, time, pre, post, players, note, name (empty: the type's). */
