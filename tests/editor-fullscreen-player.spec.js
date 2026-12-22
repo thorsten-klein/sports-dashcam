@@ -1,6 +1,6 @@
 const { test, expect } = require('./test-config');
 
-// The fullscreen icon on the video (QuickEdit and Studio) opens the same
+// The fullscreen icon on the video (QuickDraw and Studio) opens the same
 // fullscreen player as a full video. Closed: back at the player's time.
 
 test.describe('Editor: the fullscreen player', () => {

@@ -423,8 +423,11 @@ test.describe('Full video player: tag markers', () => {
         await expect.poll(time).toBeCloseTo(3, 0);
         expect(await page.evaluate(() => window.sportsDashcamApp.playerControls.player.playing)).toBe(false);
 
-        // Long press: the Adjust dialog, over the player
+        // Long press: a menu, Adjust or Open in ...
         await marker().dispatchEvent('contextmenu');
+        await expect(page.locator('.context-menu-item')).toHaveText([/Adjust/, /Open in/]);
+        // Adjust: the dialog, over the player
+        await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         const dialog = page.locator('#analysisAdjustDialog');
         await expect(dialog).toHaveClass(/active/);
         expect(await page.evaluate(() => {
@@ -445,11 +448,59 @@ test.describe('Full video player: tag markers', () => {
 
         // Again: Delete
         await marker().dispatchEvent('contextmenu');
+        await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         await page.locator('#analysisAdjustDelete').click();
         await page.locator('#modalOk').click();
         await expect(dialog).not.toHaveClass(/active/);
         await expect.poll(tag).toBeUndefined(); // after its clip
         await expect(page.locator('#playerTagMarkers .player-tag-marker')).toHaveCount(0);
+    });
+
+    test('player: the menu of a tag and Adjust have "Open in ...": saved first, then opened there', async ({ page }) => {
+        await page.goto('/');
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        const { id, start } = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const c = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
+            const frames = [];
+            for (let i = 0; i < 100; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            const start = Date.now() - 60000;
+            await app.cacheManager.storeClip('fullvideo_cam1_o', 'cam1', frames,
+                { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });
+            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2, tagTimestamp: start + 5000 });
+            const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
+                { sessionId: 'fullvideo_cam1_o', type: 'mjpeg-full-video', duration: 10, frameCount: 100 }, start);
+            await app.fullVideoUI.openFullVideoPlayer(video);
+            app.playerControls.player.pause();
+            // What opens: the editor is a fake here
+            window.__opened = [];
+            app.editorUI.open = async (item, options) => { window.__opened.push([item.id, options.tab]); };
+            return { id: tag.id, start };
+        });
+        const marker = page.locator(`#playerTagMarkers [data-tag-id="${id}"]`);
+        await expect(page.locator('.fsc-wrapper')).not.toHaveClass(/opening/);
+        await page.evaluate(() => window.sportsDashcamApp.playerControls.show()); // the bar is there
+        // Only its event: saved, no new cut
+        await marker.click({ button: 'right' });
+        await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
+        await page.locator('#analysisAdjustEvent').click();
+        await page.locator('#tagDetailsBody [data-type="goal"]').click();
+        await page.locator('#tagDetailsOk').click();
+        await page.locator('#analysisAdjustSave').click();
+        expect(await page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id).details.typeId, id)).toBe('goal');
+        // Moved, then "Open in ..."
+        await marker.click({ button: 'right' });
+        await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
+        await page.locator('[data-side="mark"] [data-step="1"]').click();
+        await page.locator('#analysisAdjustSaveOpen').click();
+        await expect(page.locator('.context-menu-item')).toHaveText([/QuickDraw$/, /QuickDraw \(Fullscreen\)/, /Studio$/, /Studio \(Fullscreen\)/]);
+        await page.locator('.context-menu-item').filter({ hasText: /^\S*QuickDraw$/ }).click();
+        // Saved, the player closed, open in QuickDraw
+        await expect.poll(() => page.evaluate(() => window.__opened)).toEqual([[id, 'editor']]);
+        expect(await page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id).tagTimestamp, id)).toBe(start + 6000);
+        await expect(page.locator('#analysisAdjustDialog')).not.toHaveClass(/active/);
+        await expect(page.locator('#videoPlayerFullscreen')).toBeHidden();
     });
 
     test('a scene tagged in the player: its circle shows at once', async ({ page }) => {

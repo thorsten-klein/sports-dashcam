@@ -3,10 +3,10 @@ const { test, expect } = require('./test-config');
 // Fake PeerJS and QR code libraries: tests/fake-peerjs.js
 const { PEERJS_URL, QRCODE_URL, FAKE_PEERJS, mockLibraries } = require('./fake-peerjs');
 
-// Adds a helper that makes a live video + audio stream.
+// Adds a helper that makes a live video + audio stream. `sound` false: video only.
 async function addStreamHelper(page) {
     await page.addInitScript(() => {
-        window.__makeStream = (width = 320, height = 180) => {
+        window.__makeStream = (width = 320, height = 180, sound = true) => {
             const canvas = document.createElement('canvas');
             canvas.width = width;
             canvas.height = height;
@@ -18,6 +18,7 @@ async function addStreamHelper(page) {
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
             }, 50);
             const stream = canvas.captureStream(20);
+            if (!sound) return stream;
             const audioCtx = new AudioContext();
             const osc = audioCtx.createOscillator();
             const dest = audioCtx.createMediaStreamDestination();
@@ -50,15 +51,15 @@ test.describe('Phone camera (PC side)', () => {
     }
 
     // Sends a fake incoming call with a live stream to the receiver of this peer ID.
-    async function phoneCalls(page, peerId, size = [320, 180]) {
+    async function phoneCalls(page, peerId, size = [320, 180], sound = true) {
         await page.waitForFunction((id) => window.__peers && window.__peers.some(p => p.id === id && !p.destroyed), peerId);
-        return page.evaluate(([id, [w, h]]) => {
+        return page.evaluate(([id, [w, h], sound]) => {
             const peer = window.__peers.filter(p => p.id === id && !p.destroyed).pop();
             const call = new window.__FakeCall(id, null, {});
             peer.emit('call', call);
-            call.emit('stream', window.__makeStream(w, h));
+            call.emit('stream', window.__makeStream(w, h, sound));
             return call;
-        }, [peerId, size]);
+        }, [peerId, size, sound]);
     }
 
     const pendingPeerId = (page) => page.evaluate(() => window.sportsDashcamApp.cameraController.pendingPeerId);
@@ -298,9 +299,13 @@ test.describe('Phone camera (PC side)', () => {
         expect(tapped).toEqual({ tap: true, transform: true });
     });
 
-    test('new resolution or frame rate while recording: the video is saved, a new recording starts', async ({ page }) => {
+    // Firefox has no sound device here: its AudioContext never runs. A recording
+    // with that dead sound track gets only 0-byte pieces, and the saved video
+    // can stay missing (flaky on CI). These tests save one: video only there.
+    test('new resolution or frame rate while recording: the video is saved, a new recording starts', async ({ page, browserName }) => {
+        const sound = browserName !== 'firefox';
         const camera = await addPhoneCamera(page);
-        await phoneCalls(page, camera.peerId);
+        await phoneCalls(page, camera.peerId, undefined, sound);
         await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Connected');
         await page.locator('#startRecordingBtn').click();
         const label = page.locator('#startRecordingBtn .record-btn-label');
@@ -354,9 +359,10 @@ test.describe('Phone camera (PC side)', () => {
         await expect(label).toHaveText('Record');
     });
 
-    test('reload while recording: the video is saved, and recording starts again when the phone is back', async ({ page }) => {
+    test('reload while recording: the video is saved, and recording starts again when the phone is back', async ({ page, browserName }) => {
+        const sound = browserName !== 'firefox'; // see above
         const camera = await addPhoneCamera(page);
-        await phoneCalls(page, camera.peerId);
+        await phoneCalls(page, camera.peerId, undefined, sound);
         await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Connected');
         await page.locator('#startRecordingBtn').click();
         const label = page.locator('#startRecordingBtn .record-btn-label');
@@ -365,7 +371,7 @@ test.describe('Phone camera (PC side)', () => {
         await page.waitForTimeout(1500);
 
         await page.locator(`#reload-${camera.id}`).click();
-        await phoneCalls(page, camera.peerId);
+        await phoneCalls(page, camera.peerId, undefined, sound);
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()
             .filter(v => v.type !== 'in-progress').length), { timeout: 20000 }).toBe(1);
         await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.videoRecorders.get(id).isRecording, camera.id), { timeout: 15000 }).toBe(true);

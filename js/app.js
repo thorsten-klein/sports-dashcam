@@ -58,6 +58,7 @@ class SportsDashcamApp {
         this.settingsController = new SettingsController(this);
         this.settings = this.settingsController.load();
         DevLog.show(this.settings.errorLogOnScreen);
+        SettingsController.applyTabletMode(this.settings);
         Utils.showDialogsInFullscreen();
         this.tagDetails = new TagDetails(); // long press on a tag button
         this.wakeLock = null;
@@ -171,6 +172,7 @@ class SportsDashcamApp {
         // Settings Tabs
         document.getElementById('generalSettingsTab').addEventListener('click', () => this.switchSettingsTab('general'));
         document.getElementById('appSettingsTab').addEventListener('click', () => this.switchSettingsTab('app'));
+        document.getElementById('teamsSettingsTab').addEventListener('click', () => this.switchSettingsTab('teams'));
         // The language: the app loads again in it
         document.querySelectorAll('.lang-choice').forEach(button => {
             button.classList.toggle('active', button.dataset.lang === I18n.lang);
@@ -779,19 +781,24 @@ class SportsDashcamApp {
         });
     }
 
-    /** "Open in ...": a small menu below the button, QuickEdit or Studio, each also in fullscreen. */
-    openInMenu(item, button) {
-        const { left, bottom } = button.getBoundingClientRect();
-        const entry = (icon, text, view, fullscreen) => ({ icon, text, run: () => this.openIn(item, view, fullscreen) });
+    /**
+     * "Open in ...": a small menu, QuickDraw or Studio, each also in fullscreen.
+     * With a button: below it. Else at `at` ({ x, y }).
+     * `open(view, fullscreen)`: what a pick does; else it opens `item`.
+     */
+    openInMenu(item, button, { at = null, open = (view, fullscreen) => this.openIn(item, view, fullscreen) } = {}) {
+        const box = button?.getBoundingClientRect();
+        const { x, y } = at ?? { x: box.left, y: box.bottom + 4 };
+        const entry = (icon, text, view, fullscreen) => ({ icon, text, run: () => open(view, fullscreen) });
         ContextMenu.open([
-            entry('video_settings', 'QuickEdit', 'editor', false),
-            entry('video_settings', 'QuickEdit (Fullscreen)', 'editor', true),
+            entry('draw', 'QuickDraw', 'editor', false),
+            entry('draw', 'QuickDraw (Fullscreen)', 'editor', true),
             entry('analytics', 'Studio', 'studio', false),
             entry('analytics', 'Studio (Fullscreen)', 'studio', true)
-        ], left, bottom + 4, button);
+        ], x, y, button);
     }
 
-    /** `view`: 'editor' (QuickEdit) or 'studio'. Closing its fullscreen goes back to the list. */
+    /** `view`: 'editor' (QuickDraw) or 'studio'. Closing its fullscreen goes back to the list. */
     async openIn(item, view, fullscreen) {
         // Into the app's fullscreen again only without a fullscreen next: that would use up the click
         await this.closeVideoPlayer({ backToAppFullscreen: !fullscreen });
@@ -930,13 +937,17 @@ class SportsDashcamApp {
                 mark.style.left = `${(time / duration) * 100}%`;
                 mark.textContent = label;
                 SportsDashcamApp.paintTag(mark, label);
-                mark.title = `Tag ${label}: jump to its start. Long press: adjust it`;
+                mark.title = `Tag ${label}: jump to its start. Long press: menu`;
                 mark.addEventListener('click', (e) => {
                     e.stopPropagation();
                     player.seek(Math.max(0, time - (tag.preTagDuration ?? this.settings.preTagDuration)));
                     this.playerControls?.showTagMoment({ label, time }); // below the bar: before or after it
                 });
-                ContextMenu.attach(mark, () => this.adjustPlayerTag({ tag, time }, () => this.renderPlayerTagMarkers(clip, fallbackDuration), clip));
+                // Right click or long press: a menu, "Adjust" or "Open in ..."
+                ContextMenu.attach(mark, (x, y) => ContextMenu.open([
+                    { icon: 'tune', text: 'Adjust', run: () => this.adjustPlayerTag({ tag, time }, () => this.renderPlayerTagMarkers(clip, fallbackDuration), clip) },
+                    { icon: 'open_in_new', text: 'Open in ...', run: () => this.openInMenu(tag, null, { at: { x, y } }) }
+                ], x, y));
                 holder.appendChild(mark);
             });
         };
@@ -945,7 +956,7 @@ class SportsDashcamApp {
     }
 
     /**
-     * Long press on a tag marker of the player: the Adjust dialog. Move the
+     * "Adjust" in the menu of a tag marker of the player: the Adjust dialog. Move the
      * tag, delete it, or set its event. `redraw`: the markers again.
      */
     adjustPlayerTag(place, redraw, clip) {
@@ -966,8 +977,10 @@ class SportsDashcamApp {
             saveTag: (tag, change) => {
                 const saved = this.tagManager.adjustTag(tag.id, change);
                 done();
-                if (change.begin !== undefined) this.recutTagClip(saved, clip, change.begin, change.end);
+                if (change.begin !== undefined) return this.recutTagClip(saved, clip, change.begin, change.end);
+                return null;
             },
+            openIn: (tag, view, fullscreen) => this.openIn(this.tagManager.getTag(tag.id), view, fullscreen),
             deleteTag: async (tag) => {
                 await this.tagUI.removeTag(tag.id);
                 done();

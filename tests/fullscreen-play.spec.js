@@ -209,10 +209,10 @@ test.describe('"Open in ..."', () => {
     });
 
     for (const [tab, list, full] of LISTS) {
-        test(`${list}: QuickEdit and Studio, each also in fullscreen`, async ({ page }) => {
+        test(`${list}: QuickDraw and Studio, each also in fullscreen`, async ({ page }) => {
             await addTag(page, 'mjpeg', { full });
             const id = full ? 'full_p' : 'clip_p';
-            const entries = [['QuickEdit', false, false], ['QuickEdit (Fullscreen)', false, true], ['Studio', true, false], ['Studio (Fullscreen)', true, true]];
+            const entries = [['QuickDraw', false, false], ['QuickDraw (Fullscreen)', false, true], ['Studio', true, false], ['Studio (Fullscreen)', true, true]];
             for (const [name, studio, fullscreen] of entries) {
                 await page.locator(tab).click();
                 await page.locator(`${list} .tag-item .tag-open-in`).click();
@@ -246,7 +246,7 @@ test.describe('"Open in ..."', () => {
         await expect(menu).toBeHidden();
         expect((await state(page)).playing).toBe(true); // not paused
         await page.locator('#playerOpenIn').click();
-        await page.getByRole('menuitem', { name: /QuickEdit$/ }).click();
+        await page.getByRole('menuitem', { name: /QuickDraw$/ }).click();
         await expect(player(page)).toBeHidden();
         await expect(page.locator('#editorTab')).toHaveClass(/active/);
         await expect(page.locator('#editorTitle')).toHaveText('Scene');

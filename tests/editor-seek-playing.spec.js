@@ -1,12 +1,12 @@
 const { test, expect } = require('./test-config');
 
-// QuickEdit: press an entry of the "…" menu
+// QuickDraw: press an entry of the "…" menu
 async function menu(page, text) {
     await page.locator('#analysisRateMore').click();
     await page.locator('.context-menu-item', { hasText: text }).click();
 }
 
-// The play speed (QuickEdit: the list is hidden, the "…" menu steps through it)
+// The play speed (QuickDraw: the list is hidden, the "…" menu steps through it)
 const setSpeed = (page, speed) => page.evaluate((speed) => {
     const list = document.getElementById('editorSpeed');
     list.value = speed;

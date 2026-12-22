@@ -24,6 +24,10 @@ class AnalysisAdjust {
         $('analysisAdjustClose').addEventListener('click', () => this.cancel());
         $('analysisAdjustCancel').addEventListener('click', () => this.cancel());
         $('analysisAdjustSave').addEventListener('click', () => this.save());
+        this.saveOpenBtn = $('analysisAdjustSaveOpen');
+        this.saveOpenBtn.addEventListener('click', () => {
+            this.ui.editor.app.openInMenu(this.point, this.saveOpenBtn, { open: (view, fullscreen) => this.saveAndOpen(view, fullscreen) });
+        });
         this.deleteBtn = $('analysisAdjustDelete');
         this.deleteBtn.addEventListener('click', () => this.deleteTag());
         this.eventRow = $('analysisAdjustEventRow');
@@ -68,8 +72,8 @@ class AnalysisAdjust {
 
     /**
      * `item`: { eventId }, { teamId, time } or { drawing: time }, like AnalysisUI.selected.
-     * Or { tag: { tag, time } } (see EditorUI.tagHere), with `host` for another player
-     * (like EditorUI: player, media(), seek(), saveTag(), deleteTag()).
+     * Or { tag: { tag, time } } (a tag and its time in the video), with `host` for another player
+     * (like EditorUI: player, media(), seek(), saveTag(), deleteTag(); and openIn(): "Open in ...").
      */
     async open(item, host = this.ui.editor) {
         const { editor, analysis } = this.ui;
@@ -144,6 +148,7 @@ class AnalysisAdjust {
         });
         document.getElementById('analysisAdjustLength').classList.toggle('hidden', this.kind === 'point');
         this.deleteBtn.classList.toggle('hidden', !item.tag);
+        this.saveOpenBtn.classList.toggle('hidden', !(item.tag && host.openIn));
         this.eventRow.classList.toggle('hidden', !item.tag);
         this.dialog.classList.add('active');
         host.seek(this.mark ?? this.begin); // also pauses
@@ -281,9 +286,9 @@ class AnalysisAdjust {
                     change.begin = begin;
                     change.end = end;
                 }
-                this.host.saveTag(this.point, change);
+                return this.host.saveTag(this.point, change); // a new clip: when it is cut
             }
-            return;
+            return null;
         }
         if (item.drawing !== undefined) {
             if (changed) this.ui.editor.board.moveDrawing(this.point, mark); // open() has asked
@@ -303,6 +308,13 @@ class AnalysisAdjust {
             });
         }
         this.ui.select(item.teamId ? { teamId: item.teamId, time: mark } : item, true);
+    }
+
+    /** A tag: save, then open it in QuickDraw or the Studio (`view`), when its new clip is cut. */
+    async saveAndOpen(view, fullscreen) {
+        const tag = this.point;
+        await this.save();
+        await this.host.openIn(tag, view, fullscreen);
     }
 
     /** A tag: delete it, after a question. */

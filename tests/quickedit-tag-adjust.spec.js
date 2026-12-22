@@ -1,6 +1,6 @@
 const { test, expect } = require('./test-config');
 
-// QuickEdit: the tag here can be moved or deleted in the "Adjust" dialog.
+// QuickDraw: the tag here can be moved or deleted in the "Adjust" dialog.
 
 async function ready(page) {
     await page.goto('/');
@@ -33,19 +33,23 @@ async function openFullVideo(page) {
     });
 }
 
-// Open the "…" menu (or its row, when there is room) and its tag entry
+// The Adjust dialog of a tag. In a full video: a long press on the nearest
+// tag marker. A tag in its own clip has no marker: as the list opens it.
 async function openTagAdjust(page) {
-    await page.evaluate(() => {
-        // The menu: as on a small screen
-        document.getElementById('quickMore').classList.add('hidden');
-        document.getElementById('editorDrawingMore').classList.remove('hidden');
+    const id = await page.evaluate(() => {
+        const ui = window.sportsDashcamApp.editorUI;
+        const near = (p) => Math.abs(p.time - ui.player.time);
+        const places = ui.videoTags();
+        if (places.length) return places.reduce((a, b) => (near(b) < near(a) ? b : a)).tag.id;
+        const tag = window.sportsDashcamApp.tagManager.getAllTags().find(t => t.clipId === ui.item.clipId);
+        ui.adjustTag({ tag, time: tag.preTagDuration ?? 0, own: true });
+        return null;
     });
-    await page.locator('#editorDrawingMore').click();
-    await page.locator('.context-menu-item', { hasText: 'move or delete' }).click();
+    if (id) await page.locator(`#editorMarkers .editor-tag-marker[data-tag-id="${id}"]`).dispatchEvent('contextmenu');
     await expect(page.locator('#analysisAdjustDialog')).toHaveClass(/active/);
 }
 
-test.describe('QuickEdit: move or delete a tag', () => {
+test.describe('QuickDraw: move or delete a tag', () => {
     test('the nearest tag: moved in the Adjust dialog, then deleted', async ({ page }) => {
         await ready(page);
         const info = await openFullVideo(page);
@@ -97,7 +101,7 @@ test.describe('QuickEdit: move or delete a tag', () => {
         await expect(page.locator(`#tag-${info.b}`)).toContainText('4.0s (8 frames)');
         await expect(page.locator(`#editorMarkers [data-tag-id="${info.b}"]`)).toHaveAttribute('style', /left: 50%/);
 
-        // Long press on a tag circle in QuickEdit also opens its Adjust modal; Begin and End move independently
+        // Long press on a tag circle in QuickDraw also opens its Adjust modal; Begin and End move independently
         await page.locator(`#editorMarkers [data-tag-id="${info.b}"]`).dispatchEvent('contextmenu');
         await expect(page.locator('#analysisAdjustDialog')).toHaveClass(/active/);
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
@@ -119,7 +123,7 @@ test.describe('QuickEdit: move or delete a tag', () => {
         await expect(page.locator(`#tag-${info.b}`)).toContainText('6.0s (12 frames)');
         await page.locator(`#editorMarkers [data-tag-id="${info.b}"]`).click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(1, 0);
-        // QuickEdit shows the selected tag's time above its circle
+        // QuickDraw shows the selected tag's time above its circle
         const moment = page.locator('#editorMarkerMoment');
         await expect(moment).toBeVisible();
         await expect(moment).toHaveText('Tag B: 0:05.00');
@@ -163,7 +167,7 @@ test.describe('QuickEdit: move or delete a tag', () => {
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag C');
         await page.locator('#analysisAdjustCancel').click();
 
-        // Drawing in QuickEdit: Adjust button follows the selected circle (whose time is shown),
+        // Drawing in QuickDraw: Adjust button follows the selected circle (whose time is shown),
         // even when seeking elsewhere; long press & overflow menu work too
         await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI;
@@ -240,7 +244,7 @@ test.describe('QuickEdit: move or delete a tag', () => {
         await page.locator('#analysisAdjustSave').click();
         expect(await page.evaluate((id) => {
             const { tagTimestamp, preTagDuration } = window.sportsDashcamApp.tagManager.getTag(id);
-            return [tagTimestamp, preTagDuration, window.sportsDashcamApp.editorUI.tagHere().time];
+            return [tagTimestamp, preTagDuration, (window.sportsDashcamApp.tagManager.getTag(id).preTagDuration ?? 0)];
         }, id)).toEqual([102000, 2, 2]);
         // Also when postTagDuration is set on a tag's own clip: moving the moment shifts both
         await page.evaluate((id) => window.sportsDashcamApp.tagManager.updateTag(id, { postTagDuration: 3 }), id);
@@ -279,9 +283,9 @@ test.describe('QuickEdit: move or delete a tag', () => {
             document.getElementById('quickMore').classList.add('hidden');
             document.getElementById('editorDrawingMore').classList.remove('hidden');
         });
-        await page.locator('#editorDrawingMore').click();
-        await expect(page.locator('.context-menu-item', { hasText: 'Export video' })).toBeVisible();
-        await expect(page.locator('.context-menu-item', { hasText: 'move or delete' })).toHaveCount(0);
+        // No drawing either: "…" is off
+        await expect(page.locator('#editorDrawingMore')).toBeDisabled();
+        await expect(page.locator('#editorMarkers .editor-tag-marker')).toHaveCount(0);
     });
 
     test('Adjust modal shows the frame of the selected drawing or tag, not the cursor frame', async ({ page }) => {

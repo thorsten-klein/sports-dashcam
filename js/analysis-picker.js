@@ -62,7 +62,7 @@ class AnalysisPicker {
     /**
      * Open it. `options`: { mode, title, analysis, teamId, time, players }
      * (players: for 'involved' and 'filter', the picked "teamId:number" keys;
-     * for 'filter' also where: 'involved' or 'court', match: 'one' or 'all').
+     * for 'filter' also where: 'court' (the default) or 'involved', match: 'one' or 'all').
      * For 'sub' also out, into: the numbers picked at first; none: 'out' or 'into', the side with "None". onlyTeam: no other team to pick.
      * Resolves with { teamId, out, into } ('sub'),
      * { players } ('involved'), { players, where, match } ('filter'), or null (cancelled).
@@ -147,7 +147,7 @@ class AnalysisPicker {
             }
         } else {
             if (this.mode === 'filter') {
-                this.body.appendChild(this.choiceRow('where', [['involved', 'Involved'], ['court', 'On the court']]));
+                this.body.appendChild(this.choiceRow('where', [['court', 'On the court'], ['involved', 'Directly involved']]));
                 this.body.appendChild(this.choiceRow('match', [['one', 'One of'], ['all', 'All of']]));
             }
             const label = { involved: 'Involved', filter: 'Players' }[this.mode];

@@ -273,6 +273,49 @@ test.describe('Camera video fullscreen', () => {
         })).toBe(true);
     });
 
+    test('a tag in the live view: "Open in ..." of its menu and of Adjust: QuickDraw or the Studio, with or without fullscreen', async ({ page }) => {
+        await addFrames(page, Array.from({ length: 101 }, (_, k) => 40000 - k * 1000));
+        await recordingSince(page, 40500);
+        const tagId = await page.evaluate((id) => window.sportsDashcamApp.tagManager.addTag(id, 'Cam',
+            { filename: 't', clipId: 'ct', label: 'B', preTagDuration: 2, postTagDuration: 2, tagTimestamp: Date.now() - 20000 }).id, id);
+        // What opened: the editor and the fullscreen one are fakes here
+        await page.evaluate(() => {
+            const app = window.sportsDashcamApp;
+            window.__opened = [];
+            app.editorUI.open = async (item, options) => { window.__opened.push(['open', item.id, options.tab]); };
+            app.recordingController.openTagInEditor = async (item, from, view) => { window.__opened.push(['fullscreen', item.id, view]); };
+        });
+        const marker = page.locator('.timeshift-markers .player-tag-marker', { hasText: 'B' });
+        const openIn = async (text) => {
+            await marker.click({ button: 'right' });
+            await page.locator('.context-menu-item', { hasText: 'Open in ...' }).click();
+            await expect(page.locator('.context-menu-item')).toHaveText([/QuickDraw$/, /QuickDraw \(Fullscreen\)/, /Studio$/, /Studio \(Fullscreen\)/]);
+            await page.locator('.context-menu-item').filter({ hasText: new RegExp(`^\\S*${text.replace(/[()]/g, '\\$&')}$`) }).click();
+        };
+        // Fullscreen: the camera fullscreen stays, to come back to
+        await enter(page);
+        await openIn('Studio (Fullscreen)');
+        await expect.poll(() => page.evaluate(() => window.__opened)).toEqual([['fullscreen', tagId, 'studio']]);
+        await expect(page.locator('.timeshift')).toHaveCount(1);
+        // Not fullscreen: the camera fullscreen ends
+        await openIn('QuickDraw');
+        await expect.poll(() => page.evaluate(() => window.__opened.length)).toBe(2);
+        expect(await page.evaluate(() => window.__opened[1])).toEqual(['open', tagId, 'editor']);
+        await expect(page.locator('.timeshift')).toHaveCount(0);
+        // Adjust: moved 1 s, saved, then opened
+        await enter(page);
+        await marker.click({ button: 'right' });
+        await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
+        await page.locator('[data-side="mark"] [data-step="1"]').click();
+        const before = await page.evaluate((t) => window.sportsDashcamApp.tagManager.getTag(t).tagTimestamp, tagId);
+        await page.locator('#analysisAdjustSaveOpen').click();
+        await page.locator('.context-menu-item').filter({ hasText: /^\S*Studio$/ }).click();
+        await expect.poll(() => page.evaluate(() => window.__opened.length)).toBe(3);
+        expect(await page.evaluate(() => window.__opened[2])).toEqual(['open', tagId, 'studio']);
+        expect(await page.evaluate((t) => window.sportsDashcamApp.tagManager.getTag(t).tagTimestamp, tagId)).toBe(before + 1000);
+        await expect(page.locator('#analysisAdjustDialog')).not.toHaveClass(/active/);
+    });
+
     test('a tag in the live view: its time above its dot; adjusted: moved, its event, deleted', async ({ page }) => {
         await addFrames(page, Array.from({ length: 101 }, (_, k) => 40000 - k * 1000));
         await recordingSince(page, 40500);
@@ -293,8 +336,15 @@ test.describe('Camera video fullscreen', () => {
         }, tagId);
         await expect(moment.locator('.timeshift-moment-text')).toHaveText(expected);
 
+        // A long press (or a right click) on the marker: its menu, Adjust or Open in ...
+        const adjust = async () => {
+            await page.locator('.timeshift-markers .player-tag-marker', { hasText: 'B' }).click({ button: 'right' });
+            await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
+        };
+        await page.locator('.timeshift-markers .player-tag-marker', { hasText: 'B' }).click({ button: 'right' });
+        await expect(page.locator('.context-menu-item')).toHaveText([/Adjust/, /Open in/]);
         // Adjust: over the fullscreen, with its event and Delete
-        await page.locator('.timeshift-tag-adjust').click();
+        await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         const dialog = page.locator('#analysisAdjustDialog');
         await expect(dialog).toHaveClass(/active/);
         expect(await page.evaluate(() => {
@@ -324,7 +374,7 @@ test.describe('Camera video fullscreen', () => {
         expect(saved.details).toEqual({ typeId: 'goal', teamId: 'team-b', players: ['team-b:7'] });
 
         // Again: its event is there; two players. Only the event changed: saved too.
-        await page.locator('.timeshift-tag-adjust').click();
+        await adjust();
         await expect(page.locator('#analysisAdjustEvent')).toHaveText(/^Goal/);
         await page.locator('#analysisAdjustEvent').click();
         await expect(page.locator('#tagDetailsBody [data-type="goal"]')).toHaveClass(/active/);
@@ -340,7 +390,7 @@ test.describe('Camera video fullscreen', () => {
             const app = window.sportsDashcamApp;
             app.videoRecorders.set(i, new MjpegRecorder(null, i, app.settings, app.cacheManager));
         }, id);
-        await page.locator('.timeshift-tag-adjust').click();
+        await adjust();
         await page.locator('[data-side="end"] [data-step="1"]').click();
         await page.locator('#analysisAdjustSave').click();
         await expect.poll(() => page.evaluate(async () => {
@@ -352,13 +402,13 @@ test.describe('Camera video fullscreen', () => {
             const rec = window.sportsDashcamApp.videoRecorders.get(i);
             rec.createClipFromCache = async () => ({ success: false });
         }, id);
-        await page.locator('.timeshift-tag-adjust').click();
+        await adjust();
         await page.locator('[data-side="end"] [data-step="-1"]').click();
         await page.locator('#analysisAdjustSave').click();
         expect(saved.details.players).toEqual(['team-b:7', 'team-b:3']);
 
         // Delete: asked, then gone with its time below the bar
-        await page.locator('.timeshift-tag-adjust').click();
+        await adjust();
         await page.locator('#analysisAdjustDelete').click();
         await page.locator('#modalOk').click();
         await expect(dialog).not.toHaveClass(/active/);
@@ -441,14 +491,20 @@ test.describe('Camera video fullscreen', () => {
         expect((await player(page)).live).toBe(false);
         await page.locator('.timeshift-live').click();
 
-        // A tap pauses and plays, like a video player; the controls show then.
+        // Controls hidden: the first tap only shows them, it does not pause.
+        // Then a tap pauses and plays, like a video player.
         // While playing they hide by themselves.
         const container = page.locator(`#video-container-${id}`);
         await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls());
         await expect(container).toHaveClass(/timeshift-controls-hidden/);
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls()); // and back
+        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+        await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls());
+        await tap(page, 'left', 1);
+        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
+        expect((await player(page)).playing).toBe(true);
         await tap(page, 'left', 1);
         await expect.poll(async () => (await player(page)).playing).toBe(false);
-        await expect(container).not.toHaveClass(/timeshift-controls-hidden/);
         await tap(page, 'right', 1);
         await expect.poll(async () => (await player(page)).playing).toBe(true);
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.taps)).toBe(0);
@@ -1029,7 +1085,7 @@ test.describe('Camera video fullscreen', () => {
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'D')?.details?.typeId)).toBe('goal');
 
         // The toast after a tag has a button: open the tag in the Editor
-        await expect(page.locator('#toastAction')).toHaveText('Open in QuickEdit (Fullscreen)');
+        await expect(page.locator('#toastAction')).toHaveText('Open in QuickDraw (Fullscreen)');
 
         await record.click();
         await expect(record).toContainText('Record');
@@ -1496,7 +1552,7 @@ test.describe('Open a new tag in the Editor from the toast', () => {
         await page.locator('.timeshift-tag').first().click();
 
         const action = page.locator('#toastAction');
-        await expect(action).toHaveText('Open in QuickEdit (Fullscreen)');
+        await expect(action).toHaveText('Open in QuickDraw (Fullscreen)');
         await action.click();
         await expect(page.locator('#editorTabContent')).toBeVisible();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.item?.clipId)).toMatch(/^clip_/);
