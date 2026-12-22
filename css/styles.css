@@ -4828,21 +4828,16 @@ body.editor-maximized {
 }
 
 .item-settings-team {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
 }
 
 .item-settings-team-color {
     flex: none;
-    width: 14px;
-    height: 14px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
-}
-
-.item-settings-team select {
-    flex: 1;
-    min-width: 0;
 }
 
 .item-settings-categories {

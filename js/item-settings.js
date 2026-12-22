@@ -41,6 +41,7 @@ class ItemSettingsDialog {
         this.fieldSummary.textContent = EditorFieldDialog.describe(this.field);
 
         const app = this.app;
+        this.teamPicks = new Set(this.analysis().teams.map(t => t.library).filter(Boolean));
         this.renderTeams();
         this.categoryGroup.classList.toggle('hidden', isFullVideo);
         this.label = record.label || 'A';
@@ -148,8 +149,8 @@ class ItemSettingsDialog {
     }
 
     /**
-     * A line for each team of the video: its color and a choice of the teams in the settings.
-     * No team there yet: a hint and a button to make one first.
+     * The teams of the settings as chips: on = this video plays with it (in the
+     * Studio). One or more. No team there yet: a hint and a button to make one first.
      */
     renderTeams() {
         const library = TeamLibrary.load();
@@ -170,53 +171,60 @@ class ItemSettingsDialog {
             this.teamsBox.replaceChildren(hint, button);
             return;
         }
-        this.teamsBox.replaceChildren(...this.analysis().teams.map(team => {
-            const row = document.createElement('div');
-            row.className = 'item-settings-team';
-            const dot = document.createElement('span');
-            dot.className = 'item-settings-team-color';
-            dot.style.background = team.color;
-            const select = document.createElement('select');
-            select.dataset.team = team.id;
-            select.setAttribute('aria-label', `Team ${team.name}`);
-            const own = team.library ? 'Own team (not from the settings)' : `Own team: ${team.name}`;
-            select.append(new Option(own, ''), ...library.map(t => new Option(t.name, t.id)));
-            if (team.library && !library.some(t => t.id === team.library)) select.add(new Option('(deleted in the settings)', team.library));
-            select.value = team.library || '';
-            select.addEventListener('change', () => {
-                dot.style.background = TeamLibrary.team(select.value)?.color || team.color;
+        const chips = document.createElement('div');
+        chips.className = 'label-filters item-settings-team-chips';
+        chips.append(...library.map(team => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'label-filter item-settings-team' + (this.teamPicks.has(team.id) ? ' active' : '');
+            chip.dataset.team = team.id;
+            chip.setAttribute('aria-pressed', String(this.teamPicks.has(team.id)));
+            chip.innerHTML = '<span class="item-settings-team-color"></span>';
+            chip.firstChild.style.background = team.color;
+            chip.append(team.name || 'Team');
+            chip.addEventListener('click', () => {
+                if (this.teamPicks.has(team.id)) this.teamPicks.delete(team.id);
+                else this.teamPicks.add(team.id);
+                this.renderTeams();
             });
-            row.append(dot, select);
-            return row;
+            return chip;
         }));
+        this.teamsBox.replaceChildren(chips);
     }
 
     /** The teams in the settings changed (their dialog closed): show them, keep what was picked. */
     teamsChanged() {
         if (!this.dialog.classList.contains('active')) return;
-        const picked = new Map([...this.teamsBox.querySelectorAll('select')].map(s => [s.dataset.team, s.value]));
         this.renderTeams();
-        this.teamsBox.querySelectorAll('select').forEach(select => {
-            const value = picked.get(select.dataset.team);
-            if (value !== undefined && [...select.options].some(o => o.value === value)) select.value = value;
-        });
     }
 
-    /** Teams picked here: the video's teams become those of the settings. */
+    /**
+     * The picked teams: a team switched on takes the place of a team of the video
+     * that is not from the settings (or is added). Switched off: it is an own
+     * team again, its events stay.
+     */
     async saveTeams() {
         const before = this.analysis();
-        const picked = [...this.teamsBox.querySelectorAll('select')]
-            .filter(select => select.value !== (before.team(select.dataset.team)?.library || ''));
-        if (!picked.length) return true;
-        const edit = (setup) => picked.forEach(select => {
-            const team = setup.teams.find(t => t.id === select.dataset.team);
-            if (team) Analysis.takeTeam(team, TeamLibrary.team(select.value));
-        });
+        const library = new Set(TeamLibrary.load().map(t => t.id));
+        const had = new Set(before.teams.map(t => t.library).filter(id => library.has(id)));
+        const picks = [...this.teamPicks].filter(id => library.has(id));
+        if (picks.length === had.size && picks.every(id => had.has(id))) return true;
+        const edit = (setup) => {
+            setup.teams.filter(t => library.has(t.library) && !this.teamPicks.has(t.library)).forEach(t => Analysis.takeTeam(t, null));
+            picks.filter(id => !setup.teams.some(t => t.library === id)).forEach(id => {
+                let slot = setup.teams.find(t => !t.library);
+                if (!slot) {
+                    slot = { id: Analysis.newId('team'), name: '', color: '#94a3b8', players: [] };
+                    setup.teams.push(slot);
+                }
+                Analysis.takeTeam(slot, TeamLibrary.team(id));
+            });
+        };
         const ui = this.app.editorUI.analysis;
         // Open in the Studio: like a change there (undo, questions)
         if (before === ui.analysis) {
             await ui.editSetup(edit);
-            return ui.analysis !== before; // false: not done (e.g. events would go)
+            return ui.analysis !== before; // false: not done
         }
         edit(before);
         before.save(this.clipId);
