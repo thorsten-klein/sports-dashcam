@@ -27,6 +27,23 @@ test('footer: not on the other tabs; back on the Cameras tab', async ({ page }) 
     await expect(footer).toBeInViewport({ ratio: 1 });
 });
 
+test('footer: in portrait on all tabs', async ({ page }) => {
+    await page.setViewportSize({ width: 400, height: 800 });
+    await page.goto('/');
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
+    const footer = page.locator('#appFooter');
+    for (const tab of ['#camerasTab', '#tagsTab', '#fullVideosTab', '#editorTab', '#studioTab']) {
+        await page.locator(tab).click();
+        await expect(footer).toBeInViewport({ ratio: 1 });
+    }
+    // Turned wide: gone on the Studio, back when turned tall
+    await page.setViewportSize({ width: 800, height: 400 });
+    await expect(footer).toBeHidden();
+    await page.setViewportSize({ width: 400, height: 800 });
+    await expect(footer).toBeInViewport({ ratio: 1 });
+});
+
 test('footer: not in the fullscreen video player; the buttons reach the bottom', async ({ page }) => {
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);

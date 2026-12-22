@@ -214,13 +214,16 @@ body {
     color: var(--on-surface);
 }
 
-/* The footer: only on the Cameras tab (not in the video player either) */
-.app.no-footer {
-    --footer-height: 0px;
-}
+/* The footer: always on the Cameras tab, on the others only in portrait
+   (not in the video player either) */
+@media (orientation: landscape) {
+    .app.no-footer {
+        --footer-height: 0px;
+    }
 
-.app.no-footer > .app-footer {
-    display: none;
+    .app.no-footer > .app-footer {
+        display: none;
+    }
 }
 
 /* Empty State */
