@@ -267,9 +267,19 @@ class AnalysisAdjust {
             const size = [Math.round(width * scale), Math.round(height * scale)];
             if (this.picture.width !== size[0] || this.picture.height !== size[1]) [this.picture.width, this.picture.height] = size;
             this.picture.getContext('2d').drawImage(media, 0, 0, ...size);
+            if (this.item.drawing !== undefined) this.drawShapes(size);
         }
         this.track.style.setProperty('--now', this.percent(time));
         this.rafId = requestAnimationFrame(() => this.draw());
+    }
+
+    /** A drawing: its shapes on the picture, as at its own time (also while it moves). */
+    drawShapes([w, h]) {
+        const { board } = this.ui.editor;
+        const time = this.item.drawing;
+        const ctx = this.picture.getContext('2d');
+        const view = board.view();
+        board.visible(time).forEach(d => EditorDrawing.drawShape(ctx, EditorDrawing.placed(d, time), { x: 0, y: 0, w, h }, view));
     }
 
     close() {

@@ -586,6 +586,25 @@ test.describe('Studio', () => {
         expect(await selected()).toEqual({ eventId: id });
     });
 
+    test('Adjust of a drawing: its picture shows the shapes', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => {
+            const { board } = window.sportsDashcamApp.editorUI;
+            board.addDrawing(8);
+            board.change(() => board.shapes.push({ tool: 'line', time: 8, color: '#FF00FF', width: 30, points: [[0.2, 0.2], [0.8, 0.8]] }));
+        });
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.adjust.open({ drawing: 8 }));
+        await expect(page.locator('#analysisAdjustDialog')).toHaveClass(/active/);
+        // The middle of the picture: on the line, magenta
+        const middle = () => page.evaluate(() => {
+            const c = document.getElementById('analysisAdjustPicture');
+            return [...c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data.slice(0, 3)];
+        });
+        await expect.poll(middle).toEqual([255, 0, 255]);
+        await page.locator('#analysisAdjustCancel').click();
+    });
+
     test('the bars: a right click or long press on an item: Info, Adjust or Delete', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
