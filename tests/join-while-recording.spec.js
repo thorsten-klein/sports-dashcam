@@ -1,6 +1,6 @@
 const { test, expect } = require('./test-config');
 
-// Settings → "Join full video while recording (every N minutes)".
+// Settings → "Prepare the full video while recording (every N minutes)".
 // The video so far is joined and stored while it records. Stop (or the
 // next start after a crash) only adds the rest.
 
