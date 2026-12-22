@@ -410,7 +410,8 @@ class AnalysisUI {
         this.editDialog = $('analysisCollectionEditDialog');
         $('analysisCollectionEditSave').addEventListener('click', () => this.saveCollectionEdit());
         ['analysisCollectionEditCancel', 'analysisCollectionEditClose'].forEach(id => $(id).addEventListener('click', () => this.closeDialog(this.editDialog)));
-        $('analysisCollectionEditName').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.saveCollectionEdit(); });
+        $('analysisCollectionEditName').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('analysisCollectionEditSave').disabled) this.saveCollectionEdit(); });
+        $('analysisCollectionEditName').addEventListener('input', () => this.checkCollectionEdit());
         $('analysisManageFromMatrix').addEventListener('click', () => {
             this.closeDialog(this.manageDialog);
             this.openMatrix(true);
@@ -1918,10 +1919,12 @@ class AnalysisUI {
         row.className = 'analysis-lineup-row analysis-manage-row';
         row.dataset.collection = id;
         row.innerHTML = `<button type="button" class="analysis-lineup-name" title="Open this collection"></button>
+            <span class="analysis-manage-count"></span>
             <button type="button" class="analysis-tool" title="Edit"><span class="material-icons">edit</span><span class="analysis-manage-text">Edit</span></button>
             <button type="button" class="analysis-tool" title="Delete (its scenes stay in the list)"><span class="material-icons">delete</span><span class="analysis-manage-text">Delete</span></button>`;
-        const [open, rename, remove] = row.children;
-        open.textContent = `${name} · ${events.length}`;
+        const [open, size, rename, remove] = row.children;
+        open.textContent = name;
+        size.textContent = `(${events.length} item${events.length === 1 ? '' : 's'})`; // left of Edit
         if (rule) { // it fills itself
             const mark = document.createElement('span');
             mark.className = 'material-icons analysis-manage-auto';
@@ -1976,10 +1979,17 @@ class AnalysisUI {
         return p;
     }
 
-    /** A name for a new collection. Null: cancelled or empty. */
+    /** A name for a new collection: not empty, not one that exists. Null: cancelled. */
     async askCollectionName(title, value = '') {
-        const name = await Modal.prompt('', { title, value, maxLength: Analysis.NAME_MAX });
-        return (name && name.trim()) || null;
+        const check = (text) => (this.collectionNameTaken(text) ? 'A collection with this name exists already.' : '');
+        const name = await Modal.prompt('', { title, value, maxLength: Analysis.NAME_MAX, check });
+        return name === null ? null : name.trim();
+    }
+
+    /** Has another collection (not `exceptId`) this name? Upper and lower case count as the same. */
+    collectionNameTaken(name, exceptId = null) {
+        const key = name.trim().toLowerCase();
+        return this.allCollections().some(c => c.id !== exceptId && c.name.trim().toLowerCase() === key);
     }
 
     /** The Basic filter of the List (or of the draft in the dialog) as a rule. */
@@ -2006,7 +2016,18 @@ class AnalysisUI {
         }
         const name = document.getElementById('analysisCollectionEditName');
         name.value = (collection ? collection.name : this.basicFilterText() || 'All items').slice(0, Analysis.NAME_MAX);
+        this.checkCollectionEdit();
         this.editDialog.classList.add('active'); // over the dialog of all collections (no focus: no keyboard on a tablet)
+    }
+
+    /** The dialog: Save only with a name, and one no other collection has (then a warning). */
+    checkCollectionEdit() {
+        const name = document.getElementById('analysisCollectionEditName').value;
+        const taken = this.collectionNameTaken(name, this.editing?.id);
+        const warning = document.getElementById('analysisCollectionEditWarning');
+        warning.textContent = taken ? 'A collection with this name exists already.' : '';
+        warning.classList.toggle('hidden', !taken);
+        document.getElementById('analysisCollectionEditSave').disabled = !name.trim() || taken;
     }
 
     /** The dialog: the chips of the draft filter, and how many items it has now. */
@@ -2028,7 +2049,7 @@ class AnalysisUI {
     /** Save the dialog: a new collection, or the new name (and filter). */
     saveCollectionEdit() {
         const rule = this.ruleDraft ? this.basicRule() : null;
-        const name = document.getElementById('analysisCollectionEditName').value.trim() || this.editing?.name || 'All items';
+        const name = document.getElementById('analysisCollectionEditName').value.trim();
         const collection = this.editing;
         this.closeDialog(this.editDialog);
         this.change(a => {
@@ -2084,15 +2105,7 @@ class AnalysisUI {
 
     async newCollection() {
         const name = await this.askCollectionName('New collection');
-        if (!name) return;
-        // The same name again: open that one. It may be empty, so not in the dropdown.
-        const same = this.analysis.collections.find(c => c.name === name.trim());
-        if (same) {
-            this.collectionId = same.id;
-            this.renderCollections();
-        } else {
-            this.change(a => { this.collectionId = a.addCollection(name); });
-        }
+        if (name) this.change(a => { this.collectionId = a.addCollection(name); });
     }
 
     /** The dialog "Add to Collection" for an event, a phase or a tag ("tag:" id). */

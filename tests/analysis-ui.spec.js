@@ -2486,12 +2486,18 @@ test.describe('Studio', () => {
         await page.keyboard.press('Escape');
         // Edit: a new name; cancelled and empty: the old one. No filter: only the name
         const edit = page.locator('#analysisCollectionEditDialog');
-        for (const [name, key] of [['Top', 'Enter'], ['x', 'Escape'], ['  ', 'Enter']]) {
+        for (const [name, key] of [['Top', 'Enter'], ['x', 'Escape'], ['  ', 'Escape']]) {
             await page.locator('#analysisCollectionManage').click();
-            await page.locator('#analysisManageDialog .analysis-lineup-row', { hasText: /(Best|Top) · 1/ }).getByTitle('Edit').click();
+            await page.locator('#analysisManageDialog .analysis-lineup-row', { hasText: /(Best|Top)\s+\(1 item\)/ }).getByTitle('Edit').click();
             await expect(edit).toHaveClass(/active/);
             await expect(page.locator('#analysisCollectionEditRule')).toBeHidden();
             await page.locator('#analysisCollectionEditName').fill(name);
+            // Empty: no Save, Enter does nothing
+            if (!name.trim()) {
+                await expect(page.locator('#analysisCollectionEditSave')).toBeDisabled();
+                await page.keyboard.press('Enter');
+                await expect(edit).toHaveClass(/active/);
+            }
             await page.keyboard.press(key);
             await expect(edit).not.toHaveClass(/active/);
             await page.locator('#analysisManageDone').click(); // it stays open below
@@ -2506,20 +2512,27 @@ test.describe('Studio', () => {
             await page.locator('#analysisCollectionManage').click();
             await page.locator('#analysisManageNew').click();
             await page.locator('#modalInput').fill(name);
-            await page.keyboard.press('Enter');
+            if (!name) await expect(page.locator('#modalOk')).toBeDisabled(); // empty: no OK, only Cancel
+            await page.keyboard.press(name ? 'Enter' : 'Escape');
             await page.locator('#analysisManageDone').click();
         };
         await create('');
         await create('Later');
         await expect.poll(picked).toBe('Later · 0');
-        // Another one picked: the empty one is gone from the dropdown; its name opens it again
+        // Another one picked: the empty one is gone from the dropdown. Its name again: taken (a warning); the manager opens it
         await select.selectOption({ label: 'Top · 1' });
         await expect(select.locator('option')).toHaveCount(2);
-        await create('Later');
+        await page.locator('#analysisCollectionManage').click();
+        await page.locator('#analysisManageNew').click();
+        await page.locator('#modalInput').fill('Later');
+        await expect(page.locator('#modalWarning')).toBeVisible();
+        await expect(page.locator('#modalOk')).toBeDisabled();
+        await page.keyboard.press('Escape');
+        await page.locator('#analysisManageDialog .analysis-lineup-row', { hasText: 'Later (0 items)' }).locator('.analysis-lineup-name').click();
         await expect.poll(picked).toBe('Later · 0');
         expect(await page.evaluate(() => Analysis.load('fv_m').collections.filter(c => c.name === 'Later').length)).toBe(1);
         await page.locator('#analysisCollectionManage').click();
-        await page.locator('#analysisManageDialog .analysis-lineup-row', { hasText: 'Later · 0' }).getByTitle('Delete').click();
+        await page.locator('#analysisManageDialog .analysis-lineup-row', { hasText: 'Later (0 items)' }).getByTitle('Delete').click();
         await page.locator('#analysisManageDone').click();
         await expect.poll(picked).toBe('Top · 1');
         await page.keyboard.press('Control+z');
@@ -2533,31 +2546,36 @@ test.describe('Studio', () => {
         await page.locator('#analysisManageNew').click();
         await page.locator('#modalInput').fill('Third');
         await page.keyboard.press('Enter');
-        await expect(row('Third · 0')).toBeVisible();
-        await row('Third · 0').getByTitle('Edit').click();
+        await expect(row('Third (0 items)')).toBeVisible();
+        // The name on its button; the number of items behind it, left of Edit
+        await expect(row('Third (0 items)').locator('.analysis-lineup-name')).toHaveText('Third');
+        const count = await row('Third (0 items)').locator('.analysis-manage-count').boundingBox();
+        const editBtn = await row('Third (0 items)').getByTitle('Edit').boundingBox();
+        expect(count.x + count.width).toBeLessThanOrEqual(editBtn.x);
+        await row('Third (0 items)').getByTitle('Edit').click();
         await page.keyboard.press('Escape');
         await expect(manage).toHaveClass(/active/);
-        await row('Third · 0').getByTitle('Edit').click();
+        await row('Third (0 items)').getByTitle('Edit').click();
         await page.locator('#analysisCollectionEditName').fill('Fourth');
         await page.keyboard.press('Enter');
-        await row('Fourth · 0').getByTitle('Delete').click();
+        await row('Fourth (0 items)').getByTitle('Delete').click();
         await expect(manage.locator('.analysis-lineup-row')).toHaveCount(44);
-        await row('Later · 0').getByTitle('Delete').click();
+        await row('Later (0 items)').getByTitle('Delete').click();
         await expect(manage.locator('.analysis-lineup-row')).toHaveCount(43);
         await page.locator('#analysisManageDone').click();
         await expect(manage).not.toHaveClass(/active/);
         expect(await picked()).toBe('Top · 1');
         // A click opens one, also an empty one
         await page.locator('#analysisCollectionManage').click();
-        await row('#8 (Team A) · 0').locator('.analysis-lineup-name').click();
+        await row('#8 (Team A) (0 items)').locator('.analysis-lineup-name').click();
         await expect(manage).not.toHaveClass(/active/);
         expect(await picked()).toBe('#8 (Team A) · 0');
         // Also the ones of the players: edit (its name), delete (it does not come back, also not in "Add to Collection")
         await page.locator('#analysisCollectionManage').click();
-        await row('#8 (Team A) · 0').getByTitle('Edit').click();
+        await row('#8 (Team A) (0 items)').getByTitle('Edit').click();
         await page.locator('#analysisCollectionEditName').fill('Captain');
         await page.keyboard.press('Enter');
-        await expect(manage.locator('[data-collection="team-a:8"]')).toContainText('Captain · 0');
+        await expect(manage.locator('[data-collection="team-a:8"]')).toContainText('Captain (0 items)');
         await manage.locator('[data-collection="team-a:8"]').getByTitle('Delete').click();
         await expect(manage.locator('.analysis-lineup-row')).toHaveCount(42);
         expect(await page.evaluate(() => Analysis.load('fv_m').allCollections().some(c => c.id === 'team-a:8'))).toBe(false);
@@ -3013,6 +3031,73 @@ test.describe('Studio', () => {
         await page.locator('#analysisFullListBody .analysis-result').last().click();
         await expect(dialog).not.toHaveClass(/active/);
         await expect(rows).toHaveCount(1);
+    });
+
+    test('a collection name: OK only when not empty and not taken (a warning then); Manage above the dropdown in landscape', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => {
+            a.collect(a.addCollection('Best'), [a.addEvent('goal', 'team-a', 3).id]);
+            a.addCollection('Other');
+        }));
+        await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
+        // Landscape: Manage above the dropdown
+        const manageBtn = await page.locator('#analysisCollectionManage').boundingBox();
+        const select = await page.locator('#analysisCollectionSelect').boundingBox();
+        expect(manageBtn.y + manageBtn.height).toBeLessThanOrEqual(select.y);
+        // New: empty, a name that exists (any case), a new one
+        await page.locator('#analysisCollectionManage').click();
+        await page.locator('#analysisManageNew').click();
+        const ok = page.locator('#modalOk');
+        const warning = page.locator('#modalWarning');
+        await expect(ok).toBeDisabled();
+        await expect(warning).toBeHidden();
+        await page.locator('#modalInput').fill(' best ');
+        await expect(warning).toHaveText('A collection with this name exists already.');
+        await expect(ok).toBeDisabled();
+        await page.keyboard.press('Enter'); // nothing
+        await expect(page.locator('#modalDialog')).toHaveClass(/active/);
+        await page.locator('#modalInput').fill('Third');
+        await expect(warning).toBeHidden();
+        await expect(ok).toBeEnabled();
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#analysisManageRows')).toContainText('Third');
+        // Edit: its own name is fine, another's is not
+        await page.locator('#analysisManageRows .analysis-lineup-row', { hasText: 'Third' }).getByTitle('Edit').click();
+        const save = page.locator('#analysisCollectionEditSave');
+        const editWarning = page.locator('#analysisCollectionEditWarning');
+        await expect(save).toBeEnabled();
+        await expect(editWarning).toBeHidden();
+        await page.locator('#analysisCollectionEditName').fill('OTHER');
+        await expect(editWarning).toHaveText('A collection with this name exists already.');
+        await expect(save).toBeDisabled();
+        await page.locator('#analysisCollectionEditName').fill('');
+        await expect(save).toBeDisabled();
+        await expect(editWarning).toBeHidden();
+        await page.locator('#analysisCollectionEditName').fill('Fourth');
+        await save.click();
+        await expect(page.locator('#analysisManageRows')).toContainText('Fourth');
+        // Other questions: OK as always, also when empty
+        await page.locator('#analysisManageDone').click();
+        const plain = await page.evaluate(async () => {
+            const asked = Modal.prompt('', { title: 'Free' });
+            const disabled = document.getElementById('modalOk').disabled;
+            document.getElementById('modalOk').click();
+            return [disabled, await asked];
+        });
+        expect(plain).toEqual([false, '']);
+    });
+
+    test('portrait: Manage right of the dropdown (not above)', async ({ page }) => {
+        await page.setViewportSize({ width: 400, height: 860 });
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => a.collect(a.addCollection('Best'), [a.addEvent('goal', 'team-a', 3).id])));
+        await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
+        const manageBtn = await page.locator('#analysisCollectionManage').boundingBox();
+        const select = await page.locator('#analysisCollectionSelect').boundingBox();
+        expect(manageBtn.x).toBeGreaterThan(select.x + select.width - 1);
     });
 
     test('"Play scene" left of "Play Collection": greyed out without a selected item; plays it, pauses at its end', async ({ page }) => {

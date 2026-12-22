@@ -5,6 +5,8 @@
  *   if (!(await Modal.confirm('Delete "x"?', { ok: 'Delete', danger: true }))) return;
  *   await Modal.alert('Done', { title: 'Thumbnails' });
  *   const name = await Modal.prompt('', { title: 'Rename', value: 'old' }); // text, or null
+ *   // check(text): '' fine, else a warning. With it: no OK while empty or warned
+ *   const other = await Modal.prompt('', { title: 'New', check: t => (taken(t) ? 'Exists already.' : '') });
  *
  * Enter: OK. Escape, ×, Cancel or a click beside the dialog: Cancel.
  */
@@ -23,12 +25,12 @@ const Modal = {
 
     /** Ask for a text, filled with `value`. Resolves the text (OK, Enter) or null (Cancel). */
     /** `maxLength`: at most that many characters in the field (0: no limit). */
-    prompt(message, { title = 'Please enter', value = '', ok = 'OK', cancel = 'Cancel', maxLength = 0 } = {}) {
-        return this.open({ title, message, ok, cancel, danger: false, input: maxLength ? value.slice(0, maxLength) : value, maxLength })
+    prompt(message, { title = 'Please enter', value = '', ok = 'OK', cancel = 'Cancel', maxLength = 0, check = null } = {}) {
+        return this.open({ title, message, ok, cancel, danger: false, input: maxLength ? value.slice(0, maxLength) : value, maxLength, check })
             .then(yes => (yes ? this.input.value : null));
     },
 
-    open({ title, message, ok, cancel, danger, input = null, maxLength = 0 }) {
+    open({ title, message, ok, cancel, danger, input = null, maxLength = 0, check = null }) {
         this.init();
         this.close(false); // an open one counts as cancelled
         this.title.textContent = title;
@@ -42,6 +44,8 @@ const Modal = {
         this.okButton.className = `btn ${danger ? 'btn-danger' : 'btn-primary'}`;
         this.cancelButton.textContent = cancel || '';
         this.cancelButton.classList.toggle('hidden', !cancel);
+        this.check = check;
+        this.validate();
         this.overlay.classList.add('active');
         if (input !== null) {
             this.input.focus();
@@ -50,6 +54,14 @@ const Modal = {
             this.okButton.focus();
         }
         return new Promise(resolve => { this.resolve = resolve; });
+    },
+
+    /** With a check: OK only for a text that is not empty and has no warning. */
+    validate() {
+        const warning = this.check ? this.check(this.input.value) : '';
+        this.warning.textContent = warning;
+        this.warning.classList.toggle('hidden', !warning);
+        this.okButton.disabled = Boolean(this.check) && (!this.input.value.trim() || Boolean(warning));
     },
 
     close(result) {
@@ -68,6 +80,8 @@ const Modal = {
         this.input = document.getElementById('modalInput');
         this.okButton = document.getElementById('modalOk');
         this.cancelButton = document.getElementById('modalCancel');
+        this.warning = document.getElementById('modalWarning');
+        this.input.addEventListener('input', () => this.validate());
         this.okButton.addEventListener('click', () => this.close(true));
         this.cancelButton.addEventListener('click', () => this.close(false));
         document.getElementById('modalClose').addEventListener('click', () => this.close(false));
@@ -77,6 +91,7 @@ const Modal = {
             if (!this.resolve || (e.key !== 'Enter' && e.key !== 'Escape')) return;
             e.preventDefault();
             e.stopImmediatePropagation();
+            if (e.key === 'Enter' && this.okButton.disabled) return; // empty, or a warning
             this.close(e.key === 'Enter');
         }, { capture: true });
     }

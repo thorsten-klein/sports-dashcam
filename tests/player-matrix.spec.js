@@ -235,7 +235,7 @@ test.describe('Collections that fill themselves', () => {
         await chips.locator('.analysis-jump-chip', { hasText: 'Goal' }).first().click();
         await page.locator('#analysisCollectionEditSave').click();
         await expect(edit).not.toHaveClass(/active/);
-        await expect(page.locator('#analysisManageRows')).toContainText('Fouls · 3');
+        await expect(page.locator('#analysisManageRows')).toContainText('Fouls (3 items)');
         await page.locator('#analysisManageDone').click();
         // The fouls (3: two from the setup, one at 18 s; one was a goal), not the dropped one
         await expect(page.locator('#analysisCollectionSelect option:checked')).toHaveText(/^Fouls · /);

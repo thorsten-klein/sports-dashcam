@@ -6299,6 +6299,20 @@ span.analysis-player {
     font-size: 16px;
 }
 
+/* A name that can not be used: why */
+.modal-warning {
+    margin: 6px 0 0;
+    color: #f59e0b;
+}
+
+/* Collections dialog: how many items, left of Edit */
+.analysis-manage-count {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--on-surface-variant);
+    white-space: nowrap;
+}
+
 /* Collections dialog: the mark of one that fills itself */
 .analysis-manage-auto {
     margin-right: 4px;
@@ -7539,6 +7553,13 @@ span.analysis-player {
     flex: 1 0 auto;
     flex-direction: column;
     gap: 8px;
+}
+
+/* Landscape: Manage above the dropdown */
+@media (orientation: landscape) {
+    .analysis-panel-collections > .analysis-tool-group {
+        order: -1;
+    }
 }
 
 /* The buttons at the bottom of the tabs List and Collections */
