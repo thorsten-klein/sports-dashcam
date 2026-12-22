@@ -111,7 +111,10 @@ class AnalysisUI {
         $('analysisPanelPin').addEventListener('click', () => {
             const pin = this.editor.main.classList.contains('panel-unpinned');
             localStorage.setItem(AnalysisUI.PANEL_UNPINNED_KEY, pin ? '0' : '1');
+            // Pinned: it stays where it is on the screen, the page scrolls to it
+            const before = this.panel.getBoundingClientRect().top;
             this.pinPanel(pin);
+            $('studioHost').scrollTop += this.panel.getBoundingClientRect().top - before;
         });
         // Not pinned: a click outside hides it. The click still does its own work.
         // Not in the Draw tab: there you draw on the video and pick the next tool.

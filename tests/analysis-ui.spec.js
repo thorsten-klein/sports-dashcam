@@ -1515,8 +1515,9 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisPanel')).toBeVisible();
         // The page has the room of the sidebar more below
         await expect.poll(room).toBeCloseTo(pinned + panel.height, 0);
-        // Pinned again: its own place, no more room
+        // Pinned again: its own place, no more room. It stays where it is on the screen.
         await pin.click();
+        expect(Math.abs((await page.locator('#analysisPanel').boundingBox()).y - panel.y)).toBeLessThanOrEqual(2);
         await expect.poll(room).toBeCloseTo(pinned, 0);
     });
 
