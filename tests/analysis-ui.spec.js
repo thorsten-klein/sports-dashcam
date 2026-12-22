@@ -4226,3 +4226,72 @@ test.describe('Studio', () => {
     });
 });
 
+
+// The bars: a press on an empty place takes the playhead there, and it follows while the press moves
+test.describe('Studio bars: press and slide', () => {
+    test.beforeEach(async ({ page }) => { await ready(page); });
+
+    /** A point on the Events bar, empty, at part `x` of the video; and the shown time. */
+    const setup = async (page, zoom = 1) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        for (let z = 1; z < zoom; z++) await page.locator('#analysisZoomIn').click();
+        const lane = await page.locator('#analysisLanes .analysis-lane').nth(1).boundingBox();
+        const lanes = await page.locator('#analysisLanesContent').boundingBox(); // the whole width of the video (zoomed: wider)
+        return (x) => ({ x: lanes.x + lanes.width * x, y: lane.y + lane.height / 2 });
+    };
+    const shown = (page) => page.evaluate(() => {
+        const ui = window.sportsDashcamApp.editorUI;
+        return Number(ui.seekBar.value) / ui.totalTime();
+    });
+
+    test('mouse: a long press and a move: the playhead moves live, and stays there', async ({ page }) => {
+        const at = await setup(page);
+        await page.mouse.move(at(0.3).x, at(0.3).y);
+        await page.mouse.down();
+        await page.waitForTimeout(700);
+        expect(await shown(page)).toBeCloseTo(0.3, 1);
+        for (const x of [0.4, 0.5, 0.6]) {
+            await page.mouse.move(at(x).x, at(x).y, { steps: 3 });
+            expect(await shown(page), `live at ${x}`).toBeCloseTo(x, 1);
+        }
+        await page.mouse.up();
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time / window.sportsDashcamApp.editorUI.player.duration)).toBeCloseTo(0.6, 1);
+        // A short click: there at once
+        await page.mouse.click(at(0.2).x, at(0.2).y);
+        await expect.poll(() => shown(page)).toBeCloseTo(0.2, 1);
+    });
+
+    test.describe('touch', () => {
+        test.use({ hasTouch: true });
+        test.skip(({ browserName }) => browserName !== 'chromium', 'Fingers are sent with the Chromium DevTools protocol');
+
+        test('a tap and slide, or a long press and slide: the playhead goes there and follows (the bars do not scroll)', async ({ page }) => {
+            const at = await setup(page, 2); // zoomed: the bars could scroll
+            const cdp = await page.context().newCDPSession(page);
+            const finger = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p.x, y: p.y, id: 0 }] : [] });
+            const scroll = () => page.evaluate(() => document.getElementById('analysisLanesScroll').scrollLeft);
+            const played = () => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time / window.sportsDashcamApp.editorUI.player.duration);
+            const before = await scroll();
+            // In the middle of the view (at its edges the bars scroll on purpose)
+            for (const [wait, from, to] of [[0, 0.12, 0.24], [700, 0.14, 0.26]]) {
+                await finger('touchStart', at(from));
+                await page.waitForTimeout(wait);
+                expect(await shown(page), `there (${wait} ms)`).toBeCloseTo(from, 1);
+                for (const x of [from + 0.04, from + 0.08, to]) {
+                    await finger('touchMove', at(x));
+                    expect(await shown(page), `live at ${x} (${wait} ms)`).toBeCloseTo(x, 1);
+                }
+                await finger('touchEnd');
+                expect(await scroll()).toBe(before);
+                await expect.poll(played).toBeCloseTo(to, 1);
+            }
+            // A plain tap: there
+            await finger('touchStart', at(0.18));
+            await finger('touchEnd');
+            await expect.poll(played).toBeCloseTo(0.18, 1);
+            await cdp.detach();
+        });
+    });
+});

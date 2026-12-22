@@ -1168,7 +1168,9 @@ class AnalysisUI {
     /**
      * Drag the playhead on the bars, like the seek bar: the picture follows,
      * and it plays on after if it played. At the edge of a zoomed view the
-     * bars scroll. A click on an empty place moves it there.
+     * bars scroll. A click on an empty place moves it there. A press on an
+     * empty place (also a long one) takes it there too, and it follows the press.
+     * A finger that first moves up or down scrolls the page instead.
      */
     watchPlayhead() {
         const view = this.lanesScroll;
@@ -1185,28 +1187,46 @@ class AnalysisUI {
             EditorUI.fill(editor.seekBar);
             editor.preview(Number(editor.seekBar.value));
         };
-        view.addEventListener('pointerdown', (e) => {
-            if (!e.target.closest('.analysis-playhead') || editor.drag) return;
-            e.preventDefault();
+        const grab = (e) => {
             view.setPointerCapture(e.pointerId);
             editor.drag = { bar: editor.seekBar, wasPlaying: editor.runner.active };
             this.dragging = true; // the view does not follow the playhead now
             editor.runner.stop();
             move(e);
+        };
+        view.addEventListener('pointerdown', (e) => {
+            if (editor.drag || (e.target.closest('button') && !e.target.closest('.analysis-playhead'))) return;
+            if (e.target.closest('.analysis-playhead')) e.preventDefault();
+            grab(e);
         });
         view.addEventListener('pointermove', (e) => {
             if (this.dragging) move(e);
         });
+        // A finger: sideways it moves the playhead (not the bars); first up or down, the page scrolls
+        // (the browser then cancels the press). No menu on a long press.
+        let start = null; // where the finger went down
+        let sideways = null; // its first move: sideways (true) or up / down (false)
+        view.addEventListener('touchstart', (e) => {
+            start = [e.touches[0].clientX, e.touches[0].clientY];
+            sideways = null;
+        }, { passive: true });
+        view.addEventListener('touchmove', (e) => {
+            if (!this.dragging) return;
+            sideways ??= Math.abs(e.touches[0].clientX - start[0]) >= Math.abs(e.touches[0].clientY - start[1]);
+            if (sideways) e.preventDefault();
+        }, { passive: false });
+        view.addEventListener('contextmenu', (e) => { if (this.dragging) e.preventDefault(); });
         const end = (e) => {
             if (!this.dragging) return;
             this.dragging = false;
+            this.draggedAt = e.timeStamp; // its click does not seek again
             editor.endDrag(e.type === 'pointerup' ? shownAt(e) : Number(editor.seekBar.value));
         };
         view.addEventListener('pointerup', end);
         view.addEventListener('pointercancel', end);
         // A click on an empty place: the playhead goes there (a mark selects its event)
         view.addEventListener('click', (e) => {
-            if (e.target.closest('button, .analysis-playhead')) return;
+            if (e.target.closest('button, .analysis-playhead') || e.timeStamp - this.draggedAt < AnalysisUI.DOUBLE_MS) return;
             editor.seekShown(shownAt(e));
         });
     }
