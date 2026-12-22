@@ -138,7 +138,13 @@ test.describe('Phone: a copy on the phone', () => {
         await expect(page.locator('#phoneVideosStatus')).toBeEmpty();
         await page.evaluate(() => { window.__shareError = 'NotAllowedError'; });
         await rows.nth(0).locator('.phone-video-share').click();
-        await expect(page.locator('#phoneVideosStatus')).toHaveText('Could not share: NotAllowedError');
+        await expect(page.locator('#phoneVideosStatus')).toHaveText('Could not share: NotAllowedError This phone does not share this video: use Download.');
+        await page.evaluate(() => { window.__shareError = 'DataError'; });
+        await rows.nth(0).locator('.phone-video-share').click();
+        await expect(page.locator('#phoneVideosStatus')).toHaveText('Could not share: DataError');
+        // Shared as WebM or MP4: Chrome refuses "video/x-matroska"
+        expect(await page.evaluate(() => ['video/x-matroska', 'video/webm', 'video/mp4', ''].map(PhoneSenderPage.shareType)))
+            .toEqual(['video/webm', 'video/webm', 'video/mp4', 'video/webm']);
         // A tap on the picture or the name plays it over the whole page; X closes
         for (const part of ['.phone-video-thumb', '.phone-video-info']) {
             await rows.nth(0).locator(part).click();

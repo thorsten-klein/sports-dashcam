@@ -1579,7 +1579,7 @@ class PhoneSenderPage {
         const download = row.querySelector('.phone-video-download');
         download.href = url;
         download.download = filename;
-        const file = new File([blob], filename, { type: video.type });
+        const file = new File([blob], filename, { type: PhoneSenderPage.shareType(video.type) });
         const share = row.querySelector('.phone-video-share');
         if (navigator.canShare?.({ files: [file] })) {
             share.classList.remove('hidden');
@@ -1602,6 +1602,14 @@ class PhoneSenderPage {
         this.showStore();
     }
 
+    /**
+     * The type to share a copy as. Chrome on Android shares only some types;
+     * its H.264 in WebM is "video/x-matroska", which it refuses. It is WebM.
+     */
+    static shareType(type) {
+        return /mp4/.test(type) ? 'video/mp4' : 'video/webm';
+    }
+
     /** A file name like "Phone camera 20261222-142233.webm". */
     static videoFilename(video) {
         const name = video.name.replace(/[\\/:*?"<>|]+/g, '-');
@@ -1613,7 +1621,9 @@ class PhoneSenderPage {
         try {
             await navigator.share({ files: [file], title: file.name });
         } catch (error) {
-            if (error.name !== 'AbortError') document.getElementById('phoneVideosStatus').textContent = `Could not share: ${error.message}`;
+            if (error.name === 'AbortError') return;
+            const hint = error.name === 'NotAllowedError' ? ' This phone does not share this video: use Download.' : '';
+            document.getElementById('phoneVideosStatus').textContent = `Could not share: ${error.message}${hint}`;
         }
     }
 
