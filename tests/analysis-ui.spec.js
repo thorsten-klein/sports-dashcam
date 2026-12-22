@@ -1487,6 +1487,35 @@ test.describe('Studio', () => {
         await expect(opener('tag')).toBeHidden();
     });
 
+    test('portrait: not pinned, the sidebar is docked above the openers; the page can scroll to what it hides', async ({ page }) => {
+        await page.setViewportSize({ width: 400, height: 860 });
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await expect(page.locator('#analysisSettingsOpener')).toHaveText(/Options/);
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('tag', true));
+        const pin = page.locator('#analysisPanelPin');
+        await expect(pin).toBeVisible();
+        const room = () => page.evaluate(() => {
+            const main = document.getElementById('editorMain');
+            return parseFloat(getComputedStyle(main).paddingBottom);
+        });
+        const pinned = await room();
+        await pin.click();
+        await expect(pin).toHaveAttribute('aria-pressed', 'false');
+        const panel = await page.locator('#analysisPanel').boundingBox();
+        const openers = await page.locator('#analysisOpeners').boundingBox();
+        expect(Math.abs(panel.y + panel.height - openers.y)).toBeLessThanOrEqual(1);
+        expect(panel.width).toBeGreaterThanOrEqual(399);
+        // No room of its own for the pin: it lies over the first box
+        const first = await page.locator('#analysisButtons > section:first-child').boundingBox();
+        expect(first.y).toBeLessThan((await pin.boundingBox()).y + 10);
+        // The page has the room of the sidebar more below
+        await expect.poll(room).toBeCloseTo(pinned + panel.height, 0);
+        // Pinned again: its own place, no more room
+        await pin.click();
+        await expect.poll(room).toBeCloseTo(pinned, 0);
+    });
+
     test('the sidebar: not pinned it lies over the video, which keeps its size; kept after a reload', async ({ page }) => {
         await page.setViewportSize({ width: 1400, height: 900 });
         await addMjpegVideo(page);
@@ -1558,8 +1587,8 @@ test.describe('Studio', () => {
         await expect(pin).toHaveAttribute('aria-pressed', 'true');
         await page.locator('.editor-transport [data-jump="-5"]').click();
         await expect(panel).toBeVisible(); // pinned: it stays
-        // A phone: no pin, the sidebar is below the video
-        await page.setViewportSize({ width: 390, height: 844 });
+        // A phone on its side: no pin, the sidebar is below the video
+        await page.setViewportSize({ width: 844, height: 390 });
         await expect(pin).toBeHidden();
     });
 
