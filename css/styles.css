@@ -4844,11 +4844,15 @@ body.editor-maximized {
     height: 36px;
 }
 
-.item-settings-team-color {
+.item-settings-team input.item-settings-team-color {
     flex: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+    padding: 2px;
+    border: 1px solid var(--outline-solid);
+    border-radius: 8px;
+    background: transparent;
+    cursor: pointer;
 }
 
 .item-settings-categories {

@@ -647,6 +647,7 @@ I18n.add('de', {
     "Pinned: tap to let the controls hide again": "Angeheftet: tippen, damit die Steuerung wieder verschwindet",
     "Place field": "Feld platzieren",
     "Place it on the live picture. New tags and full videos of this camera get this field, so QuickDraw has it at once.": "Lege es auf das Livebild. Neue Tags und ganze Videos dieser Kamera bekommen dieses Feld, so hat QuickDraw es sofort.",
+    "The color of this team in this video": "Die Farbe dieses Teams in diesem Video",
     "The teams of this video, from Settings → Teams, in their order. The Studio uses them.": "Die Teams dieses Videos, aus Einstellungen → Teams, in ihrer Reihenfolge. Das Studio nutzt sie.",
     "Play": "Abspielen",
     "Play / pause": "Abspielen / Pause",

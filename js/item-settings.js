@@ -150,7 +150,8 @@ class ItemSettingsDialog {
 
     /**
      * The teams of this video, in their order (the Studio has the same): each
-     * a team of the settings, or its own one. Up, down, remove; Add below.
+     * a team of the settings (also more than once), or its own one. Each with
+     * its color for this video. Up, down, remove; Add below.
      * No team in the settings yet: a hint and a button to make one first.
      */
     renderTeams() {
@@ -158,9 +159,13 @@ class ItemSettingsDialog {
         const rows = this.teamRows.map((row, index) => {
             const line = document.createElement('div');
             line.className = 'item-settings-team';
-            const dot = document.createElement('span');
-            dot.className = 'item-settings-team-color';
-            dot.style.background = TeamLibrary.team(row.library)?.color || row.color;
+            // Its own color for this video (e.g. two groups of one team in training)
+            const color = document.createElement('input');
+            color.type = 'color';
+            color.className = 'item-settings-team-color';
+            color.title = 'The color of this team in this video';
+            color.value = row.color;
+            color.addEventListener('input', () => { row.color = color.value; });
             const select = document.createElement('select');
             select.setAttribute('aria-label', `Team ${index + 1}`);
             if (!row.library) select.add(new Option(`Own team: ${row.name}`, ''));
@@ -168,7 +173,8 @@ class ItemSettingsDialog {
             if (row.library && !library.some(t => t.id === row.library)) select.add(new Option('(deleted in the settings)', row.library));
             select.value = row.library;
             select.addEventListener('change', () => {
-                row.library = select.value;
+                const team = TeamLibrary.team(select.value);
+                Object.assign(row, { library: select.value, name: team.name, color: team.color });
                 this.renderTeams();
             });
             const button = (icon, title, disabled, run) => {
@@ -185,7 +191,7 @@ class ItemSettingsDialog {
                 return b;
             };
             const move = (by) => this.teamRows.splice(index + by, 0, ...this.teamRows.splice(index, 1));
-            line.append(dot, select,
+            line.append(color, select,
                 button('arrow_upward', 'Move up', index === 0, () => move(-1)),
                 button('arrow_downward', 'Move down', index === this.teamRows.length - 1, () => move(1)),
                 button('close', 'Remove this team from the video', false, () => this.teamRows.splice(index, 1)));
@@ -238,14 +244,23 @@ class ItemSettingsDialog {
      */
     async saveTeams() {
         const before = this.analysis();
-        const same = this.teamRows.length === before.teams.length
-            && this.teamRows.every((row, i) => row.id === before.teams[i].id && row.library === (before.teams[i].library || ''));
+        const same = this.teamRows.length === before.teams.length && this.teamRows.every((row, i) => {
+            const team = before.teams[i];
+            return row.id === team.id && row.library === (team.library || '') && row.color === team.color;
+        });
         if (same) return true;
         const edit = (setup) => {
+            const names = new Set();
             setup.teams = this.teamRows.map(row => {
                 const old = setup.teams.find(t => t.id === row.id);
                 const team = old || { id: Analysis.newId('team'), name: row.name, color: row.color, players: [] };
-                if (!old || row.library !== (old.library || '')) Analysis.takeTeam(team, TeamLibrary.team(row.library));
+                if (!old || row.library !== (old.library || '')) {
+                    Analysis.takeTeam(team, TeamLibrary.team(row.library));
+                    // The same team again: "Eagles 2", so the Studio tells them apart
+                    for (let n = 2; names.has(team.name); n++) team.name = `${TeamLibrary.team(row.library)?.name || team.name} ${n}`;
+                }
+                team.color = row.color;
+                names.add(team.name);
                 return team;
             });
         };
