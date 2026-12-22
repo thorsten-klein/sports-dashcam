@@ -835,9 +835,6 @@ class SportsDashcamApp {
         setTimeout(() => layer.classList.remove('opening'), SportsDashcamApp.OPENING_MS);
         // Only what is inside of the layer can be seen in fullscreen
         layer.appendChild(document.getElementById('toast'));
-        const footer = document.getElementById('appFooter');
-        this.footerHome ??= { parent: footer.parentNode, next: footer.nextSibling };
-        layer.appendChild(footer);
 
         // The app may be fullscreen already. It stays so after the video.
         this.playerInAppFullscreen = document.fullscreenElement === document.documentElement;
@@ -1005,8 +1002,6 @@ class SportsDashcamApp {
         this.playerContent.innerHTML = '';
         this.playerItem = null;
         document.body.appendChild(document.getElementById('toast'));
-        const { parent, next } = this.footerHome;
-        parent.insertBefore(document.getElementById('appFooter'), next);
         if (document.fullscreenElement === layer) await document.exitFullscreen().catch(() => {});
         // The browser left all fullscreen at once (Back on Android): the app goes back in
         if (backToAppFullscreen && this.playerInAppFullscreen && !document.fullscreenElement) {
@@ -1287,6 +1282,8 @@ class SportsDashcamApp {
         // Editor and Studio share the video, tools and controls: they move to the open one
         if (tab === 'editor' || tab === 'studio') this.editorUI.showIn(tab);
         this.activeTab = tab;
+        // The footer: always on the Cameras tab, on the others only in portrait (see the CSS)
+        document.querySelector('.app').classList.toggle('no-footer', tab !== 'cameras');
         // Tag buttons while recording: not in the Editor
         if (this.recordingController) this.updateTagButtonVisibility();
 

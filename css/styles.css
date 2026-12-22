@@ -214,6 +214,18 @@ body {
     color: var(--on-surface);
 }
 
+/* The footer: always on the Cameras tab, on the others only in portrait
+   (not in the video player either) */
+@media (orientation: landscape) {
+    .app.no-footer {
+        --footer-height: 0px;
+    }
+
+    .app.no-footer > .app-footer {
+        display: none;
+    }
+}
+
 /* Empty State */
 .empty-state {
     text-align: center;
@@ -1343,21 +1355,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     height: 100%;
     object-fit: contain;
     user-select: none;
-}
-
-/* The footer, also in the player: the video and its buttons end above it */
-.fsc-wrapper .app-footer {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: var(--footer-height);
-    color: rgba(255, 255, 255, 0.6);
-}
-
-.fsc-wrapper .fsc-content,
-.fsc-wrapper .fsc-bar {
-    bottom: var(--footer-height);
 }
 
 .fsc-wrapper .toast {
