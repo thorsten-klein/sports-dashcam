@@ -386,6 +386,11 @@ class Analysis {
         this.collection(id).name = name;
     }
 
+    /** A new rule for a collection that fills itself (the items taken out stay out). */
+    setCollectionRule(id, rule) {
+        this.collection(id).rule = rule;
+    }
+
     /** One of a player would come back by itself: keep in mind that it is deleted. */
     removeCollection(id) {
         this.collections = this.collections.filter(c => c.id !== id);

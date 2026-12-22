@@ -994,6 +994,35 @@
         </div>
     </div>
 
+    <!-- Studio: a collection, new from the Basic filter or to edit: its name, and the Basic filter it fills itself from -->
+    <div class="dialog-overlay" id="analysisCollectionEditDialog">
+        <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="analysisCollectionEditTitle">
+            <div class="dialog-header">
+                <h2 id="analysisCollectionEditTitle">Edit collection</h2>
+                <button class="icon-button" id="analysisCollectionEditClose" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="form-group">
+                    <label for="analysisCollectionEditName">Name</label>
+                    <input type="text" class="form-input" id="analysisCollectionEditName">
+                </div>
+                <div class="form-group" id="analysisCollectionEditRule">
+                    <label>Basic Filter</label>
+                    <p class="form-hint">New and changed items that fit join by themselves.</p>
+                    <div class="analysis-list-filters analysis-collection-filters" id="analysisCollectionEditFilters"></div>
+                    <p class="form-hint" id="analysisCollectionEditCount"></p>
+                </div>
+                <p class="form-hint" id="analysisCollectionEditMatrix">Fills itself from a field of the Player Matrix.</p>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="analysisCollectionEditCancel">Cancel</button>
+                <button class="btn btn-primary" id="analysisCollectionEditSave">Save</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Studio: the begin and the end of one scene (see js/analysis-adjust.js) -->
     <!-- The List of the Studio, big. Its rows move in here while it is open. -->
     <div class="dialog-overlay" id="analysisFullListDialog">

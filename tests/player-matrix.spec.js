@@ -179,10 +179,21 @@ test.describe('Collections that fill themselves', () => {
         await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
         await page.locator('#analysisCollectionManage').click();
         await page.locator('#analysisManageFromBasic').click();
-        // Its name: the filter
-        await expect(page.locator('#modalInput')).toHaveValue('Type: Events · Events: Goal');
-        await page.locator('#modalOk').click();
-        await expect(page.locator('#analysisManageDialog')).not.toHaveClass(/active/);
+        // The dialog: its name (the filter), and the Basic filter of the List to change
+        const edit = page.locator('#analysisCollectionEditDialog');
+        await expect(edit).toHaveClass(/active/);
+        await expect(page.locator('#analysisCollectionEditName')).toHaveValue('Type: Events · Events: Goal');
+        await expect(page.locator('#analysisCollectionEditCount')).toHaveText('2 items now');
+        const chips = page.locator('#analysisCollectionEditFilters');
+        await expect(chips.locator('[data-kind-chip]')).toHaveText(['All', 'Phases', 'Events', 'Labels']);
+        // A chip more: Foul too (the List keeps its own filter)
+        await chips.locator('.analysis-jump-chip', { hasText: 'Foul' }).first().click();
+        await expect(page.locator('#analysisCollectionEditCount')).toHaveText('3 items now');
+        await chips.locator('.analysis-jump-chip', { hasText: 'Foul' }).first().click();
+        await expect(page.locator('#analysisCollectionEditCount')).toHaveText('2 items now');
+        await page.locator('#analysisCollectionEditSave').click();
+        await expect(edit).not.toHaveClass(/active/);
+        expect(await page.evaluate(() => [...window.sportsDashcamApp.editorUI.analysis.jumpTypes])).toEqual(['goal']);
         await expect(page.locator('#analysisCollectionSelect option:checked')).toHaveText('Type: Events · Events: Goal · 2');
         await expect(count(page)).toHaveText('2 items');
         // A new goal: in it; a goal that is a foul now: out
@@ -209,6 +220,25 @@ test.describe('Collections that fill themselves', () => {
         expect(saved.dropped).toHaveLength(1);
         await page.locator('#analysisCollectionManage').click();
         await expect(page.locator('#analysisManageRows .analysis-manage-auto')).toHaveCount(1);
+        // Edit: another name, and Fouls instead of Goals; Cancel keeps all
+        await page.locator('#analysisManageRows .analysis-lineup-row').first().getByTitle('Edit').click();
+        await expect(page.locator('#analysisCollectionEditName')).toHaveValue('Type: Events · Events: Goal');
+        await chips.locator('.analysis-jump-chip', { hasText: 'Foul' }).first().click();
+        await chips.locator('.analysis-jump-chip', { hasText: 'Goal' }).first().click();
+        await page.locator('#analysisCollectionEditCancel').click();
+        await expect(page.locator('#analysisManageDialog')).toHaveClass(/active/); // back to all collections
+        await expect(count(page)).toHaveText('2 items');
+        await page.locator('#analysisManageRows .analysis-lineup-row').first().getByTitle('Edit').click();
+        await page.locator('#analysisCollectionEditName').fill('Fouls');
+        await chips.locator('.analysis-jump-chip', { hasText: 'Foul' }).first().click();
+        await chips.locator('.analysis-jump-chip', { hasText: 'Goal' }).first().click();
+        await page.locator('#analysisCollectionEditSave').click();
+        await expect(edit).not.toHaveClass(/active/);
+        await expect(page.locator('#analysisManageRows')).toContainText('Fouls · 3');
+        await page.locator('#analysisManageDone').click();
+        // The fouls (3: two from the setup, one at 18 s; one was a goal), not the dropped one
+        await expect(page.locator('#analysisCollectionSelect option:checked')).toHaveText(/^Fouls · /);
+        await expect(count(page)).toHaveText('3 items');
     });
 
     test('From Player Matrix: a field becomes a collection; a new event of that field joins it', async ({ page }) => {
@@ -219,6 +249,8 @@ test.describe('Collections that fill themselves', () => {
         await expect(dialog(page)).toHaveClass(/active/);
         await expect(page.locator('#analysisMatrixPick')).toBeVisible();
         const row = page.locator('#analysisMatrixTable tbody tr', { has: page.locator('.analysis-player', { hasText: /^7$/ }) });
+        // Also a "–" field can be picked here
+        await expect(row.locator('button.analysis-matrix-field.zero').first()).toBeVisible();
         await row.locator('button.analysis-matrix-field[title$="· Offense · Goal: 1"]').click();
         await expect(page.locator('#modalInput')).toHaveValue(/#7.* · Offense · Goal$/);
         await page.locator('#modalOk').click();

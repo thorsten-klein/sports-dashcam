@@ -405,7 +405,12 @@ class AnalysisUI {
             this.manageDialog.classList.add('active');
         });
         $('analysisManageNew').addEventListener('click', () => this.newCollection());
-        $('analysisManageFromBasic').addEventListener('click', () => this.collectionFromBasic());
+        $('analysisManageFromBasic').addEventListener('click', () => this.openCollectionEdit());
+        // Dialog: a collection's name, and its Basic filter
+        this.editDialog = $('analysisCollectionEditDialog');
+        $('analysisCollectionEditSave').addEventListener('click', () => this.saveCollectionEdit());
+        ['analysisCollectionEditCancel', 'analysisCollectionEditClose'].forEach(id => $(id).addEventListener('click', () => this.closeDialog(this.editDialog)));
+        $('analysisCollectionEditName').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.saveCollectionEdit(); });
         $('analysisManageFromMatrix').addEventListener('click', () => {
             this.closeDialog(this.manageDialog);
             this.openMatrix(true);
@@ -457,7 +462,7 @@ class AnalysisUI {
         $('analysisSquadNone').addEventListener('click', () => this.squadAll(false));
 
         // A click beside a dialog or Escape closes it
-        const dialogs = [this.filterDialog, this.helpDialog, this.manageDialog, this.collectDialog, this.lineupDialog, this.playerDialog, this.squadDialog, this.matrixDialog];
+        const dialogs = [this.filterDialog, this.helpDialog, this.manageDialog, this.collectDialog, this.lineupDialog, this.playerDialog, this.squadDialog, this.matrixDialog, this.editDialog];
         dialogs.forEach(dialog => {
             dialog.addEventListener('click', (e) => { if (e.target === dialog) this.closeDialog(dialog); });
         });
@@ -474,6 +479,7 @@ class AnalysisUI {
             this.analysis.filter = this.filterSnapshot;
             this.filterSnapshot = null;
         }
+        if (dialog === this.editDialog) this.endRuleDraft();
         dialog.classList.remove('active');
     }
 
@@ -951,7 +957,8 @@ class AnalysisUI {
                 cell.classList.toggle('all', Boolean(event.all));
                 cell.style.background = tint(phase.color, count ? 14 : 7);
                 // Zero: only a dash, nothing to click. Else the number in a small round badge.
-                const button = document.createElement(count ? 'button' : 'span');
+                const pickable = count || this.matrixPick; // a new collection: also an empty field
+                const button = document.createElement(pickable ? 'button' : 'span');
                 button.className = 'analysis-matrix-field';
                 const value = document.createElement('span');
                 value.className = 'analysis-matrix-value';
@@ -959,7 +966,7 @@ class AnalysisUI {
                 button.append(value);
                 button.classList.toggle('zero', count === 0);
                 button.title = `${a.playerLabel(`${team.id}:${player.number}`)} · ${phase.name} · ${event.name}: ${count}`;
-                if (count) {
+                if (pickable) {
                     button.type = 'button';
                     const name = `${a.playerLabel(`${team.id}:${player.number}`)} · ${phase.name} · ${event.name}`;
                     button.addEventListener('click', () => (this.matrixPick ? this.collectionFromRule(name, { kind: 'filter', filter }) : this.useMatrixFilter(filter)));
@@ -1883,7 +1890,7 @@ class AnalysisUI {
         row.className = 'analysis-lineup-row analysis-manage-row';
         row.dataset.collection = id;
         row.innerHTML = `<button type="button" class="analysis-lineup-name" title="Open this collection"></button>
-            <button type="button" class="analysis-tool" title="Rename"><span class="material-icons">edit</span><span class="analysis-manage-text">Rename</span></button>
+            <button type="button" class="analysis-tool" title="Edit"><span class="material-icons">edit</span><span class="analysis-manage-text">Edit</span></button>
             <button type="button" class="analysis-tool" title="Delete (its scenes stay in the list)"><span class="material-icons">delete</span><span class="analysis-manage-text">Delete</span></button>`;
         const [open, rename, remove] = row.children;
         open.textContent = `${name} · ${events.length}`;
@@ -1900,7 +1907,7 @@ class AnalysisUI {
             this.renderCollections();
             this.closeDialog(this.manageDialog);
         });
-        rename.addEventListener('click', () => this.renameCollection(collection));
+        rename.addEventListener('click', () => this.openCollectionEdit(collection));
         remove.addEventListener('click', () => this.change(a => a.removeCollection(id)));
         return row;
     }
@@ -1947,10 +1954,68 @@ class AnalysisUI {
         return (name && name.trim()) || null;
     }
 
-    /** From Basic Filter: a collection that keeps the List's Basic filter and fills itself. */
-    collectionFromBasic() {
-        const rule = { kind: 'basic', kinds: [...this.listKinds], types: [...this.jumpTypes], teams: [...this.jumpTeams], who: this.jumpWho };
-        this.collectionFromRule(this.basicFilterText() || 'All items', rule);
+    /** The Basic filter of the List (or of the draft in the dialog) as a rule. */
+    basicRule() {
+        return { kind: 'basic', kinds: [...this.listKinds], types: [...this.jumpTypes], teams: [...this.jumpTeams], who: this.jumpWho };
+    }
+
+    /**
+     * The dialog of a collection: its name; with a Basic filter also that one.
+     * No collection: a new one, from the Basic filter of the List.
+     */
+    openCollectionEdit(collection = null) {
+        const rule = collection ? collection.rule : this.basicRule();
+        this.editing = collection; // null: new
+        document.getElementById('analysisCollectionEditTitle').textContent = collection ? 'Edit collection' : 'New collection from Basic Filter';
+        document.getElementById('analysisCollectionEditSave').textContent = collection ? 'Save' : 'Create';
+        document.getElementById('analysisCollectionEditRule').classList.toggle('hidden', rule?.kind !== 'basic');
+        document.getElementById('analysisCollectionEditMatrix').classList.toggle('hidden', rule?.kind !== 'filter');
+        if (rule?.kind === 'basic') {
+            // While it is open, the chips change a draft of the filter (the List gets its own back)
+            this.ruleDraft = [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho];
+            [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho] = [new Set(rule.kinds), new Set(rule.types), new Set(rule.teams), rule.who];
+            this.renderRuleDraft();
+        }
+        const name = document.getElementById('analysisCollectionEditName');
+        name.value = collection ? collection.name : this.basicFilterText() || 'All items';
+        this.editDialog.classList.add('active'); // over the dialog of all collections
+        name.select();
+    }
+
+    /** The dialog: the chips of the draft filter, and how many items it has now. */
+    renderRuleDraft() {
+        const kinds = AnalysisUI.LIST_KINDS.filter(([kind]) => ['phase', 'event', 'label'].includes(kind)); // these go into collections
+        document.getElementById('analysisCollectionEditFilters').replaceChildren(this.listKindLine(kinds), ...this.jumpLines('all', true));
+        const count = this.basicIds(this.basicRule()).length;
+        document.getElementById('analysisCollectionEditCount').textContent = `${count} item${count === 1 ? '' : 's'} now`;
+    }
+
+    /** The List's own filter again. */
+    endRuleDraft() {
+        if (!this.ruleDraft) return;
+        [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho] = this.ruleDraft;
+        this.ruleDraft = null;
+        this.renderJump();
+    }
+
+    /** Save the dialog: a new collection, or the new name (and filter). */
+    saveCollectionEdit() {
+        const rule = this.ruleDraft ? this.basicRule() : null;
+        const name = document.getElementById('analysisCollectionEditName').value.trim() || this.editing?.name || 'All items';
+        const collection = this.editing;
+        this.closeDialog(this.editDialog);
+        this.change(a => {
+            if (!collection) this.collectionId = a.addCollection(name, rule);
+            else {
+                a.renameCollection(collection.id, name);
+                if (rule) a.setCollectionRule(collection.id, rule);
+            }
+        });
+        if (collection) this.renderManage(); // back to all collections
+        else {
+            this.closeDialog(this.manageDialog);
+            this.openTab('collections', true);
+        }
     }
 
     /** A new collection with a rule (after a name): it opens in the Collections tab. */
@@ -2001,11 +2066,6 @@ class AnalysisUI {
         } else {
             this.change(a => { this.collectionId = a.addCollection(name); });
         }
-    }
-
-    async renameCollection({ id, name }) {
-        const next = await this.askCollectionName('Rename collection', name);
-        if (next) this.change(a => a.renameCollection(id, next));
     }
 
     /** The dialog "Add to Collection" for an event, a phase or a tag ("tag:" id). */
@@ -3343,6 +3403,7 @@ class AnalysisUI {
 
     /** The filter of "Jump to" changed: show all lists again. */
     jumpChanged() {
+        if (this.ruleDraft) this.renderRuleDraft(); // the dialog of a collection: its filter
         this.editor.renderDrawings();
         this.renderJump();
     }

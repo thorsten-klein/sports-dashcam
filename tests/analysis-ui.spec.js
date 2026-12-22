@@ -2484,13 +2484,17 @@ test.describe('Studio', () => {
         await page.locator('#analysisCollectionPlay').click();
         await expect(page.locator('#analysisPlaylistBadge')).toHaveText('1/1 · Goal · Team A');
         await page.keyboard.press('Escape');
-        // Rename; cancelled and empty: nothing
+        // Edit: a new name; cancelled and empty: the old one. No filter: only the name
+        const edit = page.locator('#analysisCollectionEditDialog');
         for (const [name, key] of [['Top', 'Enter'], ['x', 'Escape'], ['  ', 'Enter']]) {
             await page.locator('#analysisCollectionManage').click();
-            await page.locator('#analysisManageDialog .analysis-lineup-row', { hasText: /(Best|Top) · 1/ }).getByTitle('Rename').click();
-            await page.locator('#modalInput').fill(name);
+            await page.locator('#analysisManageDialog .analysis-lineup-row', { hasText: /(Best|Top) · 1/ }).getByTitle('Edit').click();
+            await expect(edit).toHaveClass(/active/);
+            await expect(page.locator('#analysisCollectionEditRule')).toBeHidden();
+            await page.locator('#analysisCollectionEditName').fill(name);
             await page.keyboard.press(key);
-            await page.locator('#analysisManageDone').click();
+            await expect(edit).not.toHaveClass(/active/);
+            await page.locator('#analysisManageDone').click(); // it stays open below
             await expect.poll(picked).toBe('Top · 1');
         }
         // Kept when the setup changes, saved with the analysis
@@ -2525,16 +2529,16 @@ test.describe('Studio', () => {
         const row = (text) => manage.locator('.analysis-lineup-row', { hasText: text });
         await page.locator('#analysisCollectionManage').click();
         await expect(manage.locator('.analysis-lineup-row')).toHaveCount(44);
-        // New, rename (Escape closes only the question), delete
+        // New, edit (Escape closes only the Edit dialog), delete
         await page.locator('#analysisManageNew').click();
         await page.locator('#modalInput').fill('Third');
         await page.keyboard.press('Enter');
         await expect(row('Third · 0')).toBeVisible();
-        await row('Third · 0').getByTitle('Rename').click();
+        await row('Third · 0').getByTitle('Edit').click();
         await page.keyboard.press('Escape');
         await expect(manage).toHaveClass(/active/);
-        await row('Third · 0').getByTitle('Rename').click();
-        await page.locator('#modalInput').fill('Fourth');
+        await row('Third · 0').getByTitle('Edit').click();
+        await page.locator('#analysisCollectionEditName').fill('Fourth');
         await page.keyboard.press('Enter');
         await row('Fourth · 0').getByTitle('Delete').click();
         await expect(manage.locator('.analysis-lineup-row')).toHaveCount(44);
@@ -2548,10 +2552,10 @@ test.describe('Studio', () => {
         await row('#8 (Team A) · 0').locator('.analysis-lineup-name').click();
         await expect(manage).not.toHaveClass(/active/);
         expect(await picked()).toBe('#8 (Team A) · 0');
-        // Also the ones of the players: rename, delete (it does not come back, also not in "Add to Collection")
+        // Also the ones of the players: edit (its name), delete (it does not come back, also not in "Add to Collection")
         await page.locator('#analysisCollectionManage').click();
-        await row('#8 (Team A) · 0').getByTitle('Rename').click();
-        await page.locator('#modalInput').fill('Captain');
+        await row('#8 (Team A) · 0').getByTitle('Edit').click();
+        await page.locator('#analysisCollectionEditName').fill('Captain');
         await page.keyboard.press('Enter');
         await expect(manage.locator('[data-collection="team-a:8"]')).toContainText('Captain · 0');
         await manage.locator('[data-collection="team-a:8"]').getByTitle('Delete').click();
