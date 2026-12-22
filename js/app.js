@@ -393,8 +393,6 @@ class SportsDashcamApp {
     updateTagButtonVisibility() { return this.recordingController.updateTagButtonVisibility(); }
     tagAllRecordingCameras(label, at, from) { return this.recordingController.tagAllRecordingCameras(label, at, from); }
 
-    saveSettings() { this.settingsController.save(); }
-
     /**
      * Load the page again (after a new project, an opened project or restored
      * settings). Tests replace it: a real reload would throw away the coverage

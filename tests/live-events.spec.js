@@ -118,6 +118,30 @@ test('two cameras: the event is in both videos, at the same real time; Undo take
     expect(starts[0] + both[0].times[0] * 1000).toBeCloseTo(starts[1] + both[1].times[0] * 1000, 0);
     await page.locator('#toastAction').click();
     expect((await saved(page)).map(v => v.events)).toEqual([[], []]);
+    // Two substitutions at the same moment: one lineup with both, in both videos
+    await page.evaluate((id) => {
+        const { liveEvents } = window.sportsDashcamApp;
+        liveEvents.prepare(id, Date.now());
+        liveEvents.change(a => a.substitute('team-a', liveEvents.at, [], ['3', '4']));
+        liveEvents.change(a => a.substitute('team-a', liveEvents.at, ['3'], ['5']));
+    }, ids[0]);
+    expect((await saved(page)).map(v => v.lineups)).toEqual([[['4', '5']], [['4', '5']]]);
+});
+
+test('the browser tells the keyboard layout: the names of the keys; a key pressed before is kept', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.__layout = new Map([['KeyY', 'z'], ['BracketRight', '+']]);
+        Object.defineProperty(navigator, 'keyboard', { value: { getLayoutMap: async () => window.__layout }, configurable: true });
+    });
+    await page.goto('/');
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await expect.poll(() => page.evaluate(() => KeyNames.plain.get('BracketRight'))).toBe('+');
+    expect(await page.evaluate(async () => {
+        KeyNames.plain.set('KeyY', 'y');
+        KeyNames.start();
+        await new Promise(r => setTimeout(r, 0));
+        return KeyNames.plain.get('KeyY');
+    })).toBe('y');
 });
 
 test('rewound: the shown moment; the video waits and plays on after the event', async ({ page }) => {
@@ -202,11 +226,13 @@ for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) 
         await page.locator('#fullVideosTab').click();
         const button = page.locator('#fullvideo-fv0 .tag-open-in');
         await button.scrollIntoViewIfNeeded();
-        const places = () => page.evaluate(() => EditorUI.scrollPlaces('fullVideos').map(p => Math.round(p.top)));
+        // What the user sees: the row is at the same height. (The scroll numbers can change: rows get their real height late.)
+        const place = async () => Math.round((await button.boundingBox()).y);
+        const scrolled = () => page.evaluate(() => Math.max(...EditorUI.scrollPlaces('fullVideos').map(p => p.top)));
         for (const name of [/Studio$/, /QuickDraw$/]) {
             await button.click(); // it can scroll a bit
-            const before = await places();
-            expect(Math.max(...before)).toBeGreaterThan(100);
+            const before = await place();
+            expect(await scrolled()).toBeGreaterThan(100);
             await page.getByRole('menuitem', { name }).click();
             await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
             await expect.poll(() => page.evaluate(() => Boolean(window.sportsDashcamApp.editorUI.player))).toBe(true);
@@ -214,7 +240,8 @@ for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) 
             await page.evaluate(() => window.sportsDashcamApp.openIn(window.sportsDashcamApp.editorUI.item, 'studio'));
             await page.locator('#editorFullscreen').click();
             await expect(page.locator('#fullVideosTab')).toHaveClass(/active/);
-            expect(await places()).toEqual(before);
+            expect(await scrolled()).toBeGreaterThan(100);
+            expect(await place()).toBe(before);
         }
     });
 }
