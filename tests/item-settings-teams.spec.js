@@ -105,6 +105,8 @@ test.describe('Video Settings: teams', () => {
 });
 
 test.describe('Video Settings: team colors on a touch screen', () => {
+    // Firefox has no mobile mode (isMobile)
+    test.skip(({ browserName }) => browserName === 'firefox', 'no isMobile in Firefox');
     test.use({ hasTouch: true, isMobile: true, viewport: { width: 800, height: 1200 } });
 
     test('the 20 color dots stay in their menu', async ({ page }) => {
