@@ -1409,11 +1409,14 @@ class AnalysisUI {
         const tags = this.editor.videoTags().sort((a, b) => a.time - b.time);
         const key = JSON.stringify([
             tags.map(({ tag, time }) => [tag.id, tag.label, tag.name, time, this.editor.shownAt(time)]),
-            player.duration, this.eventsKey(), this.selected, this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho, [...this.listKinds],
+            player.duration, this.eventsKey(), this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho, [...this.listKinds],
             board.drawings.length, drawings.map(f => [f, board.visible(f.time).length, this.editor.shownStart(f), this.editor.atDrawing(f)]),
             voiceItems.map(v => [v.id, v.time, v.duration, v.freeze, Boolean(v.off)])
         ]);
-        if (key === this.panelListKey) return;
+        if (key === this.panelListKey) {
+            this.markListCurrent(); // another selection: no new rows (fast)
+            return;
+        }
         this.panelListKey = key;
         document.getElementById('analysisFilterBasic').classList.toggle('active', !extended);
         document.getElementById('analysisFilterBtn').classList.toggle('active', extended);
@@ -1424,19 +1427,21 @@ class AnalysisUI {
         foldBtn.querySelector('.material-icons').textContent = this.listFiltersFolded ? 'expand_more' : 'expand_less';
         const showBasic = !extended && !this.listFiltersFolded;
         this.listFilters.classList.toggle('hidden', !showBasic);
-        const item = (scene) => {
-            const row = this.jumpRow(scene, tab);
-            row.classList.toggle('current', scene.event.id === this.selectedId());
-            return this.listItem(scene, row);
-        };
+        const item = (scene) => this.listItem(scene, this.jumpRow(scene, tab));
         // One flat list in time order: scenes, substitutions, tags, drawings, voices
         const { editor } = this;
         const entries = [
-            ...(extended ? this.listScenes(tab) : this.jumpScenes(tab)).map(scene => ({ kind: this.kindOf(scene.event.typeId), time: scene.start, make: () => item(scene) })),
-            ...(extended ? [] : this.jumpSubstitutions(tab)).map(lineup => ({ kind: 'substitution', time: lineup.time, make: () => this.substitutionItem(lineup) })),
-            ...tags.map(place => ({ kind: 'label', time: editor.shownAt(place.time), make: () => this.tagItem(place) })),
-            ...drawings.map(f => ({ kind: 'drawing', time: editor.shownStart(f), make: () => this.drawingItem(f) })),
-            ...voiceItems.map((v, i) => ({ kind: 'voice', time: editor.shownStart(v), make: () => this.voiceItem(v, i) }))
+            ...(extended ? this.listScenes(tab) : this.jumpScenes(tab)).map(scene => ({
+                kind: this.kindOf(scene.event.typeId), time: scene.start, make: () => item(scene), current: () => scene.event.id === this.selectedId()
+            })),
+            ...(extended ? [] : this.jumpSubstitutions(tab)).map(lineup => ({
+                kind: 'substitution', time: lineup.time, make: () => this.substitutionItem(lineup), current: () => this.selectedLineup() === lineup
+            })),
+            ...tags.map(place => ({
+                kind: 'label', time: editor.shownAt(place.time), make: () => this.tagItem(place), current: () => this.selectedTag()?.tag.id === place.tag.id
+            })),
+            ...drawings.map(f => ({ kind: 'drawing', time: editor.shownStart(f), make: () => this.drawingItem(f), current: () => this.selectedDrawing() === f })),
+            ...voiceItems.map((v, i) => ({ kind: 'voice', time: editor.shownStart(v), make: () => this.voiceItem(v, i), current: () => this.selectedVoice() === v }))
         ].sort((a, b) => a.time - b.time);
         // Basic filter: "Type:" first, with the kinds in the list. Players: only while one is picked
         // (Player Matrix, Jump to), to see and drop it.
@@ -1447,6 +1452,8 @@ class AnalysisUI {
         const picked = this.listKinds;
         const shown = extended ? entries : entries.filter(e => !picked.size || picked.has(e.kind));
         const rows = shown.map(entry => entry.make());
+        this.listMarks = shown.map((entry, i) => [rows[i].firstElementChild, entry.current]); // its row, and if it is selected
+        this.markListCurrent();
         if (!rows.length) rows.push(extended ? this.hint('No scene matches the filter.') : (picked.size ? this.hint('None of these yet.') : this.jumpEmpty(tab)));
         const scroll = this.listRows.scrollTop;
         this.listRows.replaceChildren(...rows);
@@ -1456,6 +1463,11 @@ class AnalysisUI {
         document.getElementById('analysisListCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
         document.getElementById('analysisFullListTitle').textContent = `Full list (${count} item${count === 1 ? '' : 's'})`;
         document.getElementById('analysisListToCurrent').disabled = count === 0;
+    }
+
+    /** The List: mark the selected item (its row gets "current"). */
+    markListCurrent() {
+        this.listMarks.forEach(([row, current]) => row.classList.toggle('current', current()));
     }
 
     /** Scroll the List tab: at the top is the first item at the video position, else the nearest one before it. It is marked shortly. */

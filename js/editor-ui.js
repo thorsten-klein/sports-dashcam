@@ -751,6 +751,8 @@ class EditorUI {
         this.pendingInto = null;
         this.player.seek(time);
         if (playOn && playing) this.runner.play({ holdHere });
+        // The marker and the time move at once, not when the picture is there (slow on a tablet)
+        this.updateControls();
     }
 
     // ── Time with the freezes ────────────────────────────────────────────────

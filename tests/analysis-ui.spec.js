@@ -2844,6 +2844,30 @@ test.describe('Studio', () => {
         await expect.poll(() => rows.evaluate(r => r.style.maxHeight)).toBe('');
     });
 
+    test('a click on an item: the marker of the progress bar moves at once, not after the picture', async ({ page }) => {
+        await addWebmVideo(page);
+        await openStudio(page, 'fv_w');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => a.addEvent('goal', 'team-a', 1.5)));
+        await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
+        // Right in the click: the bar and the playhead of the bars are there already
+        const now = await page.evaluate(() => {
+            document.querySelector('#analysisListRows .analysis-result').click();
+            const ui = window.sportsDashcamApp.editorUI;
+            return [Number(ui.seekBar.value), ui.video.seeking];
+        });
+        expect(now[0]).toBeCloseTo(1.5, 1);
+        // The same for an item in the bars: an event, a drawing
+        await page.evaluate(() => { window.sportsDashcamApp.editorUI.board.addDrawing(2); window.sportsDashcamApp.editorUI.seek(0); });
+        await expect.poll(() => page.evaluate(() => Number(window.sportsDashcamApp.editorUI.seekBar.value))).toBe(0);
+        for (const [selector, time] of [['#analysisLanesScroll .analysis-moment', 1.5], ['#analysisLanesScroll .analysis-drawing', 2]]) {
+            const value = await page.evaluate((sel) => {
+                document.querySelector(sel).click();
+                return Number(window.sportsDashcamApp.editorUI.seekBar.value);
+            }, selector);
+            expect(value, selector).toBeCloseTo(time, 1);
+        }
+    });
+
     test('list: Rename gives an entry its own name; kept; empty: the name of its type', async ({ page }) => {
         await withList(page);
         const row = page.locator('#analysisListRows .analysis-list-item').nth(1);
