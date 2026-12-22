@@ -621,8 +621,9 @@
                                             </div>
                                         </div>
                                         <div class="analysis-jump-filters" id="analysisListFilters"></div>
-                                        <div class="analysis-list-meta">
+                                        <div class="analysis-list-meta" id="analysisListMeta">
                                             <div class="analysis-list-count" id="analysisListCount"></div>
+                                            <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisListFull" title="Show the list in a big window"><span class="material-icons">open_in_full</span>Full list</button>
                                             <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisListToCurrent" title="Scroll the list to the current video position"><span class="material-icons">my_location</span>Jump to current position</button>
                                         </div>
                                         <div class="analysis-panel-list analysis-results-list analysis-jump-list" id="analysisListRows"></div>
@@ -995,6 +996,19 @@
     </div>
 
     <!-- Studio: the begin and the end of one scene (see js/analysis-adjust.js) -->
+    <!-- The List of the Studio, big. Its rows move in here while it is open. -->
+    <div class="dialog-overlay" id="analysisFullListDialog">
+        <div class="dialog analysis-full-list" role="dialog" aria-modal="true" aria-labelledby="analysisFullListTitle">
+            <div class="dialog-header">
+                <h2 id="analysisFullListTitle">Full list</h2>
+                <button class="icon-button" id="analysisFullListClose" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content" id="analysisFullListBody"></div>
+        </div>
+    </div>
+
     <div class="dialog-overlay" id="analysisAdjustDialog">
         <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="analysisAdjustTitle">
             <div class="dialog-header">

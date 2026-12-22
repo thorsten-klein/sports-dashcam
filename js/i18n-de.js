@@ -828,6 +828,8 @@ I18n.add('de', {
     "Sidebar: Info": "Seitenleiste: Info",
     "Sidebar: List": "Seitenleiste: Liste",
     "Options": "Optionen",
+    "Full list": "Ganze Liste",
+    "Show the list in a big window": "Die Liste in einem großen Fenster zeigen",
     "Sidebar: Options": "Seitenleiste: Optionen",
     "Sidebar: Options (teams, bars, event types)": "Seitenleiste: Optionen (Teams, Leisten, Ereignistypen)",
     "Sidebar: Tag": "Seitenleiste: Tag",

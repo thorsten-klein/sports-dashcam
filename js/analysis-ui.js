@@ -273,6 +273,22 @@ class AnalysisUI {
         $('analysisFilterFold').addEventListener('click', toggleFold);
         $('analysisFilterBtn').addEventListener('click', () => this.openFilter());
         $('analysisListToCurrent').addEventListener('click', () => this.scrollListToCurrent());
+        // Full list: its rows in a big window, and back
+        const full = $('analysisFullListDialog');
+        $('analysisListFull').addEventListener('click', () => {
+            $('analysisFullListBody').append(this.listRows);
+            full.classList.add('active');
+        });
+        const closeFull = () => {
+            full.classList.remove('active');
+            $('analysisListMeta').after(this.listRows);
+        };
+        $('analysisFullListClose').addEventListener('click', closeFull);
+        // A click on an item: it goes there (its own click), then the window closes. Not its menu.
+        $('analysisFullListBody').addEventListener('click', (e) => {
+            if (e.target.closest('.analysis-list-item') && !e.target.closest('.analysis-list-menu')) closeFull();
+        });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && full.classList.contains('active')) closeFull(); });
         this.exportFrom = null; // Filter / Export dialog: null: Extended Filter; else export only these: { name, ids }
         const ids = (scenes) => scenes.map(s => s.event.id);
         $('analysisListExport').addEventListener('click', () => this.openFilter({ name: 'List', ids: ids(this.listScenes()) }));
@@ -1396,7 +1412,8 @@ class AnalysisUI {
         foldBtn.querySelector('.material-icons').textContent = this.listFiltersFolded ? 'expand_more' : 'expand_less';
         const showBasic = !extended && !this.listFiltersFolded;
         this.listFilters.classList.toggle('hidden', !showBasic);
-        if (showBasic) this.listFilters.replaceChildren(...this.jumpLines(tab));
+        // Players: only while one is picked (Player Matrix, Jump to), to see and drop it
+        if (showBasic) this.listFilters.replaceChildren(...this.jumpLines(tab, Boolean(this.jumpWho)));
         const rows = [];
         const item = (scene) => {
             const row = this.jumpRow(scene, tab);
@@ -3008,8 +3025,8 @@ class AnalysisUI {
         return tab === 'all' && this.jumpTypes.has('substitution');
     }
 
-    /** The lines of filters of a tab: one for each bar, the teams, and the players. All: one for all phase bars, one for all event bars (with Substitution). */
-    jumpLines(tab) {
+    /** The lines of filters of a tab: one for each bar, the teams, and the players (`players`). All: one for all phase bars, one for all event bars (with Substitution). */
+    jumpLines(tab, players = true) {
         const { types, teams } = this.analysis;
         const lines = tab === 'all'
             ? [
@@ -3020,7 +3037,7 @@ class AnalysisUI {
         return [
             ...(teams.length ? [this.jumpTeamLine()] : []),
             ...lines.map(line => this.jumpTypeLine(line)),
-            this.jumpPlayerLine()
+            ...(players ? [this.jumpPlayerLine()] : [])
         ];
     }
 

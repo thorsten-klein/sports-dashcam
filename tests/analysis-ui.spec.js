@@ -2655,7 +2655,7 @@ test.describe('Studio', () => {
         expect(await drawings()).toEqual([]);
     });
 
-    test('list: tabs and filters like in Jump to; only the rows scroll', async ({ page }) => {
+    test('list: all in one, filters like in Jump to; only the rows scroll', async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 800 });
         await withList(page);
         const panel = page.locator('#analysisPanelList');
@@ -2689,13 +2689,17 @@ test.describe('Studio', () => {
         await page.locator('#analysisJumpFilters [data-kind="phase"] [data-type=""]').click();
         await page.locator('#editorJumpClose').click();
         await expect(rows).toHaveCount(3);
-        // Players: the same picker
-        await panel.locator('.analysis-jump-players').click();
+        // Players: picked in Jump to, the List shows the line to drop it
+        await expect(panel.locator('.analysis-jump-players')).toHaveCount(0);
+        await page.locator('#editorJumpTo').click();
+        await page.locator('#analysisJumpFilters .analysis-jump-players').click();
         await page.locator('#analysisPickerBody [data-player="7"]').click();
         await page.locator('#analysisPickerOk').click();
+        await page.locator('#editorJumpClose').click();
         await expect(rows).toHaveCount(0);
         await panel.locator('.analysis-jump-players-clear').click();
         await expect(rows).toHaveCount(3);
+        await expect(panel.locator('.analysis-jump-players')).toHaveCount(0);
 
         // Many events: only the rows scroll
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => {
@@ -2712,6 +2716,46 @@ test.describe('Studio', () => {
         // Also on a phone, below the video
         await page.setViewportSize({ width: 390, height: 844 });
         await expect.poll(() => scrolls('analysisListRows')).toBe(true);
+    });
+
+    test('list: no player filter in its Basic filter; "Full list" shows it big, and back', async ({ page }) => {
+        await withList(page);
+        await expect(page.locator('#analysisListFilters [data-kind="player"]')).toHaveCount(0);
+        const rows = page.locator('#analysisListRows');
+        const count = await rows.locator('.analysis-list-item').count();
+        await page.locator('#analysisListFull').click();
+        const dialog = page.locator('#analysisFullListDialog');
+        await expect(dialog).toHaveClass(/active/);
+        await expect(dialog.locator('#analysisListRows .analysis-list-item')).toHaveCount(count);
+        // 90% of the screen
+        const box = await dialog.locator('.dialog').boundingBox();
+        const { width, height } = page.viewportSize();
+        expect(box.width).toBeCloseTo(width * 0.9, -1);
+        expect(box.height).toBeCloseTo(height * 0.9, -1);
+        // Its menu: it stays open
+        await dialog.locator('.analysis-list-menu').first().click();
+        await expect(page.locator('.context-menu')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveClass(/active/);
+        // Beside the items: it stays open
+        await dialog.locator('#analysisFullListBody').click({ position: { x: 5, y: 5 } });
+        await expect(dialog).toHaveClass(/active/);
+        // A click on an item: it goes there, and it closes
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(0));
+        const last = dialog.locator('.analysis-list-item').last();
+        const time = Number(await last.getAttribute('data-time'));
+        await last.locator('.analysis-result, .editor-drawing-time').first().click();
+        await expect(dialog).not.toHaveClass(/active/);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(time, 0);
+        await page.locator('#analysisListFull').click();
+        await page.locator('#analysisFullListClose').click();
+        await expect(dialog).not.toHaveClass(/active/);
+        await expect(page.locator('#analysisPanelList #analysisListRows')).toHaveCount(1);
+        // Escape closes it too
+        await page.locator('#analysisListFull').click();
+        await page.keyboard.press('Escape');
+        await expect(dialog).not.toHaveClass(/active/);
+        await expect(page.locator('#analysisPanelList #analysisListRows')).toHaveCount(1);
     });
 
     test('list: Rename gives an entry its own name; kept; empty: the name of its type', async ({ page }) => {

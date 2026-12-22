@@ -7220,6 +7220,28 @@ span.analysis-player {
     font-weight: 600;
 }
 
+/* The Full list: 90% of the screen; only the rows scroll */
+#analysisFullListDialog .analysis-full-list {
+    width: 90%;
+    max-width: none;
+    height: 90%;
+    max-height: none;
+}
+
+#analysisFullListBody {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1;
+}
+
+#analysisFullListBody > .analysis-panel-list {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+}
+
 .analysis-list-to-current {
     display: inline-flex;
     align-items: center;
