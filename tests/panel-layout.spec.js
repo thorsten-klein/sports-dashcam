@@ -114,7 +114,8 @@ test.describe('Layout editor of the sidebar tabs', () => {
             for (const name of Object.keys(before)) {
                 const [x, y, w, h] = before[name];
                 expect(Math.abs(after[name][0] - x), `${name} left`).toBeLessThanOrEqual(10);
-                expect(after[name][1], `${name} top`).toBe(y);
+                // Not lower (a long name above may get a line less: then it is higher)
+                expect(after[name][1], `${name} top`).toBeLessThanOrEqual(y);
                 expect(Math.abs(after[name][2] - w), `${name} width`).toBeLessThanOrEqual(10);
                 // Not higher (the bug). The widths snap to the grid by a few px: with other fonts a long text can get a line less
                 expect(after[name][3], `${name} height`).toBeLessThanOrEqual(h);

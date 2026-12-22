@@ -1214,8 +1214,8 @@ class AnalysisUI {
     /**
      * Drag the playhead on the bars, like the seek bar: the picture follows,
      * and it plays on after if it played. At the edge of a zoomed view the
-     * bars scroll. A click on an empty place moves it there. A press on an
-     * empty place (also a long one) takes it there too, and it follows the press.
+     * bars scroll. A press on an empty place (a click, also a long one) takes
+     * it there, and it follows the press.
      * A finger that first moves up or down scrolls the page instead.
      */
     watchPlayhead() {
@@ -1265,16 +1265,10 @@ class AnalysisUI {
         const end = (e) => {
             if (!this.dragging) return;
             this.dragging = false;
-            this.draggedAt = e.timeStamp; // its click does not seek again
             editor.endDrag(e.type === 'pointerup' ? shownAt(e) : Number(editor.seekBar.value));
         };
         view.addEventListener('pointerup', end);
         view.addEventListener('pointercancel', end);
-        // A click on an empty place: the playhead goes there (a mark selects its event)
-        view.addEventListener('click', (e) => {
-            if (e.target.closest('button, .analysis-playhead') || e.timeStamp - this.draggedAt < AnalysisUI.DOUBLE_MS) return;
-            editor.seekShown(shownAt(e));
-        });
     }
 
     /**

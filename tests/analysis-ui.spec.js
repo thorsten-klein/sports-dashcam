@@ -3127,6 +3127,54 @@ test.describe('Studio', () => {
         await expect(scene).toBeDisabled();
     });
 
+    test('a collection with overlapping items: it plays on, nothing twice; the export has each part once', async ({ page }) => {
+        await addWebmVideo(page, { ms: 9000 });
+        await openStudio(page, 'fv_w');
+        await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.duration > 8);
+        // Scenes 1–3 s before and after: 2 (1–3), 3 (2–4), 2.5 (1.5–3.5) overlap; 7 (6–8) does not
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            Object.assign(window.sportsDashcamApp.settings, { analysisMomentPre: 1, analysisMomentPost: 1 });
+            ui.change(a => {
+                const ids = [7, 3, 2, 2.5].map(t => a.addEvent('goal', 'team-a', t).id); // not in time order
+                a.collect(a.addCollection('Best'), ids);
+            });
+            // Every place the player is sent to, and the times while it plays
+            const editor = window.sportsDashcamApp.editorUI;
+            window.seeks = [];
+            const seek = editor.seek.bind(editor);
+            editor.seek = (t, ...rest) => { window.seeks.push(Number(t.toFixed(2))); return seek(t, ...rest); };
+            window.times = [];
+            setInterval(() => window.times.push(editor.player.time), 40);
+        });
+        await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
+        await page.locator('#analysisCollectionPlay').click();
+        await expect(page.locator('#analysisPlaylistBadge')).toContainText('1/2');
+        await expect(page.locator('.toast')).toContainText('All scenes played', { timeout: 20000 });
+        const played = await page.evaluate(() => ({ seeks: window.seeks, times: window.times }));
+        // Two places: the start of the joined part, and the one after it
+        expect(played.seeks).toEqual([1, 6]);
+        // Inside the joined part (1–4 s) the time never goes back
+        const inside = played.times.filter(t => t >= 1 && t <= 4.1);
+        expect(inside.every((t, i) => i === 0 || t >= inside[i - 1] - 0.01)).toBe(true);
+        expect(Math.max(...inside)).toBeGreaterThan(3.9);
+        // The export: the joined part once, for one file and for one file per scene
+        await page.locator('#analysisCollectionExport').click();
+        await expect(page.locator('#analysisResultsSummary')).toContainText('4 events · 2 scenes');
+        await expect(page.locator('#analysisResultsSummary')).toContainText('0:05.00 in all');
+        const jobs = await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            const parts = (list) => list.map(j => j.ranges.map(r => [r.from, r.to]));
+            const all = parts(ui.jobs());
+            ui.exportOptions.for = 'scenes';
+            const each = parts(ui.jobs());
+            ui.exportOptions.for = 'all';
+            return { all, each };
+        });
+        expect(jobs.all).toEqual([[[1, 4], [6, 8]]]);
+        expect(jobs.each).toEqual([[[1, 4]], [[6, 8]]]);
+    });
+
     test('"Play Collection" is "Pause Collection" while it plays; paused, it plays on from there', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
