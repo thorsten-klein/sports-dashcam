@@ -1,5 +1,5 @@
 /**
- * TagManager - Handles saved video tags/clips management and localStorage persistence
+ * TagManager - Handles saved scenes (video tags/clips) management and localStorage persistence
  */
 class TagManager extends LocalStorageRepository {
     constructor() {

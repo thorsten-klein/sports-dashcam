@@ -1,7 +1,7 @@
 const { test, expect } = require('./test-config');
 
-// Editor fullscreen (the Editor, or only the video): the screen turns like
-// the video, so it is shown as big as it can be. Back: free to turn again.
+// The Editor over the whole window: the screen turns like the video, so it
+// is shown as big as it can be. Back: free to turn again.
 
 async function openTag(page, width, height) {
     await page.evaluate(async ({ width, height }) => {
@@ -39,11 +39,11 @@ test.describe('Editor fullscreen turns the screen', () => {
     const locks = (page) => page.evaluate(() => window.__locks);
     const toggle = async (page, button, element) => {
         await page.locator(button).click();
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id)).toBe(element);
+        await expect(page.locator(`#${element}`)).toHaveClass(/maximized/);
     };
     const leave = async (page) => {
-        await page.evaluate(() => document.exitFullscreen());
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#editorMain')).not.toHaveClass(/maximized/);
     };
 
     test('wide video: landscape', async ({ page }) => {
@@ -95,7 +95,8 @@ test.describe('Editor fullscreen turns the screen', () => {
         await page.evaluate(() => { window.__locks = []; });
         await page.locator('#fullscreenBtn').click();
         await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
-        await leave(page);
+        await page.evaluate(() => document.exitFullscreen());
+        await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
         expect(await locks(page)).toEqual([]);
     });
 

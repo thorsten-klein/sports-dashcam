@@ -49,6 +49,7 @@
     <script defer src="js/live-stats.js"></script>
     <script defer src="js/video-gestures.js"></script>
     <script defer src="js/fullscreen-controls.js"></script>
+    <script defer src="js/video-metadata.js"></script>
     <script defer src="js/item-settings.js"></script>
     <script defer src="js/camera-controller.js"></script>
     <script defer src="js/hotkey-controller.js"></script>
@@ -158,8 +159,8 @@
                             <span>Cameras</span>
                         </button>
                         <button class="main-tab" id="tagsTab">
-                            <span class="material-icons">local_offer</span>
-                            <span>Video Tags</span>
+                            <span class="material-icons">theaters</span>
+                            <span>Scenes</span>
                         </button>
                         <button class="main-tab" id="fullVideosTab">
                             <span class="material-icons">video_library</span>
@@ -215,11 +216,10 @@
                         <!-- Tag Category Filters -->
                         <div class="tag-filters" id="tagFilters">
                             <span class="filter-label-text">Filter:</span>
-                            <span class="label-filters" id="tagLabelFilters"></span>
                             <span class="label-filters device-filters" id="tagDeviceFilters" title="Who tagged"></span>
-                            <button class="btn btn-secondary btn-small tags-import-btn" id="importTagsBtn" title="Import videos">
+                            <button class="btn btn-secondary btn-small tags-import-btn" id="importTagsBtn" title="Import videos: as a copy, or as a link to the file">
                                 <span class="material-icons">upload</span>
-                                Import
+                                Import ...
                             </button>
                             <input type="file" id="importTagsInput" accept="video/*" multiple hidden>
                         </div>
@@ -251,10 +251,9 @@
                     <!-- Full Videos Tab Content -->
                     <div class="tab-content hidden" id="fullVideosTabContent">
                         <div class="list-toolbar">
-                            <span class="label-filters" id="fullVideoLabelFilters"></span>
-                            <button class="btn btn-secondary btn-small tags-import-btn" id="importFullVideosBtn" title="Import videos">
+                            <button class="btn btn-secondary btn-small tags-import-btn" id="importFullVideosBtn" title="Import videos: as a copy, or as a link to the file">
                                 <span class="material-icons">upload</span>
-                                Import
+                                Import ...
                             </button>
                             <input type="file" id="importFullVideosInput" accept="video/*" multiple hidden>
                         </div>
@@ -1242,14 +1241,15 @@
                     <label for="itemSettingsName">Name</label>
                     <input type="text" id="itemSettingsName">
                 </div>
+                <!-- The teams of this video in the Studio: from Settings → Teams -->
+                <div class="form-group">
+                    <label>Teams</label>
+                    <div class="item-settings-teams" id="itemSettingsTeams"></div>
+                    <small class="form-hint">The teams of this video, from Settings → Teams, in their order. The Studio uses them.</small>
+                </div>
                 <div class="form-group" id="itemSettingsCategoryGroup">
                     <label>Category</label>
                     <div class="item-settings-categories" id="itemSettingsCategories"></div>
-                </div>
-                <div class="form-group">
-                    <label>Labels</label>
-                    <div class="label-filters item-labels-choice" id="itemSettingsLabels"></div>
-                    <small class="form-hint">Click a label to add it to this video or take it away. + makes a new label.</small>
                 </div>
                 <div class="form-group">
                     <label>Field</label>
@@ -1278,6 +1278,55 @@
                             Download (mjpeg)
                         </button>
                     </div>
+                </div>
+                <!-- A linked video: where its file is, and choose it again (moved, other drive) -->
+                <div class="form-group hidden" id="itemSettingsLink">
+                    <label>Video file</label>
+                    <div class="item-link">
+                        <span class="material-icons item-link-icon" id="itemLinkIcon">link</span>
+                        <span class="item-link-name" id="itemLinkName" data-no-i18n></span>
+                        <span class="item-link-state" id="itemLinkState"></span>
+                    </div>
+                    <div class="item-downloads">
+                        <button type="button" class="btn btn-secondary" id="itemLinkCheck" title="Look if the file is there">
+                            <span class="material-icons">refresh</span>
+                            Check
+                        </button>
+                        <button type="button" class="btn btn-secondary" id="itemLinkChoose" title="Choose where the file of this video is now">
+                            <span class="material-icons">folder_open</span>
+                            Choose file
+                        </button>
+                    </div>
+                    <small class="form-hint">The video is not copied into the app. It stays where it was imported from, e.g. on an external drive. The browser shows only the name of the file, not its folder.</small>
+                </div>
+                <!-- All the Studio has for this video, in one file: for another device (VideoMetadata) -->
+                <div class="form-group">
+                    <label>Metadata</label>
+                    <div class="item-downloads">
+                        <button type="button" class="btn btn-secondary" id="saveMetadata" title="Download a file with all the Studio has for this video: events, teams with their players, court, collections, drawings, field, voice overlays, name and notes">
+                            <span class="material-icons">save_alt</span>
+                            Save metadata
+                        </button>
+                        <button type="button" class="btn btn-secondary" id="loadMetadata" title="Load a metadata file into this video: it replaces what the video has">
+                            <span class="material-icons">upload_file</span>
+                            Load metadata
+                        </button>
+                        <input type="file" id="loadMetadataInput" accept=".json,application/json" hidden>
+                    </div>
+                    <!-- Another video of the same game: its times are shifted on loading -->
+                    <div class="metadata-offset">
+                        <label for="metadataOffset">Offset</label>
+                        <div class="number-input-controls">
+                            <button class="btn btn-secondary btn-icon" id="metadataOffsetLess" type="button" aria-label="1 s less" title="1 s less">
+                                <span class="material-icons">remove</span>
+                            </button>
+                            <input type="text" id="metadataOffset" value="00:00.00" title="Minutes:seconds, e.g. +02:37.00 or -12:52.00 (also just seconds: +157). The mouse wheel: 1 s more or less. +: this video started earlier than the one of the file, so all comes later here." autocomplete="off" spellcheck="false">
+                            <button class="btn btn-secondary btn-icon" id="metadataOffsetMore" type="button" aria-label="1 s more" title="1 s more">
+                                <span class="material-icons">add</span>
+                            </button>
+                        </div>
+                    </div>
+                    <small class="form-hint">To move a video to another device: download the video and save its metadata. There: import the video, open its Video Settings and load the metadata. Another video of the same game: set the offset before loading (+: this video started earlier).</small>
                 </div>
             </div>
             <div class="dialog-actions">
@@ -1531,7 +1580,7 @@
             <div class="settings-tabs scroll-row">
                 <button class="settings-tab active" id="appSettingsTab">General</button>
                 <button class="settings-tab" id="teamsSettingsTab">Teams</button>
-                <button class="settings-tab" id="generalSettingsTab">Dashcam</button>
+                <button class="settings-tab" id="generalSettingsTab">Camera Tags</button>
                 <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
                 <button class="settings-tab" id="remoteSettingsTab">Remote control</button>
                 <button class="settings-tab" id="projectSettingsTab">Project</button>
@@ -1642,7 +1691,7 @@
                                 <button class="btn btn-secondary btn-icon" data-step-for="fullVideoMinutes" data-step="-1" type="button" aria-label="Less">
                                     <span class="material-icons">remove</span>
                                 </button>
-                                <input type="number" id="fullVideoMinutes" min="0" max="600" step="1" value="15" required>
+                                <input type="number" id="fullVideoMinutes" min="0" max="600" step="1" value="60" required>
                                 <button class="btn btn-secondary btn-icon" data-step-for="fullVideoMinutes" data-step="1" type="button" aria-label="More">
                                     <span class="material-icons">add</span>
                                 </button>
@@ -1853,11 +1902,6 @@
                 <!-- Project Settings Tab -->
                 <div class="settings-tab-content hidden" id="projectSettingsContent">
                     <div class="form-group">
-                        <label>Labels</label>
-                        <div class="label-filters" id="projectLabels"></div>
-                        <small class="form-hint">Labels to pick for videos, also before any video has them. They show as filters and in Video Settings.</small>
-                    </div>
-                    <div class="form-group">
                         <label>Project</label>
                         <div class="rotation-controls">
                             <button class="btn btn-secondary" id="newProject">
@@ -1960,6 +2004,10 @@
         <button class="fsc-editor" id="playerOpenIn" title="Open in QuickDraw or Studio" aria-haspopup="menu">
             <span class="material-icons">open_in_new</span>
             <span>Open in ...</span>
+        </button>
+        <!-- Opened from the Studio: the Tag sidebar over the video (AnalysisUI.tagOverPlayer) -->
+        <button class="fsc-studio-tag hidden" id="playerStudioTag" title="Tag: the Tag sidebar over the video. The video waits." aria-label="Tag">
+            <span class="material-icons">local_offer</span>
         </button>
         <button class="fsc-close" id="closeVideoPlayer" title="Close">
             <span class="material-icons">close</span>

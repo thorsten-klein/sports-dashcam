@@ -97,7 +97,7 @@ Then:
 1. Click **+ Add Camera** and pick a camera.
 2. Press **Record**.
 3. Press a **Tag** button when something happens.
-4. Watch the clips in **Video Tags**, the games in **Full Videos**.
+4. Watch the clips in **Scenes**, the games in **Full Videos**.
 5. Open a video in **QuickDraw** to draw, or in the **Studio** to analyze it.
 
 ## Cameras

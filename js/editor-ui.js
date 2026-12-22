@@ -256,12 +256,17 @@ class EditorUI {
     /** Open a tag or full video (the same object the video player gets) in the Editor or the Studio (`tab`). */
     async open(item, { show = true, tab = 'editor' } = {}) {
         this.close();
-        const clip = await this.app.cacheManager.getPlayableClip(item.clipId, (share) => this.showPreparing(share, show && tab));
+        let missing = null;
+        const clip = await this.app.cacheManager.getPlayableClip(item.clipId, (share) => this.showPreparing(share, show && tab)).catch(error => {
+            if (!(error instanceof LinkedVideoError)) throw error;
+            missing = error; // a linked file that is not there
+            return null;
+        });
         this.preparing.classList.add('hidden');
         if (show) this.app.switchTab(tab);
         if (!clip) {
             this.saveItem(null);
-            this.showEmpty('The video was not found. It may have been deleted.');
+            this.showEmpty(missing ? missing.message : 'The video was not found. It may have been deleted.');
             return;
         }
 
@@ -404,53 +409,50 @@ class EditorUI {
     }
 
     /**
-     * Open a video in the Editor, in fullscreen, from a list (`tab`, e.g.
-     * 'tags'). When the Editor's fullscreen ends, the app goes back there.
+     * Open a video in the Editor, over the whole window, from a list (`tab`, e.g.
+     * 'tags'). When the Editor gets small again, the app goes back there.
      * `view`: 'editor' (QuickDraw) or 'studio'. `ready`: wait for it before
      * the video loads (e.g. its clip is still cut).
      */
     async openFrom(item, tab, then = null, view = 'editor', ready = null) {
-        // Fullscreen first, at once: browsers allow it only right after a click.
-        // Loading the video first took too long on Windows: no fullscreen.
-        this.returnTab = null; // set once fullscreen began
-        this.returnThen = null;
         this.app.switchTab(view);
         this.empty.classList.add('hidden');
         this.main.classList.remove('hidden');
-        const full = this.toggleFullscreen().then(() => {
-            // No fullscreen (not allowed): nothing to go back from
-            if (document.fullscreenElement !== this.main) return;
-            this.returnTab = tab;
-            this.returnThen = then; // after going back, e.g. into the camera fullscreen
-        });
+        this.setMaximized(true);
+        this.returnTab = tab;
+        this.returnThen = then; // after going back, e.g. into the camera view
         await ready;
-        // Its tab is shown already: a fullscreen closed while it loads goes back to the list, and stays there
+        // Its tab is shown already: made small while it loads, it goes back to the list, and stays there
         await this.open(item, { tab: view, show: false });
-        await full;
-        // Not found: the message shows outside of fullscreen (and stays)
-        if (this.main.classList.contains('hidden') && document.fullscreenElement === this.main) {
+        // Not found: the message shows in the page (and stays)
+        if (this.main.classList.contains('hidden') && this.maximized) {
             this.returnTab = null;
             this.returnThen = null;
-            await document.exitFullscreen().catch(() => {});
+            this.setMaximized(false);
         }
     }
 
-    /** The Editor in fullscreen (it does not start playing). Again (or Escape): back. */
-    async toggleFullscreen() {
-        if (document.fullscreenElement === this.main) {
-            await document.exitFullscreen().catch(() => {});
-            return;
-        }
-        try {
-            await this.main.requestFullscreen({ navigationUI: 'hide' });
-        } catch (error) {
-            console.warn('Fullscreen failed:', error);
-        }
+    /** True: the Editor fills the whole window (not the browser's fullscreen). */
+    get maximized() {
+        return this.main.classList.contains('maximized');
+    }
+
+    /** The Editor over the whole window (it does not start playing). Again (or Escape): back. */
+    toggleFullscreen() {
+        this.setMaximized(!this.maximized);
+    }
+
+    setMaximized(on) {
+        if (on === this.maximized) return;
+        this.main.classList.toggle('maximized', on);
+        document.body.classList.toggle('editor-maximized', on); // the page below does not scroll
+        this.updateFullscreenButton();
+        document.dispatchEvent(new Event('editormaximize'));
     }
 
     /**
      * The fullscreen player of full videos, at this time. Closed: back here,
-     * where the player was.
+     * where the player was. From the Studio it has a "Tag" button.
      */
     openPlayer() {
         if (!this.item || !this.player) return;
@@ -459,6 +461,8 @@ class EditorUI {
         this.app.openVideoPlayer(this.item, {
             at: time,
             playing,
+            onTag: this.analysis.studio ? () => this.analysis.tagOverPlayer() : null,
+            stayAtEnd: this.analysis.studio, // the Studio: it stays open at the end
             onClose: (at) => {
                 if (this.player && Number.isFinite(at)) this.seek(at);
             }
@@ -466,11 +470,9 @@ class EditorUI {
     }
 
     updateFullscreenButton() {
-        const on = document.fullscreenElement === this.main;
-        // Opened from a list (openFrom) and the Editor's fullscreen ended: back to the list.
-        // Not for the fullscreen player over it: closed, it comes back here.
-        const player = document.fullscreenElement === this.app.playerLayer;
-        if (this.returnTab && !player && !this.main.contains(document.fullscreenElement)) {
+        const on = this.maximized;
+        // Opened from a list (openFrom) and made small again: back to the list
+        if (this.returnTab && !on) {
             const tab = this.returnTab;
             const then = this.returnThen;
             this.returnTab = null;
@@ -478,7 +480,7 @@ class EditorUI {
             this.app.switchTab(tab);
             if (then) then();
         }
-        // In fullscreen: an X closes it
+        // Big: an X makes it small again
         this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'close' : 'open_in_full';
         this.fullscreenBtn.title = on ? 'Close fullscreen' : 'Play in fullscreen';
         this.turnScreen(on);
@@ -1182,7 +1184,7 @@ class EditorUI {
         }
         this.close();
         this.showEmpty('The tag was deleted.');
-        if (document.fullscreenElement === this.main) document.exitFullscreen().catch(() => {});
+        this.setMaximized(false);
     }
 
     /**

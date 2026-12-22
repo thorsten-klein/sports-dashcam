@@ -149,13 +149,11 @@ class TagUI {
         document.querySelectorAll('.tag-filter').forEach(filter => {
             if (filter.classList.contains('active')) enabledCategories.add(filter.dataset.category);
         });
-        const selectedLabels = Utils.selectedLabels(document.getElementById('tagLabelFilters'));
         const devices = Utils.selectedLabels(document.getElementById('tagDeviceFilters'));
 
-        // Show a tag if its category is on, it has a selected label (if any)
-        // and it was tagged by a selected device (if any)
+        // Show a tag if its category is on and it was tagged by a selected device (if any)
         this.tagsList.querySelectorAll('.tag-item').forEach(tagItem => {
-            const show = enabledCategories.has(tagItem.dataset.category) && Utils.matchesLabels(tagItem, selectedLabels)
+            const show = enabledCategories.has(tagItem.dataset.category)
                 && (devices.size === 0 || devices.has(tagItem.dataset.device));
             tagItem.style.display = show ? '' : 'none';
         });
@@ -163,10 +161,8 @@ class TagUI {
         Utils.updateSeparatorVisibility(this.tagsList);
     }
 
-    /** Filter chips for all labels used by tags, and for the devices that tagged. */
-    refreshLabelFilters() {
-        Utils.renderLabelFilters(document.getElementById('tagLabelFilters'),
-            Utils.allLabels(this.tagManager.getAllTags(), this.app.settings.labels), () => this.applyTagFilters());
+    /** Filter chips for the devices that tagged. */
+    refreshDeviceFilters() {
         // Only when a remote control tagged: then "Here" are the tags made on this device
         const tags = this.tagManager.getAllTags();
         const devices = [...new Set(tags.map(TagUI.device))].sort();
@@ -182,16 +178,16 @@ class TagUI {
         return tag.taggedBy || 'Here';
     }
 
-    /** A filter button for each letter A to J, before the label filters. */
+    /** A filter button for each letter A to J, before the device filters. */
     renderCategoryFilters() {
-        const labels = document.getElementById('tagLabelFilters');
+        const devices = document.getElementById('tagDeviceFilters');
         SportsDashcamApp.TAG_LETTERS.forEach(label => {
             const filter = document.createElement('button');
             filter.className = 'tag-filter active';
             filter.dataset.category = label;
             filter.innerHTML = `<span class="filter-indicator"></span><span class="filter-label">${label}</span>`;
             SportsDashcamApp.paintTag(filter, label);
-            labels.before(filter);
+            devices.before(filter);
         });
     }
 
@@ -336,8 +332,6 @@ class TagUI {
         });
 
         this.app.watchItemClicks(item, () => this.app.openVideoPlayer(tag));
-
-        Utils.appendItemLabels(item, tag.labels);
         return item;
     }
 
@@ -377,7 +371,7 @@ class TagUI {
     }
 
     async clearAllTags() {
-        if (!(await Modal.confirm('Clear all saved video tags? This cannot be undone.', { ok: 'Clear all', danger: true }))) return;
+        if (!(await Modal.confirm('Clear all saved scenes? This cannot be undone.', { ok: 'Clear all', danger: true }))) return;
         const tags = this.tagManager.getAllTags();
 
         this.tagManager.clearAll();
@@ -477,7 +471,7 @@ class TagUI {
     }
 
     updateTagsEmptyState() {
-        this.refreshLabelFilters();
+        this.refreshDeviceFilters();
         const hasTags = this.tagManager.getCount() > 0;
         const clearAllContainer = document.getElementById('clearAllTagsContainer');
 

@@ -33,6 +33,7 @@ class PanelFloat {
         const again = () => this.placeAll();
         window.addEventListener('resize', again);
         document.addEventListener('fullscreenchange', again);
+        document.addEventListener('editormaximize', again);
     }
 
     static load() {
@@ -157,10 +158,10 @@ class PanelFloat {
 
     /**
      * Where a window may be, on the screen: the Studio below the top bar,
-     * or all of the screen in fullscreen. Never over the rail: its openers stay free.
+     * or all of the window when it is big. Never over the rail: its openers stay free.
      */
     bounds() {
-        const full = document.fullscreenElement === this.main;
+        const full = this.main.classList.contains('maximized');
         // QuickDraw and the Studio move `main` between hosts: the one it is in now
         const box = full ? { left: 0, top: 0, right: innerWidth } : this.main.parentElement.getBoundingClientRect();
         const rail = document.getElementById('analysisOpeners').getBoundingClientRect();

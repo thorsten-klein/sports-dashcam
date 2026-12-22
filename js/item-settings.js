@@ -1,6 +1,6 @@
 /**
  * ItemSettingsDialog - settings of one tag or full video:
- * its name, category (tags), labels, field and notes. Also its download.
+ * its name, teams, category (tags), field and notes. Also its download.
  *
  * The field is the same as in the Editor: set here, the Editor has it.
  */
@@ -18,7 +18,7 @@ class ItemSettingsDialog {
         this.categoryGroup = document.getElementById('itemSettingsCategoryGroup');
         this.categories = document.getElementById('itemSettingsCategories');
         this.fieldSummary = document.getElementById('itemFieldSummary');
-        this.labelBox = document.getElementById('itemSettingsLabels');
+        this.teamsBox = document.getElementById('itemSettingsTeams');
 
         document.getElementById('closeItemSettings').addEventListener('click', () => this.close());
         document.getElementById('cancelItemSettings').addEventListener('click', () => this.close());
@@ -27,6 +27,26 @@ class ItemSettingsDialog {
         document.getElementById('downloadVideo').addEventListener('click', () => this.app.downloadVideo(this.item));
         document.getElementById('downloadMjpeg').addEventListener('click', () => this.app.downloadMjpeg(this.item));
         document.getElementById('abortDownload').addEventListener('click', () => this.app.abortDownload());
+        document.getElementById('saveMetadata').addEventListener('click', () => this.saveMetadata());
+        document.getElementById('itemLinkCheck').addEventListener('click', () => this.showLink(true));
+        document.getElementById('itemLinkChoose').addEventListener('click', () => this.chooseLinkedFile());
+        this.offsetInput = document.getElementById('metadataOffset');
+        // Typed, the wheel on it, or − and +: always in steps of 1 s
+        this.offsetInput.addEventListener('input', () => this.checkOffset());
+        this.offsetInput.addEventListener('change', () => this.setOffset(VideoMetadata.parseOffset(this.offsetInput.value) ?? this.offset));
+        this.offsetInput.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            this.stepOffset(e.deltaY < 0 ? 1 : -1);
+        }, { passive: false });
+        document.getElementById('metadataOffsetLess').addEventListener('click', () => this.stepOffset(-1));
+        document.getElementById('metadataOffsetMore').addEventListener('click', () => this.stepOffset(1));
+        const metadataInput = document.getElementById('loadMetadataInput');
+        document.getElementById('loadMetadata').addEventListener('click', () => metadataInput.click());
+        metadataInput.addEventListener('change', async () => {
+            const [file] = metadataInput.files;
+            metadataInput.value = ''; // the same file again later
+            if (file) await this.loadMetadata(file);
+        });
         this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.close(); });
     }
 
@@ -40,20 +60,16 @@ class ItemSettingsDialog {
         this.field = EditorDrawing.calibrationOf(this.clipId);
         this.fieldSummary.textContent = EditorFieldDialog.describe(this.field);
 
-        // All labels in use, so they can be picked; the ones of this video are on
-        this.labels = [...(record.labels || [])];
         const app = this.app;
-        const items = [...app.tagManager.getAllTags(), ...app.fullVideoManager.getAllFullVideos()];
-        this.knownLabels = Utils.allLabels(items, app.settings.labels);
-        // Labels of other videos and project labels stay in the list
-        this.kept = new Set(Utils.allLabels(items.filter(item => item !== record), app.settings.labels));
-        this.renderLabels();
-
+        this.teamRows = this.analysis().teams.map(t => ({ id: t.id, library: t.library || '', name: t.name, color: t.color }));
+        this.renderTeams();
         this.categoryGroup.classList.toggle('hidden', isFullVideo);
         this.label = record.label || 'A';
         if (!isFullVideo) this.renderCategories();
         this.item = isFullVideo ? app.fullVideoUI.playerItem(record) : record;
         this.showDownloads(record);
+        this.showLink(false);
+        this.setOffset(0); // another video of the game: set it each time
         this.dialog.classList.add('active');
     }
 
@@ -63,6 +79,67 @@ class ItemSettingsDialog {
     }
 
     /** The real format: MP4 (H.264, most tablets) or WebM. MJPEG is made into WebM, or kept. */
+    /**
+     * A linked video: its file name and if it is there. `ask`: may ask the
+     * browser to read it (after a click), else only what is allowed already.
+     */
+    async showLink(ask) {
+        const clipId = this.clipId;
+        const handle = await this.app.cacheManager.linkOf(clipId).catch(() => null);
+        if (clipId !== this.clipId) return;
+        const box = document.getElementById('itemSettingsLink');
+        box.classList.toggle('hidden', !handle);
+        if (!handle) return;
+        document.getElementById('itemLinkName').textContent = handle.name;
+        const state = document.getElementById('itemLinkState');
+        const icon = document.getElementById('itemLinkIcon');
+        const allowed = await CacheManager.permission(handle);
+        let text = 'Not checked yet';
+        let kind = 'unknown';
+        if (ask || allowed === 'granted') {
+            try {
+                text = `Found (${Utils.formatBytes((await CacheManager.linkedFile(handle)).size)})`;
+                kind = 'ok';
+            } catch (error) {
+                text = error.reason === 'permission' ? 'Not allowed to read it' : 'Not found. Is its drive connected?';
+                kind = 'missing';
+            }
+        }
+        if (clipId !== this.clipId) return;
+        state.textContent = text;
+        state.dataset.state = kind;
+        icon.textContent = kind === 'missing' ? 'link_off' : 'link';
+    }
+
+    /** Choose where the file of this linked video is now. */
+    async chooseLinkedFile() {
+        let handle;
+        try {
+            [handle] = await window.showOpenFilePicker({
+                id: 'import-videos',
+                types: [{ description: 'Videos', accept: { 'video/*': ['.mp4', '.webm', '.mov', '.mkv', '.m4v', '.avi'] } }]
+            });
+        } catch (error) {
+            if (error.name !== 'AbortError') this.app.showToast(error.message);
+            return;
+        }
+        const file = await handle.getFile();
+        // Another length than before? It may be a different video.
+        const duration = await Utils.videoDuration(file);
+        if (this.duration && duration && Math.abs(duration - this.duration) > 1) {
+            const ok = await Modal.confirm(`"${file.name}" is ${VideoMetadata.clock(duration).replace('+', '')} long, the video was ${VideoMetadata.clock(this.duration).replace('+', '')}. Is it the same video? Its Studio, drawings and tags stay at their times.`, { title: 'Choose file', ok: 'Use it' });
+            if (!ok) return;
+        }
+        try {
+            await this.app.cacheManager.relinkClip(this.clipId, handle);
+        } catch (error) {
+            this.app.showToast(error.message);
+            return;
+        }
+        this.app.showToast(`Linked to "${file.name}"`);
+        this.showLink(false);
+    }
+
     async showDownloads(record) {
         const isMjpeg = Boolean(this.item.isMjpeg);
         const type = document.getElementById('downloadVideoType');
@@ -94,49 +171,6 @@ class ItemSettingsDialog {
             });
             this.categories.appendChild(button);
         });
-    }
-
-    /** Label chips: on (this video has it) or grey; then + for a new one. */
-    renderLabels() {
-        this.labelBox.innerHTML = '';
-        this.knownLabels.forEach(label => {
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            const on = this.labels.includes(label);
-            chip.className = 'label-filter' + (on ? ' active' : '');
-            chip.textContent = label;
-            chip.title = on ? `Take "${label}" away` : `Add "${label}"`;
-            chip.addEventListener('click', () => {
-                if (on) {
-                    this.labels = this.labels.filter(l => l !== label);
-                    // Used nowhere else: gone at once
-                    if (!this.kept.has(label)) this.knownLabels = this.knownLabels.filter(l => l !== label);
-                } else {
-                    this.labels = [...this.labels, label];
-                }
-                this.renderLabels();
-            });
-            this.labelBox.appendChild(chip);
-        });
-        const add = document.createElement('button');
-        add.type = 'button';
-        add.className = 'label-add';
-        add.id = 'itemLabelAdd';
-        add.textContent = '+';
-        add.title = 'New label';
-        add.addEventListener('click', () => this.addLabel());
-        this.labelBox.appendChild(add);
-    }
-
-    /** Ask for a new label and put it on. A known one (any case) is used as it is. */
-    async addLabel() {
-        const text = await Modal.prompt('', { title: 'New label', ok: 'Add' });
-        const name = (text || '').trim();
-        if (!name || !this.record) return;
-        const label = this.knownLabels.find(l => l.toLowerCase() === name.toLowerCase()) || name;
-        if (!this.knownLabels.includes(label)) this.knownLabels = [...this.knownLabels, label].sort((a, b) => a.localeCompare(b));
-        if (!this.labels.includes(label)) this.labels.push(label);
-        this.renderLabels();
     }
 
     /** Place the field on a still of the video. */
@@ -191,30 +225,253 @@ class ItemSettingsDialog {
         }
     }
 
-    save() {
-        const record = this.record;
-        if (!record) return;
-        const app = this.app;
-        const filename = this.nameInput.value.trim() || record.filename;
-        const notes = this.notesInput.value.trim();
-        const changes = { filename, notes, labels: this.labels };
-        if (!this.isFullVideo) changes.label = this.label;
+    /** The analysis of this video: the one open in the Studio, else the saved one (or a new one). */
+    analysis() {
+        const ui = this.app.editorUI.analysis;
+        return ui.clipId === this.clipId && ui.analysis ? ui.analysis : Analysis.load(this.clipId);
+    }
 
+    /**
+     * The teams of this video, in their order (the Studio has the same): each
+     * a team of the settings (also more than once), or its own one. Each with
+     * its color for this video. Up, down, remove; Add below.
+     * No team in the settings yet: a hint and a button to make one first.
+     */
+    renderTeams() {
+        const library = TeamLibrary.load();
+        const nr = this.teamNumbers();
+        const rows = this.teamRows.map((row, index) => {
+            const line = document.createElement('div');
+            line.className = 'item-settings-team';
+            // Its own color for this video (e.g. two groups of one team in training)
+            const color = TeamLibrary.colorButton(row.color, value => { row.color = value; }, 'The color of this team in this video');
+            const select = document.createElement('select');
+            select.setAttribute('aria-label', `Team ${index + 1}`);
+            if (!row.library) select.add(new Option(`Own team: ${row.name}`, ''));
+            select.append(...library.map(t => new Option(t.name || 'Team', t.id)));
+            if (row.library && !library.some(t => t.id === row.library)) select.add(new Option('(deleted in the settings)', row.library));
+            select.value = row.library;
+            // The same team more than once: its number right after its name
+            if (nr[index]) select.selectedOptions[0].textContent += ` (${nr[index]})`;
+            select.addEventListener('change', () => {
+                const team = TeamLibrary.team(select.value);
+                Object.assign(row, { library: select.value, name: team.name, color: team.color });
+                this.renderTeams();
+            });
+            const button = (icon, title, disabled, run) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'icon-button';
+                b.title = title;
+                b.disabled = disabled;
+                b.innerHTML = `<span class="material-icons">${icon}</span>`;
+                b.addEventListener('click', () => {
+                    run();
+                    this.renderTeams();
+                });
+                return b;
+            };
+            const move = (by) => this.teamRows.splice(index + by, 0, ...this.teamRows.splice(index, 1));
+            line.append(color, select,
+                button('arrow_upward', 'Move up', index === 0, () => move(-1)),
+                button('arrow_downward', 'Move down', index === this.teamRows.length - 1, () => move(1)),
+                button('close', 'Remove this team from the video', false, () => this.teamRows.splice(index, 1)));
+            return line;
+        });
+        const parts = [...rows];
+        if (!library.length) {
+            const hint = document.createElement('p');
+            hint.className = 'item-settings-no-teams';
+            hint.textContent = 'No teams yet. First add a team in Settings → Teams.';
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-secondary btn-small';
+            button.id = 'itemSettingsAddTeam';
+            button.innerHTML = '<span class="material-icons">groups</span>Add a team';
+            button.addEventListener('click', () => {
+                const settings = this.app.settingsController;
+                settings.open();
+                settings.switchTab('teams');
+            });
+            parts.push(hint, button);
+        } else {
+            const add = document.createElement('button');
+            add.type = 'button';
+            add.className = 'btn btn-secondary btn-small';
+            add.id = 'itemSettingsTeamAdd';
+            add.innerHTML = '<span class="material-icons">add</span>Add';
+            add.title = 'Add a team of the settings';
+            add.addEventListener('click', () => {
+                // The first team not in the list yet (else the first one)
+                const free = library.find(t => !this.teamRows.some(r => r.library === t.id)) || library[0];
+                this.teamRows.push({ id: null, library: free.id, name: free.name, color: free.color });
+                this.renderTeams();
+            });
+            parts.push(add);
+        }
+        this.teamsBox.replaceChildren(...parts);
+    }
+
+    /** For each line: its number among the lines of the same team of the settings (1, 2, ...), or 0 if it is there once. */
+    teamNumbers() {
+        const count = (id) => this.teamRows.filter(r => r.library === id).length;
+        return this.teamRows.map((row, i) => row.library && count(row.library) > 1
+            ? this.teamRows.slice(0, i + 1).filter(r => r.library === row.library).length
+            : 0);
+    }
+
+    /** The teams in the settings changed (their dialog closed): show them, keep the list. */
+    teamsChanged() {
+        if (!this.dialog.classList.contains('active')) return;
+        this.renderTeams();
+    }
+
+    /**
+     * Save the list: the teams of the video in this order. A team that is still
+     * there keeps its events; a new team of the settings gets its squad.
+     * A removed team takes its events along (asked first).
+     */
+    async saveTeams() {
+        const before = this.analysis();
+        const same = this.teamRows.length === before.teams.length && this.teamRows.every((row, i) => {
+            const team = before.teams[i];
+            return row.id === team.id && row.library === (team.library || '') && row.color === team.color;
+        });
+        if (same) return true;
+        const nr = this.teamNumbers();
+        const edit = (setup) => {
+            setup.teams = this.teamRows.map((row, i) => {
+                const old = setup.teams.find(t => t.id === row.id);
+                const team = old || { id: Analysis.newId('team'), name: row.name, color: row.color, players: [] };
+                if (!old || row.library !== (old.library || '')) Analysis.takeTeam(team, TeamLibrary.team(row.library));
+                // The same team more than once: "Eagles (1)", "Eagles (2)", so the Studio tells them apart
+                const library = TeamLibrary.team(row.library);
+                if (library) team.name = nr[i] ? `${library.name} (${nr[i]})` : library.name;
+                team.color = row.color;
+                return team;
+            });
+        };
+        const ui = this.app.editorUI.analysis;
+        // Open in the Studio: like a change there (undo, questions)
+        if (before === ui.analysis) {
+            await ui.editSetup(edit);
+            return ui.analysis !== before; // false: not done
+        }
+        const setup = JSON.parse(JSON.stringify(before.setup()));
+        edit(setup);
+        const next = new Analysis({ ...before.toJSON(), ...setup });
+        const lost = before.events.filter(e => next.event(e.id)?.teamId !== e.teamId).length + (before.lineups.length - next.lineups.length);
+        if (lost > 0 && !(await Modal.confirm(`${lost} event${lost === 1 ? '' : 's'} or court change${lost === 1 ? '' : 's'} ${lost === 1 ? 'uses' : 'use'} a removed team. Remove ${lost === 1 ? 'it' : 'them'} too?`, { ok: 'Remove', danger: true }))) return false;
+        next.save(this.clipId);
+        return true;
+    }
+
+    /** The length of this video in seconds, if known. */
+    get duration() {
+        return Number(this.record.duration) || null;
+    }
+
+    /** Download all metadata of this video as one file. */
+    async saveMetadata() {
+        const data = await VideoMetadata.collect(this.app, { ...this.record, filename: this.nameInput.value.trim() || this.record.filename, notes: this.notesInput.value.trim() }, this.clipId, this.duration);
+        const name = `${data.video.filename || 'video'}.metadata.json`;
+        AnalysisUI.download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), name);
+        this.app.showToast(`Saved ${name}`);
+    }
+
+    /** The offset in seconds, shown as "+01:12.23". */
+    setOffset(seconds) {
+        this.offset = Math.round(seconds * 100) / 100;
+        this.offsetInput.value = VideoMetadata.clock(this.offset);
+        this.checkOffset();
+    }
+
+    /** 1 s more (1) or less (-1), from what is typed. */
+    stepOffset(by) {
+        this.setOffset((VideoMetadata.parseOffset(this.offsetInput.value) ?? this.offset) + by);
+    }
+
+    /** Red while what is typed is not a time. */
+    checkOffset() {
+        this.offsetInput.classList.toggle('invalid', VideoMetadata.parseOffset(this.offsetInput.value) === null);
+    }
+
+    /** Load a metadata file into this video (asked first): the Studio, drawings, voices, name and notes. */
+    async loadMetadata(file) {
+        const offset = VideoMetadata.parseOffset(this.offsetInput.value);
+        if (offset === null) {
+            await Modal.alert('The offset is not a time. Use seconds (+157, -772) or minutes:seconds (2:37, -12:52).', { title: 'Load metadata' });
+            return;
+        }
+        let data;
+        try {
+            data = VideoMetadata.read(await file.text());
+        } catch (error) {
+            await Modal.alert(error.message, { title: 'Load metadata' });
+            return;
+        }
+        const name = this.nameInput.value.trim() || this.record.filename;
+        const notes = [];
+        if (data.video?.filename && data.video.filename !== name) notes.push(`The file is for "${data.video.filename}".`);
+        const other = Number(data.video?.duration);
+        if (offset) notes.push(`All times move by ${VideoMetadata.offsetText(offset)}; what is then outside this video is left out.`);
+        else if (other && this.duration && Math.abs(other - this.duration) > 1) {
+            notes.push(`That video is ${EditorUI.clock(other)} long, this one ${EditorUI.clock(this.duration)}: the events may not fit.`);
+        }
+        notes.push('It replaces the Studio, drawings, voice overlays, name and notes of this video.');
+        if (data.tags?.length) notes.push(`Its ${data.tags.length} live tag${data.tags.length === 1 ? ' is' : 's are'} cut out of this video again.`);
+        if (!(await Modal.confirm(`${notes.join(' ')} Load it into "${name}"?`, { ok: 'Load', title: 'Load metadata' }))) return;
+        const { teamsAdded } = await VideoMetadata.apply(this.app, data, this.clipId, offset, this.duration);
+        // The live tags: cut out of this video again (can take a moment)
+        const tags = data.tags?.length || 0;
+        if (tags) this.app.showToast(`Cutting ${tags} live tag${tags === 1 ? '' : 's'} ...`, 60000);
+        const live = await VideoMetadata.restoreTags(this.app, data, this.clipId, (i, n) => {
+            this.app.showToast(`Cutting live tag ${i + 1} of ${n} ...`, 60000);
+        }, offset, this.record);
+        const label = !this.isFullVideo && data.video?.label ? { label: data.video.label } : {};
+        this.saveRecord({ filename: data.video?.filename || name, notes: data.video?.notes || '', ...label, ...live.video });
+        // Open in QuickDraw or the Studio: show it again with the new data
+        const editor = this.app.editorUI;
+        if (editor.item?.clipId === this.clipId) await editor.open(editor.item, { tab: editor.analysis.studio ? 'studio' : 'editor', show: false });
+        this.open(this.record, this.isFullVideo); // the dialog shows what was loaded
+        const more = [
+            teamsAdded && `${teamsAdded} new team${teamsAdded === 1 ? '' : 's'} in the settings`,
+            live.made && `${live.made} live tag${live.made === 1 ? '' : 's'}`,
+            live.failed && `${live.failed} live tag${live.failed === 1 ? '' : 's'} could not be cut`,
+            live.outside && `${live.outside} live tag${live.outside === 1 ? ' is' : 's are'} not in this video`
+        ].filter(Boolean);
+        this.app.showToast(`Loaded ${file.name}${more.length ? ` (${more.join(', ')})` : ''}`, more.length ? 6000 : undefined);
+    }
+
+    /** Save the name and notes (and the category of a tag) and show them in the list. */
+    saveRecord(changes) {
+        const { app, record } = this;
         if (this.isFullVideo) {
             Object.assign(record, changes);
             app.fullVideoManager.saveToStorage();
             const el = document.getElementById(`fullvideo-${record.id}`);
             if (el) el.replaceWith(app.fullVideoUI.createFullVideoItem(record));
-            app.fullVideoUI.refreshLabelFilters();
-            app.fullVideoUI.applyLabelFilters();
         } else {
             app.tagManager.updateTag(record.id, changes);
+            this.record = app.tagManager.getTag(record.id);
             const el = document.getElementById(`tag-${record.id}`);
-            if (el) el.replaceWith(app.tagUI.createTagItem(app.tagManager.getTag(record.id)));
-            app.tagUI.refreshLabelFilters();
+            if (el) el.replaceWith(app.tagUI.createTagItem(this.record));
             app.tagUI.applyTagFilters();
         }
-        app.editorUI.renamed(this.clipId, filename);
+        app.editorUI.renamed(this.clipId, changes.filename);
+    }
+
+    async save() {
+        const record = this.record;
+        if (!record) return;
+        if (!(await this.saveTeams())) return;
+        const app = this.app;
+        const filename = this.nameInput.value.trim() || record.filename;
+        const notes = this.notesInput.value.trim();
+        const changes = { filename, notes };
+        if (!this.isFullVideo) changes.label = this.label;
+
+        this.saveRecord(changes);
         app.setClipField(this.clipId, this.field);
         this.close();
         app.showToast('Settings saved');

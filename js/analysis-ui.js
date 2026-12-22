@@ -294,7 +294,7 @@ class AnalysisUI {
         this.openTypes = new Set(); // event types with all their fields shown
         this.setupFields = []; // { input, prop, get }: see bind()
         $('analysisAddTeam').addEventListener('click', () => this.addSetup(s => {
-            s.teams.push({ id: Analysis.newId('team'), name: `Team ${s.teams.length + 1}`, color: '#94a3b8', players: Analysis.numbered(1, 14) });
+            s.teams.push({ id: Analysis.newId('team'), name: TeamLibrary.freeName(s.teams.map(t => t.name)), color: '#94a3b8', players: Analysis.numbered(1, 14) });
         }, () => this.teamRows, '.analysis-setup-team'));
         $('analysisAddGroup').addEventListener('click', () => this.addSetup(s => {
             s.groups.push({ id: Analysis.newId('group'), name: 'New bar', kind: 'moment', endKey: null });
@@ -1427,7 +1427,7 @@ class AnalysisUI {
         document.getElementById('analysisListToCurrent').disabled = count === 0;
     }
 
-    /** Scroll the List tab: at the top is the first item at the video position, else the nearest one before it. */
+    /** Scroll the List tab: at the top is the first item at the video position, else the nearest one before it. It is marked shortly. */
     scrollListToCurrent() {
         const items = [...this.listRows.querySelectorAll('[data-time]')];
         const time = (el) => Number(el.dataset.time);
@@ -1435,6 +1435,11 @@ class AnalysisUI {
         const latest = Math.max(...items.map(time).filter(t => t <= this.time + near));
         const target = items.find(el => Math.abs(time(el) - latest) <= near) || items[0]; // all are later: the first
         this.listRows.scrollTop += target.getBoundingClientRect().top - this.listRows.getBoundingClientRect().top;
+        // A short mark on it; a new click starts it again
+        target.classList.remove('analysis-list-flash');
+        void target.offsetWidth;
+        target.classList.add('analysis-list-flash');
+        target.addEventListener('animationend', () => target.classList.remove('analysis-list-flash'), { once: true });
     }
 
     /** A row for a scene with its menu; a click: go there, playing pauses at its end. `more`: more entries for the menu. */
@@ -2318,6 +2323,7 @@ class AnalysisUI {
         this.selected = { eventId: event.id };
         this.refresh();
         if (type.ask) await this.pickInvolved();
+        this.playerSheet?.done();
     }
 
     endPhase(groupId, time = this.time) {
@@ -2325,6 +2331,57 @@ class AnalysisUI {
         const event = this.change(a => a.endPhase(groupId, time));
         this.selected = { eventId: event.id };
         this.refresh();
+        this.playerSheet?.done();
+    }
+
+    /**
+     * The fullscreen player, opened from the Studio: "Tag" shows the Tag tab
+     * over the video. The video waits. After a tag it plays on. Closed
+     * without a tag: it plays on only if it played before.
+     */
+    tagOverPlayer() {
+        const controls = this.app.playerControls;
+        if (!controls || this.playerSheet) return;
+        const { player } = controls;
+        const playing = player.playing;
+        player.pause();
+        this.editor.seek(player.time); // the tag goes where the video is
+        const tab = PanelFloat.tabElement('tag');
+        const home = { parent: tab.parentNode, next: tab.nextSibling, hidden: tab.classList.contains('hidden') };
+        const sheet = document.createElement('div');
+        sheet.className = 'analysis-panel player-tag-sheet';
+        sheet.innerHTML = `<div class="player-tag-sheet-head"><span>Tag</span>
+            <button type="button" class="icon-button" title="Close: the video goes on as before"><span class="material-icons">close</span></button></div>`;
+        tab.classList.remove('hidden');
+        sheet.append(tab);
+        this.app.playerLayer.append(sheet);
+        const state = {};
+        // A click on the video beside it closes it, and does nothing else (no play)
+        const layer = this.app.playerLayer;
+        const beside = (e) => !e.target.closest('.player-tag-sheet, .dialog-overlay, .context-menu');
+        // Closed when the finger or mouse goes up: on touch, no click may follow
+        const swallow = (e) => {
+            if (!beside(e)) return;
+            if (!e.type.startsWith('touch')) e.preventDefault(); // else touch makes no click
+            e.stopPropagation();
+            if (e.type === 'pointerup' || e.type === 'click') end(false);
+        };
+        const kinds = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick'];
+        kinds.forEach(kind => layer.addEventListener(kind, swallow, true));
+        const end = (play) => {
+            if (this.playerSheet !== state) return;
+            this.playerSheet = null;
+            // Still swallow the rest of this tap (its click), then let the video have them again
+            setTimeout(() => kinds.forEach(kind => layer.removeEventListener(kind, swallow, true)), 500);
+            home.parent.insertBefore(tab, home.next);
+            tab.classList.toggle('hidden', home.hidden);
+            sheet.remove();
+            if (play && this.app.playerControls === controls) controls.player.play();
+        };
+        state.done = () => end(true);
+        this.playerSheet = state;
+        sheet.querySelector('button').addEventListener('click', () => end(playing));
+        this.app.playerEnd.signal.addEventListener('abort', () => end(false));
     }
 
     /** A substitution for a team (default: the picked one), at the time the key was pressed. */
@@ -2334,6 +2391,7 @@ class AnalysisUI {
         this.changeCourt(result.teamId, time, a => a.substitute(result.teamId, time, result.out, result.into));
         this.selected = { teamId: result.teamId, time };
         this.refresh();
+        this.playerSheet?.done();
     }
 
     /**
@@ -3525,19 +3583,7 @@ class AnalysisUI {
      */
     async takeTeam(id, libraryId) {
         const library = TeamLibrary.team(libraryId);
-        await this.editSetup(s => {
-            const team = s.teams.find(t => t.id === id);
-            if (!library) {
-                delete team.library;
-                team.players.forEach(p => delete p.sid);
-                return;
-            }
-            Object.assign(team, { library: library.id, name: library.name, color: library.color });
-            team.players = library.squad.filter(p => /^[^\s:]+$/.test(p.number))
-                .filter((p, i, all) => all.findIndex(o => o.number === p.number) === i)
-                .map(p => ({ number: p.number, name: p.name, sid: p.id }))
-                .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
-        });
+        await this.editSetup(s => Analysis.takeTeam(s.teams.find(t => t.id === id), library));
         if (library && this.analysis.team(id)?.library === library.id) this.openSquad(id);
     }
 

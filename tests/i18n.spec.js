@@ -59,10 +59,11 @@ test.describe('Language', () => {
 test.describe('Language of the browser', () => {
     test.use({ locale: 'de-DE' });
 
-    test('a German browser starts in German', async ({ page }) => {
+    // English always, until another language is chosen in the settings
+    test('a German browser starts in English', async ({ page }) => {
         await page.goto('/');
         await ready(page);
-        await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-        await expect(page.locator('#settingsBtn')).toHaveAttribute('title', 'Einstellungen');
+        await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+        await expect(page.locator('#settingsBtn')).toHaveAttribute('title', 'Settings');
     });
 });

@@ -1510,6 +1510,85 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 28px;
 }
 
+/* From the Studio: "Tag", a big red circle at the bottom right, above the bar */
+.fsc-studio-tag {
+    position: absolute;
+    right: max(20px, env(safe-area-inset-right));
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 96px);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    border: 3px solid rgba(255, 255, 255, 0.85);
+    border-radius: 50%;
+    background: #d32f2f;
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+    cursor: pointer;
+    transition: bottom 0.2s;
+}
+
+.fsc-studio-tag .material-icons {
+    font-size: 36px;
+}
+
+.fsc-studio-tag:active {
+    background: #b71c1c;
+}
+
+.fsc-studio-tag.hidden {
+    display: none;
+}
+
+/* The bar is hidden: the button goes down to the corner */
+.fsc-wrapper.fsc-hidden .fsc-studio-tag {
+    bottom: max(20px, env(safe-area-inset-bottom));
+}
+
+/* The Tag tab of the Studio over the video, at the right */
+.fsc-wrapper > .analysis-panel.player-tag-sheet {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    width: min(420px, 92vw);
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0 max(12px, env(safe-area-inset-right)) 12px 12px;
+    overflow-y: auto;
+    border-top: none;
+    border-left: 1px solid var(--outline);
+    background: var(--surface);
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.5);
+}
+
+.player-tag-sheet-head {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0 6px;
+    background: var(--surface);
+    font-weight: 600;
+}
+
+/* No layout editing over the video */
+.player-tag-sheet .layout-edit-bar {
+    display: none;
+}
+
+.player-tag-sheet .analysis-marking {
+    position: static;
+    margin: 0;
+    box-shadow: none;
+}
+
 /* Top left: open in QuickDraw or Studio */
 .fsc-editor {
     position: absolute;
@@ -3513,7 +3592,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     vertical-align: -2px;
 }
 
-/* Video Tags: Import button at the end of the filter row */
+/* Scenes: Import button at the end of the filter row */
 .tag-filters .tags-import-btn,
 .list-toolbar .tags-import-btn {
     flex: 0 0 auto;
@@ -3566,7 +3645,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     color: var(--on-surface-variant);
 }
 
-/* Free-text labels: chips in lists, filters and the player */
+/* Filter chips (e.g. the devices that tagged) */
 .label-filters {
     display: flex;
     flex-wrap: wrap;
@@ -3594,46 +3673,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     border-color: var(--primary-color);
     background: rgba(14, 165, 233, 0.2);
     color: var(--on-surface);
-}
-
-/* Video Settings: + makes a new label */
-.label-add {
-    width: 28px;
-    height: 26px;
-    padding: 0;
-    border: 1px solid var(--outline-solid);
-    border-radius: 14px;
-    background: transparent;
-    color: var(--on-surface);
-    font-size: 16px;
-    line-height: 1;
-    cursor: pointer;
-}
-
-.label-add:hover {
-    border-color: var(--primary-color);
-}
-
-.label-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 1px 8px;
-    margin-right: 4px;
-    border-radius: 10px;
-    background: rgba(14, 165, 233, 0.15);
-    color: var(--primary-light);
-    font-size: 12px;
-}
-
-.label-remove {
-    margin-left: 4px;
-    padding: 0;
-    border: none;
-    background: none;
-    color: inherit;
-    font-size: 14px;
-    line-height: 1;
-    cursor: pointer;
 }
 
 /* Settings: tag letters A to J. Off: grey. On: in colour, with a white ring. */
@@ -3781,8 +3820,29 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     background: rgba(0, 0, 0, 0.8);
 }
 
-/* Editor in fullscreen: the picture takes all room left by the tools and controls */
-.editor-main:fullscreen {
+/* The Editor over the whole window (its fullscreen button): like the browser's
+   own fullscreen of an element, but the browser stays as it is. Below the dialogs. */
+.editor-main.maximized {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 950;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    transform: none !important;
+}
+
+body.editor-maximized {
+    overflow: hidden;
+}
+
+/* Editor over the whole window: the picture takes all room left by the tools and controls */
+.editor-main.maximized {
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -3794,13 +3854,13 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     background: var(--background);
 }
 
-.editor-main:fullscreen .editor-stage {
+.editor-main.maximized .editor-stage {
     width: 100%;
     height: 100%;
     aspect-ratio: auto;
 }
 
-.editor-main:fullscreen .editor-title {
+.editor-main.maximized .editor-title {
     display: none;
 }
 
@@ -4748,6 +4808,119 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+}
+
+/* Video Settings: a line for each team, its color and the team of the settings */
+/* Video Settings: the file of a linked video */
+.item-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    min-width: 0;
+}
+
+.item-link-name {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.item-link-state {
+    font-size: 13px;
+    color: var(--on-surface-variant);
+    white-space: nowrap;
+}
+
+.item-link-state[data-state="ok"] {
+    color: #22c55e;
+}
+
+.item-link-state[data-state="missing"],
+.item-link-icon:has(+ .item-link-name + .item-link-state[data-state="missing"]) {
+    color: var(--error-color, #ef4444);
+}
+
+/* Video Settings: the offset for loading metadata of another video of the game */
+.metadata-offset {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.form-group .metadata-offset label {
+    margin: 0;
+}
+
+.form-group .metadata-offset input {
+    width: 110px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.metadata-offset input.invalid {
+    border-color: var(--error-color, #ef4444);
+}
+
+.item-settings-teams {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.item-settings-no-teams {
+    margin: 0;
+    color: var(--on-surface-variant);
+    font-size: 13px;
+}
+
+.item-settings-teams > .btn {
+    align-self: flex-start;
+}
+
+.item-settings-team {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.item-settings-team select {
+    flex: 1;
+    min-width: 0;
+}
+
+.item-settings-team .icon-button {
+    flex: none;
+    width: 36px;
+    height: 36px;
+}
+
+.team-color-btn {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+/* The 20 colors of a team: 5 in a row, as wide as the dots (bigger on touch screens) */
+.editor-colors.team-colors {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+}
+
+/* Each color with a white ring; the picked one with a blue ring around it */
+.team-colors .editor-color {
+    border-color: #ffffff;
+}
+
+.team-colors .editor-color.active {
+    box-shadow: 0 0 0 2px var(--primary-color);
 }
 
 .item-settings-categories {
@@ -6516,11 +6689,11 @@ span.analysis-player {
         padding-right: var(--side-pad);
     }
 
-    .editor-main.studio:not(:fullscreen) {
+    .editor-main.studio:not(.maximized) {
         --video-width: calc(var(--main-width) + 2 * var(--side-pad));
     }
 
-    .editor-main.studio:not(:fullscreen) > .editor-stage-area {
+    .editor-main.studio:not(.maximized) > .editor-stage-area {
         margin-left: calc(-1 * var(--side-pad));
         margin-right: calc(-1 * var(--side-pad));
     }
@@ -6642,7 +6815,7 @@ span.analysis-player {
         letter-spacing: -0.3px;
     }
 
-    .editor-main.studio:fullscreen > .analysis-openers {
+    .editor-main.studio.maximized > .analysis-openers {
         bottom: 0;
     }
 
@@ -6897,7 +7070,7 @@ span.analysis-player {
     pointer-events: none;
 }
 
-.editor-main:fullscreen .quick-detection .player-detection-info {
+.editor-main.maximized .quick-detection .player-detection-info {
     top: calc(100% + 12px);
     bottom: auto;
 }
@@ -7150,6 +7323,19 @@ span.analysis-player {
 .analysis-list-item:has(.analysis-result.current, .analysis-drawing-item.current) {
     border-color: rgba(14, 165, 233, 0.55);
     background: rgba(14, 165, 233, 0.16);
+}
+
+/* "Jump to current position": the item is marked shortly */
+.analysis-list-item.analysis-list-flash {
+    animation: analysis-list-flash 1.2s ease-out;
+}
+
+@keyframes analysis-list-flash {
+    0%, 40% {
+        border-color: #0ea5e9;
+        background: rgba(14, 165, 233, 0.45);
+        box-shadow: inset 0 0 0 1px #0ea5e9;
+    }
 }
 
 .analysis-list-menu {
@@ -7913,17 +8099,17 @@ span.analysis-player {
 
 /* Studio in fullscreen, narrow screen: the video gets more room, the
    panel below can be scrolled to */
-.editor-main.studio:fullscreen {
+.editor-main.studio.maximized {
     --main-width: calc(100vw - 20px - max(32px, env(safe-area-inset-right))); /* without its padding */
     overflow-y: auto;
 }
 
-.editor-main.studio:fullscreen .editor-stage-area {
+.editor-main.studio.maximized .editor-stage-area {
     height: min(70vh, var(--video-height));
 }
 
 /* The shape of the video, like outside of fullscreen: no black bars */
-.editor-main.studio:fullscreen .editor-stage {
+.editor-main.studio.maximized .editor-stage {
     width: min(100cqw, calc(100cqh * (var(--ratio, 16 / 9))));
     height: auto;
     aspect-ratio: var(--ratio, 16 / 9);
@@ -7931,17 +8117,17 @@ span.analysis-player {
 
 @media (min-width: 1000px) and (orientation: landscape) {
     /* Wide fullscreen: the video fills its row; pinned sidebar stays in place when it scrolls */
-    .editor-main.studio:fullscreen .editor-stage-area {
+    .editor-main.studio.maximized .editor-stage-area {
         height: auto;
     }
 
-    .editor-main.studio:fullscreen:not(.panel-unpinned) > :is(.analysis-panel, .analysis-panel-resizer),
-    .editor-main.studio:fullscreen > .analysis-openers {
+    .editor-main.studio.maximized:not(.panel-unpinned) > :is(.analysis-panel, .analysis-panel-resizer),
+    .editor-main.studio.maximized > .analysis-openers {
         height: calc(100dvh - 16px);
     }
 
     /* Only the rail is at the right edge: little room there */
-    .editor-main.studio:fullscreen {
+    .editor-main.studio.maximized {
         --main-width: calc(100vw - 20px - max(6px, env(safe-area-inset-right)));
         padding-right: max(6px, env(safe-area-inset-right));
     }
@@ -8015,11 +8201,11 @@ span.analysis-player {
         height: min(max(100px, 100dvh - 212px - var(--footer-height)), var(--video-height));
     }
 
-    .editor-main.studio:fullscreen .editor-stage-area {
+    .editor-main.studio.maximized .editor-stage-area {
         height: min(max(100px, 100dvh - 150px), var(--video-height));
     }
 
-    .editor-main:fullscreen {
+    .editor-main.maximized {
         overflow-y: auto;
     }
 
@@ -8487,7 +8673,7 @@ span.analysis-player {
     /* A window over the Studio: place and size from PanelFloat. Also when the sidebar is closed. */
     .editor-main.studio > .analysis-panel.analysis-float,
     .editor-main.studio.panel-closed > .analysis-panel.analysis-float,
-    .editor-main.studio:fullscreen:not(.panel-unpinned) > .analysis-panel.analysis-float {
+    .editor-main.studio.maximized:not(.panel-unpinned) > .analysis-panel.analysis-float {
         position: fixed;
         display: flex;
         flex-direction: column;
@@ -8922,16 +9108,6 @@ span.analysis-player {
 
 .form-group .team-lib-card input {
     padding: 8px 10px;
-}
-
-.form-group .team-lib-head input[type="color"] {
-    flex: none;
-    width: 36px;
-    height: 36px;
-    padding: 2px;
-    border: 1px solid var(--outline-solid);
-    border-radius: var(--border-radius-sm);
-    background: none;
 }
 
 .form-group .team-lib-name,

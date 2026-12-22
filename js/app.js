@@ -243,7 +243,26 @@ class SportsDashcamApp {
         // Import videos as tags or full videos
         const bindImport = (buttonId, inputId, ui) => {
             const input = document.getElementById(inputId);
-            document.getElementById(buttonId).addEventListener('click', () => input.click());
+            // A copy in the app, or a link: the video stays where it is (e.g. an external drive)
+            const button = document.getElementById(buttonId);
+            const asLink = async () => {
+                if (!CacheManager.canLink) {
+                    await Modal.alert('This browser cannot link to files. Chrome and Edge on a computer can. Import as a copy instead.', { title: 'Import as link' });
+                    return;
+                }
+                const picked = await Utils.pickVideoFiles().catch(error => {
+                    this.showToast(`Import failed: ${error.message}`);
+                    return [];
+                });
+                if (picked?.length) await ui.importVideos(picked);
+            };
+            button.addEventListener('click', () => {
+                const r = button.getBoundingClientRect();
+                ContextMenu.open([
+                    { icon: 'content_copy', text: 'Import as copy', run: () => input.click() },
+                    { icon: 'link', text: 'Import as link', run: asLink }
+                ], r.left, r.bottom);
+            });
             input.addEventListener('change', async () => {
                 await ui.importVideos(Array.from(input.files));
                 input.value = ''; // allow importing the same file again
@@ -294,10 +313,21 @@ class SportsDashcamApp {
         // Back from the background: make the thumbnails that could not be made there
         document.addEventListener('visibilitychange', () => this.tagUI.fillThumbnails());
 
+        // Escape, with no dialog or menu open: close the view on top (player, camera, big Editor)
+        let busy = false;
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') busy = Boolean(document.querySelector('.dialog-overlay.active, .context-menu:not(.hidden), .player-tag-sheet'));
+        }, true);
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || busy || e.defaultPrevented) return;
+            if (!this.playerLayer.classList.contains('hidden')) this.closeVideoPlayer();
+            else if (this.cameraController.videoFullscreenId) this.cameraController.leaveVideoFullscreen();
+            else if (this.editorUI.maximized) this.editorUI.setMaximized(false);
+        });
+
         // Listen for fullscreen changes (e.g., when user presses ESC)
         document.addEventListener('fullscreenchange', () => {
             this.handleFullscreenChange();
-            this.cameraController.onVideoFullscreenChange();
         });
     }
 
@@ -386,13 +416,36 @@ class SportsDashcamApp {
         }
     }
 
+    /**
+     * Stored keys that are no settings: videos and their data, and what
+     * belongs to this device only. All others go into a settings backup
+     * (opener layouts, panels, hotkeys, teams, the Studio setup, ...).
+     */
+    static NOT_SETTINGS = [
+        'sportsDashcam_cameras', 'sportsDashcam_settings', // in the backup by name
+        'sportsDashcam_tags', 'sportsDashcam_fullVideos', 'sportsDashcam_analysis', 'sportsDashcam_editor',
+        'sportsDashcam_editorItem', 'sportsDashcam_activeTab', 'sportsDashcam_devLog',
+        'sportsDashcam_phoneSettings', 'sportsDashcam_remote'
+    ];
+
+    /** All other settings in storage: { key: text }. */
+    static storedSettings() {
+        const storage = {};
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key.startsWith('sportsDashcam_') && !SportsDashcamApp.NOT_SETTINGS.includes(key)) storage[key] = localStorage.getItem(key);
+        }
+        return storage;
+    }
+
     backupSettings() {
         // Collect all application data
         const backup = {
             version: '1.0',
             timestamp: new Date().toISOString(),
             cameras: this.cameraManager.getAllCameras(),
-            settings: this.settings
+            settings: this.settings,
+            storage: SportsDashcamApp.storedSettings()
         };
 
         // Create JSON file
@@ -432,7 +485,7 @@ class SportsDashcamApp {
             }
 
             // Confirm restore
-            if (!(await Modal.confirm('This will overwrite all settings, e.g. cameras and hotkeys. Continue?', { ok: 'Restore', danger: true }))) {
+            if (!(await Modal.confirm('This will overwrite all settings, e.g. cameras, hotkeys, teams and opener layouts. Continue?', { ok: 'Restore', danger: true }))) {
                 event.target.value = ''; // Reset file input
                 return;
             }
@@ -444,6 +497,11 @@ class SportsDashcamApp {
             // Restore settings
             this.settings = backup.settings;
             this.saveSettingsToStorage();
+
+            // All other settings: opener layouts, panels, hotkeys, teams, ... (never video data)
+            Object.entries(backup.storage || {}).forEach(([key, value]) => {
+                if (key.startsWith('sportsDashcam_') && !SportsDashcamApp.NOT_SETTINGS.includes(key) && typeof value === 'string') localStorage.setItem(key, value);
+            });
 
             // Restore tags
             if (backup.tags) {
@@ -800,8 +858,7 @@ class SportsDashcamApp {
 
     /** `view`: 'editor' (QuickDraw) or 'studio'. Closing its fullscreen goes back to the list. */
     async openIn(item, view, fullscreen) {
-        // Into the app's fullscreen again only without a fullscreen next: that would use up the click
-        await this.closeVideoPlayer({ backToAppFullscreen: !fullscreen });
+        await this.closeVideoPlayer();
         if (fullscreen) await this.editorUI.openFrom(item, item.isFullVideo ? 'fullVideos' : 'tags', null, view);
         else await this.editorUI.open(item, { tab: view });
     }
@@ -817,7 +874,7 @@ class SportsDashcamApp {
      * `at`: start there (s); `playing`: false, it stands still;
      * `onClose(time)`: called with the time when the player closes.
      */
-    async openVideoPlayer(tag, { at = null, playing = true, onClose = null } = {}) {
+    async openVideoPlayer(tag, { at = null, playing = true, onClose = null, onTag = null, stayAtEnd = false } = {}) {
         if (!tag.clipId) {
             console.warn('No clip ID available for this tag');
             return;
@@ -830,21 +887,15 @@ class SportsDashcamApp {
         this.playerOnClose = onClose;
         this.playerContent.innerHTML = '<div class="player-loading"><div class="spinner"></div><span class="player-loading-text"></span></div>';
         document.getElementById('playerTagButtons').classList.add('hidden');
+        // "Tag" (from the Studio): shown once the video is there
+        const studioTag = document.getElementById('playerStudioTag');
+        studioTag.classList.add('hidden');
+        studioTag.onclick = onTag;
         layer.classList.remove('hidden');
         layer.classList.add('opening');
         setTimeout(() => layer.classList.remove('opening'), SportsDashcamApp.OPENING_MS);
-        // Only what is inside of the layer can be seen in fullscreen
+        // Over the player: the messages
         layer.appendChild(document.getElementById('toast'));
-
-        // The app may be fullscreen already. It stays so after the video.
-        this.playerInAppFullscreen = document.fullscreenElement === document.documentElement;
-        this.playerEntered = document.fullscreenElement === layer;
-        document.addEventListener('fullscreenchange', () => {
-            // Left with Back or Escape: close
-            if (document.fullscreenElement === layer) this.playerEntered = true;
-            else if (this.playerEntered) this.closeVideoPlayer();
-        }, { signal });
-        this.enterPlayerFullscreen();
 
         try {
             // An old MP4 gets its index first: how far, in %
@@ -859,7 +910,8 @@ class SportsDashcamApp {
             }
 
             this.showPlayerTagButtons(tag, clip);
-            this.renderPlayer(clip);
+            this.renderPlayer(clip, stayAtEnd);
+            studioTag.classList.toggle('hidden', !onTag);
             const { player } = this.playerControls;
             if (at !== null) player.seek(at);
             if (!playing) player.pause();
@@ -870,34 +922,21 @@ class SportsDashcamApp {
         }
     }
 
-    async enterPlayerFullscreen() {
-        const layer = this.playerLayer;
-        try {
-            await layer.requestFullscreen({ navigationUI: 'hide' });
-            // Closed before fullscreen began
-            if (layer.classList.contains('hidden')) await document.exitFullscreen();
-            // In fullscreen now, also if its event comes late (Firefox: with the exit at once)
-            else this.playerEntered = true;
-        } catch (error) {
-            console.warn('No fullscreen, the player fills the page:', error.message);
-        }
-    }
-
     showPlayerMessage(text) {
         const message = document.createElement('p');
         message.textContent = text;
         this.playerContent.replaceChildren(message);
     }
 
-    /** The picture (a video, or an image for MJPEG) and its controls. It plays at once. */
-    renderPlayer(clip) {
+    /** The picture (a video, or an image for MJPEG) and its controls. It plays at once. `stayAtEnd`: open at the end. */
+    renderPlayer(clip, stayAtEnd = false) {
         const { signal } = this.playerEnd;
         this.playerContent.innerHTML = Array.isArray(clip.data)
             ? '<img id="playerImage" alt="" draggable="false">'
             : '<video id="videoPlayer" playsinline></video>';
         const media = this.playerContent.firstChild;
         const controls = new FullscreenControls(this.playerLayer, (onUpdate) => EditorUI.createPlayer(clip, media, media, onUpdate, this.cacheManager),
-            () => this.closeVideoPlayer());
+            () => this.closeVideoPlayer(), { stayAtEnd });
         // Not an endless wait: say it (the reason is in the console)
         if (media.tagName === 'VIDEO') media.addEventListener('error', () => {
             this.showPlayerMessage(`The video could not play: ${media.error?.message || 'error ' + media.error?.code}. Close it and open it again.`);
@@ -990,8 +1029,8 @@ class SportsDashcamApp {
         this.playerEnd?.abort();
     }
 
-    /** Stop the video and leave its fullscreen. The app's own fullscreen stays. */
-    async closeVideoPlayer({ backToAppFullscreen = true } = {}) {
+    /** Stop the video and close the player. The fullscreen of the browser (top bar) stays as it is. */
+    async closeVideoPlayer() {
         const layer = this.playerLayer;
         if (layer.classList.contains('hidden')) return;
         const time = this.playerControls?.player.time;
@@ -1002,11 +1041,6 @@ class SportsDashcamApp {
         this.playerContent.innerHTML = '';
         this.playerItem = null;
         document.body.appendChild(document.getElementById('toast'));
-        if (document.fullscreenElement === layer) await document.exitFullscreen().catch(() => {});
-        // The browser left all fullscreen at once (Back on Android): the app goes back in
-        if (backToAppFullscreen && this.playerInAppFullscreen && !document.fullscreenElement) {
-            document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-        }
         onClose?.(time);
     }
 

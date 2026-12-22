@@ -33,7 +33,12 @@ const ProjectFile = {
         this.projectKeys().forEach(key => { storage[key] = localStorage.getItem(key); });
 
         const files = [];
-        const clips = (await cacheManager.getAllClips()).map(clip => {
+        const all = await cacheManager.getAllClips();
+        // Linked videos: their files, if they can be read now
+        for (const clip of all) {
+            if (clip.handle) clip.data = await CacheManager.linkedFile(clip.handle).catch(() => null);
+        }
+        const clips = all.filter(clip => clip.data).map(clip => {
             const frames = Array.isArray(clip.data);
             const blobs = frames ? clip.data : [clip.data];
             const names = blobs.map((blob, i) => {
@@ -43,7 +48,8 @@ const ProjectFile = {
                 files.push({ name, blob });
                 return { name, type: blob.type };
             });
-            return { id: clip.id, cameraId: clip.cameraId, metadata: clip.metadata, timestamp: clip.timestamp, frames, files: names };
+            const { linked, ...metadata } = clip.metadata || {}; // in the project it is a copy
+            return { id: clip.id, cameraId: clip.cameraId, metadata, timestamp: clip.timestamp, frames, files: names };
         });
 
         const voices = (await cacheManager.getAllVoices()).map(({ blob, ...voice }) => {

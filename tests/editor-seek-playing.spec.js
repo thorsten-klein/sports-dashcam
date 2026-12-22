@@ -117,29 +117,19 @@ test.describe('Editor: jump while playing', () => {
         await expect.poll(async () => (await state(page)).time).toBeGreaterThan(6.2);
     });
 
-    test('Editor fullscreen: the settings button opens the Field dialog in it; it goes back after', async ({ page }) => {
+    test('Editor over the window: the settings button opens the Field dialog over it', async ({ page }) => {
         await page.locator('#editorFullscreen').click();
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id)).toBe('editorMain');
+        await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
         await menu(page, 'Court setting');
         const dialog = page.locator('#editorFieldDialog');
         await expect(dialog).toHaveClass(/active/);
         await expect(dialog).toBeVisible();
-        // Inside the fullscreen element, so it is shown
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement.contains(document.getElementById('editorFieldDialog')))).toBe(true);
         // On top: a click there hits the dialog
         const box = await page.locator('#closeEditorField').boundingBox();
         expect(await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y).closest('#editorFieldDialog')), [box.x + box.width / 2, box.y + box.height / 2])).toBe(true);
-
         await page.locator('#closeEditorField').click();
         await expect(dialog).not.toHaveClass(/active/);
-        await expect.poll(() => page.evaluate(() => document.getElementById('editorFieldDialog').parentNode === document.body)).toBe(true);
-        // Still in fullscreen; open again, then leave fullscreen while it is open: back to its place
-        await menu(page, 'Court setting');
-        await expect(dialog).toBeVisible();
-        await page.evaluate(() => document.exitFullscreen());
-        await expect.poll(() => page.evaluate(() => document.getElementById('editorFieldDialog').parentNode === document.body)).toBe(true);
-        await expect(dialog).toBeVisible();
-        await page.locator('#closeEditorField').click();
+        await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
     });
 
     test('a drawing is a circle and a bar over its time; easy to touch, also a short one', async ({ page }) => {

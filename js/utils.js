@@ -3,9 +3,9 @@
  */
 const Utils = {
     /**
-     * A dialog that opens while an element is fullscreen (e.g. the Editor)
-     * would stay behind it: only the fullscreen element is shown. So it moves
-     * into that element while open, and back to its place when it closes.
+     * A dialog that opens while an element is fullscreen, or the video player
+     * is open, would stay behind it. So it moves into that element while open,
+     * and back to its place when it closes.
      */
     showDialogsInFullscreen() {
         const moved = new Map(); // overlay -> { parent, next }
@@ -16,9 +16,10 @@ const Utils = {
             home.parent.insertBefore(overlay, home.next);
         };
         const update = (overlay) => {
-            const host = document.fullscreenElement;
+            const full = document.fullscreenElement;
+            const host = (full !== document.documentElement && full) || document.querySelector('.fsc-wrapper:not(.hidden)');
             const open = overlay.classList.contains('active');
-            if (!open || !host || host === document.documentElement || host.contains(overlay)) {
+            if (!open || !host || host.contains(overlay)) {
                 if (!open || !host || !host.contains(overlay)) back(overlay);
                 return;
             }
@@ -74,12 +75,37 @@ const Utils = {
      * A name that is already taken gets -2, -3, ...
      * Returns one entry per file: { id, filename, duration, thumbnail, size, mimeType }.
      */
+    /**
+     * Pick videos to import. Where the browser can, they stay where they are
+     * (a link, no copy): [{ file, handle }]. Else the files of `input` are copied.
+     * Null: the file input is used instead.
+     */
+    async pickVideoFiles() {
+        if (!CacheManager.canLink) return null;
+        try {
+            const handles = await window.showOpenFilePicker({
+                multiple: true,
+                id: 'import-videos',
+                types: [{ description: 'Videos', accept: { 'video/*': ['.mp4', '.webm', '.mov', '.mkv', '.m4v', '.avi'] } }]
+            });
+            return Promise.all(handles.map(async handle => ({ file: await handle.getFile(), handle })));
+        } catch (error) {
+            if (error.name === 'AbortError') return [];
+            throw error;
+        }
+    },
+
+    /**
+     * Import videos: a File is copied into the app, { file, handle } is a
+     * link to the file where it is. Returns [{ id, filename, ... }].
+     */
     async importVideoFiles(files, takenNames, cacheManager, idPrefix) {
         const stamp = Utils.formatTimestamp(new Date());
         const names = new Set(takenNames);
         const imported = [];
+        const items = files.map(item => (item instanceof Blob ? { file: item, handle: null } : item));
 
-        for (const file of files) {
+        for (const { file, handle } of items) {
             const base = `Imported-${stamp}-${file.name.replace(/\.[^.]+$/, '')}`;
             let filename = base;
             for (let n = 2; names.has(filename); n++) filename = `${base}-${n}`;
@@ -88,9 +114,9 @@ const Utils = {
             const id = `${idPrefix}_${Date.now()}_${imported.length}`;
             const duration = await Utils.videoDuration(file);
             const thumbnail = await Utils.thumbnailFromVideoBlob(file);
-            await cacheManager.storeClip(id, 'imported', file, {
-                type: 'imported', mimeType: file.type, duration, originalName: file.name
-            });
+            const metadata = { type: 'imported', mimeType: file.type, duration, originalName: file.name, ...(handle && { linked: true }) };
+            if (handle) await cacheManager.putClip({ id, cameraId: 'imported', handle, data: null, metadata, timestamp: Date.now() });
+            else await cacheManager.storeClip(id, 'imported', file, metadata);
             imported.push({ id, filename, duration, thumbnail, size: file.size, mimeType: file.type });
         }
         return imported;
@@ -331,27 +357,9 @@ const Utils = {
      * Remove the date-separator for dateString from containerElement if no
      * sibling tag-item / fullvideo-item remains under it.
      */
-    /** Sorted unique labels of all items. */
-    allLabels(items, extra = []) {
-        const labels = new Set(extra);
-        items.forEach(item => (item.labels || []).forEach(l => labels.add(l)));
-        return [...labels].sort((a, b) => a.localeCompare(b));
-    },
-
-    /** Show the labels of an item in the list and keep them for filtering. */
-    appendItemLabels(itemEl, labels) {
-        const list = labels || [];
-        itemEl.dataset.labels = JSON.stringify(list);
-        if (list.length === 0) return;
-        const row = document.createElement('div');
-        row.className = 'tag-info-row item-labels';
-        row.innerHTML = list.map(l => `<span class="label-chip">${Utils.escapeHtml(l)}</span>`).join('');
-        itemEl.querySelector('.tag-info').appendChild(row);
-    },
-
     /**
-     * Label filter chips. Keeps the chips that were selected.
-     * Nothing selected: show all. Else: items with at least one selected label.
+     * Filter chips (e.g. the devices that tagged). Keeps the chips that were selected.
+     * Nothing selected: show all.
      */
     renderLabelFilters(container, labels, onToggle) {
         const selected = Utils.selectedLabels(container);
@@ -361,7 +369,6 @@ const Utils = {
             chip.className = 'label-filter' + (selected.has(label) ? ' active' : '');
             chip.dataset.label = label;
             chip.textContent = label;
-            chip.title = `Show only videos with label "${label}"`;
             chip.addEventListener('click', () => {
                 chip.classList.toggle('active');
                 onToggle();
@@ -372,12 +379,6 @@ const Utils = {
 
     selectedLabels(container) {
         return new Set([...container.querySelectorAll('.label-filter.active')].map(c => c.dataset.label));
-    },
-
-    /** True if the item has one of the selected labels, or nothing is selected. */
-    matchesLabels(itemEl, selected) {
-        if (selected.size === 0) return true;
-        return JSON.parse(itemEl.dataset.labels || '[]').some(l => selected.has(l));
     },
 
     /** Hide date separators without visible items below them. */

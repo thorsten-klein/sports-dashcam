@@ -125,7 +125,9 @@ const ContextMenu = {
         // Right click. Android: also its own long press.
         element.addEventListener('contextmenu', (e) => {
             e.preventDefault();
-            show(e.clientX, e.clientY);
+            // No place given (e.g. a menu key): at the element
+            const r = element.getBoundingClientRect();
+            show(Number.isFinite(e.clientX) ? e.clientX : r.left, Number.isFinite(e.clientY) ? e.clientY : r.bottom);
         });
         element.addEventListener('click', (e) => {
             if (held) e.stopImmediatePropagation(); // also the element's own click

@@ -30,11 +30,10 @@ const I18n = {
         this.dicts[lang] = Object.assign(this.dicts[lang] || {}, entries);
     },
 
-    /** The saved language; none saved: the browser's, if we have it. */
+    /** The saved language; none saved: English (the browser's language is not used). */
     saved() {
         const saved = localStorage.getItem(this.KEY);
-        if (this.LANGS.includes(saved)) return saved;
-        return /^de\b/i.test(navigator.language) ? 'de' : 'en';
+        return this.LANGS.includes(saved) ? saved : 'en';
     },
 
     /** Save the language and load the app again in it. */
