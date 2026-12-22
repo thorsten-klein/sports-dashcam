@@ -1334,7 +1334,9 @@ class PhoneSenderPage {
     /** How many copies are on the phone, and their size. */
     async showStore() {
         const { count, bytes } = await this.store.usage().catch(() => ({ count: 0, bytes: 0 }));
-        document.getElementById('phoneStoreInfo').textContent = count ? `${count} cop${count === 1 ? 'y' : 'ies'} on this phone, ${Utils.formatBytes(bytes)}` : 'No copies on this phone';
+        const codec = PhoneStore.codecName(PhoneStore.mimeType(Boolean(this.sender.settings.audio)));
+        const copies = count ? `${count} cop${count === 1 ? 'y' : 'ies'} on this phone, ${Utils.formatBytes(bytes)}` : 'No copies on this phone';
+        document.getElementById('phoneStoreInfo').textContent = `${copies} · Recorded as ${codec}`;
         document.getElementById('phoneStoreClear').disabled = !count;
     }
 

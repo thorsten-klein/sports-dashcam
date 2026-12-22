@@ -41,7 +41,7 @@ test.describe('Phone: a copy on the phone', () => {
     test('off by default; on: it records what is sent; the PC can list and download it', async ({ page }) => {
         await page.locator('#settingsBtn').click();
         await expect(page.locator('#phoneKeepCopy')).not.toBeChecked();
-        await expect(page.locator('#phoneStoreInfo')).toHaveText('No copies on this phone');
+        await expect(page.locator('#phoneStoreInfo')).toHaveText(/^No copies on this phone · Recorded as (H\.264|VP8|VP9)$/);
         await expect(page.locator('#phoneStoreClear')).toBeDisabled();
         await page.locator('#phoneKeepCopy').check();
         await page.locator('#savePhoneSettings').click();
@@ -77,7 +77,7 @@ test.describe('Phone: a copy on the phone', () => {
         await page.locator('#settingsBtn').click();
         await expect(page.locator('#phoneStoreInfo')).toContainText('1 copy on this phone');
         await page.locator('#phoneStoreClear').click();
-        await expect(page.locator('#phoneStoreInfo')).toHaveText('No copies on this phone');
+        await expect(page.locator('#phoneStoreInfo')).toHaveText(/^No copies on this phone · /);
     });
 
     test('Settings → Reload app: the page loads again', async ({ page }) => {
@@ -254,10 +254,20 @@ test.describe('Tablet: the phone camera', () => {
             return [receiver.onOfflineCode('code'), sender.onServer(false), sender.onRestart(null), sender.onLinked(null)].map(v => v === undefined);
         });
         expect(result).toEqual([true, true, true, true]);
-        // With sound: Opus where the browser has it; without: never
-        const types = await page.evaluate(() => [PhoneStore.mimeType(true), PhoneStore.mimeType(false)]);
-        expect(types[0]).toContain('opus');
-        expect(types[1]).not.toContain('opus');
+        // Without sound: never an audio codec; the names of the codecs; the bitrate by size
+        const types = await page.evaluate(() => {
+            const track = (w, h) => ({ getVideoTracks: () => [{ getSettings: () => ({ width: w, height: h }) }] });
+            return {
+                sound: typeof PhoneStore.mimeType(true),
+                silent: PhoneStore.mimeType(false),
+                names: ['video/mp4;codecs=avc1', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', ''].map(PhoneStore.codecName),
+                bitrates: [PhoneStore.bitrate(track(1920, 1080)), PhoneStore.bitrate(track(1280, 720)), PhoneStore.bitrate({ getVideoTracks: () => [] })]
+            };
+        });
+        expect(types.sound).toBe('string');
+        expect(types.silent).not.toMatch(/opus|mp4a/);
+        expect(types.names).toEqual(['H.264', 'H.264', 'VP9', 'VP8', 'VP8', "the browser's own"]);
+        expect(types.bitrates).toEqual([6000000, 3000000, 3000000]);
     });
 
     test('asking a phone that is gone or silent: an error', async ({ page }) => {

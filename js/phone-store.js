@@ -85,13 +85,32 @@ class PhoneStore {
     }
 
     /**
-     * A type the phone can record: WebM where it can, else MP4 (iPhone).
-     * Opus only with sound: Firefox records nothing at all with Opus and no sound.
+     * The type to record, the first the phone can do:
+     * - H.264 first: the video chip encodes it, as for the stream to the PC.
+     *   VP8 and VP9 are encoded by the processor: a second encoding next to
+     *   the stream makes the phone slow.
+     * - An audio codec only with sound: Firefox records nothing at all with
+     *   Opus and no sound.
      */
     static mimeType(sound) {
-        const audio = sound ? ',opus' : '';
-        const types = [`video/webm;codecs=vp9${audio}`, `video/webm;codecs=vp8${audio}`, 'video/webm', 'video/mp4'];
-        return types.find(t => window.MediaRecorder?.isTypeSupported?.(t)) || '';
+        const types = sound
+            ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=h264,opus', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus']
+            : ['video/mp4;codecs=avc1', 'video/webm;codecs=h264', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm;codecs=vp9'];
+        return [...types, 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported?.(t)) || '';
+    }
+
+    /** The video codec of a type, e.g. "H.264", for the phone settings. */
+    static codecName(type) {
+        if (/avc1|h264|mp4/i.test(type)) return 'H.264';
+        if (/vp9/i.test(type)) return 'VP9';
+        if (/vp8|webm/i.test(type)) return 'VP8';
+        return 'the browser\'s own';
+    }
+
+    /** Bits per second for the copy: enough for a good picture, light for the phone. */
+    static bitrate(stream) {
+        const { height = 0, width = 0 } = stream.getVideoTracks()[0]?.getSettings() || {};
+        return Math.min(width, height) >= 1080 ? 6000000 : 3000000;
     }
 
     /** Record `stream` into a new video. A video still running ends first. */
@@ -99,7 +118,7 @@ class PhoneStore {
         await this.stop();
         if (!stream || !window.MediaRecorder) return null;
         const type = PhoneStore.mimeType(stream.getAudioTracks().length > 0);
-        const recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
+        const recorder = new MediaRecorder(stream, { ...(type && { mimeType: type }), videoBitsPerSecond: PhoneStore.bitrate(stream) });
         const start = Date.now();
         const video = { id: `phone_${start}`, name, start, end: start, type: (recorder.mimeType || type || 'video/webm').split(';')[0], size: 0 };
         this.recorder = recorder;
