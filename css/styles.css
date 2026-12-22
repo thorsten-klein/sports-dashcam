@@ -6611,7 +6611,7 @@ span.analysis-player {
     /* All bars, also when they need more room than the screen: then the page scrolls */
     .editor-main.studio > .analysis-lanes { grid-area: lanes; min-width: 0; min-height: max-content; overflow: hidden; }
     /* Zoomed in: the page ends below the bars, so the times of the part in view get a line of their own */
-    .editor-main.studio > .analysis-lanes.zoomed { padding-bottom: 14px; }
+    .editor-main.studio > .analysis-lanes.zoomed { padding-bottom: 16px; }
     .editor-main.studio > .analysis-lanes .analysis-lanes-window { top: auto; bottom: 0; margin-top: 0; }
     .editor-main.studio > .editor-controls { grid-area: controls; min-width: 0; }
 
@@ -8572,7 +8572,7 @@ span.analysis-player {
     right: 0;
     display: flex;
     justify-content: space-between;
-    margin-top: -4px;
+    margin-top: 2px; /* under the scrollbar of the bars */
     font-size: 11px;
     line-height: 14px;
     font-variant-numeric: tabular-nums;
