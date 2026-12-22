@@ -51,7 +51,7 @@ class AnalysisUI {
         ['zoom', 'z', 'Zoom the bars in (with Shift: out). Also Ctrl + mouse wheel.'],
         ['filter', 'e', 'Filter & Export'],
         ['playlist', 'l', 'Play the scenes of the filter'],
-        ['setup', 'g', 'Sidebar: Settings (teams, bars, event types)']
+        ['setup', 'g', 'Sidebar: Options (teams, bars, event types)']
     ];
     static KEYS_KEY = 'sportsDashcam_analysisKeys';
     // Buttons that show a Studio key in their title, e.g. "Play scenes (L)"
