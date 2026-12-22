@@ -109,24 +109,24 @@ test('rewind limit: 15 minutes by default, set in Settings, 0 is the whole recor
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_settings')).timeshiftMinutes)).toBe(0);
 });
 
-test('full video length: 15 minutes by default; 0 does not split', async ({ page }) => {
+test('full video length: 60 minutes by default; 0 does not split', async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
     await page.reload();
     await page.waitForFunction(() => window.sportsDashcamApp);
     await page.evaluate(() => window.sportsDashcamApp.ready);
-    expect(await page.evaluate(() => window.sportsDashcamApp.settings.fullVideoMinutes)).toBe(15);
+    expect(await page.evaluate(() => window.sportsDashcamApp.settings.fullVideoMinutes)).toBe(60);
 
     await page.evaluate(() => window.sportsDashcamApp.settingsController.open());
-    await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
+    await page.locator('#generalSettingsTab').click(); // Camera Tags: not the first tab
     const input = page.locator('#fullVideoMinutes');
-    await expect(input).toHaveValue('15');
+    await expect(input).toHaveValue('60');
     // − and +: one minute each, not below 0, not above 600
     const less = page.locator('[data-step-for="fullVideoMinutes"][data-step="-1"]');
     const more = page.locator('[data-step-for="fullVideoMinutes"][data-step="1"]');
     await expect(less).toBeVisible();
     await more.click();
-    await expect(input).toHaveValue('16');
+    await expect(input).toHaveValue('61');
     await input.fill('1');
     await less.click();
     await expect(input).toHaveValue('0');

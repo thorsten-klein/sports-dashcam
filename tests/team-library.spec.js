@@ -52,10 +52,10 @@ test.describe('Teams in the settings', () => {
         await page.locator('#teamLibAdd').click();
         await page.locator('.team-lib-name').fill('Eagles');
         await page.locator('.team-lib-name').press('Tab');
-        await page.locator('.team-lib-head [type=color]').evaluate(el => {
-            el.value = '#22c55e';
-            el.dispatchEvent(new Event('change'));
-        });
+        // One of the 20 colors
+        await page.locator('.team-lib-head .team-color-btn').click();
+        await expect(page.locator('.context-menu .team-colors .editor-color')).toHaveCount(20);
+        await page.locator('.context-menu .team-colors .editor-color').nth(9).click();
         // Three players: the next number is taken for each
         for (let i = 0; i < 3; i++) await page.locator('.team-lib-add').click();
         await expect(page.locator('.team-lib-number')).toHaveCount(3);
@@ -67,7 +67,7 @@ test.describe('Teams in the settings', () => {
         await page.locator('.team-lib-number').first().press('Tab');
         expect(await page.locator('.team-lib-number').evaluateAll(list => list.map(i => i.value))).toEqual(['2', '3', '9']);
         let teams = await saved(page);
-        expect(teams[0]).toMatchObject({ name: 'Eagles', color: '#22c55e' });
+        expect(teams[0]).toMatchObject({ name: 'Eagles', color: '#43a047' });
         expect(teams[0].squad.map(p => [p.number, p.name])).toEqual([['2', ''], ['3', ''], ['9', 'Tom Big']]);
         // A number of another player: refused, the old one stays
         await page.locator('.team-lib-number').first().fill('3');

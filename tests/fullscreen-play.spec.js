@@ -1,7 +1,8 @@
 const { test, expect } = require('./test-config');
 const { ready, addTag, player, fullscreenId, state } = require('./player-helpers');
 
-// A click on a tag or full video plays it in fullscreen. It closes at the end.
+// A click on a tag or full video plays it in the player. It fills the
+// window; it never makes the browser fullscreen. It closes at the end.
 
 const LISTS = [['#tagsTab', '#tagsList', false], ['#fullVideosTab', '#fullVideosList', true]];
 
@@ -16,7 +17,7 @@ test.describe('Player in fullscreen', () => {
     const openTag = async (page) => {
         await page.locator('#tagsTab').click();
         await page.locator('#tagsList .tag-item .tag-title').click();
-        await expect.poll(() => fullscreenId(page)).toBe('videoPlayerFullscreen');
+        await expect(player(page)).toBeVisible();
         await page.waitForFunction(() => window.sportsDashcamApp.playerControls);
     };
     // Repeat on: it does not close by itself while the test looks
@@ -24,15 +25,14 @@ test.describe('Player in fullscreen', () => {
 
     for (const kind of ['mjpeg', 'webm']) {
         for (const [tab, list, full] of LISTS) {
-            test(`${kind}, ${list}: a click plays it once in fullscreen, then it closes`, async ({ page }) => {
+            test(`${kind}, ${list}: a click plays it once, filling the window, then it closes`, async ({ page }) => {
                 await addTag(page, kind, { full });
                 await page.locator(tab).click();
                 await page.locator(`${list} .tag-item .tag-title`).click();
                 await expect(player(page)).toBeVisible();
-                await expect.poll(() => fullscreenId(page)).toBe('videoPlayerFullscreen');
+                // Not the browser's fullscreen
+                expect(await fullscreenId(page)).toBeNull();
                 await expect(player(page)).toBeHidden({ timeout: 8000 });
-                // Leaving fullscreen finishes a moment later
-                await expect.poll(() => fullscreenId(page)).toBeNull();
                 await expect(page.locator(`${list} .tag-item`)).toBeVisible();
             });
         }
@@ -69,50 +69,23 @@ test.describe('Player in fullscreen', () => {
         });
     }
 
-    test('leaving fullscreen (Back, Escape) closes it', async ({ page }) => {
+    test('Escape closes it', async ({ page }) => {
         await keepOpen(page);
         await addTag(page, 'webm');
         await openTag(page);
-        await page.evaluate(() => document.exitFullscreen());
+        await page.keyboard.press('Escape');
         await expect(player(page)).toBeHidden();
         // Closing a closed one: nothing
         await page.evaluate(() => window.sportsDashcamApp.closeVideoPlayer());
     });
 
-    test('the browser leaves all fullscreen at once (Back): the app goes back into its own', async ({ page }) => {
+    test('the player fills the page', async ({ page }) => {
         await keepOpen(page);
         await addTag(page, 'mjpeg');
-        await page.locator('#tagsTab').click();
-        await appFullscreen(page);
-        await openTag(page);
-        const requests = await page.evaluate(async () => {
-            const list = [];
-            const request = Element.prototype.requestFullscreen;
-            Element.prototype.requestFullscreen = function () {
-                list.push(this === document.documentElement);
-                return Promise.reject(new Error('no')); // refused: ignored
-            };
-            Object.defineProperty(document, 'fullscreenElement', { get: () => null, configurable: true });
-            document.dispatchEvent(new Event('fullscreenchange'));
-            // Until the app asked again (slow machines need longer), at most 2 s
-            for (let waited = 0; list.length === 0 && waited < 2000; waited += 20) await new Promise(r => setTimeout(r, 20));
-            await new Promise(r => setTimeout(r, 50)); // not a second time
-            delete document.fullscreenElement;
-            Element.prototype.requestFullscreen = request;
-            return list;
-        });
-        expect(requests).toEqual([true]);
-        await expect(player(page)).toBeHidden();
-    });
-
-    test('no fullscreen: the player fills the page', async ({ page }) => {
-        await keepOpen(page);
-        await addTag(page, 'mjpeg');
-        await page.evaluate(() => { Element.prototype.requestFullscreen = () => Promise.reject(new Error('no')); });
         await page.locator('#tagsTab').click();
         await page.locator('#tagsList .tag-item .tag-title').click();
         await page.waitForFunction(() => window.sportsDashcamApp.playerControls);
-        // Another element changes its fullscreen: not ours
+        // A fullscreen change elsewhere: not the player's
         await page.evaluate(() => document.dispatchEvent(new Event('fullscreenchange')));
         await expect(player(page)).toBeVisible();
         const size = await player(page).evaluate(el => [el.offsetWidth - document.documentElement.clientWidth, el.offsetHeight - document.documentElement.clientHeight]);
@@ -121,32 +94,17 @@ test.describe('Player in fullscreen', () => {
         await expect(player(page)).toBeHidden();
     });
 
-    test('closed before fullscreen began, and closed while the clip loads', async ({ page }) => {
+    test('closed while the clip loads: it stays closed', async ({ page }) => {
         await addTag(page, 'mjpeg');
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const tag = app.tagManager.getAllTags()[0];
-            let enter;
-            let exits = 0;
-            app.playerLayer.requestFullscreen = () => new Promise(r => { enter = r; });
-            const exit = document.exitFullscreen;
-            document.exitFullscreen = async () => { exits++; };
             const opening = app.openVideoPlayer(tag);
             await app.closeVideoPlayer();
-            enter();
             await opening;
-            const controls = app.playerControls;
-            // Leaving fullscreen fails: it is closed all the same
-            document.exitFullscreen = () => Promise.reject(new Error('no'));
-            const open = app.openVideoPlayer(tag);
-            Object.defineProperty(document, 'fullscreenElement', { get: () => app.playerLayer, configurable: true });
-            await app.closeVideoPlayer();
-            delete document.fullscreenElement;
-            document.exitFullscreen = exit;
-            await open;
-            return { exits, controls: controls || null, hidden: app.playerLayer.classList.contains('hidden') };
+            return { controls: app.playerControls || null, hidden: app.playerLayer.classList.contains('hidden'), full: document.fullscreenElement };
         });
-        expect(result).toEqual({ exits: 1, controls: null, hidden: true });
+        expect(result).toEqual({ controls: null, hidden: true, full: null });
     });
 
     test('no clip ID, a missing clip, a clip that fails to load: a message', async ({ page }) => {
@@ -221,10 +179,13 @@ test.describe('"Open in ..."', () => {
                 await page.getByRole('menuitem', { name: new RegExp(`${name.replace(/[()]/g, '\\$&')}$`) }).click();
                 await expect.poll(() => editor(page)).toEqual([id, studio]);
                 if (fullscreen) {
-                    await expect.poll(() => fullscreenId(page)).toBe('editorMain');
-                    // Closing its fullscreen: back at the list
-                    await page.evaluate(() => document.exitFullscreen());
+                    // It fills the window, without the browser's fullscreen
+                    await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
+                    expect(await fullscreenId(page)).toBeNull();
+                    // Closing it: back at the list
+                    await page.keyboard.press('Escape');
                     await expect(page.locator(tab)).toHaveClass(/active/);
+                    await expect(page.locator('#editorMain')).not.toHaveClass(/maximized/);
                 } else {
                     await expect(page.locator(studio ? '#studioTab' : '#editorTab')).toHaveClass(/active/);
                     expect(await fullscreenId(page)).toBeNull();
@@ -252,33 +213,26 @@ test.describe('"Open in ..."', () => {
         await expect(page.locator('#editorTitle')).toHaveText('Scene');
     });
 
-    test('Studio (Fullscreen) asks for fullscreen at once, before the video loads', async ({ page }) => {
-        // Browsers allow fullscreen only right after the click: a slow load must not come first
+    test('Studio (Fullscreen) fills the window at once, before the video loads', async ({ page }) => {
         await addTag(page, 'mjpeg', { full: true });
         await page.evaluate(() => {
             const cache = window.sportsDashcamApp.cacheManager;
             const getClip = cache.getClip.bind(cache);
             window.__order = [];
             cache.getClip = async (id) => {
-                window.__order.push('load');
+                window.__order.push(`load ${document.getElementById('editorMain').classList.contains('maximized')}`);
                 await new Promise(resolve => setTimeout(resolve, 300));
                 return getClip(id);
-            };
-            const request = Element.prototype.requestFullscreen;
-            Element.prototype.requestFullscreen = function (...args) {
-                window.__order.push(`fullscreen ${this.id}`);
-                return request.apply(this, args);
             };
         });
         await page.locator('#fullVideosTab').click();
         await page.locator('#fullVideosList .tag-item .tag-open-in').click();
         await page.getByRole('menuitem', { name: /Studio \(Fullscreen\)$/ }).click();
-        await expect.poll(() => fullscreenId(page)).toBe('editorMain');
+        await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
         await expect(page.locator('#editorMain')).toHaveClass(/studio/);
-        expect(await page.evaluate(() => window.__order)).toEqual(['fullscreen editorMain', 'load']);
-        // Closing its fullscreen: back at the list (it knows the list once its fullscreen began)
+        await expect.poll(() => page.evaluate(() => window.__order[0])).toBe('load true');
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.returnTab)).toBe('fullVideos');
-        await page.evaluate(() => document.exitFullscreen());
+        await page.keyboard.press('Escape');
         await expect(page.locator('#fullVideosTab')).toHaveClass(/active/);
     });
 });
@@ -290,8 +244,6 @@ test.describe('Player on small screens', () => {
         await ready(page);
         await page.evaluate(() => {
             localStorage.setItem('sportsDashcam_playerPinned', '1');
-            // Headless Firefox's real fullscreen resizes the window away from the 390×844 phone viewport
-            Element.prototype.requestFullscreen = () => Promise.reject(new Error('phone viewport'));
         });
         await addTag(page, 'mjpeg', { seconds: 8, full: true });
         await page.evaluate(() => {

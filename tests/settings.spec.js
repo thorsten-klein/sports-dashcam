@@ -100,7 +100,7 @@ test.describe('Settings Management', () => {
     const text = (id) => page.locator(`[data-default-for="${id}"]`);
     await expect(text('preTagDuration')).toHaveText('Default: 10 s');
     await expect(text('postTagDuration')).toHaveText('Default: 2 s');
-    await expect(text('fullVideoMinutes')).toHaveText('Default: 15 min');
+    await expect(text('fullVideoMinutes')).toHaveText('Default: 60 min');
     await expect(text('timeshiftMinutes')).toHaveText('Default: 15 min');
     await expect(text('enabledTags')).toHaveText('Default: A B C D');
     await expect(text('editorFreezeSeconds')).toHaveText('Default: 2 s');

@@ -944,7 +944,7 @@ I18n.add('de', {
     "This runs in real time. Keep this tab open.": "Das läuft in Echtzeit. Lass diesen Tab offen.",
     "This team has no players.": "Dieses Team hat keine Spieler.",
     "This version was loaded at {0}.": "Diese Version wurde um {0} geladen.",
-    "This will overwrite all settings, e.g. cameras and hotkeys. Continue?": "Das überschreibt alle Einstellungen, z. B. Kameras und Tastenkürzel. Weiter?",
+    "This will overwrite all settings, e.g. cameras, hotkeys, teams and opener layouts. Continue?": "Das überschreibt alle Einstellungen, z. B. Kameras, Tastenkürzel, Teams und Opener-Layouts. Weiter?",
     "This will remove all custom hotkeys.": "Das entfernt alle eigenen Tastenkürzel.",
     "Throw-in": "Einwurf",
     "Thumbnails": "Vorschaubilder",

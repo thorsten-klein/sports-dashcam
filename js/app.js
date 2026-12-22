@@ -416,13 +416,36 @@ class SportsDashcamApp {
         }
     }
 
+    /**
+     * Stored keys that are no settings: videos and their data, and what
+     * belongs to this device only. All others go into a settings backup
+     * (opener layouts, panels, hotkeys, teams, the Studio setup, ...).
+     */
+    static NOT_SETTINGS = [
+        'sportsDashcam_cameras', 'sportsDashcam_settings', // in the backup by name
+        'sportsDashcam_tags', 'sportsDashcam_fullVideos', 'sportsDashcam_analysis', 'sportsDashcam_editor',
+        'sportsDashcam_editorItem', 'sportsDashcam_activeTab', 'sportsDashcam_devLog',
+        'sportsDashcam_phoneSettings', 'sportsDashcam_remote'
+    ];
+
+    /** All other settings in storage: { key: text }. */
+    static storedSettings() {
+        const storage = {};
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key.startsWith('sportsDashcam_') && !SportsDashcamApp.NOT_SETTINGS.includes(key)) storage[key] = localStorage.getItem(key);
+        }
+        return storage;
+    }
+
     backupSettings() {
         // Collect all application data
         const backup = {
             version: '1.0',
             timestamp: new Date().toISOString(),
             cameras: this.cameraManager.getAllCameras(),
-            settings: this.settings
+            settings: this.settings,
+            storage: SportsDashcamApp.storedSettings()
         };
 
         // Create JSON file
@@ -462,7 +485,7 @@ class SportsDashcamApp {
             }
 
             // Confirm restore
-            if (!(await Modal.confirm('This will overwrite all settings, e.g. cameras and hotkeys. Continue?', { ok: 'Restore', danger: true }))) {
+            if (!(await Modal.confirm('This will overwrite all settings, e.g. cameras, hotkeys, teams and opener layouts. Continue?', { ok: 'Restore', danger: true }))) {
                 event.target.value = ''; // Reset file input
                 return;
             }
@@ -474,6 +497,11 @@ class SportsDashcamApp {
             // Restore settings
             this.settings = backup.settings;
             this.saveSettingsToStorage();
+
+            // All other settings: opener layouts, panels, hotkeys, teams, ... (never video data)
+            Object.entries(backup.storage || {}).forEach(([key, value]) => {
+                if (key.startsWith('sportsDashcam_') && !SportsDashcamApp.NOT_SETTINGS.includes(key) && typeof value === 'string') localStorage.setItem(key, value);
+            });
 
             // Restore tags
             if (backup.tags) {

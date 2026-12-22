@@ -428,7 +428,8 @@ class ItemSettingsDialog {
         const live = await VideoMetadata.restoreTags(this.app, data, this.clipId, (i, n) => {
             this.app.showToast(`Cutting live tag ${i + 1} of ${n} ...`, 60000);
         }, offset);
-        this.saveRecord({ filename: data.video?.filename || name, notes: data.video?.notes || '', ...live.video });
+        const label = !this.isFullVideo && data.video?.label ? { label: data.video.label } : {};
+        this.saveRecord({ filename: data.video?.filename || name, notes: data.video?.notes || '', ...label, ...live.video });
         // Open in QuickDraw or the Studio: show it again with the new data
         const editor = this.app.editorUI;
         if (editor.item?.clipId === this.clipId) await editor.open(editor.item, { tab: editor.analysis.studio ? 'studio' : 'editor', show: false });

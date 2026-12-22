@@ -153,6 +153,7 @@ class VideoMetadata {
             saved: new Date().toISOString(),
             video: {
                 filename: record.filename || record.cameraName || '', notes: record.notes || '', duration,
+                ...(record.label && { label: record.label }), // a scene: its category
                 cameraId: clip?.cameraId || null, cameraName: record.cameraName || '', start
             },
             analysis, editor, voices, teams, tags
