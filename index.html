@@ -1293,7 +1293,13 @@
                         </button>
                         <input type="file" id="loadMetadataInput" accept=".json,application/json" hidden>
                     </div>
-                    <small class="form-hint">To move a video to another device: download the video and save its metadata. There: import the video, open its Video Settings and load the metadata.</small>
+                    <!-- Another video of the same game: its times are shifted on loading -->
+                    <div class="metadata-offset">
+                        <label for="metadataOffset">Offset</label>
+                        <input type="text" id="metadataOffset" inputmode="text" placeholder="0" title="Seconds (+157, -772) or minutes:seconds (2:37, -12:52). +: this video started earlier than the one of the file, so all comes later here." autocomplete="off">
+                        <span class="metadata-offset-text" id="metadataOffsetText"></span>
+                    </div>
+                    <small class="form-hint">To move a video to another device: download the video and save its metadata. There: import the video, open its Video Settings and load the metadata. Another video of the same game: set the offset before loading (+: this video started earlier).</small>
                 </div>
             </div>
             <div class="dialog-actions">

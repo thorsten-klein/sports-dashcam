@@ -49,12 +49,14 @@ class VideoMetadata {
 
     /**
      * Put `own` (see own()) on the video `clipId`, `by` seconds later (a scene
-     * cut again may start a bit earlier). It replaces what the video has.
+     * cut again may start a bit earlier; another video of the game). It
+     * replaces what the video has. `duration` (s): what is later is left out.
      */
-    static async putOwn(app, { analysis, editor, voices }, clipId, by = 0) {
+    static async putOwn(app, { analysis, editor, voices }, clipId, by = 0, duration = null) {
         const later = (time) => Math.max(0, Number(time) + by);
+        const inside = (item) => Number(item.time) + by >= 0 && (!duration || Number(item.time) + by <= duration);
         const analyses = Analysis.readAll();
-        if (analysis) analyses[clipId] = (by ? Analysis.merge([{ analysis: new Analysis(analysis), offset: by }]) : new Analysis(analysis)).toJSON();
+        if (analysis) analyses[clipId] = VideoMetadata.shiftAnalysis(new Analysis(analysis), by, duration).toJSON();
         else delete analyses[clipId];
         localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(analyses));
 
@@ -63,8 +65,8 @@ class VideoMetadata {
             // Shapes and drawings at their time; the ways of the players go with their shape
             drawings[clipId] = {
                 ...editor,
-                freezes: (editor.freezes || []).map(f => ({ ...f, time: later(f.time) })),
-                drawings: (editor.drawings || []).map(d => ({ ...d, time: later(d.time) }))
+                freezes: (editor.freezes || []).filter(inside).map(f => ({ ...f, time: later(f.time) })),
+                drawings: (editor.drawings || []).filter(inside).map(d => ({ ...d, time: later(d.time) }))
             };
         } else {
             delete drawings[clipId];
@@ -72,11 +74,53 @@ class VideoMetadata {
         localStorage.setItem(EditorDrawing.STORAGE_KEY, JSON.stringify(drawings));
 
         await app.cacheManager.deleteVoices(clipId);
-        for (const { type, data: base64, ...voice } of voices || []) {
+        for (const { type, data: base64, ...voice } of (voices || []).filter(inside)) {
             // A new id: the same file on another video of this device must not take its voices
             const id = `voice_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
             await app.cacheManager.putVoice({ ...voice, id, clipId, time: later(voice.time), blob: VideoMetadata.fromBase64(base64, type) });
         }
+    }
+
+    /**
+     * The analysis `by` seconds later, in a video of `duration` s (null: not known).
+     * Moments outside are left out. A phase or the players on the court from
+     * before the start: the last one of each begins at 0:00.
+     */
+    static shiftAnalysis(analysis, by, duration = null) {
+        if (!by) return analysis;
+        const moved = Analysis.merge([{ analysis, offset: by }]);
+        const atStart = (list, keyOf) => {
+            const last = new Map();
+            list.filter(item => item.time < 0).forEach(item => last.set(keyOf(item), item));
+            last.forEach(item => { item.time = 0; });
+            return list.filter(item => (item.time > 0 || [...last.values()].includes(item) || item.time === 0) && (!duration || item.time <= duration));
+        };
+        const phase = (e) => (e.typeId === Analysis.END ? moved.group(e.groupId) : moved.group(moved.type(e.typeId)?.groupId))?.kind === 'phase';
+        const phases = atStart(moved.events.filter(phase), e => e.typeId === Analysis.END ? e.groupId : moved.type(e.typeId).groupId);
+        const moments = moved.events.filter(e => !phase(e) && e.time >= 0 && (!duration || e.time <= duration));
+        moved.events = [...phases, ...moments];
+        moved.lineups = atStart(moved.lineups, l => l.teamId);
+        moved.sort();
+        return moved;
+    }
+
+    /** "+157" or "-12:52" (minutes:seconds) → seconds; null if it is not a time. */
+    static parseOffset(text) {
+        const value = String(text || '').trim().replace(',', '.');
+        if (!value) return 0;
+        const match = value.match(/^([+-]?)(?:(\d+):)?(\d+(?:\.\d+)?)$/);
+        if (!match) return null;
+        const seconds = Number(match[2] || 0) * 60 + Number(match[3]);
+        return match[1] === '-' ? -seconds : seconds;
+    }
+
+    /** 157 → "+2 min 37 s", -772 → "−12 min 52 s". */
+    static offsetText(seconds) {
+        const sign = seconds < 0 ? '−' : '+';
+        const abs = Math.abs(Math.round(seconds * 10) / 10);
+        const min = Math.floor(abs / 60);
+        const sec = Math.round((abs - min * 60) * 10) / 10;
+        return `${sign}${min ? `${min} min ` : ''}${sec} s`;
     }
 
     /** All metadata of the video `clipId`, as an object to save as JSON. */
@@ -123,8 +167,8 @@ class VideoMetadata {
      * Put the metadata on the video `clipId`: it replaces what the video has.
      * Teams of the settings that are missing here are added.
      */
-    static async apply(app, data, clipId) {
-        await VideoMetadata.putOwn(app, data, clipId);
+    static async apply(app, data, clipId, offset = 0, duration = null) {
+        await VideoMetadata.putOwn(app, data, clipId, offset, offset ? duration : null);
 
         const library = TeamLibrary.load();
         const missing = (data.teams || []).filter(t => !library.some(own => own.id === t.id));
@@ -138,10 +182,12 @@ class VideoMetadata {
      * its tags are found in it. Each tag missing here is cut out of the video.
      * Returns { video: changes for the record, made, failed }.
      */
-    static async restoreTags(app, data, clipId, onProgress = () => {}) {
-        const { cameraId, cameraName, start } = data.video || {};
+    static async restoreTags(app, data, clipId, onProgress = () => {}, offset = 0) {
+        const { cameraId, cameraName } = data.video || {};
+        // An offset: this video began that much earlier (+) or later (−) in the game
+        const start = Number.isFinite(data.video?.start) ? data.video.start - offset * 1000 : null;
         const tags = (data.tags || []).filter(tag => !app.tagManager.getTag(tag.id));
-        if (!data.tags?.length || !cameraId || !Number.isFinite(start)) return { video: null, made: 0, failed: 0 };
+        if (!data.tags?.length || !cameraId || !Number.isFinite(start)) return { video: null, made: 0, failed: 0, outside: 0 };
         // The imported video becomes a full video of that camera, from that time
         const stored = await app.cacheManager.getClip(clipId);
         let video = null;
@@ -154,10 +200,18 @@ class VideoMetadata {
         }
         let made = 0;
         let failed = 0;
+        let outside = 0;
         const clip = await app.cacheManager.getPlayableClip(clipId);
+        const length = Number(clip?.metadata?.duration) || 0;
         const field = EditorDrawing.calibrationOf(clipId);
         for (const [i, saved] of tags.entries()) {
             onProgress(i, tags.length);
+            // Not in this video (another video of the game, with an offset)
+            const moment = EditorUI.tagMoment(saved);
+            if (moment < start || (length && moment > start + length * 1000)) {
+                outside++;
+                continue;
+            }
             try {
                 const from = (Date.parse(saved.timestamp) - start) / 1000;
                 const cut = await app.cutSceneClip(clip, Math.max(0, from), from + Number(saved.duration || 0), saved.label);
@@ -193,7 +247,7 @@ class VideoMetadata {
             }
         }
         app.tagUI.updateTagsEmptyState();
-        return { video, made, failed };
+        return { video, made, failed, outside };
     }
 
     static toBase64(blob) {

@@ -28,6 +28,9 @@ class ItemSettingsDialog {
         document.getElementById('downloadMjpeg').addEventListener('click', () => this.app.downloadMjpeg(this.item));
         document.getElementById('abortDownload').addEventListener('click', () => this.app.abortDownload());
         document.getElementById('saveMetadata').addEventListener('click', () => this.saveMetadata());
+        this.offsetInput = document.getElementById('metadataOffset');
+        this.offsetText = document.getElementById('metadataOffsetText');
+        this.offsetInput.addEventListener('input', () => this.showOffset());
         const metadataInput = document.getElementById('loadMetadataInput');
         document.getElementById('loadMetadata').addEventListener('click', () => metadataInput.click());
         metadataInput.addEventListener('change', async () => {
@@ -56,6 +59,8 @@ class ItemSettingsDialog {
         if (!isFullVideo) this.renderCategories();
         this.item = isFullVideo ? app.fullVideoUI.playerItem(record) : record;
         this.showDownloads(record);
+        this.offsetInput.value = ''; // another video of the game: set it each time
+        this.showOffset();
         this.dialog.classList.add('active');
     }
 
@@ -304,8 +309,20 @@ class ItemSettingsDialog {
         this.app.showToast(`Saved ${name}`);
     }
 
+    /** The offset as "+2 min 37 s" next to its field; red if it is not a time. */
+    showOffset() {
+        const seconds = VideoMetadata.parseOffset(this.offsetInput.value);
+        this.offsetInput.classList.toggle('invalid', seconds === null);
+        this.offsetText.textContent = seconds === null ? 'e.g. +157, -772, 2:37 or -12:52' : seconds ? VideoMetadata.offsetText(seconds) : '';
+    }
+
     /** Load a metadata file into this video (asked first): the Studio, drawings, voices, name and notes. */
     async loadMetadata(file) {
+        const offset = VideoMetadata.parseOffset(this.offsetInput.value);
+        if (offset === null) {
+            await Modal.alert('The offset is not a time. Use seconds (+157, -772) or minutes:seconds (2:37, -12:52).', { title: 'Load metadata' });
+            return;
+        }
         let data;
         try {
             data = VideoMetadata.read(await file.text());
@@ -317,19 +334,20 @@ class ItemSettingsDialog {
         const notes = [];
         if (data.video?.filename && data.video.filename !== name) notes.push(`The file is for "${data.video.filename}".`);
         const other = Number(data.video?.duration);
-        if (other && this.duration && Math.abs(other - this.duration) > 1) {
+        if (offset) notes.push(`All times move by ${VideoMetadata.offsetText(offset)}; what is then outside this video is left out.`);
+        else if (other && this.duration && Math.abs(other - this.duration) > 1) {
             notes.push(`That video is ${EditorUI.clock(other)} long, this one ${EditorUI.clock(this.duration)}: the events may not fit.`);
         }
         notes.push('It replaces the Studio, drawings, voice overlays, name and notes of this video.');
         if (data.tags?.length) notes.push(`Its ${data.tags.length} live tag${data.tags.length === 1 ? ' is' : 's are'} cut out of this video again.`);
         if (!(await Modal.confirm(`${notes.join(' ')} Load it into "${name}"?`, { ok: 'Load', title: 'Load metadata' }))) return;
-        const { teamsAdded } = await VideoMetadata.apply(this.app, data, this.clipId);
+        const { teamsAdded } = await VideoMetadata.apply(this.app, data, this.clipId, offset, this.duration);
         // The live tags: cut out of this video again (can take a moment)
         const tags = data.tags?.length || 0;
         if (tags) this.app.showToast(`Cutting ${tags} live tag${tags === 1 ? '' : 's'} ...`, 60000);
         const live = await VideoMetadata.restoreTags(this.app, data, this.clipId, (i, n) => {
             this.app.showToast(`Cutting live tag ${i + 1} of ${n} ...`, 60000);
-        });
+        }, offset);
         this.saveRecord({ filename: data.video?.filename || name, notes: data.video?.notes || '', ...live.video });
         // Open in QuickDraw or the Studio: show it again with the new data
         const editor = this.app.editorUI;
@@ -338,7 +356,8 @@ class ItemSettingsDialog {
         const more = [
             teamsAdded && `${teamsAdded} new team${teamsAdded === 1 ? '' : 's'} in the settings`,
             live.made && `${live.made} live tag${live.made === 1 ? '' : 's'}`,
-            live.failed && `${live.failed} live tag${live.failed === 1 ? '' : 's'} could not be cut`
+            live.failed && `${live.failed} live tag${live.failed === 1 ? '' : 's'} could not be cut`,
+            live.outside && `${live.outside} live tag${live.outside === 1 ? ' is' : 's are'} not in this video`
         ].filter(Boolean);
         this.app.showToast(`Loaded ${file.name}${more.length ? ` (${more.join(', ')})` : ''}`, more.length ? 6000 : undefined);
     }

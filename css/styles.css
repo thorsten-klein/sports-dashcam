@@ -4811,6 +4811,31 @@ body.editor-maximized {
 }
 
 /* Video Settings: a line for each team, its color and the team of the settings */
+/* Video Settings: the offset for loading metadata of another video of the game */
+.metadata-offset {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.form-group .metadata-offset label {
+    margin: 0;
+}
+
+.form-group .metadata-offset input {
+    width: 110px;
+}
+
+.metadata-offset input.invalid {
+    border-color: var(--error-color, #ef4444);
+}
+
+.metadata-offset-text {
+    color: var(--on-surface-variant);
+    font-size: 13px;
+}
+
 .item-settings-teams {
     display: flex;
     flex-direction: column;
