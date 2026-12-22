@@ -140,7 +140,7 @@ class EditorFieldDialog {
     constructor(app) {
         this.app = app;
         this.none = true; // no field
-        this.custom = false; // "Custom" was pressed: any size
+        this.custom = false; // "Custom" was pressed, or a size typed
         this.corners = null;
         this.bows = null;
         this.dragging = -1; // 0..3: corner, 4..7: middle of side (dragging - 4)
@@ -191,7 +191,7 @@ class EditorFieldDialog {
         this.moveBtn.addEventListener('click', () => this.setPanMode(!this.panMode));
         for (const input of [this.lengthInput, this.widthInput]) {
             input.addEventListener('input', () => {
-                this.custom = false; // a size of a button marks that button
+                this.custom = true; // a typed size is always Custom
                 this.onSize();
             });
             // Typing a size is one step for Undo

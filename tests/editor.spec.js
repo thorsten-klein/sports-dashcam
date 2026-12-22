@@ -1478,9 +1478,9 @@ test.describe('Editor field (true perspective)', () => {
         await expect(page.locator('#fieldInfo')).toContainText('Not saved');
         await expect(dialog).toHaveClass(/active/);
 
-        // Typing one of the sizes marks its button
+        // A typed size is always Custom
         await page.locator('#fieldLength').fill('40');
-        await expect(size('40x20')).toHaveClass(/active/);
+        await expect(size('custom')).toHaveClass(/active/);
         await page.locator('#saveEditorField').click();
         await expect(dialog).not.toHaveClass(/active/);
         const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_editor')).clip_ed_m.calibration);

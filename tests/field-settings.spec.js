@@ -255,9 +255,12 @@ test.describe('Field settings', () => {
         await page.keyboard.type('30');
         await expect(page.locator('#fieldLength')).toHaveValue('30');
         await expect(custom).toHaveClass(/active/);
-        // The size of a button: that one is marked
-        await page.locator('#fieldLength').fill('28');
-        await expect(size(page, '28x15')).toHaveClass(/active/);
+        // Typed: always Custom, also the size of a button
+        await size(page, '40x20').click();
+        await page.locator('#fieldWidth').fill('21');
+        await expect(custom).toHaveClass(/active/);
+        await page.locator('#fieldWidth').fill('20');
+        await expect(custom).toHaveClass(/active/);
         await page.locator('#cancelEditorField').click();
     });
 

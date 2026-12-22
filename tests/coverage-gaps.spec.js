@@ -429,7 +429,7 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
         await page.locator('#editorFieldDialog [data-size="105x68"]').click();
         await page.locator('#fieldLength').fill('40');
         await page.locator('#fieldWidth').fill('20');
-        await expect(page.locator('#editorFieldDialog [data-size="40x20"]')).toHaveClass(/active/);
+        await expect(page.locator('#editorFieldDialog [data-size="custom"]')).toHaveClass(/active/);
         await page.locator('#fieldLength').fill('0');
         await expect(page.locator('#fieldInfo')).toContainText('do not make a field');
         await page.locator('#saveEditorField').click();
