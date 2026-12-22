@@ -4853,8 +4853,17 @@ body.editor-maximized {
 
 .field-size {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    border-radius: 8px;
+}
+
+.field-size-title {
+    font-size: 13px;
+    font-weight: 600;
 }
 
 .field-size label {
@@ -4864,7 +4873,7 @@ body.editor-maximized {
 }
 
 .field-size input {
-    width: 80px;
+    width: 60px;
 }
 
 .form-group textarea {

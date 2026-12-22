@@ -798,6 +798,7 @@ I18n.add('de', {
     "Reloading...": "Lädt neu ...",
     "Remote control": "Fernbedienung",
     "Field size": "Feldgröße",
+    "Size:": "Größe:",
     "No field. Pick a size to place one.": "Kein Feld. Wähle eine Größe, um eins zu platzieren.",
     "Remove": "Entfernen",
     "Remove camera \"{0}\"?": "Kamera \"{0}\" entfernen?",
