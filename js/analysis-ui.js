@@ -2356,9 +2356,22 @@ class AnalysisUI {
         sheet.append(tab);
         this.app.playerLayer.append(sheet);
         const state = {};
+        // A click on the video beside it closes it, and does nothing else (no play)
+        const layer = this.app.playerLayer;
+        const beside = (e) => !e.target.closest('.player-tag-sheet, .dialog-overlay, .context-menu');
+        const swallow = (e) => {
+            if (!beside(e)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.type === 'click') end(false);
+        };
+        const kinds = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick'];
+        kinds.forEach(kind => layer.addEventListener(kind, swallow, true));
         const end = (play) => {
             if (this.playerSheet !== state) return;
             this.playerSheet = null;
+            // Still swallow the click of this tap, then let the video have them again
+            setTimeout(() => kinds.forEach(kind => layer.removeEventListener(kind, swallow, true)), 0);
             home.parent.insertBefore(tab, home.next);
             tab.classList.toggle('hidden', home.hidden);
             sheet.remove();
