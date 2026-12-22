@@ -377,7 +377,7 @@ class TagUI {
     }
 
     async clearAllTags() {
-        if (!(await Modal.confirm('Clear all saved video tags? This cannot be undone.', { ok: 'Clear all', danger: true }))) return;
+        if (!(await Modal.confirm('Clear all saved scenes? This cannot be undone.', { ok: 'Clear all', danger: true }))) return;
         const tags = this.tagManager.getAllTags();
 
         this.tagManager.clearAll();

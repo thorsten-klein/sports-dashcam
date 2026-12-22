@@ -3513,7 +3513,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     vertical-align: -2px;
 }
 
-/* Video Tags: Import button at the end of the filter row */
+/* Scenes: Import button at the end of the filter row */
 .tag-filters .tags-import-btn,
 .list-toolbar .tags-import-btn {
     flex: 0 0 auto;
