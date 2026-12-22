@@ -689,6 +689,8 @@ I18n.add('de', {
     "Play scenes": "Szenen abspielen",
     "Play the scenes of the filter": "Die Szenen des Filters abspielen",
     "Play the scenes of this collection": "Die Szenen dieser Sammlung abspielen",
+    "Pause Collection": "Sammlung pausieren",
+    "Pause the scenes of this collection": "Die Szenen dieser Sammlung pausieren",
     "Play the scenes of this list one after another (L)": "Die Szenen dieser Liste nacheinander abspielen (L)",
     "Play this voice overlay again": "Diese Sprachaufnahme wieder abspielen",
     "Played and recorded with your drawings and a text box (event, team, players, note). Takes as long as the scenes.": "Abgespielt und aufgenommen mit deinen Zeichnungen und einem Textkasten (Ereignis, Team, Spieler, Notiz). Dauert so lange wie die Szenen.",

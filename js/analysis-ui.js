@@ -388,7 +388,7 @@ class AnalysisUI {
             this.collectionId = this.collectionSelect.value;
             this.renderCollections();
         });
-        $('analysisCollectionPlay').addEventListener('click', () => this.startPlaylist(this.collected()));
+        $('analysisCollectionPlay').addEventListener('click', () => this.toggleCollectionPlay());
         // Dialog: all collections
         this.manageDialog = $('analysisManageDialog');
         this.manageRows = $('analysisManageRows');
@@ -1027,6 +1027,7 @@ class AnalysisUI {
         this.renderLanes();
         this.renderPanelList();
         this.renderCollections();
+        this.renderCollectionPlay();
         this.renderState();
         this.showMove();
         this.updating = false;
@@ -4267,6 +4268,30 @@ class AnalysisUI {
     }
 
     // ── Play the scenes one after another ──────────────────────────────────
+
+    /** The collection plays: pause it (its place is kept). Paused: on from there. Else: from its start. */
+    toggleCollectionPlay() {
+        const id = this.currentCollection()?.id;
+        const mine = this.playlist?.collectionId === id;
+        if (mine && this.editor.runner.active) this.editor.pause();
+        else if (mine) this.editor.togglePlay();
+        else {
+            this.startPlaylist(this.collected());
+            if (this.playlist) this.playlist.collectionId = id;
+        }
+        this.renderCollectionPlay();
+    }
+
+    /** "Play Collection", or "Pause Collection" while it plays. */
+    renderCollectionPlay() {
+        const playing = Boolean(this.playlist) && this.playlist.collectionId === this.currentCollection()?.id && this.editor.runner.active;
+        if (playing === this.collectionPlaying) return;
+        this.collectionPlaying = playing;
+        const button = document.getElementById('analysisCollectionPlay');
+        button.querySelector('.material-icons').textContent = playing ? 'pause' : 'playlist_play';
+        button.lastChild.textContent = playing ? 'Pause Collection' : 'Play Collection';
+        button.title = playing ? 'Pause the scenes of this collection' : 'Play the scenes of this collection';
+    }
 
     togglePlaylist(scenes = this.listScenes()) {
         if (this.playlist) this.stopPlaylist();

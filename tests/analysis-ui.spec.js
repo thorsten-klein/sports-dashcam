@@ -2898,6 +2898,34 @@ test.describe('Studio', () => {
         await expect(rows).toHaveCount(1);
     });
 
+    test('"Play Collection" is "Pause Collection" while it plays; paused, it plays on from there', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => {
+            a.collect(a.addCollection('Best'), [a.addEvent('goal', 'team-a', 3).id, a.addEvent('goal', 'team-a', 20).id]);
+        }));
+        await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
+        const button = page.locator('#analysisCollectionPlay');
+        await expect(button).toHaveText(/Play Collection/);
+        await button.click();
+        await expect(button).toHaveText(/Pause Collection/);
+        await expect(button.locator('.material-icons')).toHaveText('pause');
+        await page.waitForTimeout(300);
+        await button.click();
+        await expect(button).toHaveText(/Play Collection/);
+        const ui = 'window.sportsDashcamApp.editorUI';
+        expect(await page.evaluate(`${ui}.runner.active`)).toBe(false);
+        const at = await page.evaluate(`${ui}.player.time`);
+        // On from there, still the collection (its badge)
+        await button.click();
+        await expect(button).toHaveText(/Pause Collection/);
+        expect(await page.evaluate(`${ui}.player.time`)).toBeGreaterThanOrEqual(at - 0.05);
+        await expect(page.locator('#analysisPlaylistBadge')).toBeVisible();
+        // The player's own pause: Play Collection again
+        await page.locator('#editorPlay').click();
+        await expect(button).toHaveText(/Play Collection/);
+    });
+
     test('collections in portrait: Manage beside the dropdown, room for 3 items; count, Jump to current position, Full collection', async ({ page }) => {
         await page.setViewportSize({ width: 400, height: 860 });
         await addMjpegVideo(page);
