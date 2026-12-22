@@ -829,6 +829,8 @@ I18n.add('de', {
     "Sidebar: List": "Seitenleiste: Liste",
     "Options": "Optionen",
     "Full list": "Ganze Liste",
+    "Type:": "Art:",
+    "Substitutions": "Wechsel",
     "Full list ({0} items)": "Ganze Liste ({0} Einträge)",
     "Full list ({0} item)": "Ganze Liste ({0} Eintrag)",
     "Show the list in a big window": "Die Liste in einem großen Fenster zeigen",

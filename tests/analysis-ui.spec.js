@@ -2773,6 +2773,37 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisPanelList #analysisListRows')).toHaveCount(1);
     });
 
+    test('list: the filter "Type:" first, with the kinds in the list', async ({ page }) => {
+        await withList(page);
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI;
+            ui.analysis.change(a => a.setOnCourt('team-a', 5, ['1', '4']));
+            ui.board.addDrawing(15);
+        });
+        const lines = page.locator('#analysisListFilters .analysis-jump-line-name');
+        await expect(lines.first()).toHaveText('Type:');
+        const chips = page.locator('#analysisListFilters [data-kind="kind"] .analysis-jump-chip');
+        await expect(chips).toHaveText(['All', 'Phases', 'Events', 'Substitutions', 'Drawings']); // no labels, no voice here
+        const items = page.locator('#analysisListRows .analysis-list-item');
+        await expect(items).toHaveCount(5);
+        const chip = (kind) => page.locator(`#analysisListFilters [data-kind-chip="${kind}"]`);
+        await chip('drawing').click();
+        await expect(items).toHaveCount(1);
+        await expect(items.locator('.analysis-drawing-item')).toHaveCount(1);
+        await chip('event').click();
+        await expect(items).toHaveCount(2);
+        await chip('drawing').click(); // off again
+        await expect(items).toHaveCount(1);
+        await expect(chip('drawing')).not.toHaveClass(/active/);
+        // Nothing of a kind any more: its chip stays while picked
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => a.events.filter(e => e.typeId === 'goal').forEach(e => a.removeEvent(e.id))));
+        await expect(page.locator('#analysisListRows')).toContainText('None of these yet.');
+        await expect(chip('event')).toHaveClass(/active/);
+        await chip('').click();
+        await expect(items).toHaveCount(4);
+        await expect(chip('event')).toHaveCount(0);
+    });
+
     test('list in portrait: room for 3 items, it scrolls; the Full list shows all', async ({ page }) => {
         await withList(page);
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => { a.addEvent('foul', 'team-a', 25); a.addEvent('goal', 'team-a', 30); }));

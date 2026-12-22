@@ -57,6 +57,9 @@ class AnalysisUI {
     // Buttons that show a Studio key in their title, e.g. "Play scenes (L)"
     static DOUBLE_MS = 500; // a double click: at most this long, and this far apart
     static DOUBLE_PX = 10;
+    // The kinds of items in the List, for its filter "Type:"
+    static LIST_KINDS = [['phase', 'Phases'], ['event', 'Events'], ['substitution', 'Substitutions'], ['label', 'Labels'], ['drawing', 'Drawings'], ['voice', 'Voice']];
+
     static KEY_TITLES = { analysisFilterBtn: 'filter', analysisSettingsOpener: 'setup', analysisZoomIn: 'zoom' };
 
     constructor(editor) {
@@ -76,6 +79,7 @@ class AnalysisUI {
         this.lanesKey = '';
         this.stateKey = '';
         this.jumpTab = 'all'; // Jump to: 'all', the id of a bar, or 'drawing'. See shownTab()
+        this.listKinds = new Set(); // the List's "Type:" filter (see LIST_KINDS); empty: all
         this.jumpTypes = new Set(); // Jump to: the types picked (none: all). See jumpTypesIn()
         this.jumpTeams = new Set(); // Jump to: the teams picked (none: all)
         this.jumpWho = null; // Jump to: { players, where: 'involved' or 'court', match: 'one' or 'all' }, null: no player filter
@@ -1398,7 +1402,7 @@ class AnalysisUI {
         const tags = this.editor.videoTags().sort((a, b) => a.time - b.time);
         const key = JSON.stringify([
             tags.map(({ tag, time }) => [tag.id, tag.label, tag.name, time, this.editor.shownAt(time)]),
-            player.duration, this.eventsKey(), this.selected, this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho,
+            player.duration, this.eventsKey(), this.selected, this.defaults(), tab, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho, [...this.listKinds],
             board.drawings.length, drawings.map(f => [f, board.visible(f.time).length, this.editor.shownStart(f), this.editor.atDrawing(f)]),
             voiceItems.map(v => [v.id, v.time, v.duration, v.freeze, Boolean(v.off)])
         ]);
@@ -1413,9 +1417,6 @@ class AnalysisUI {
         foldBtn.querySelector('.material-icons').textContent = this.listFiltersFolded ? 'expand_more' : 'expand_less';
         const showBasic = !extended && !this.listFiltersFolded;
         this.listFilters.classList.toggle('hidden', !showBasic);
-        // Players: only while one is picked (Player Matrix, Jump to), to see and drop it
-        if (showBasic) this.listFilters.replaceChildren(...this.jumpLines(tab, Boolean(this.jumpWho)));
-        const rows = [];
         const item = (scene) => {
             const row = this.jumpRow(scene, tab);
             row.classList.toggle('current', scene.event.id === this.selectedId());
@@ -1424,14 +1425,22 @@ class AnalysisUI {
         // One flat list in time order: scenes, substitutions, tags, drawings, voices
         const { editor } = this;
         const entries = [
-            ...(extended ? this.listScenes(tab) : this.jumpScenes(tab)).map(scene => ({ time: scene.start, make: () => item(scene) })),
-            ...(extended ? [] : this.jumpSubstitutions(tab)).map(lineup => ({ time: lineup.time, make: () => this.substitutionItem(lineup) })),
-            ...tags.map(place => ({ time: editor.shownAt(place.time), make: () => this.tagItem(place) })),
-            ...drawings.map(f => ({ time: editor.shownStart(f), make: () => this.drawingItem(f) })),
-            ...voiceItems.map((v, i) => ({ time: editor.shownStart(v), make: () => this.voiceItem(v, i) }))
+            ...(extended ? this.listScenes(tab) : this.jumpScenes(tab)).map(scene => ({ kind: this.kindOf(scene.event.typeId), time: scene.start, make: () => item(scene) })),
+            ...(extended ? [] : this.jumpSubstitutions(tab)).map(lineup => ({ kind: 'substitution', time: lineup.time, make: () => this.substitutionItem(lineup) })),
+            ...tags.map(place => ({ kind: 'label', time: editor.shownAt(place.time), make: () => this.tagItem(place) })),
+            ...drawings.map(f => ({ kind: 'drawing', time: editor.shownStart(f), make: () => this.drawingItem(f) })),
+            ...voiceItems.map((v, i) => ({ kind: 'voice', time: editor.shownStart(v), make: () => this.voiceItem(v, i) }))
         ].sort((a, b) => a.time - b.time);
-        rows.push(...entries.map(entry => entry.make()));
-        if (!rows.length) rows.push(extended ? this.hint('No scene matches the filter.') : this.jumpEmpty(tab));
+        // Basic filter: "Type:" first, with the kinds in the list. Players: only while one is picked
+        // (Player Matrix, Jump to), to see and drop it.
+        if (showBasic) {
+            const kinds = AnalysisUI.LIST_KINDS.filter(([kind]) => this.listKinds.has(kind) || entries.some(e => e.kind === kind));
+            this.listFilters.replaceChildren(this.listKindLine(kinds), ...this.jumpLines(tab, Boolean(this.jumpWho)));
+        }
+        const picked = this.listKinds;
+        const shown = extended ? entries : entries.filter(e => !picked.size || picked.has(e.kind));
+        const rows = shown.map(entry => entry.make());
+        if (!rows.length) rows.push(extended ? this.hint('No scene matches the filter.') : (picked.size ? this.hint('None of these yet.') : this.jumpEmpty(tab)));
         const scroll = this.listRows.scrollTop;
         this.listRows.replaceChildren(...rows);
         this.listRows.scrollTop = scroll;
@@ -3399,6 +3408,25 @@ class AnalysisUI {
             ...this.jumpSubstitutions(tab).map(l => ({ time: l.time, make: () => substitutionItem(l) }))
         ].sort((a, b) => a.time - b.time).map(r => r.make());
         return rows.length ? rows : [this.jumpEmpty(tab)];
+    }
+
+    /** The List's filter "Type:": All, and a chip for each kind of item ([id, name]). */
+    listKindLine(kinds) {
+        const picked = this.listKinds;
+        const all = this.jumpChip('All', 'var(--primary-color)', !picked.size, () => {
+            picked.clear();
+            this.jumpChanged();
+        });
+        all.dataset.kindChip = '';
+        const chips = kinds.map(([kind, name]) => {
+            const chip = this.jumpChip(name, 'var(--primary-color)', picked.has(kind), () => {
+                if (!picked.delete(kind)) picked.add(kind);
+                this.jumpChanged();
+            });
+            chip.dataset.kindChip = kind;
+            return chip;
+        });
+        return this.jumpLine('kind', 'Type:', [all, ...chips]);
     }
 
     /** The text of a tab without rows. */
