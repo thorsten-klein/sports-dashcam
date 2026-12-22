@@ -190,7 +190,7 @@ test.describe('Tablet: the phone camera', () => {
 
     test('a copy on the phone: listed, downloaded, then a full video here', async ({ page }) => {
         await linkedPhone(page);
-        await page.evaluate(() => { PhoneReceiver.PIECE_BYTES = 4096; }); // many pieces
+        await page.evaluate(() => { PhoneReceiver.PIECE_BYTES = 256; }); // many pieces
         await openFromCamera(page);
         const row = page.locator('.phone-import-row');
         await expect(row).toHaveCount(1);
@@ -247,6 +247,10 @@ test.describe('Tablet: the phone camera', () => {
             return [receiver.onOfflineCode('code'), sender.onServer(false), sender.onRestart(null), sender.onLinked(null)].map(v => v === undefined);
         });
         expect(result).toEqual([true, true, true, true]);
+        // With sound: Opus where the browser has it; without: never
+        const types = await page.evaluate(() => [PhoneStore.mimeType(true), PhoneStore.mimeType(false)]);
+        expect(types[0]).toContain('opus');
+        expect(types[1]).not.toContain('opus');
     });
 
     test('asking a phone that is gone or silent: an error', async ({ page }) => {

@@ -84,9 +84,13 @@ class PhoneStore {
         return { count: videos.length, bytes: videos.reduce((sum, v) => sum + (v.size || 0), 0) };
     }
 
-    /** A type the phone can record: WebM where it can, else MP4 (iPhone). */
-    static mimeType() {
-        const types = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+    /**
+     * A type the phone can record: WebM where it can, else MP4 (iPhone).
+     * Opus only with sound: Firefox records nothing at all with Opus and no sound.
+     */
+    static mimeType(sound) {
+        const audio = sound ? ',opus' : '';
+        const types = [`video/webm;codecs=vp9${audio}`, `video/webm;codecs=vp8${audio}`, 'video/webm', 'video/mp4'];
         return types.find(t => window.MediaRecorder?.isTypeSupported?.(t)) || '';
     }
 
@@ -94,7 +98,7 @@ class PhoneStore {
     async start(stream, name = 'Phone video') {
         await this.stop();
         if (!stream || !window.MediaRecorder) return null;
-        const type = PhoneStore.mimeType();
+        const type = PhoneStore.mimeType(stream.getAudioTracks().length > 0);
         const recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
         const start = Date.now();
         const video = { id: `phone_${start}`, name, start, end: start, type: (recorder.mimeType || type || 'video/webm').split(';')[0], size: 0 };
