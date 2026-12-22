@@ -89,6 +89,8 @@ test.describe('Phone: a copy on the phone', () => {
 
     test('another codec than chosen: the phone says why', async ({ page }) => {
         const reasons = await page.evaluate(() => {
+            window.__oldChrome = PhoneCamera.oldChrome;
+            PhoneCamera.oldChrome = () => 0; // not the test browser's own version
             const sender = window.phoneSenderPage.sender;
             const sdp = (codecs) => ({ sdp: codecs.map((c, i) => `a=rtpmap:${96 + i} ${c}/90000`).join('\r\n') });
             const pc = (local, remote) => ({ localDescription: sdp(local), remoteDescription: remote && sdp(remote) });
@@ -100,7 +102,23 @@ test.describe('Phone: a copy on the phone', () => {
                 sender.codecReason({ localDescription: null, remoteDescription: null }, 'VP8')
             ];
         });
-        expect(reasons).toEqual(['the PC cannot take H.264', 'this phone cannot send H.264', 'the H.264 encoder of this phone failed', '', 'this phone cannot send H.264']);
+        expect(reasons).toEqual(['the PC cannot take H.264', 'this phone cannot send H.264', 'the H.264 encoder of this phone failed; an update of the browser may help', '', 'this phone cannot send H.264']);
+        // An old Chrome: it says so and how to update
+        const old = await page.evaluate(() => {
+            const day = Date.UTC(2026, 11, 22);
+            const ua = (v, extra = '') => `Mozilla/5.0 (Linux; Android 12) Chrome/${v}.0.0.0 Mobile Safari/537.36${extra}`;
+            const real = window.__oldChrome;
+            const versions = [ua(120), ua(155), ua(120, ' SamsungBrowser/20.0'), 'Mozilla/5.0 Firefox/130.0'].map(u => real(u, day));
+            PhoneCamera.oldChrome = () => 120;
+            const sender = window.phoneSenderPage.sender;
+            const sdp = { sdp: 'a=rtpmap:96 VP8/90000\r\na=rtpmap:97 H264/90000' };
+            const reason = sender.codecReason({ localDescription: sdp, remoteDescription: sdp }, 'VP8');
+            PhoneCamera.oldChrome = real;
+            return { versions, reason, now: typeof real() };
+        });
+        expect(old.versions).toEqual([120, 0, 0, 0]);
+        expect(old.reason).toBe('the H.264 encoder of this phone failed; Chrome 120 is old: update it in the Play Store');
+        expect(old.now).toBe('number');
     });
 
     test('the database fails: an error, not a hang', async ({ page }) => {

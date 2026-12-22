@@ -144,6 +144,19 @@ const PhoneCamera = {
     CODECS: { auto: 'H264', h264: 'H264', h264only: 'H264', vp8: 'VP8', vp9: 'VP9' },
 
     /**
+     * The version of an old Chrome, else 0. Chrome 138 came out in June
+     * 2025, then about one every 4 weeks: 10 behind is about 9 months.
+     * Samsung Internet and other browsers: 0, their versions differ.
+     */
+    oldChrome(userAgent = navigator.userAgent, now = Date.now()) {
+        const match = /Chrome\/(\d+)/.exec(userAgent);
+        if (!match || /SamsungBrowser|Edg|OPR/.test(userAgent)) return 0;
+        const today = 138 + Math.floor((now - Date.UTC(2025, 5, 24)) / (28 * 24 * 3600 * 1000));
+        const version = Number(match[1]);
+        return version <= today - 10 ? version : 0;
+    },
+
+    /**
      * The codec a call will use, e.g. "H.264": the chosen one (Auto: H.264)
      * if this browser can send it, else the next it can (like the call).
      */
@@ -736,7 +749,10 @@ class PhoneSender {
         const has = (description) => new RegExp(`a=rtpmap:\\d+ ${want}/`, 'i').test((description && description.sdp) || '');
         if (!has(pc.localDescription)) return `this phone cannot send ${name}`;
         if (!has(pc.remoteDescription)) return `the PC cannot take ${name}`;
-        return `the ${name} encoder of this phone failed`;
+        // An old browser is the usual cause, e.g. after a reset of the phone
+        const old = PhoneCamera.oldChrome();
+        if (old) return `the ${name} encoder of this phone failed; Chrome ${old} is old: update it in the Play Store`;
+        return `the ${name} encoder of this phone failed; an update of the browser may help`;
     }
 
     /** Tell the PC what this phone turns: it turns the rest. */
