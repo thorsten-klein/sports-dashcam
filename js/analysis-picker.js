@@ -5,6 +5,7 @@
  *   'sub':      a substitution. Out: who is on the court. In: the bench.
  *   'lineup':   who is on the court (tap to switch each player).
  *   'involved': the players of an event (scorer, fouler, ...).
+ *   'team':     only a team: a tap on it is all.
  *   'filter':   players to filter by: involved, or on the court.
  *
  * Keys: type a number and Enter: that player (of the shown team) is
@@ -65,7 +66,7 @@ class AnalysisPicker {
      * for 'filter' also where: 'court' (the default) or 'involved', match: 'one' or 'all').
      * For 'sub' also out, into: the numbers picked at first; none: 'out' or 'into', the side with "None". onlyTeam: no other team to pick.
      * Resolves with { teamId, out, into } ('sub'),
-     * { players } ('involved'), { players, where, match } ('filter'), or null (cancelled).
+     * { players, teamId } ('involved'; teamId: the team shown last. 'team': no players), { players, where, match } ('filter'), or null (cancelled).
      */
     open(options) {
         if (this.resolve) this.finish(false);
@@ -89,6 +90,7 @@ class AnalysisPicker {
             }
         });
         this.render();
+        this.dialog.classList.toggle('team-only', this.mode === 'team');
         this.dialog.classList.add('active');
         this.input.value = '';
         requestAnimationFrame(() => this.focusInput());
@@ -105,8 +107,11 @@ class AnalysisPicker {
             button.dataset.team = team.id;
             button.style.setProperty('--team-color', team.color);
             button.textContent = team.name;
-            button.classList.toggle('active', team.id === this.teamId);
-            button.addEventListener('click', () => this.setTeam(team.id));
+            button.classList.toggle('active', team.id === this.teamId && this.mode !== 'team');
+            button.addEventListener('click', () => {
+                this.setTeam(team.id);
+                if (this.mode === 'team') this.finish(true);
+            });
             this.teamsBox.appendChild(button);
         });
 
@@ -314,6 +319,6 @@ class AnalysisPicker {
             return resolve({ teamId: this.teamId, out: [...picked.out], into: [...picked.into] });
         }
         const players = [...this.picked.entries()].flatMap(([id, set]) => [...set].map(n => `${id}:${n}`));
-        return resolve(this.mode === 'filter' ? { players, where: this.where, match: this.match } : { players });
+        return resolve(this.mode === 'filter' ? { players, where: this.where, match: this.match } : { players, teamId: this.teamId });
     }
 }

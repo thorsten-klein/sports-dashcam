@@ -1808,6 +1808,12 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     pointer-events: auto;
 }
 
+/* An event: up to two letters */
+.timeshift-event-marker {
+    font-size: 10px;
+    letter-spacing: -0.3px;
+}
+
 .timeshift-live {
     display: flex;
     align-items: center;
@@ -5153,10 +5159,14 @@ body.editor-maximized {
     color: var(--primary-color);
 }
 
-/* Phone remote page: only the name, the status and big tag buttons */
+/* Phone remote page: the status, the team and big tag buttons */
 .remote-mode .app > :not(.app-header):not(.phone-remote),
-.remote-mode .header-actions > :not(#fullscreenBtn) {
+.remote-mode .header-actions > :not(#fullscreenBtn, #settingsBtn) {
     display: none !important;
+}
+
+.remote-mode #settingsBtn {
+    order: -1; /* left of fullscreen */
 }
 
 .phone-remote {
@@ -5172,28 +5182,130 @@ body.editor-maximized {
     display: none;
 }
 
+/* Always the same height: the buttons below must not move under the finger */
 .phone-remote-status {
-    min-height: 1.4em;
+    --state-color: #facc15;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 60px;
+    padding: 4px 12px;
+    border: 1px solid var(--state-color);
+    border-radius: var(--border-radius);
+    background: color-mix(in srgb, var(--state-color) 14%, transparent);
+    color: var(--state-color);
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.25;
     text-align: center;
+    text-wrap: balance;
+}
+
+.phone-remote-status[data-state="ready"] {
+    --state-color: #4ade80;
+}
+
+.phone-remote-status[data-state="off"] {
+    --state-color: #f87171;
+}
+
+.phone-remote-team-note {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: -6px;
+    font-size: 14px;
+}
+
+.phone-remote-team-note.hidden {
+    display: none;
+}
+
+.phone-remote-team-note small {
+    font-size: 12px;
     color: var(--on-surface-variant);
 }
 
-/* Columns by the number of letters (set in PhoneRemotePage.layout): 4 → 2 × 2.
-   The grid fills the rest of the screen; the rows share its height. */
+/* Team: None, A, B ... */
+.phone-remote-teams {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+}
+
+.phone-remote-teams.hidden {
+    display: none;
+}
+
+.phone-remote-team {
+    flex: 1 0 auto;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 2px solid var(--tag-color);
+    border-radius: 20px;
+    background: transparent;
+    color: var(--on-surface);
+    font-size: 15px;
+    font-weight: 600;
+    touch-action: manipulation;
+}
+
+.phone-remote-team.active {
+    background: var(--tag-color);
+    color: var(--tag-text);
+}
+
+/* A fine grid: each button has its cells (js/remote-layout.js).
+   The grid fills the rest of the screen; the lines share its height. */
+.phone-remote-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(var(--columns, 8), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--lines, 2), minmax(20px, 1fr));
+    --gap: 12px;
+    gap: var(--gap);
+}
+
 .phone-remote-buttons {
     flex: 1;
     min-height: 0;
-    display: grid;
-    grid-template-columns: repeat(var(--columns, 2), 1fr);
-    grid-auto-rows: 1fr;
+    display: flex;
+    flex-direction: column;
     gap: 12px;
+    overflow-y: auto;
+}
+
+/* The boxes share the height by their lines */
+.phone-remote-box {
+    flex: var(--lines) 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.phone-remote-box-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--on-surface-variant);
+}
+
+.phone-remote-box-title.hidden {
+    display: none;
 }
 
 .phone-remote-tag {
+    position: relative;
+    min-width: 0;
+    padding: 4px;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     border: none;
     border-radius: var(--border-radius);
-    background: var(--primary-color);
-    color: #ffffff;
+    background: var(--tag-color, var(--primary-color));
+    color: var(--tag-text, #ffffff);
     font-size: 28px;
     font-weight: 700;
     touch-action: manipulation;
@@ -5202,6 +5314,180 @@ body.editor-maximized {
 .phone-remote-tag:active {
     filter: brightness(1.3);
     transform: scale(0.97);
+}
+
+/* Many buttons with longer names */
+.phone-remote-grid.tags {
+    --gap: 8px;
+}
+
+.phone-remote-grid.tags .phone-remote-tag {
+    font-size: clamp(14px, 4.4vmin, 24px);
+}
+
+.phone-remote-tabs,
+.phone-remote-edit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.phone-remote-edit {
+    flex-wrap: wrap;
+}
+
+.phone-remote-edit.hidden {
+    display: none;
+}
+
+.phone-remote-edit .btn {
+    flex: none;
+    min-width: 0;
+}
+
+.phone-remote-edit .form-hint {
+    flex: 1 1 100%;
+    margin: 0;
+}
+
+/* A switch: the open tab is filled */
+.phone-remote-tabs {
+    padding: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.06);
+    gap: 4px;
+}
+
+.phone-remote-tab {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    border: none;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--on-surface-variant);
+    font-size: 16px;
+    font-weight: 600;
+    touch-action: manipulation;
+    transition: background 0.15s, color 0.15s;
+}
+
+.phone-remote-tab .material-icons {
+    font-size: 20px;
+}
+
+.phone-remote-tab.active {
+    background: var(--primary-color);
+    color: #ffffff;
+}
+
+/* Editing: drag a button, or its lower right corner */
+.phone-remote-grid.editing .phone-remote-tag {
+    touch-action: none;
+    cursor: grab;
+    outline: 2px dashed var(--on-surface-variant);
+    outline-offset: -2px;
+    filter: none;
+    transform: none;
+}
+
+/* The columns of the grid */
+.phone-remote-grid.editing {
+    background: repeating-linear-gradient(to right,
+        rgba(255, 255, 255, 0.07) 0 calc((100% + var(--gap)) / var(--columns) - var(--gap)),
+        transparent 0 calc((100% + var(--gap)) / var(--columns)));
+}
+
+.phone-remote-hidden.hidden {
+    display: none;
+}
+
+.phone-remote-hidden {
+    align-items: center;
+}
+
+.phone-remote-hidden .remote-chip {
+    padding: 0 12px;
+}
+
+.phone-remote-grid.editing .phone-remote-tag::after {
+    content: '';
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    width: 14px;
+    height: 14px;
+    border: solid currentColor;
+    border-width: 0 3px 3px 0;
+    cursor: nwse-resize;
+}
+
+.phone-remote-grid.editing .phone-remote-tag.dragged {
+    opacity: 0.7;
+}
+
+/* Room for the eye above the text */
+.phone-remote-grid.tags.editing .phone-remote-tag {
+    padding-top: 18px;
+    font-size: 14px;
+    line-height: 1.1;
+    overflow: hidden;
+}
+
+.phone-remote-eye {
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: 4px;
+    font-size: 18px;
+}
+
+/* A phone held sideways: status, team and tabs in one line, the rest is for the buttons */
+@media (orientation: landscape) and (max-height: 500px) {
+    .phone-remote:not(.hidden) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
+        grid-template-rows: auto auto auto minmax(0, 1fr);
+        align-items: center;
+        gap: 6px 12px;
+        padding-top: 8px;
+    }
+
+    .phone-remote > * {
+        grid-column: 1 / -1;
+    }
+
+    .phone-remote > .phone-remote-status,
+    .phone-remote > .phone-remote-teams,
+    .phone-remote > .phone-remote-tabs {
+        grid-row: 1;
+        margin: 0;
+    }
+
+    .phone-remote > .phone-remote-status {
+        grid-column: 1;
+        min-height: 48px;
+        font-size: 15px;
+    }
+    .phone-remote > .phone-remote-teams { grid-column: 2; }
+    .phone-remote > .phone-remote-team-note { display: none; } /* no room */
+    .phone-remote-team { padding: 0 10px; }
+    .phone-remote > .phone-remote-tabs { grid-column: 3; }
+    .phone-remote > .phone-remote-edit { grid-row: 2; }
+    .phone-remote-edit .form-hint { flex: 1; }
+    .phone-remote > .phone-remote-chips { grid-row: 3; }
+
+    .phone-remote-grid.tags.editing .phone-remote-tag { padding-top: 4px; }
+    .phone-remote-eye { padding: 3px; font-size: 16px; }
+
+    .phone-remote > .phone-remote-buttons {
+        grid-row: 4;
+        height: 100%;
+    }
 }
 
 /* Per phone: which tag buttons it shows */
@@ -8611,6 +8897,17 @@ span.analysis-player {
 /* The player picker opens above the Jump to dialog */
 #analysisPickerDialog {
     z-index: 3005; /* above the videos in fullscreen and Adjust */
+}
+
+/* Only a team is asked: big buttons, nothing else */
+#analysisPickerDialog.team-only :is(#analysisPickerBody, #analysisPickerInput, #analysisPickerInfo, #analysisPickerOk) {
+    display: none;
+}
+
+#analysisPickerDialog.team-only .analysis-team-btn {
+    flex: 1;
+    min-height: 64px;
+    font-size: 18px;
 }
 
 /* Neutral tag pills for phases, event types, teams, and substitutions */

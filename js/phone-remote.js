@@ -12,9 +12,14 @@
  *   { type: 'hello', phone, name }  on connect
  *   { type: 'name', phone, name }   renamed on the phone
  *   { type: 'tag', label }
+ *   { type: 'event', typeId, teamId, players, ago }  a phase or event, `ago` ms before now; or { endGroup }: end the phase of a bar,
+ *                                               or { teamId, out, into, ago }: a substitution
  *   { type: 'letters', tags }       the tag buttons chosen on the phone (null: all)
  * base → phone:
- *   { type: 'tags', tags, all }     its tag buttons, and all letters switched on: [{ label, color }]
+ *   { type: 'tags', tags, all, events }         its tag buttons, all letters switched on: [{ label, color }],
+ *                                               and the bars, types, teams and who is on the court (LiveEvents.remoteSetup)
+ *   { type: 'event', result, name, team }       the answer to an event (LiveEvents.addRemote)
+ *   { type: 'recording', on }                   its camera (or any) records, or not
  *   { type: 'name', name }                      renamed in the base's settings
  *   { type: 'tagged', label, count }            count: cameras tagged (0: none recording)
  *   { type: 'disabled', disabled }              switched off (or on again) in the base's settings
@@ -61,6 +66,8 @@ const PhoneRemote = {
  * Remotes in the settings: `remotes` = { [phone key]: { name, cameraId } }.
  */
 class RemoteHub {
+    static CHECK_MS = 2000; // how often to look for other event types
+
     constructor(app) {
         this.app = app;
         this.peer = null;
@@ -103,6 +110,8 @@ class RemoteHub {
     async start() {
         if (this.started) return;
         this.started = true;
+        clearInterval(this.checkTimer);
+        this.checkTimer = setInterval(() => this.checkEvents(), RemoteHub.CHECK_MS);
         try {
             await PhoneCamera.loadScript(PhoneCamera.PEERJS_URL, 'Peer');
         } catch (error) {
@@ -145,6 +154,7 @@ class RemoteHub {
                 this._save(key, { name: PhoneRemote.cleanName(message.name) || this.config(key).name });
                 if (message.type === 'hello') {
                     this._sendTags(conn, key);
+                    this.sendRecording();
                     if (this.config(key).disabled) conn.send({ type: 'disabled', disabled: true });
                     this.status = `${this.config(key).name} is connected.`;
                     this.app.remoteControl.connected(this.config(key).name);
@@ -158,6 +168,8 @@ class RemoteHub {
                 this.app.remoteControl.render();
             } else if (message.type === 'tag' && key) {
                 this._tag(key, message.label, conn);
+            } else if (message.type === 'event' && key) {
+                this._event(key, message, conn);
             }
         });
         conn.on('close', () => {
@@ -176,6 +188,27 @@ class RemoteHub {
         if (conn.open) conn.send({ type: 'tagged', label, count });
     }
 
+    /** A phase or event from a phone, for the videos being recorded. */
+    _event(key, message, conn) {
+        const { name, cameraId, disabled } = this.config(key);
+        const answer = disabled ? { result: 'none' } : this.app.remoteEvents.addRemote(message, cameraId, name);
+        if (conn.open) conn.send({ type: 'event', ...answer });
+        if (answer.result === 'unknown') this._sendTags(conn, key); // it has old buttons
+    }
+
+    /**
+     * Other event types, teams, preset or players on the court, or another recording: the phones
+     * that show something else now get their new buttons.
+     */
+    checkEvents() {
+        const state = JSON.stringify([Analysis.nextSetup(), [...this.app.recordingStartTimes]]) + localStorage.getItem(Analysis.STORAGE_KEY);
+        if (state === this.eventsState) return;
+        this.eventsState = state;
+        this.connections.forEach((conn, key) => {
+            if (JSON.stringify(this.app.remoteEvents.remoteSetup(this.config(key).cameraId)) !== conn.eventsSent) this._sendTags(conn, key);
+        });
+    }
+
     _save(key, changes) {
         const remotes = { ...(this.app.settings.remotes || {}) };
         remotes[key] = { ...this.config(key), ...remotes[key], ...changes };
@@ -186,12 +219,26 @@ class RemoteHub {
     _sendTags(conn, key) {
         const color = (label) => ({ label, color: SportsDashcamApp.TAG_COLORS[label], name: this.app.tagName(label) });
         const tags = this.letters(key).map(color);
-        if (conn.open) conn.send({ type: 'tags', tags, all: this.app.settings.enabledTags.map(color) });
+        const events = this.app.remoteEvents.remoteSetup(this.config(key).cameraId);
+        conn.eventsSent = JSON.stringify(events);
+        if (conn.open) conn.send({ type: 'tags', tags, all: this.app.settings.enabledTags.map(color), events });
     }
 
     /** The tag letters changed in the settings: tell all phones. */
     sendTags() {
         this.connections.forEach((conn, key) => this._sendTags(conn, key));
+        this.sendRecording(); // it can have another camera now
+    }
+
+    /** Tell each phone if its camera (or any) records, when that is new for it. */
+    sendRecording() {
+        this.connections.forEach((conn, key) => {
+            const { cameraId } = this.config(key);
+            const on = [...this.app.videoRecorders].some(([id, recorder]) => recorder.isRecording && (!cameraId || id === cameraId));
+            if (!conn.open || conn.recordingSent === on) return;
+            conn.recordingSent = on;
+            conn.send({ type: 'recording', on });
+        });
     }
 
     /** The letters chosen for one phone (null: all); it gets its new buttons. */
@@ -232,12 +279,14 @@ class RemoteHub {
 }
 
 /**
- * PhoneRemotePage - the phone side: a name field, a status line and one big
- * button per tag letter. Connects again by itself when the link drops.
+ * PhoneRemotePage - the phone side: a status line, the team and two tabs
+ * of big buttons. Scenes: one per tag letter. Tags: the phases and events.
+ * The layout of each tab can be edited (RemoteLayout). Connects again by itself when the link drops.
  */
 class PhoneRemotePage {
-    static KEY = 'sportsDashcam_remote'; // { phone, name } on this phone
+    static KEY = 'sportsDashcam_remote'; // { phone, name, tab, team, grouped, askPlayers, layouts } on this phone
     static RETRY_MS = 3000;
+    static BRIEF_MS = 4000; // an answer shows this long, then the state again
 
     constructor(baseId) {
         this.baseId = baseId;
@@ -247,6 +296,16 @@ class PhoneRemotePage {
         const saved = this.load();
         this.phone = saved.phone || PhoneCamera.newPeerId().replace('sdc-', 'phone-');
         this.name = saved.name || 'Phone';
+        this.tab = saved.tab === 'tags' ? 'tags' : 'scenes';
+        this.team = saved.team || null; // picked above the tabs; null: "None"
+        this.grouped = Boolean(saved.grouped); // Tags tab: a box for each bar
+        this.askPlayers = saved.askPlayers !== false; // after a tap on an event
+        this.layouts = saved.layouts || {};
+        this.boxes = new Map(); // key: RemoteLayout
+        this.editing = false;
+        this.tags = [];
+        this.events = new Analysis({ groups: [], types: [], teams: [] }); // the setup of the base
+        this.picker = new AnalysisPicker();
         this.store();
         if (!saved.name) this.nameFromDevice();
 
@@ -258,8 +317,29 @@ class PhoneRemotePage {
         this.nameInput = document.getElementById('phoneRemoteName');
         this.nameInput.value = this.name;
         this.nameInput.addEventListener('change', () => this.setName(this.nameInput.value, true));
-        window.addEventListener('resize', () => this.layout()); // the phone turned
-        // Top bar: only fullscreen
+        window.addEventListener('resize', () => this.shown.forEach(box => box.arrange())); // the phone turned
+        [['phoneRemoteGrouped', 'grouped'], ['phoneRemoteAskPlayers', 'askPlayers']].forEach(([id, field]) => {
+            const box = document.getElementById(id);
+            box.checked = this[field];
+            box.addEventListener('change', () => {
+                this[field] = box.checked;
+                this.store();
+                this.render();
+            });
+        });
+        document.querySelectorAll('.phone-remote-tab').forEach(button => button.addEventListener('click', () => this.showTab(button.dataset.tab)));
+        this.editBtn = document.getElementById('phoneRemoteEdit');
+        const click = (id, run) => document.getElementById(id).addEventListener('click', run);
+        click('phoneRemoteEdit', () => this.edit(true));
+        click('phoneRemoteDone', () => this.edit(false));
+        click('phoneRemoteReset', () => this.shown.forEach(box => box.reset()));
+        this.render();
+        // Top bar: fullscreen, and the settings (the name)
+        const settings = document.getElementById('phoneRemoteSettings');
+        const showSettings = (on) => settings.classList.toggle('active', on);
+        document.getElementById('settingsBtn').addEventListener('click', () => showSettings(true));
+        document.getElementById('phoneRemoteSettingsDone').addEventListener('click', () => showSettings(false));
+        settings.addEventListener('click', (e) => { if (e.target === settings) showSettings(false); });
         this.fullscreenBtn = document.getElementById('fullscreenBtn');
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
         document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
@@ -277,7 +357,7 @@ class PhoneRemotePage {
     }
 
     store() {
-        localStorage.setItem(PhoneRemotePage.KEY, JSON.stringify({ phone: this.phone, name: this.name }));
+        localStorage.setItem(PhoneRemotePage.KEY, JSON.stringify({ phone: this.phone, name: this.name, tab: this.tab, team: this.team, grouped: this.grouped, askPlayers: this.askPlayers, layouts: this.layouts }));
     }
 
     async start() {
@@ -302,7 +382,8 @@ class PhoneRemotePage {
         const conn = this.peer.connect(this.baseId, { reliable: true });
         this.conn = conn;
         conn.on('open', () => {
-            this.setStatus('Connected');
+            this.recording = undefined; // the base tells it
+            this.showState();
             conn.send({ type: 'hello', phone: this.phone, name: this.name });
         });
         conn.on('data', (message) => this.onMessage(message));
@@ -323,7 +404,9 @@ class PhoneRemotePage {
         if (!message || typeof message !== 'object') return;
         if (message.type === 'tags') {
             const tags = message.tags || [];
-            this.renderButtons(tags);
+            this.tags = tags;
+            if (message.events) this.events = new Analysis(message.events); // an old base sends none
+            this.render();
             PhoneRemote.chips(this.chipsEl, message.all || tags, tags.map(t => t.label),
                 (on) => this.conn && this.conn.open && this.conn.send({ type: 'letters', tags: on }));
         }
@@ -331,9 +414,14 @@ class PhoneRemotePage {
         else if (message.type === 'disabled') {
             this.disabled = Boolean(message.disabled);
             this.buttonsEl.classList.toggle('disabled', this.disabled);
-            this.setStatus(this.disabled ? 'Disabled on the base' : 'Connected');
+            this.showState();
+        } else if (message.type === 'recording') {
+            this.recording = Boolean(message.on);
+            this.showState();
+        } else if (message.type === 'event') {
+            this.showAnswer(PhoneRemotePage.eventText(message));
         } else if (message.type === 'tagged') {
-            this.setStatus(this.disabled ? 'Disabled on the base' : message.count > 0
+            this.showAnswer(message.count > 0
                 ? `Tagged ${message.label} (${message.count} camera${message.count === 1 ? '' : 's'})`
                 : `Not tagged: no camera is recording`);
         }
@@ -392,46 +480,202 @@ class PhoneRemotePage {
         if (send && this.conn && this.conn.open) this.conn.send({ type: 'name', phone: this.phone, name: clean });
     }
 
-    /**
-     * Columns for `count` buttons: 1 → 1, 2 → 2, 3-4 → 2 × 2, 5-6 → 2 × 3;
-     * more: 3 wide. Turned sideways: 2 rows (10 → 5 × 2).
-     */
-    static columns(count, landscape) {
-        if (count <= 2) return Math.max(1, count);
-        if (landscape) return count <= 4 ? 2 : Math.ceil(count / 2);
-        return count <= 6 ? 2 : 3;
+    /** The Scenes tab (tag buttons) or the Tags tab (phases and events). */
+    showTab(tab) {
+        this.tab = tab;
+        this.store();
+        this.render();
     }
 
-    layout() {
-        const landscape = window.innerWidth > window.innerHeight;
-        this.buttonsEl.style.setProperty('--columns', PhoneRemotePage.columns(this.buttonsEl.children.length, landscape));
+    edit(on) {
+        this.editBtn.classList.toggle('hidden', on);
+        document.getElementById('phoneRemoteEditBar').classList.toggle('hidden', !on);
+        this.editing = on;
+        this.render();
     }
 
-    renderButtons(tags) {
-        this.buttonsEl.innerHTML = '';
-        for (const { label, color, name } of tags) {
+    render() {
+        const scenes = this.tab === 'scenes';
+        document.querySelectorAll('.phone-remote-tab').forEach(button => button.classList.toggle('active', button.dataset.tab === this.tab));
+        this.chipsEl.classList.toggle('hidden', !scenes);
+        this.renderTeams();
+        this.renderBoxes(scenes ? [{ key: 'scenes', tiles: this.sceneTiles() }] : this.eventBoxes());
+    }
+
+    /** `boxes`: [{ key, title, tiles }]. */
+    renderBoxes(boxes) {
+        const all = boxes.flatMap(box => box.tiles);
+        this.shown = boxes.map(({ key, title, tiles }) => {
+            if (!this.boxes.has(key)) {
+                this.boxes.set(key, new RemoteLayout(key, this.layouts, () => {
+                    this.store();
+                    this.render();
+                }));
+            }
+            const box = this.boxes.get(key);
+            box.show({ title, tiles, all, editing: this.editing });
+            return box;
+        });
+        this.buttonsEl.replaceChildren(...this.shown.map(({ box }) => box));
+    }
+
+    /** The team of the next phases and events: "None" (an event asks for it) or one of the teams. */
+    renderTeams() {
+        const { teams } = this.events;
+        const el = document.getElementById('phoneRemoteTeams');
+        el.classList.toggle('hidden', teams.length === 0);
+        const note = document.getElementById('phoneRemoteTeamNote');
+        note.classList.toggle('hidden', teams.length === 0);
+        if (teams.length) note.lastElementChild.textContent = `None: each event asks for its team. Phases are for ${teams[0].name}.`;
+        const current = this.events.team(this.team)?.id || null; // it can be gone
+        el.replaceChildren(...[{ id: null, name: 'None', color: '#64748b' }, ...teams].map(({ id, name, color }) => {
             const button = document.createElement('button');
-            button.className = 'phone-remote-tag';
-            button.dataset.label = label;
-            button.textContent = name ? `${label} · ${name}` : `Tag ${label}`;
-            button.toggleAttribute('data-no-i18n', Boolean(name));
-            if (color) button.style.background = color;
-            button.addEventListener('click', () => this.tag(label));
-            this.buttonsEl.appendChild(button);
+            button.type = 'button';
+            button.className = 'phone-remote-team';
+            button.textContent = name;
+            TimeshiftPlayer.paintEvent(button, color);
+            button.classList.toggle('active', id === current);
+            button.setAttribute('aria-pressed', id === current);
+            button.addEventListener('click', () => {
+                this.team = id;
+                this.store();
+                this.renderTeams();
+            });
+            return button;
+        }));
+    }
+
+    sceneTiles() {
+        return this.tags.map(({ label, color, name }) => ({
+            id: label,
+            text: name ? `${label} · ${name}` : `Tag ${label}`,
+            own: name,
+            color,
+            press: (button) => button.addEventListener('click', () => this.tag(label))
+        }));
+    }
+
+    /** The Tags tab: one box, or (grouped) one for each bar. */
+    eventBoxes() {
+        const { groups, teams } = this.events;
+        const boxes = groups.map(g => ({ key: `tags:${g.id}`, title: g.name, tiles: this.eventTiles(g) }));
+        // The substitution: with the last bar, the events
+        if (teams.length) {
+            boxes.at(-1)?.tiles.push({
+                id: 'substitution', text: 'Substitution', color: '#0f766e', press: (button) => button.addEventListener('click', () => this.substitute())
+            });
         }
-        this.layout();
+        return this.grouped ? boxes : [{ key: 'tags', tiles: boxes.flatMap(box => box.tiles) }];
+    }
+
+    /** A button for each phase or event of a bar, and one to end its phase. */
+    eventTiles(group) {
+        const phaseBars = this.events.groups.filter(g => g.kind === 'phase').length;
+        const tap = (run) => (button) => button.addEventListener('click', run);
+        const phase = group.kind === 'phase';
+        const tiles = this.events.typesOf(group.id).map(type => ({
+            id: type.id, text: type.name, color: type.color, press: tap(() => (phase ? this.addPhase(type) : this.addEvent(type)))
+        }));
+        if (phase) {
+            tiles.push({
+                id: `end:${group.id}`,
+                text: phaseBars > 1 ? `End: ${group.name}` : 'End phase',
+                color: '#475569',
+                press: tap(() => this.send({ type: 'event', endGroup: group.id }))
+            });
+        }
+        return tiles;
+    }
+
+    /** A phase starts at once, for the team above the tabs. None: the own (first) team, like a tap on the base. */
+    addPhase(type) {
+        const team = this.events.team(this.team) || this.events.teams[0];
+        this.send({ type: 'event', typeId: type.id, teamId: team?.id });
+    }
+
+    /** Is there something to tag? If not, it says why. */
+    mayAsk() {
+        if (this.disabled) return false;
+        if (!this.conn?.open) this.setStatus('Not connected');
+        else if (this.recording === false) this.showAnswer(PhoneRemotePage.eventText({ result: 'none' }));
+        else return true;
+        return false;
+    }
+
+    /** Who goes out and who comes in: asks like the base. */
+    async substitute() {
+        if (!this.mayAsk()) return;
+        const start = Date.now();
+        const team = this.events.team(this.team);
+        // Now: after all changes so far
+        const picked = await this.picker.open({
+            mode: 'sub', title: 'Substitution', analysis: this.events, time: Infinity, teamId: (team || this.events.teams[0]).id, onlyTeam: Boolean(team)
+        });
+        if (picked && picked.out.length + picked.into.length) this.send({ type: 'event', ...picked, ago: Date.now() - start });
+    }
+
+    /**
+     * An event: asks for the team (not if one is picked above the tabs) and the
+     * players (not if that is off in the settings). Its time is the time of the
+     * tap. Cancel: no event.
+     */
+    async addEvent(type) {
+        if (!this.mayAsk()) return;
+        const start = Date.now();
+        const { teams } = this.events;
+        const team = this.events.team(this.team);
+        let picked = {};
+        if (teams.length && this.askPlayers) {
+            picked = await this.picker.open({ mode: 'involved', title: `Who? ${type.name}`, analysis: this.events, teamId: (team || teams[0]).id, onlyTeam: Boolean(team) });
+        } else if (team) {
+            picked = { teamId: team.id };
+        } else if (teams.length) {
+            picked = await this.picker.open({ mode: 'team', title: `Which team? ${type.name}`, analysis: this.events });
+        }
+        if (picked) this.send({ type: 'event', typeId: type.id, ...picked, ago: Date.now() - start });
+    }
+
+    /** The base's answer to a phase or event. */
+    static eventText({ result, name, team }) {
+        if (result === 'none') return 'Not tagged: no camera is recording';
+        if (result === 'unknown') return 'Not added: this button is gone on the base';
+        if (result === 'idle') return 'No phase to end';
+        if (result === 'already') return `Already ${name}`;
+        return team ? `Added: ${name} · ${team}` : `Added: ${name}`;
     }
 
     tag(label) {
+        this.send({ type: 'tag', label });
+    }
+
+    /** To the base, with a short buzz. */
+    send(message) {
         if (!this.conn || !this.conn.open) {
             this.setStatus('Not connected');
             return;
         }
-        this.conn.send({ type: 'tag', label });
+        this.conn.send(message);
         if (navigator.vibrate) navigator.vibrate(40);
     }
 
-    setStatus(text) {
+    /** Connected: is it ready to tag? */
+    showState() {
+        if (this.disabled) this.setStatus('Disabled on the base');
+        else if (this.recording) this.setStatus('Connected and Recording. Ready to Tag.', 'ready');
+        else this.setStatus('Connected. Not recording.'); // also until the base tells it
+    }
+
+    /** An answer of the base: for some seconds, then the state again. */
+    showAnswer(text) {
+        if (this.disabled) return;
+        this.setStatus(text, this.recording ? 'ready' : 'waiting');
+        this.stateTimer = setTimeout(() => this.showState(), PhoneRemotePage.BRIEF_MS);
+    }
+
+    /** `state`: 'ready' (green), 'waiting' (yellow) or 'off' (red). Without a connection it is always red. */
+    setStatus(text, state = 'waiting') {
+        clearTimeout(this.stateTimer);
+        this.statusEl.dataset.state = this.conn?.open ? state : 'off';
         this.statusEl.textContent = text;
     }
 }

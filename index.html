@@ -60,6 +60,7 @@
     <script defer src="js/phone-import.js"></script>
     <script defer src="js/phone-camera.js"></script>
     <script defer src="js/local-camera.js"></script>
+    <script defer src="js/remote-layout.js"></script>
     <script defer src="js/phone-remote.js"></script>
     <script defer src="js/gamepad-controller.js"></script>
     <script defer src="js/remote-control.js"></script>
@@ -178,11 +179,19 @@
 
         <!-- Phone remote page (opened by scanning the code in Settings → Remote control) -->
         <div class="phone-remote hidden" id="phoneRemote">
-            <div class="form-group">
-                <label for="phoneRemoteName">Name of this phone</label>
-                <input type="text" id="phoneRemoteName" maxlength="40">
+            <div class="phone-remote-status" id="phoneRemoteStatus" role="status"></div>
+            <div class="phone-remote-team-note hidden" id="phoneRemoteTeamNote"><strong>Team for the tags</strong><small></small></div>
+            <div class="phone-remote-teams hidden" id="phoneRemoteTeams" role="group" aria-label="Team"></div>
+            <div class="phone-remote-tabs">
+                <button type="button" class="phone-remote-tab" data-tab="scenes"><span class="material-icons">movie</span><span>Scenes</span></button>
+                <button type="button" class="phone-remote-tab" data-tab="tags"><span class="material-icons">sell</span><span>Tags</span></button>
+                <button type="button" class="icon-button" id="phoneRemoteEdit" title="Edit the layout"><span class="material-icons">edit</span></button>
             </div>
-            <div class="phone-remote-status" id="phoneRemoteStatus"></div>
+            <div class="phone-remote-edit hidden" id="phoneRemoteEditBar">
+                <small class="form-hint">Drag to move. Drag the corner to resize.</small>
+                <button type="button" class="btn btn-secondary btn-small" id="phoneRemoteReset">Reset</button>
+                <button type="button" class="btn btn-primary btn-small" id="phoneRemoteDone">Done</button>
+            </div>
             <div class="remote-chips phone-remote-chips" id="phoneRemoteChips"></div>
             <div class="phone-remote-buttons" id="phoneRemoteButtons"></div>
         </div>
@@ -1609,6 +1618,39 @@
                         Share
                     </button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Phone remote page: its settings (the gear in its top bar) -->
+    <div class="dialog-overlay" id="phoneRemoteSettings">
+        <div class="dialog dialog-small" role="dialog" aria-modal="true" aria-labelledby="phoneRemoteSettingsTitle">
+            <div class="dialog-header">
+                <h2 id="phoneRemoteSettingsTitle">Settings</h2>
+            </div>
+            <div class="dialog-content">
+                <div class="form-group">
+                    <label for="phoneRemoteName">Name of this remote control</label>
+                    <input type="text" id="phoneRemoteName" maxlength="40">
+                    <small class="form-hint">Shown on the base and on the tags of this phone.</small>
+                </div>
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="phoneRemoteAskPlayers">
+                        <span>Ask for the players</span>
+                    </label>
+                    <small class="form-hint">Off: with a team picked, an event is added at once. A substitution always asks.</small>
+                </div>
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="phoneRemoteGrouped">
+                        <span>Group the tags</span>
+                    </label>
+                    <small class="form-hint">On: phases and events each in their own box. Off: all buttons in one grid. Each way has its own layout.</small>
+                </div>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-primary" id="phoneRemoteSettingsDone" type="button">Done</button>
             </div>
         </div>
     </div>
