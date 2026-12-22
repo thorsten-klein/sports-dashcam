@@ -160,7 +160,7 @@ class SettingsController {
             preTagDuration: 10,
             postTagDuration: 2,
             timeshiftMinutes: 15, // how far back rewinding goes; 0: to the start of the recording
-            fullVideoMinutes: 15, // full videos are saved in parts this long; 0: one for the whole recording
+            fullVideoMinutes: 60, // full videos are saved in parts this long; 0: one for the whole recording
             joinEveryMinutes: 0, // join the full video so far this often while recording; 0: only at Stop
             hotkeys: DEFAULT_HOTKEYS,
             enabledTags: ['A', 'B', 'C', 'D'], // the tag letters with a button (A to J)
