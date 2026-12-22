@@ -4854,10 +4854,10 @@ body.editor-maximized {
     cursor: pointer;
 }
 
-/* The 20 colors of a team: 5 in a row */
+/* The 20 colors of a team: 5 in a row, as wide as the dots (bigger on touch screens) */
 .editor-colors.team-colors {
     display: grid;
-    grid-template-columns: repeat(5, 28px);
+    grid-template-columns: repeat(5, auto);
 }
 
 /* Each color with a white ring; the picked one with a blue ring around it */
