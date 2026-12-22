@@ -262,7 +262,7 @@ class PhoneReceiver {
     }
 
     /** Download a copy from the phone, in pieces. onProgress(done, total) in bytes. */
-    async download(video, onProgress = () => {}) {
+    async download(video, onProgress) {
         const parts = [];
         let offset = 0;
         let size = Infinity;

@@ -43,7 +43,7 @@ class PhoneStore {
             const transaction = db.transaction([store], mode);
             const request = work(transaction.objectStore(store));
             transaction.oncomplete = () => resolve(request?.result);
-            transaction.onerror = () => reject(transaction.error);
+            transaction.onerror = (event) => reject(event.target.error); // the failed request
         });
     }
 
@@ -102,13 +102,16 @@ class PhoneStore {
         this.video = video;
         await this._run('videos', 'readwrite', s => s.put(video));
         let n = 0;
+        this.writing = Promise.resolve(); // the pieces are stored one after the other
         recorder.ondataavailable = (event) => {
             if (!event.data || !event.data.size) return;
             video.end = Date.now();
             video.size += event.data.size;
             const piece = { videoId: video.id, n: n++, blob: event.data };
-            this._run('pieces', 'readwrite', s => s.put(piece))
-                .then(() => this._run('videos', 'readwrite', s => s.put({ ...video })))
+            const record = { ...video };
+            this.writing = this.writing
+                .then(() => this._run('pieces', 'readwrite', s => s.put(piece)))
+                .then(() => this._run('videos', 'readwrite', s => s.put(record)))
                 .catch(error => console.warn('PhoneStore: a piece was not stored:', error));
         };
         this.stopped = new Promise(resolve => { recorder.onstop = resolve; });
@@ -116,7 +119,7 @@ class PhoneStore {
         return video;
     }
 
-    /** End the running video (its last piece is stored). */
+    /** End the running video. Done once its last piece is stored. */
     async stop() {
         const { recorder } = this;
         this.recorder = null;
@@ -125,10 +128,12 @@ class PhoneStore {
             recorder.stop();
             await this.stopped;
         }
+        await this.writing;
         this.video = null;
     }
 
+    /** Recording, or still storing its last piece. */
     get recording() {
-        return Boolean(this.recorder);
+        return Boolean(this.recorder || this.video);
     }
 }

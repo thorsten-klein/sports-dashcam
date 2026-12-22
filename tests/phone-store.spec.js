@@ -80,6 +80,22 @@ test.describe('Phone: a copy on the phone', () => {
         await expect(page.locator('#phoneStoreInfo')).toHaveText('No copies on this phone');
     });
 
+    test('the database fails: an error, not a hang', async ({ page }) => {
+        const errors = await page.evaluate(async () => {
+            const store = new PhoneStore();
+            const out = [];
+            // A record twice with "add": the second fails
+            await store._run('videos', 'readwrite', s => s.add({ id: 'x' }));
+            out.push(await store._run('videos', 'readwrite', s => s.add({ id: 'x' })).then(() => 'ok', e => e.name));
+            // A newer database than this app knows: it does not open
+            store.db.close();
+            await new Promise(r => { const q = indexedDB.open(PhoneStore.DB_NAME, 5); q.onsuccess = () => { q.result.close(); r(); }; });
+            out.push(await new PhoneStore().open().then(() => 'ok', e => e.name));
+            return out;
+        });
+        expect(errors).toEqual(['ConstraintError', 'VersionError']);
+    });
+
     test('off: nothing is recorded; the PC is told there are no copies', async ({ page }) => {
         await page.locator('#phoneSenderStart').click();
         await page.waitForTimeout(300);
@@ -98,11 +114,19 @@ test.describe('Phone: a copy on the phone', () => {
     test('the PC says "restart": the camera opens again and it calls again', async ({ page }) => {
         await page.locator('#phoneSenderStart').click();
         await expect.poll(() => page.evaluate(() => window.__gumCalls)).toBe(1);
+        await page.waitForFunction(() => window.__peers && window.__peers.length > 0); // PeerJS is loaded
         const peers = await page.evaluate(() => window.__peers.length);
         await page.evaluate(() => window.phoneSenderPage.sender._onControl({ type: 'restart' }));
         await expect.poll(() => page.evaluate(() => window.__gumCalls)).toBe(2);
         await expect.poll(() => page.evaluate(() => window.__peers.length)).toBe(peers + 1);
         expect(await page.evaluate(() => window.phoneSenderPage.preview.srcObject === window.phoneSenderPage.sender.stream)).toBe(true);
+
+        // The camera does not open again: it says so
+        await page.evaluate(() => {
+            navigator.mediaDevices.getUserMedia = async () => { throw new Error('busy'); };
+            window.phoneSenderPage.sender._onControl({ type: 'restart' });
+        });
+        await expect(page.locator('#phoneSenderStatus')).toHaveText('No camera access: busy');
     });
 });
 
@@ -214,6 +238,15 @@ test.describe('Tablet: the phone camera', () => {
         await page.locator(`#reload-${camera.id}`).click({ force: true });
         await expect.poll(() => page.evaluate(() => window.__toPhone.some(m => m.type === 'restart'))).toBe(true);
         await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Starting the phone camera again...');
+    });
+
+    test('without the new callbacks: they do nothing', async ({ page }) => {
+        const result = await page.evaluate(() => {
+            const receiver = new PhoneReceiver('x', { onStream() {}, onEnd() {}, onStatus() {} });
+            const sender = new PhoneSender('x', { onStatus() {} });
+            return [receiver.onOfflineCode('code'), sender.onServer(false), sender.onRestart(null), sender.onLinked(null)].map(v => v === undefined);
+        });
+        expect(result).toEqual([true, true, true, true]);
     });
 
     test('asking a phone that is gone or silent: an error', async ({ page }) => {
