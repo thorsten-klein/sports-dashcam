@@ -294,7 +294,7 @@ class AnalysisUI {
         this.openTypes = new Set(); // event types with all their fields shown
         this.setupFields = []; // { input, prop, get }: see bind()
         $('analysisAddTeam').addEventListener('click', () => this.addSetup(s => {
-            s.teams.push({ id: Analysis.newId('team'), name: `Team ${s.teams.length + 1}`, color: '#94a3b8', players: Analysis.numbered(1, 14) });
+            s.teams.push({ id: Analysis.newId('team'), name: TeamLibrary.freeName(s.teams.map(t => t.name)), color: '#94a3b8', players: Analysis.numbered(1, 14) });
         }, () => this.teamRows, '.analysis-setup-team'));
         $('analysisAddGroup').addEventListener('click', () => this.addSetup(s => {
             s.groups.push({ id: Analysis.newId('group'), name: 'New bar', kind: 'moment', endKey: null });

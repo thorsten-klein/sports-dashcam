@@ -51,7 +51,7 @@ class SettingsController {
     constructor(app) {
         this.app = app;
         this.dialog = document.getElementById('settingsDialog');
-        this.teams = new TeamSettings(document.getElementById('teamLibList'), document.getElementById('teamLibAdd'));
+        this.teams = new TeamSettings(document.getElementById('teamLibList'), document.getElementById('teamLibAdd'), this.app);
         this.preTagInput = document.getElementById('preTagDuration');
         this.timeshiftInput = document.getElementById('timeshiftMinutes');
         this.fullVideoInput = document.getElementById('fullVideoMinutes');

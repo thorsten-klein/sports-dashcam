@@ -156,6 +156,7 @@ class ItemSettingsDialog {
      */
     renderTeams() {
         const library = TeamLibrary.load();
+        const nr = this.teamNumbers();
         const rows = this.teamRows.map((row, index) => {
             const line = document.createElement('div');
             line.className = 'item-settings-team';
@@ -167,6 +168,8 @@ class ItemSettingsDialog {
             select.append(...library.map(t => new Option(t.name || 'Team', t.id)));
             if (row.library && !library.some(t => t.id === row.library)) select.add(new Option('(deleted in the settings)', row.library));
             select.value = row.library;
+            // The same team more than once: its number right after its name
+            if (nr[index]) select.selectedOptions[0].textContent += ` (${nr[index]})`;
             select.addEventListener('change', () => {
                 const team = TeamLibrary.team(select.value);
                 Object.assign(row, { library: select.value, name: team.name, color: team.color });
@@ -226,6 +229,14 @@ class ItemSettingsDialog {
         this.teamsBox.replaceChildren(...parts);
     }
 
+    /** For each line: its number among the lines of the same team of the settings (1, 2, ...), or 0 if it is there once. */
+    teamNumbers() {
+        const count = (id) => this.teamRows.filter(r => r.library === id).length;
+        return this.teamRows.map((row, i) => row.library && count(row.library) > 1
+            ? this.teamRows.slice(0, i + 1).filter(r => r.library === row.library).length
+            : 0);
+    }
+
     /** The teams in the settings changed (their dialog closed): show them, keep the list. */
     teamsChanged() {
         if (!this.dialog.classList.contains('active')) return;
@@ -244,18 +255,16 @@ class ItemSettingsDialog {
             return row.id === team.id && row.library === (team.library || '') && row.color === team.color;
         });
         if (same) return true;
+        const nr = this.teamNumbers();
         const edit = (setup) => {
-            const names = new Set();
-            setup.teams = this.teamRows.map(row => {
+            setup.teams = this.teamRows.map((row, i) => {
                 const old = setup.teams.find(t => t.id === row.id);
                 const team = old || { id: Analysis.newId('team'), name: row.name, color: row.color, players: [] };
-                if (!old || row.library !== (old.library || '')) {
-                    Analysis.takeTeam(team, TeamLibrary.team(row.library));
-                    // The same team again: "Eagles 2", so the Studio tells them apart
-                    for (let n = 2; names.has(team.name); n++) team.name = `${TeamLibrary.team(row.library)?.name || team.name} ${n}`;
-                }
+                if (!old || row.library !== (old.library || '')) Analysis.takeTeam(team, TeamLibrary.team(row.library));
+                // The same team more than once: "Eagles (1)", "Eagles (2)", so the Studio tells them apart
+                const library = TeamLibrary.team(row.library);
+                if (library) team.name = nr[i] ? `${library.name} (${nr[i]})` : library.name;
                 team.color = row.color;
-                names.add(team.name);
                 return team;
             });
         };

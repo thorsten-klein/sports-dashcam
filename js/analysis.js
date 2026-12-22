@@ -880,6 +880,35 @@ class Analysis {
             .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
     }
 
+    /** The videos (clip ids) with a team that comes from this team of the settings. */
+    static usingTeam(libraryId) {
+        return Object.entries(Analysis.readAll())
+            .filter(([, data]) => (data.teams || []).some(t => t.library === libraryId))
+            .map(([clipId]) => clipId);
+    }
+
+    /**
+     * A team of the settings was deleted: it goes from all videos (and from the
+     * setup for the next video). Their events stay, without a team.
+     */
+    static dropTeam(libraryId) {
+        const all = Analysis.readAll();
+        Analysis.usingTeam(libraryId).forEach(clipId => {
+            const data = all[clipId];
+            all[clipId] = new Analysis({ ...data, teams: data.teams.filter(t => t.library !== libraryId) }).toJSON();
+        });
+        localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(all));
+        try {
+            const setup = JSON.parse(localStorage.getItem(Analysis.SETUP_KEY));
+            if (setup?.teams?.some(t => t.library === libraryId)) {
+                setup.teams = setup.teams.filter(t => t.library !== libraryId);
+                localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(setup));
+            }
+        } catch (error) {
+            // No setup saved: nothing to change
+        }
+    }
+
     /** Is there a saved analysis for this video? */
     static has(clipId) {
         return Boolean(Analysis.readAll()[clipId]);
