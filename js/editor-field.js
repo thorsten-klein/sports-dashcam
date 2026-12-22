@@ -119,8 +119,8 @@ const PitchField = {
 };
 
 /**
- * EditorFieldDialog - place the field on a picture: pick the field type,
- * drag the corners, bow the sides, and set its real size.
+ * EditorFieldDialog - place the field on a picture: a grid of 10 × 10 cells.
+ * Drag its corners, bow its sides, and set its real size.
  *
  * It fills the whole screen. The picture sits in the middle with a black
  * frame around it, so corners can lie outside the picture. Zoom: − / +.
@@ -131,10 +131,7 @@ const PitchField = {
 class EditorFieldDialog {
     static HANDLE = 14; // px on screen: how close a click must be to a point
     static HANDLE_TOUCH = 26; // px: the same for a finger or pen
-    static PRESETS = {
-        soccer: { length: 105, width: 68, circle: 9.15 },
-        indoor: { length: 40, width: 20, circle: 3 }
-    };
+    static CELLS = 10; // the grid: 10 × 10 cells over the whole field
     static PAD = { left: 0.3, right: 0.3, top: 0.25, bottom: 0.5 }; // space around it, in video sizes
     static ZOOM = { min: 0.4, max: 2.4, step: 0.2 };
     static LOUPE = { radius: 52, zoom: 2.5 };
@@ -142,7 +139,7 @@ class EditorFieldDialog {
 
     constructor(app) {
         this.app = app;
-        this.type = 'none'; // 'none', a PRESETS key, or 'custom'
+        this.none = true; // no field
         this.corners = null;
         this.bows = null;
         this.dragging = -1; // 0..3: corner, 4..7: middle of side (dragging - 4)
@@ -153,9 +150,10 @@ class EditorFieldDialog {
         this.dialog = document.getElementById('editorFieldDialog');
         this.canvas = document.getElementById('editorFieldCanvas');
         this.ctx = this.canvas.getContext('2d');
-        this.typeButtons = this.dialog.querySelectorAll('.choice-btn');
+        this.sizeButtons = this.dialog.querySelectorAll('[data-size]');
         this.setup = document.getElementById('fieldSetup'); // size: only with a field
         this.hint = document.getElementById('fieldHint');
+        this.resetBtn = document.getElementById('fieldReset');
         this.lengthInput = document.getElementById('fieldLength');
         this.widthInput = document.getElementById('fieldWidth');
         this.info = document.getElementById('fieldInfo');
@@ -170,12 +168,13 @@ class EditorFieldDialog {
         document.getElementById('closeEditorField').addEventListener('click', () => this.close());
         document.getElementById('cancelEditorField').addEventListener('click', () => this.close());
         document.getElementById('saveEditorField').addEventListener('click', () => this.save());
-        this.typeButtons.forEach(button => button.addEventListener('click', () => {
-            if (button.dataset.type === this.type) return;
-            this.remember();
-            this.setType(button.dataset.type);
+        this.sizeButtons.forEach(button => button.addEventListener('click', () => {
+            this.before = this.snapshot();
+            this.none = button.dataset.size === 'none';
+            if (!this.none) [this.lengthInput.value, this.widthInput.value] = button.dataset.size.split('x');
+            this.onSize();
+            this.rememberChange();
         }));
-        this.resetBtn = document.getElementById('fieldReset');
         this.undoBtn = document.getElementById('fieldUndo');
         this.redoBtn = document.getElementById('fieldRedo');
         this.resetBtn.addEventListener('click', () => this.reset());
@@ -187,7 +186,7 @@ class EditorFieldDialog {
         document.getElementById('fieldZoomReset').addEventListener('click', () => this.setZoom(1));
         this.moveBtn.addEventListener('click', () => this.setPanMode(!this.panMode));
         for (const input of [this.lengthInput, this.widthInput]) {
-            input.addEventListener('input', () => this.onSizeInput());
+            input.addEventListener('input', () => this.onSize());
             // Typing a size is one step for Undo
             input.addEventListener('focus', () => { this.before = this.snapshot(); });
             input.addEventListener('change', () => this.rememberChange());
@@ -200,12 +199,10 @@ class EditorFieldDialog {
         window.addEventListener('resize', () => { if (this.resolve) this.fit(); });
     }
 
-    /** "Soccer (105 × 68 m)", "Custom (50 × 30 m)" or "None". */
+    /** "105m x 68m" or "None". */
     static describe(calibration) {
         if (!calibration) return 'None';
-        const type = EditorFieldDialog.typeOf(calibration.length, calibration.width);
-        const name = type === 'custom' ? 'Custom' : type[0].toUpperCase() + type.slice(1);
-        return `${name} (${calibration.length} × ${calibration.width} m)`;
+        return `${calibration.length}m x ${calibration.width}m`;
     }
 
     /** Draw a picture (video, image, canvas) into `canvas`, up to 1280 px wide. */
@@ -216,12 +213,6 @@ class EditorFieldDialog {
         canvas.width = Math.round(width * scale);
         canvas.height = Math.round(height * scale);
         canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
-    }
-
-    /** The preset with this size, or 'custom'. */
-    static typeOf(length, width) {
-        const found = Object.entries(EditorFieldDialog.PRESETS).find(([, p]) => p.length === length && p.width === width);
-        return found ? found[0] : 'custom';
     }
 
     /**
@@ -246,8 +237,6 @@ class EditorFieldDialog {
         draw(this.frame);
         this.aspect = this.frame.width / this.frame.height;
 
-        this.zoom = 1;
-        this.pan = { x: 0, y: 0 };
         this.panning = null;
         this.setPanMode(false);
         this.dragging = -1;
@@ -255,7 +244,10 @@ class EditorFieldDialog {
         this.redoStack = [];
         this.dialog.classList.add('active');
         const done = new Promise(resolve => { this.resolve = resolve; });
-        this.setType(calibration ? EditorFieldDialog.typeOf(calibration.length, calibration.width) : 'none', { keepSize: true });
+        this.none = !calibration;
+        this.updateHistory();
+        this.onSize();
+        this.setZoom(1);
         if (live) this.animate();
         return done;
     }
@@ -321,28 +313,14 @@ class EditorFieldDialog {
         if (resolve) resolve(result);
     }
 
-    /** Pick the field type. A preset fills in its size. */
-    setType(type, { keepSize = false } = {}) {
-        this.type = type;
-        this.typeButtons.forEach(button => button.classList.toggle('active', button.dataset.type === type));
-        const preset = EditorFieldDialog.PRESETS[type];
-        if (preset && !keepSize) {
-            this.lengthInput.value = preset.length;
-            this.widthInput.value = preset.width;
-        }
-        // None: only the picture
-        this.setup.classList.toggle('hidden', type === 'none');
-        this.hint.classList.toggle('hidden', type === 'none');
-        this.resetBtn.classList.toggle('hidden', type === 'none');
-        this.updateHistory();
-        this.fit();
-        this.setZoom(this.zoom);
-    }
-
-    /** A typed size picks its preset, or Custom. */
-    onSizeInput() {
+    /** The button of the size now is marked; the rest follows. */
+    onSize() {
         const { length, width } = this.size();
-        this.setType(EditorFieldDialog.typeOf(length, width), { keepSize: true });
+        const now = this.none ? 'none' : `${length}x${width}`;
+        this.sizeButtons.forEach(button => button.classList.toggle('active', button.dataset.size === now));
+        // None: only the picture
+        [this.setup, this.hint, this.resetBtn].forEach(el => el.classList.toggle('hidden', this.none));
+        this.fit(); // the free space changed
     }
 
     setZoom(value) {
@@ -383,26 +361,12 @@ class EditorFieldDialog {
         return { length: Number(this.lengthInput.value), width: Number(this.widthInput.value) };
     }
 
-    /** Radius of the center circle (m) of a preset field. */
-    centerCircleRadius() {
-        return EditorFieldDialog.PRESETS[this.type].circle;
-    }
-
-    /** Grid step (m) of a custom field: 1, 2, 5, 10, 20, ... so the longer side has at most 12 cells. */
-    static gridStep(length, width) {
-        const longest = Math.max(length, width);
-        const steps = [1, 2, 5];
-        let step = 1;
-        for (let k = 1; longest / step > 12; k++) step = steps[k % 3] * 10 ** Math.floor(k / 3);
-        return step;
-    }
-
     /** The field from the corners, bows and size, or null. `bows` false: straight sides. */
     field({ bows = true } = {}) {
-        if (this.type === 'none') return null;
+        if (this.none) return null;
         const { length, width } = this.size();
         if (!(length > 0 && length <= 500 && width > 0 && width <= 500)) return null;
-        const key = `${this.type}|${length}|${width}|${this.corners}|${bows ? this.bows : ''}`;
+        const key = `${length}|${width}|${this.corners}|${bows ? this.bows : ''}`;
         const slot = bows ? '_fieldBow' : '_fieldStraight';
         if (this[slot] && this[slot].key === key) return this[slot].value;
         const value = PitchField.create({ corners: this.corners, bows: bows ? this.bows : null, length, width });
@@ -411,7 +375,7 @@ class EditorFieldDialog {
     }
 
     save() {
-        if (this.type === 'none') {
+        if (this.none) {
             this.finish(null);
             return;
         }
@@ -484,7 +448,7 @@ class EditorFieldDialog {
             this.canvas.setPointerCapture(e.pointerId);
             return;
         }
-        if (this.type === 'none') return;
+        if (this.none) return;
         const at = this.pointerCanvas(e);
         const box = this.canvas.getBoundingClientRect();
         let best = -1;
@@ -540,18 +504,19 @@ class EditorFieldDialog {
 
     // ── Undo, redo, reset ───────────────────────────────────────────────────
 
-    /** The whole state: type, size, corners and bows. */
+    /** The whole state: none or not, size, corners and bows. */
     snapshot() {
-        return JSON.stringify({ type: this.type, corners: this.corners, bows: this.bows, length: this.lengthInput.value, width: this.widthInput.value });
+        return JSON.stringify({ none: this.none, corners: this.corners, bows: this.bows, length: this.lengthInput.value, width: this.widthInput.value });
     }
 
     restore(state) {
-        const { type, corners, bows, length, width } = JSON.parse(state);
+        const { none, corners, bows, length, width } = JSON.parse(state);
+        this.none = none;
         this.corners = corners;
         this.bows = bows;
         this.lengthInput.value = length;
         this.widthInput.value = width;
-        this.setType(type, { keepSize: true });
+        this.onSize();
     }
 
     /** Keep the state now, before a change. */
@@ -581,7 +546,7 @@ class EditorFieldDialog {
         this.updateHistory();
     }
 
-    /** Corners and sides back to the start; type and size stay. */
+    /** Corners and sides back to the start; the size stays. */
     reset() {
         this.remember();
         this.corners = PitchField.DEFAULT_CORNERS.map(p => [...p]);
@@ -618,14 +583,14 @@ class EditorFieldDialog {
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
         ctx.lineWidth = 1.5 / this.zoom;
         ctx.strokeRect(x, y, w, h);
-        if (this.type !== 'none') this.drawField(ctx);
+        if (!this.none) this.drawField(ctx);
         ctx.restore();
 
         if (this.dragging >= 0) this.drawLoupe(ctx, this.handles()[this.dragging]);
         this.showInfo();
     }
 
-    /** Field outline, halfway line, center circle and the handles. */
+    /** Field outline, grid and the handles. */
     drawField(ctx) {
         const field = this.field();
         const color = field ? '#FFEB3B' : '#F44336';
@@ -645,25 +610,17 @@ class EditorFieldDialog {
         ctx.fill();
         ctx.stroke();
 
-        if (field && this.type === 'custom') {
-            // A grid of square cells, to check the fit
+        if (field) {
+            // The grid, to check the fit
             const { length, width } = this.size();
-            const step = EditorFieldDialog.gridStep(length, width);
             const line = (a, b) => this.groundLine(field, a, b).forEach(([cx, cy], k) => (k ? ctx.lineTo(cx, cy) : ctx.moveTo(cx, cy)));
+            ctx.lineWidth = px;
             ctx.beginPath();
-            for (let x = step; x < length - 1e-6; x += step) line([x, 0], [x, width]);
-            for (let y = step; y < width - 1e-6; y += step) line([0, y], [length, y]);
-            ctx.stroke();
-        } else if (field) {
-            // Halfway line and center circle, to check the fit
-            const { length, width } = this.size();
-            const radius = this.centerCircleRadius();
-            ctx.beginPath();
-            this.groundLine(field, [length / 2, 0], [length / 2, width]).forEach(([cx, cy], k) => (k ? ctx.lineTo(cx, cy) : ctx.moveTo(cx, cy)));
-            for (let k = 0; k <= 48; k++) {
-                const t = (k / 48) * Math.PI * 2;
-                const [cx, cy] = this.toCanvas(PitchField.toPicture(field, [length / 2 + radius * Math.cos(t), width / 2 + radius * Math.sin(t)]));
-                k === 0 ? ctx.moveTo(cx, cy) : ctx.lineTo(cx, cy);
+            for (let k = 1; k < EditorFieldDialog.CELLS; k++) {
+                const x = (length * k) / EditorFieldDialog.CELLS;
+                const y = (width * k) / EditorFieldDialog.CELLS;
+                line([x, 0], [x, width]);
+                line([0, y], [length, y]);
             }
             ctx.stroke();
         }
@@ -726,9 +683,9 @@ class EditorFieldDialog {
 
     showInfo() {
         const field = this.field();
-        this.info.classList.toggle('form-warning', !field && this.type !== 'none');
-        if (this.type === 'none') {
-            this.info.textContent = 'No field. Pick a field type to place one.';
+        this.info.classList.toggle('form-warning', !field && !this.none);
+        if (this.none) {
+            this.info.textContent = 'No field. Pick a size to place one.';
         } else if (field) {
             const { length, width } = this.size();
             const angle = PitchField.viewAngle(field, [length / 2, width / 2], this.aspect);

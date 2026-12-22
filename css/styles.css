@@ -4814,7 +4814,8 @@ body.editor-maximized {
     gap: 8px;
 }
 
-.field-size.hidden {
+.field-size.hidden,
+.field-reset.hidden {
     display: none;
 }
 
@@ -4826,10 +4827,6 @@ body.editor-maximized {
 
 .field-reset {
     padding: 6px 12px;
-}
-
-.field-reset.hidden {
-    display: none;
 }
 
 .field-history .icon-button:disabled {
@@ -4875,7 +4872,7 @@ body.editor-maximized {
     font-family: inherit;
 }
 
-/* "Soccer (105 × 68 m)  [Place field]" in the settings dialogs */
+/* "105m x 68m  [Place field]" in the settings dialogs */
 .field-summary {
     display: flex;
     align-items: center;
