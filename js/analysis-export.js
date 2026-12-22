@@ -2,7 +2,7 @@
  * AnalysisExport - files from the scenes that match the filter.
  *
  * A job: { name, title, ranges } (ranges: Analysis.ranges). One job for
- * all scenes, or one per player.
+ * all scenes, or one per scene.
  *
  * Formats:
  *   'fast':     one video per job. Cut without encoding again and joined:
