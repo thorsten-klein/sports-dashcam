@@ -277,15 +277,14 @@ class AnalysisUI {
         const full = $('analysisFullListDialog');
         $('analysisListFull').addEventListener('click', () => {
             $('analysisFullListBody').append(this.listRows);
-            this.fitListRows();
             full.classList.add('active');
         });
         const closeFull = () => {
             full.classList.remove('active');
             $('analysisListMeta').after(this.listRows);
-            this.fitListRows();
         };
-        // Another width: other heights of its items (the cap itself does not change them)
+        // Its room for 3: measured when its size changes (shown, another width, new items, the Full list),
+        // after the layout. Right after drawing, a row is not its final height yet.
         new ResizeObserver(() => this.fitListRows()).observe(this.listRows);
         $('analysisFullListClose').addEventListener('click', closeFull);
         // A click on an item: it goes there (its own click), then the window closes. Not its menu.
@@ -1290,7 +1289,6 @@ class AnalysisUI {
         });
         this.markOpeners();
         this.update(); // the list is only drawn while it is shown
-        this.fitListRows(); // shown again, not drawn again: its room for 3
     }
 
     /** Active: the tab open in the sidebar. Floating: its window is shown. */
@@ -1436,11 +1434,11 @@ class AnalysisUI {
         if (!rows.length) rows.push(extended ? this.hint('No scene matches the filter.') : this.jumpEmpty(tab));
         const scroll = this.listRows.scrollTop;
         this.listRows.replaceChildren(...rows);
-        this.fitListRows();
         this.listRows.scrollTop = scroll;
         // Without titles and hints
         const count = this.listRows.querySelectorAll('.analysis-list-item').length;
         document.getElementById('analysisListCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
+        document.getElementById('analysisFullListTitle').textContent = `Full list (${count} item${count === 1 ? '' : 's'})`;
         document.getElementById('analysisListToCurrent').disabled = count === 0;
     }
 
@@ -1459,13 +1457,18 @@ class AnalysisUI {
         target.addEventListener('animationend', () => target.classList.remove('analysis-list-flash'), { once: true });
     }
 
-    /** Portrait: the List has room for 3 items, it scrolls for the others. Not in the Full list. */
+    /**
+     * Portrait: the List has room for 3 items, it scrolls for the others. Not in the Full list.
+     * 3 times a scene's row: its size does not change with the selection or the time.
+     */
     fitListRows() {
         const rows = this.listRows;
         if (!rows.offsetParent) return; // hidden: nothing to measure
-        const third = rows.children[2];
+        const sample = rows.querySelector('.analysis-scene-item') || rows.firstElementChild;
         const small = matchMedia('(orientation: portrait)').matches && !rows.closest('#analysisFullListBody');
-        rows.style.maxHeight = small && third ? `${third.getBoundingClientRect().bottom - rows.getBoundingClientRect().top + rows.scrollTop + 2}px` : '';
+        const { rowGap, paddingTop, paddingBottom } = getComputedStyle(rows);
+        const room = (h) => 3 * h + 2 * parseFloat(rowGap) + parseFloat(paddingTop) + parseFloat(paddingBottom);
+        rows.style.maxHeight = small && sample ? `${room(sample.offsetHeight)}px` : '';
     }
 
     /** A row for a scene with its menu; a click: go there, playing pauses at its end. `more`: more entries for the menu. */
@@ -1486,6 +1489,7 @@ class AnalysisUI {
             } }
         ]);
         item.dataset.time = String(scene.start);
+        item.classList.add('analysis-scene-item');
         return item;
     }
 

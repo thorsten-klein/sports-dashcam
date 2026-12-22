@@ -2731,6 +2731,18 @@ test.describe('Studio', () => {
         const dialog = page.locator('#analysisFullListDialog');
         await expect(dialog).toHaveClass(/active/);
         await expect(dialog.locator('#analysisListRows .analysis-list-item')).toHaveCount(count);
+        await expect(page.locator('#analysisFullListTitle')).toHaveText(`Full list (${count} items)`);
+        // Numbered
+        expect(await dialog.locator('.analysis-list-item').last().evaluate(el => getComputedStyle(el, '::before').content)).toBe('counter(item) "."');
+        // Many: only the rows scroll, the header stays
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => { for (let i = 0; i < 40; i++) a.addEvent('goal', 'team-a', i); }));
+        await expect(page.locator('#analysisFullListTitle')).toHaveText(`Full list (${count + 40} items)`);
+        const head = await dialog.locator('.dialog-header').boundingBox();
+        await dialog.locator('#analysisListRows').evaluate(r => { r.scrollTop = 1e6; });
+        await dialog.locator('.dialog').evaluate(d => { d.scrollTop = 1e6; });
+        expect(await dialog.locator('#analysisListRows').evaluate(r => r.scrollTop)).toBeGreaterThan(0);
+        expect(Math.abs((await dialog.locator(".dialog-header").boundingBox()).y - head.y)).toBeLessThanOrEqual(2); // it may still grow in a little
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.undo());
         // 90% of the screen
         const { width, height } = page.viewportSize();
         const size = async () => { const box = await dialog.locator('.dialog').boundingBox(); return [Math.round(box.width / 10), Math.round(box.height / 10)]; };
@@ -2775,6 +2787,14 @@ test.describe('Studio', () => {
             return [third.getBoundingClientRect().bottom <= box.bottom + 1, fourth.getBoundingClientRect().top >= box.bottom - 8, r.scrollHeight > r.clientHeight];
         });
         await expect.poll(fits).toEqual([true, true, true]);
+        // The same size, wherever the video stands (a drawing's row changes there)
+        const cap = await rows.evaluate(r => r.style.maxHeight);
+        await page.evaluate(() => { const ui = window.sportsDashcamApp.editorUI; ui.board.addDrawing(1); ui.seek(1); });
+        await expect(rows.locator('.analysis-drawing-item')).toHaveCount(1);
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(12));
+        await page.waitForTimeout(200);
+        expect(await rows.evaluate(r => r.style.maxHeight)).toBe(cap);
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.board.removeDrawing(window.sportsDashcamApp.editorUI.board.drawings[0]));
         // The Full list: all of them, no cap
         await page.locator('#analysisListFull').click();
         await expect.poll(() => rows.evaluate(r => r.style.maxHeight)).toBe('');

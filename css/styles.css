@@ -7227,10 +7227,33 @@ span.analysis-player {
 
 /* The Full list: 90% of the screen; only the rows scroll */
 #analysisFullListDialog .analysis-full-list {
+    display: flex;
+    flex-direction: column;
     width: 90%;
     max-width: none;
     height: 90%;
     max-height: none;
+    overflow: hidden; /* the header stays */
+}
+
+/* Numbered: 1., 2., ... */
+#analysisFullListBody > .analysis-panel-list {
+    counter-reset: item;
+}
+
+#analysisFullListBody .analysis-list-item {
+    counter-increment: item;
+}
+
+#analysisFullListBody .analysis-list-item::before {
+    content: counter(item) ".";
+    flex-shrink: 0;
+    min-width: 2.2em;
+    align-self: center;
+    color: var(--on-surface-variant);
+    font-size: 13px;
+    font-weight: 600;
+    text-align: right;
 }
 
 #analysisFullListBody {
@@ -7238,6 +7261,7 @@ span.analysis-player {
     flex-direction: column;
     min-height: 0;
     flex: 1;
+    overflow: hidden;
 }
 
 #analysisFullListBody > .analysis-panel-list {
@@ -7673,7 +7697,8 @@ span.analysis-player {
 .context-menu {
     position: fixed;
     z-index: 3500;
-    min-width: 150px;
+    min-width: 180px;
+    max-width: calc(100vw - 16px);
     padding: 4px;
     border: 1px solid var(--outline-solid);
     border-radius: var(--border-radius-sm);
@@ -7685,6 +7710,7 @@ span.analysis-player {
     display: flex;
     align-items: center;
     gap: 10px;
+    white-space: nowrap; /* one line each: the menu is as wide as its longest */
     width: 100%;
     min-height: 40px;
     padding: 0 12px;
