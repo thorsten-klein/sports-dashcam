@@ -1,34 +1,108 @@
 /**
  * VideoMetadata - all that belongs to one video, in one file: its name and
  * notes, the Studio (events, teams, court, collections, ...), the drawings
- * and the field, the voice overlays, and the teams of the settings it uses.
+ * and the field, the voice overlays, the teams of the settings it uses, and
+ * the tags set live in it (a full video).
  *
  * Download the video and this file, import the video on another device,
- * load the file there in Video Settings: the same Studio again.
+ * load the file there in Video Settings: the same Studio again. The live
+ * tags are cut out of the imported video again.
  *
- *   { format, version, saved, video: { filename, notes, duration },
- *     analysis, editor, voices: [{ ...voice, type, data (base64) }], teams }
+ *   { format, version, saved,
+ *     video: { filename, notes, duration, cameraId, cameraName, start (ms) },
+ *     analysis, editor, voices: [{ ...voice, type, data (base64) }], teams,
+ *     tags: [the live tags, without their video; `own`: their own analysis,
+ *            editor and voices, like those of the video] }
  */
 class VideoMetadata {
     static FORMAT = 'sports-dashcam-video';
     static VERSION = 1;
 
-    /** All metadata of the video `clipId`, as an object to save as JSON. */
-    static async collect(app, record, clipId, duration = null) {
+    // What a live tag keeps in the file (its video is cut again when loaded)
+    static TAG_FIELDS = ['id', 'filename', 'label', 'details', 'taggedBy', 'note', 'notes', 'timestamp', 'tagTimestamp', 'preTagDuration', 'postTagDuration', 'duration'];
+
+    /** The start of a full video (ms), or null for other videos. */
+    static startOf(clip, record) {
+        if (!/full-video$/.test(clip?.metadata?.type || '')) return null;
+        const start = clip.metadata.startTime ?? record.timestamp;
+        return typeof start === 'number' ? start : Date.parse(start);
+    }
+
+    /** The tags set live in a full video (same camera, in its time). */
+    static liveTags(app, cameraId, start, duration) {
+        if (start === null || !duration) return [];
+        return app.tagManager.getAllTags().filter(tag => {
+            const moment = EditorUI.tagMoment(tag);
+            return tag.cameraId === cameraId && moment >= start && moment <= start + duration * 1000;
+        });
+    }
+
+    /** What one video has itself: its Studio, its drawings and field, its voice overlays. */
+    static async own(app, clipId) {
         const analysis = Analysis.readAll()[clipId] || null;
         const editor = EditorDrawing.readStored()[clipId] || null;
         const voices = await Promise.all((await app.cacheManager.getVoices(clipId)).map(async ({ blob, clipId: _, ...voice }) => ({
             ...voice, type: blob.type, data: await VideoMetadata.toBase64(blob)
         })));
+        return { analysis, editor, voices };
+    }
+
+    /**
+     * Put `own` (see own()) on the video `clipId`, `by` seconds later (a scene
+     * cut again may start a bit earlier). It replaces what the video has.
+     */
+    static async putOwn(app, { analysis, editor, voices }, clipId, by = 0) {
+        const later = (time) => Math.max(0, Number(time) + by);
+        const analyses = Analysis.readAll();
+        if (analysis) analyses[clipId] = (by ? Analysis.merge([{ analysis: new Analysis(analysis), offset: by }]) : new Analysis(analysis)).toJSON();
+        else delete analyses[clipId];
+        localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(analyses));
+
+        const drawings = EditorDrawing.readStored();
+        if (editor) {
+            // Shapes and drawings at their time; the ways of the players go with their shape
+            drawings[clipId] = {
+                ...editor,
+                freezes: (editor.freezes || []).map(f => ({ ...f, time: later(f.time) })),
+                drawings: (editor.drawings || []).map(d => ({ ...d, time: later(d.time) }))
+            };
+        } else {
+            delete drawings[clipId];
+        }
+        localStorage.setItem(EditorDrawing.STORAGE_KEY, JSON.stringify(drawings));
+
+        await app.cacheManager.deleteVoices(clipId);
+        for (const { type, data: base64, ...voice } of voices || []) {
+            // A new id: the same file on another video of this device must not take its voices
+            const id = `voice_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            await app.cacheManager.putVoice({ ...voice, id, clipId, time: later(voice.time), blob: VideoMetadata.fromBase64(base64, type) });
+        }
+    }
+
+    /** All metadata of the video `clipId`, as an object to save as JSON. */
+    static async collect(app, record, clipId, duration = null) {
+        const { analysis, editor, voices } = await VideoMetadata.own(app, clipId);
         // The teams of the settings it uses: the other device may not have them
         const ids = new Set((analysis?.teams || []).map(t => t.library).filter(Boolean));
         const teams = TeamLibrary.load().filter(t => ids.has(t.id));
+        const clip = await app.cacheManager.getClip(clipId);
+        const start = VideoMetadata.startOf(clip, record);
+        const tags = await Promise.all(VideoMetadata.liveTags(app, clip?.cameraId, start, duration).map(async tag => {
+            const saved = Object.fromEntries(VideoMetadata.TAG_FIELDS.filter(k => tag[k] !== undefined).map(k => [k, tag[k]]));
+            // Its own drawings, voice overlays and Studio (as a scene of its own)
+            const own = await VideoMetadata.own(app, tag.clipId);
+            if (own.analysis || own.editor || own.voices.length) saved.own = own;
+            return saved;
+        }));
         return {
             format: VideoMetadata.FORMAT,
             version: VideoMetadata.VERSION,
             saved: new Date().toISOString(),
-            video: { filename: record.filename || record.cameraName || '', notes: record.notes || '', duration },
-            analysis, editor, voices, teams
+            video: {
+                filename: record.filename || record.cameraName || '', notes: record.notes || '', duration,
+                cameraId: clip?.cameraId || null, cameraName: record.cameraName || '', start
+            },
+            analysis, editor, voices, teams, tags
         };
     }
 
@@ -50,27 +124,76 @@ class VideoMetadata {
      * Teams of the settings that are missing here are added.
      */
     static async apply(app, data, clipId) {
-        const analyses = Analysis.readAll();
-        if (data.analysis) analyses[clipId] = new Analysis(data.analysis).toJSON();
-        else delete analyses[clipId];
-        localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(analyses));
-
-        const drawings = EditorDrawing.readStored();
-        if (data.editor) drawings[clipId] = data.editor;
-        else delete drawings[clipId];
-        localStorage.setItem(EditorDrawing.STORAGE_KEY, JSON.stringify(drawings));
-
-        await app.cacheManager.deleteVoices(clipId);
-        for (const { type, data: base64, ...voice } of data.voices || []) {
-            // A new id: the same file on another video of this device must not take its voices
-            const id = `voice_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-            await app.cacheManager.putVoice({ ...voice, id, clipId, blob: VideoMetadata.fromBase64(base64, type) });
-        }
+        await VideoMetadata.putOwn(app, data, clipId);
 
         const library = TeamLibrary.load();
         const missing = (data.teams || []).filter(t => !library.some(own => own.id === t.id));
         if (missing.length) TeamLibrary.save([...library, ...missing]);
         return { teamsAdded: missing.length };
+    }
+
+    /**
+     * The live tags of the file, for the video `clipId` (its list entry: `record`).
+     * An imported video gets the camera and start of the first one again, so
+     * its tags are found in it. Each tag missing here is cut out of the video.
+     * Returns { video: changes for the record, made, failed }.
+     */
+    static async restoreTags(app, data, clipId, onProgress = () => {}) {
+        const { cameraId, cameraName, start } = data.video || {};
+        const tags = (data.tags || []).filter(tag => !app.tagManager.getTag(tag.id));
+        if (!data.tags?.length || !cameraId || !Number.isFinite(start)) return { video: null, made: 0, failed: 0 };
+        // The imported video becomes a full video of that camera, from that time
+        const stored = await app.cacheManager.getClip(clipId);
+        let video = null;
+        if (stored && !/full-video$/.test(stored.metadata?.type || '')) {
+            const duration = Number(stored.metadata.duration) || Number(data.video.duration) || 0;
+            stored.cameraId = cameraId;
+            stored.metadata = { ...stored.metadata, type: 'full-video', startTime: start, endTime: start + duration * 1000 };
+            await app.cacheManager.putClip(stored);
+            video = { cameraId, cameraName, timestamp: start, type: 'full-video' };
+        }
+        let made = 0;
+        let failed = 0;
+        const clip = await app.cacheManager.getPlayableClip(clipId);
+        const field = EditorDrawing.calibrationOf(clipId);
+        for (const [i, saved] of tags.entries()) {
+            onProgress(i, tags.length);
+            try {
+                const from = (Date.parse(saved.timestamp) - start) / 1000;
+                const cut = await app.cutSceneClip(clip, Math.max(0, from), from + Number(saved.duration || 0), saved.label);
+                if (!cut) throw new Error('no cut');
+                const tagClipId = `clip_${cameraId}_${Date.now()}_${i}`;
+                await app.cacheManager.storeClip(tagClipId, cameraId, cut.data, cut.metadata);
+                // Its own overlays: at the same moments of the scene, also if the new cut starts a bit earlier
+                const by = (Date.parse(saved.timestamp) - (start + cut.start * 1000)) / 1000;
+                if (saved.own) await VideoMetadata.putOwn(app, saved.own, tagClipId, by);
+                if (field && !saved.own?.editor?.calibration) EditorDrawing.storeCalibration(tagClipId, field);
+                const tag = app.tagManager.addTag(cameraId, cameraName, {
+                    ...saved,
+                    clipId: tagClipId,
+                    size: cut.isMjpeg ? cut.data.reduce((sum, frame) => sum + frame.size, 0) : cut.data.size,
+                    isMjpeg: cut.isMjpeg,
+                    frameCount: cut.metadata.frameCount || 0,
+                    duration: Math.round(cut.metadata.duration * 10) / 10,
+                    thumbnail: cut.metadata.thumbnail,
+                    // Its moment stays exact, also if the cut starts a bit earlier
+                    tagTimestamp: EditorUI.tagMoment(saved)
+                });
+                // The same id: the Studio knows its details are events already
+                Object.assign(tag, { id: saved.id, timestamp: new Date(start + cut.start * 1000).toISOString() });
+                if (saved.notes !== undefined) tag.notes = saved.notes;
+                tag.preTagDuration = Math.max(0, Math.round((tag.tagTimestamp - Date.parse(tag.timestamp)) / 1000));
+                tag.postTagDuration = Math.max(0, Math.round(cut.metadata.duration - tag.preTagDuration));
+                app.tagManager.saveToStorage();
+                app.tagUI.renderTag(tag);
+                made++;
+            } catch (error) {
+                console.warn('A live tag could not be cut again:', error);
+                failed++;
+            }
+        }
+        app.tagUI.updateTagsEmptyState();
+        return { video, made, failed };
     }
 
     static toBase64(blob) {

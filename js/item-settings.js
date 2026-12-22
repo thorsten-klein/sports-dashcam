@@ -321,14 +321,26 @@ class ItemSettingsDialog {
             notes.push(`That video is ${EditorUI.clock(other)} long, this one ${EditorUI.clock(this.duration)}: the events may not fit.`);
         }
         notes.push('It replaces the Studio, drawings, voice overlays, name and notes of this video.');
+        if (data.tags?.length) notes.push(`Its ${data.tags.length} live tag${data.tags.length === 1 ? ' is' : 's are'} cut out of this video again.`);
         if (!(await Modal.confirm(`${notes.join(' ')} Load it into "${name}"?`, { ok: 'Load', title: 'Load metadata' }))) return;
         const { teamsAdded } = await VideoMetadata.apply(this.app, data, this.clipId);
-        this.saveRecord({ filename: data.video?.filename || name, notes: data.video?.notes || '' });
+        // The live tags: cut out of this video again (can take a moment)
+        const tags = data.tags?.length || 0;
+        if (tags) this.app.showToast(`Cutting ${tags} live tag${tags === 1 ? '' : 's'} ...`, 60000);
+        const live = await VideoMetadata.restoreTags(this.app, data, this.clipId, (i, n) => {
+            this.app.showToast(`Cutting live tag ${i + 1} of ${n} ...`, 60000);
+        });
+        this.saveRecord({ filename: data.video?.filename || name, notes: data.video?.notes || '', ...live.video });
         // Open in QuickDraw or the Studio: show it again with the new data
         const editor = this.app.editorUI;
         if (editor.item?.clipId === this.clipId) await editor.open(editor.item, { tab: editor.analysis.studio ? 'studio' : 'editor', show: false });
         this.open(this.record, this.isFullVideo); // the dialog shows what was loaded
-        this.app.showToast(`Loaded ${file.name}${teamsAdded ? ` (${teamsAdded} new team${teamsAdded === 1 ? '' : 's'} in the settings)` : ''}`);
+        const more = [
+            teamsAdded && `${teamsAdded} new team${teamsAdded === 1 ? '' : 's'} in the settings`,
+            live.made && `${live.made} live tag${live.made === 1 ? '' : 's'}`,
+            live.failed && `${live.failed} live tag${live.failed === 1 ? '' : 's'} could not be cut`
+        ].filter(Boolean);
+        this.app.showToast(`Loaded ${file.name}${more.length ? ` (${more.join(', ')})` : ''}`, more.length ? 6000 : undefined);
     }
 
     /** Save the name and notes (and the category of a tag) and show them in the list. */
