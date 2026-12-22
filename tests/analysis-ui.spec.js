@@ -1681,9 +1681,9 @@ test.describe('Studio', () => {
     test('the sidebar: Settings has setup, keys and files, not the Tag tab', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
-        for (const id of ['#analysisSetupTeams', '#analysisHelpBtn', '#analysisSaveBtn', '#analysisLoadBtn']) await expect(page.locator(id)).toBeHidden();
+        for (const id of ['#analysisSetupTeams', '#analysisSaveBtn', '#analysisLoadBtn']) await expect(page.locator(id)).toBeHidden();
         await page.locator('#analysisOpeners [data-panel-tab="settings"]').click();
-        for (const id of ['#analysisSetupTeams', '#analysisHelpBtn', '#analysisSaveBtn', '#analysisLoadBtn']) await expect(page.locator(id)).toBeVisible();
+        for (const id of ['#analysisSetupTeams', '#analysisSaveBtn', '#analysisLoadBtn']) await expect(page.locator(id)).toBeVisible();
         await expect(page.locator('#analysisButtons')).toBeHidden();
     });
 
@@ -3352,7 +3352,7 @@ test.describe('Studio', () => {
         await page.locator('#editorUndo').click();
         await page.locator('#editorRedo').click();
         await expect(page.locator('#editorRedo')).toBeDisabled();
-        await clickSetting(page, '#analysisHelpBtn');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openHelp()); // the key ?
         await page.locator('#analysisHelpDialog').click({ position: { x: 5, y: 5 } });
         await expect(page.locator('#analysisHelpDialog')).not.toHaveClass(/active/);
     });
@@ -3405,7 +3405,7 @@ test.describe('Studio', () => {
         await fill(type.locator('.analysis-post'), '1');
         await type.locator('.analysis-ask').check();
         // Its key: in the Keys dialog
-        await page.locator('#analysisHelpBtn').click();
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openHelp()); // the key ?
         await page.locator('.analysis-edit-keys').click();
         const keyField = page.locator('#analysisHelpContent tr', { hasText: 'Shot (Chances)' }).locator('.analysis-key');
         await keyField.press('Enter'); // not a key

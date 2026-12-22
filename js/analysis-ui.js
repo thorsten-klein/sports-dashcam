@@ -256,7 +256,6 @@ class AnalysisUI {
                 speedRow
             ], box.left, box.bottom + 4, e.currentTarget);
         });
-        $('analysisHelpBtn').addEventListener('click', () => this.openHelp());
         this.listFilterMode = 'basic'; // 'basic': chips in the List tab; 'extended': the Filter modal
         this.listFiltersFolded = localStorage.getItem(AnalysisUI.LIST_FILTERS_FOLDED_KEY) === '1';
         this.filterSnapshot = null; // saved before editing in the Filter modal so Close reverts

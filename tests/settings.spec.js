@@ -15,6 +15,18 @@ test.describe('Settings Management', () => {
     await expect(dialog).toContainText('Settings');
   });
 
+  test('the dialog keeps its size in each tab', async ({ page }) => {
+    await page.locator('#settingsBtn').click();
+    const box = page.locator('#settingsDialog .dialog-settings');
+    await expect(box).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)'); // grown in
+    const size = async () => { const b = await box.boundingBox(); return [Math.round(b.width), Math.round(b.height)]; };
+    const first = await size();
+    for (const id of ['teamsSettingsTab', 'hotkeySettingsTab', 'remoteSettingsTab', 'developerSettingsTab', 'appSettingsTab']) {
+      await page.locator(`#${id}`).click();
+      expect(await size(), id).toEqual(first);
+    }
+  });
+
   test('should close settings dialog', async ({ page }) => {
     await page.locator('#settingsBtn').click();
     await page.locator('#cancelSettings').click();

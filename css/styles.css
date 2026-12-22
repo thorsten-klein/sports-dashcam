@@ -2268,6 +2268,10 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 /* Settings: many tabs and long hints, so wider */
 .dialog-settings {
     max-width: 900px;
+    /* One size for all tabs: it does not jump when another tab opens */
+    width: min(900px, calc(100% - 48px));
+    height: calc(100dvh - 48px);
+    max-height: 900px;
 }
 
 .dialog-small {

@@ -478,7 +478,6 @@ I18n.add('de', {
     "Key frame interval while recording": "Schlüsselbild-Abstand beim Aufnehmen",
     "Keyboard keys (also of a remote) for each tag button": "Tasten (auch einer Fernbedienung) für jeden Tag-Knopf",
     "Keys": "Tasten",
-    "Keys and files": "Tasten und Dateien",
     "Kick-in": "Einkick",
     "Kick-off": "Anstoß",
     "Kind": "Art",
