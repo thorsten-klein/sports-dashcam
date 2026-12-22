@@ -171,9 +171,8 @@ test.describe('Tag details', () => {
         await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
         await expect(marks.filter({ hasText: 'D' })).toHaveClass(/selected/);
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(7, 0);
-        // Also in List sidebar Labels tab
+        // Also in the List of the sidebar
         await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
-        await expect(page.locator('#analysisListTabs [data-tab="labels"]')).toHaveClass(/active/);
         await expect(page.locator('#analysisListRows .analysis-tag-item')).toHaveCount(4);
 
         // Opened again: not twice. A deleted one does not come back.

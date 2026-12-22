@@ -360,7 +360,7 @@ test.describe('Editor', () => {
         expect(r.custom[3][0]).toBeLessThan(r.custom[0][0] * 0.9);
     });
 
-    test('what is in "…" is in the row when it fits: freeze, duration, adjust', async ({ page }) => {
+    test('what is in "…" is in the row when it fits: freeze, duration', async ({ page }) => {
         await addMjpegTag(page);
         await openInEditor(page, 'clip_ed_m');
         const more = page.locator('#editorDrawingMore');
@@ -370,7 +370,7 @@ test.describe('Editor', () => {
         await expect(more).toBeHidden();
         expect(await page.locator('.editor-tools-drawing').evaluate(el => el.offsetHeight)).toBeLessThanOrEqual(40); // still one row
         // Player Detection is next to Disable; the export is in the row of the player
-        await expect(row.locator('small')).toHaveText(['Freeze', 'Duration', 'Adjust']);
+        await expect(row.locator('small')).toHaveText(['Freeze', 'Duration']);
         // The label is above its control
         const [label, toggle] = [await row.locator('small').first().boundingBox(), await page.locator('#quickFreeze').boundingBox()];
         expect(label.y + label.height).toBeLessThanOrEqual(toggle.y + 1);

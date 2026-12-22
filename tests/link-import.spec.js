@@ -46,7 +46,7 @@ const setup = async (page) => {
 const importAsLink = async (page) => {
     await page.locator('#fullVideosTab').click();
     await page.locator('#importFullVideosBtn').click();
-    await expect(page.locator('.context-menu-item')).toHaveText([/Import as copy/, /Import as link/]);
+    await expect(page.locator('.context-menu-item')).toHaveText([/Import as copy/, /Import as link/, /From connected camera/]);
     await page.locator('.context-menu-item', { hasText: 'Import as link' }).click();
     await expect(page.locator('#fullVideosList .tag-item')).toHaveCount(1);
     return page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()[0].sessionId);

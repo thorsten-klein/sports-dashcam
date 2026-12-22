@@ -453,7 +453,7 @@ class VideoRecorder extends BaseRecorder {
         const usable = (types) => types.find(t => supported(t) && VideoRecorder.canStream(t));
         const all = VideoRecorder.codecs(hasAudio);
         // Chosen in Camera Settings: that one, if this browser can record it
-        const chosen = all.find(([name]) => name === { h264: 'H.264', vp8: 'VP8', vp9: 'VP9' }[this.codec]);
+        const chosen = all.find(([name]) => name === { h264: 'H.264', h264only: 'H.264', vp8: 'VP8', vp9: 'VP9' }[this.codec]);
         const forced = chosen && chosen[1].find(supported);
         if (forced) return { mimeType: forced };
         const [h264, ...others] = all;

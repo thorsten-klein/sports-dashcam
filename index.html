@@ -36,6 +36,28 @@
     <script defer src="js/video-recorder.js"></script>
     <script defer src="js/stream-mux.js"></script>
     <script defer src="js/phone-tap.js"></script>
+    <!-- Works without internet after one visit (sw.js). Only on HTTPS: not in the tests. -->
+    <script>
+        if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+        // The app did not start, e.g. old and new files mixed after an update:
+        // once per tab, fetch all files fresh from the server and load again.
+        window.addEventListener('load', () => setTimeout(async () => {
+            if (window.sportsDashcamApp || window.phoneSenderPage || window.phoneRemotePage) {
+                sessionStorage.removeItem('sportsDashcam_reloaded');
+                return;
+            }
+            if (sessionStorage.getItem('sportsDashcam_reloaded')) return; // tried already: no endless loop
+            sessionStorage.setItem('sportsDashcam_reloaded', '1');
+            const files = [location.href, ...[...document.querySelectorAll('script[src], link[rel=stylesheet]')].map(el => el.src || el.href)];
+            await Promise.all(files.map(url => fetch(url, { cache: 'reload' }).catch(() => {})));
+            if (window.caches) await Promise.all((await caches.keys()).map(key => caches.delete(key)));
+            location.reload();
+        }, 3000));
+    </script>
+    <script defer src="js/phone-store.js"></script>
+    <script defer src="js/phone-offline.js"></script>
+    <script defer src="js/qr-scanner.js"></script>
+    <script defer src="js/phone-import.js"></script>
     <script defer src="js/phone-camera.js"></script>
     <script defer src="js/local-camera.js"></script>
     <script defer src="js/phone-remote.js"></script>
@@ -118,6 +140,19 @@
                     Click Start button below
                     <span class="material-icons">arrow_downward</span>
                 </div>
+                <!-- Pairing without internet: the PC scans this code (js/phone-offline.js) -->
+                <div class="phone-offline-box hidden" id="phoneOfflineBox">
+                    <div class="phone-qr" id="phoneOfflineQr"></div>
+                    <p>On the PC: tap "Scan" and hold this code in front of its camera.</p>
+                    <button class="btn btn-secondary btn-small" id="phoneOfflineHide">Hide</button>
+                </div>
+            </div>
+            <div class="phone-offline-row hidden" id="phoneOfflineRow">
+                <span>No internet connection? Show QR Code for manual scan</span>
+                <button class="btn btn-secondary btn-small" id="phoneOfflineShow">
+                    <span class="material-icons">qr_code</span>
+                    Show
+                </button>
             </div>
             <div class="phone-sender-bar">
                 <div class="phone-sender-status" id="phoneSenderStatus">Tap Start to send this camera to the PC.</div>
@@ -325,8 +360,8 @@
                                         <button type="button" class="editor-pill" id="editorColorBtn" title="Choose the color" aria-haspopup="menu">
                                             Color: <span id="editorColorNow"></span>
                                         </button>
-                                        <!-- QuickDraw: a menu with the freeze, duration and adjust of the drawing here -->
-                                        <button type="button" class="icon-button" id="editorDrawingMore" title="More: freeze, duration, adjust" aria-haspopup="menu">
+                                        <!-- QuickDraw: a menu with the freeze and duration of the drawing here -->
+                                        <button type="button" class="icon-button" id="editorDrawingMore" title="More: freeze, duration" aria-haspopup="menu">
                                             <span class="material-icons">more_horiz</span>
                                         </button>
                                         <!-- The same without the menu, when all fits in the row (EditorUI.fitDrawingMore) -->
@@ -343,11 +378,12 @@
                                                     <button type="button" data-step="0.2" title="0.2 s longer">+</button>
                                                 </span>
                                             </div>
-                                            <button type="button" class="quick-field" id="quickAdjust" title="Adjust the drawing or tag here">
-                                                <small>Adjust</small>
-                                                <span class="material-icons">compress</span>
-                                            </button>
                                         </div>
+                                        <!-- Always in the row, left of Disable -->
+                                        <button type="button" class="quick-field" id="quickAdjust" title="Adjust the drawing or tag here">
+                                            <small>Adjust</small>
+                                            <span class="material-icons">compress</span>
+                                        </button>
                                         <!-- QuickDraw: the drawing here off or on (the Studio has it in Info) -->
                                         <button type="button" class="editor-pill editor-drawing-off" id="editorDrawingOff" disabled>Disable</button>
                                         <!-- QuickDraw: Player Detection first, then the player tools (EditorUI.placeButtons). Detection off: the tools are grey. -->
@@ -442,6 +478,10 @@
                                     </div>
                                     <div class="analysis-lanes-scroll" id="analysisLanesScroll">
                                         <div class="analysis-lanes-content" id="analysisLanesContent"></div>
+                                    </div>
+                                    <!-- A line below the bars. Zoomed in: the times at the start and the end of the part in view -->
+                                    <div class="analysis-lanes-window unzoomed" id="analysisLanesWindow">
+                                        <span id="analysisLanesFrom"></span><span id="analysisLanesTo"></span>
                                     </div>
                                 </div>
                                 <div class="editor-controls">
@@ -575,7 +615,6 @@
                                     <!-- All events and phases in time order -->
                                     <!-- The same tabs and filters as in the "Jump to" dialog. Only the rows scroll. -->
                                     <div class="analysis-panel-jump hidden" id="analysisPanelList" role="tabpanel">
-                                        <div class="analysis-jump-tabs" id="analysisListTabs" role="tablist" aria-label="What to list"></div>
                                         <div class="analysis-jump-line analysis-filter-mode" id="analysisListFilterMode">
                                             <button type="button" class="analysis-jump-chip analysis-filter-fold" id="analysisFilterFold" aria-expanded="true" aria-controls="analysisListFilters" title="Fold basic filters"><span class="material-icons">expand_less</span></button>
                                             <span class="analysis-filter-mode-label">Filter:</span>
@@ -586,25 +625,28 @@
                                             </div>
                                         </div>
                                         <div class="analysis-jump-filters" id="analysisListFilters"></div>
-                                        <div class="analysis-list-meta">
+                                        <div class="analysis-list-meta" id="analysisListMeta">
                                             <div class="analysis-list-count" id="analysisListCount"></div>
                                             <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisListToCurrent" title="Scroll the list to the current video position"><span class="material-icons">my_location</span>Jump to current position</button>
+                                            <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisListFull" title="Show the filtered list in a big window"><span class="material-icons">open_in_full</span>Full filtered list</button>
+                                            <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisListAll" title="Show all items in a big window, without the filters"><span class="material-icons">select_all</span>All items</button>
                                         </div>
                                         <div class="analysis-panel-list analysis-results-list analysis-jump-list" id="analysisListRows"></div>
-                                        <!-- Always at the bottom: it does not scroll -->
-                                        <div class="analysis-panel-foot">
-                                            <button type="button" class="analysis-tool analysis-tool-primary" id="analysisPlayBtn" title="Play the scenes of this list one after another (L)"><span class="material-icons">playlist_play</span>Play scenes</button>
-                                            <button type="button" class="analysis-tool" id="analysisListExport" title="Export the events and phases of this list"><span class="material-icons">movie</span>Export …</button>
-                                        </div>
                                     </div>
                                     <div class="analysis-panel-collections hidden" id="analysisPanelCollections" role="tabpanel">
                                         <select class="analysis-collection-select" id="analysisCollectionSelect" aria-label="Collection"></select>
                                         <div class="analysis-tool-group">
                                             <button type="button" class="analysis-tool" id="analysisCollectionManage" title="All collections, also the empty ones"><span class="material-icons">list</span>Manage</button>
                                         </div>
+                                        <div class="analysis-list-meta" id="analysisCollectionMeta">
+                                            <div class="analysis-list-count" id="analysisCollectionCount"></div>
+                                            <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisCollectionToCurrent" title="Scroll the collection to the current video position"><span class="material-icons">my_location</span>Jump to current position</button>
+                                            <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisCollectionFull" title="Show the collection in a big window"><span class="material-icons">open_in_full</span>Full collection</button>
+                                        </div>
                                         <div class="analysis-results-list analysis-jump-list analysis-collections" id="analysisCollectionsList"></div>
                                         <!-- Always at the bottom: it does not scroll -->
                                         <div class="analysis-panel-foot">
+                                            <button type="button" class="analysis-tool" id="analysisCollectionPlayScene" title="Play the selected scene of this collection, then pause" disabled><span class="material-icons">play_arrow</span>Play scene</button>
                                             <button type="button" class="analysis-tool analysis-tool-primary" id="analysisCollectionPlay" title="Play the scenes of this collection"><span class="material-icons">playlist_play</span>Play Collection</button>
                                             <button type="button" class="analysis-tool" id="analysisCollectionExport" title="Export the scenes of this collection"><span class="material-icons">movie</span>Export …</button>
                                         </div>
@@ -619,11 +661,10 @@
                                     </div>
                                     <div class="analysis-panel-settings hidden" id="analysisPanelSettings" role="tabpanel">
                                         <section class="analysis-section">
-                                            <h3 class="analysis-section-title">Keys and files</h3>
+                                            <h3 class="analysis-section-title">Metadata</h3>
                                             <div class="analysis-tool-group">
-                                                <button type="button" class="analysis-tool" id="analysisHelpBtn" title="All keys (?)"><span class="material-icons">keyboard</span>Keys</button>
-                                                <button type="button" class="analysis-tool" id="analysisSaveBtn" title="Save the analysis to a file, e.g. to send it (Ctrl+S)"><span class="material-icons">download</span>Save</button>
-                                                <button type="button" class="analysis-tool" id="analysisLoadBtn" title="Load an analysis file (Ctrl+O)"><span class="material-icons">upload_file</span>Load</button>
+                                                <button type="button" class="analysis-tool" id="analysisSaveBtn" title="Save the analysis to a file, e.g. to send it (Ctrl+S)"><span class="material-icons">save_alt</span>Save metadata</button>
+                                                <button type="button" class="analysis-tool" id="analysisLoadBtn" title="Load an analysis file (Ctrl+O)"><span class="material-icons">upload_file</span>Load metadata</button>
                                                 <input type="file" id="analysisLoadInput" accept=".json,application/json" hidden>
                                                 <button type="button" class="analysis-tool hidden" id="analysisJoinBtn" title="This match is in several parts: join them into one video"><span class="material-icons">merge</span>Join parts</button>
                                             </div>
@@ -650,7 +691,7 @@
                                     <button type="button" class="analysis-opener" data-panel-tab="tag" title="Sidebar: Tag"><span class="material-icons">label</span>Tag</button>
                                     <button type="button" class="analysis-opener" data-panel-tab="list" title="Sidebar: List"><span class="material-icons">view_list</span>List</button>
                                     <button type="button" class="analysis-opener" data-panel-tab="collections" title="Sidebar: Collections"><span class="material-icons">video_library</span>Collections</button>
-                                    <button type="button" class="analysis-opener" id="analysisSettingsOpener" data-panel-tab="settings" title="Sidebar: Settings"><span class="material-icons">settings</span><span data-i18n="Settings (sidebar)">Settings</span></button>
+                                    <button type="button" class="analysis-opener" id="analysisSettingsOpener" data-panel-tab="settings" title="Sidebar: Options"><span class="material-icons">settings</span><span>Options</span></button>
                                 </div>
                             </div>
                         </div>
@@ -671,7 +712,7 @@
 
         <footer class="app-footer" id="appFooter">
             <span>© by Thorsten Klein ·</span>
-            <a class="footer-text-link" id="footerReport" href="mailto:thorsten.klein.git@gmail.com?subject=SportsCam%3A%20issue" title="Report an issue by mail">Report issue</a>
+            <a class="footer-text-link" id="footerReport" href="mailto:thorsten.klein.git@gmail.com?subject=SportsCam" title="Get in contact by mail">Get in contact</a>
             <span>·</span>
             <a href="https://github.com/thorsten-klein/sports-dashcam" target="_blank" rel="noopener noreferrer" title="The project on GitHub" aria-label="The project on GitHub">
                 <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
@@ -704,7 +745,7 @@
                     <strong>Imprint</strong>
                     <span>© by Thorsten Klein</span>
                     <a href="https://github.com/thorsten-klein/sports-dashcam" target="_blank" rel="noopener noreferrer">Open source project on GitHub</a>
-                    <a id="infoReport" href="mailto:thorsten.klein.git@gmail.com?subject=SportsCam%3A%20issue">Report issue</a>
+                    <a id="infoReport" href="mailto:thorsten.klein.git@gmail.com?subject=SportsCam">Get in contact</a>
                 </div>
             </div>
             <div class="dialog-actions">
@@ -745,23 +786,14 @@
                         <label>Files</label>
                         <div class="choice-buttons" role="group" aria-label="Files" id="analysisExportFor">
                             <button type="button" class="choice-btn" data-for="all">One for all scenes</button>
-                            <button type="button" class="choice-btn" data-for="players">One per player</button>
-                        </div>
-                        <div class="analysis-per-player" id="analysisPerPlayer">
-                            <label>Players of <select id="analysisExportTeam"></select></label>
-                            <label>Scenes where the player is
-                                <select id="analysisExportBasis">
-                                    <option value="involved">involved</option>
-                                    <option value="court">on the court</option>
-                                </select>
-                            </label>
+                            <button type="button" class="choice-btn" data-for="scenes">One per scene</button>
                         </div>
                     </div>
                     <div class="form-group">
                         <label>Export as</label>
                         <div class="choice-buttons" role="group" aria-label="Export as" id="analysisExportMode">
                             <button type="button" class="choice-btn" data-mode="fast">Video (fast)</button>
-                            <button type="button" class="choice-btn" data-mode="recorded">Video with drawings and text</button>
+                            <button type="button" class="choice-btn" data-mode="recorded">Video with Overlays</button>
                             <button type="button" class="choice-btn" data-mode="package">Clips + web page (ZIP)</button>
                         </div>
                         <small class="form-hint" id="analysisExportHint"></small>
@@ -856,10 +888,17 @@
                 <div class="analysis-matrix-bar">
                     <select id="analysisMatrixTeam" aria-label="Team"></select>
                     <small class="form-hint">Each number: the events of this kind in this phase while the player is on the court. Click it: the List shows them.</small>
+                    <p class="form-hint analysis-matrix-pick hidden" id="analysisMatrixPick">Pick one or more fields, then Apply: a new collection with their scenes. New ones join it by themselves.</p>
                 </div>
                 <div class="analysis-matrix-scroll">
                     <table class="analysis-matrix" id="analysisMatrixTable"></table>
                 </div>
+            </div>
+            <!-- For a new collection: the picked fields (it does not scroll) -->
+            <div class="dialog-actions hidden" id="analysisMatrixActions">
+                <span class="analysis-matrix-picked" id="analysisMatrixPicked"></span>
+                <button class="btn btn-secondary" id="analysisMatrixCancel">Cancel</button>
+                <button class="btn btn-primary" id="analysisMatrixApply" disabled>Apply</button>
             </div>
         </div>
     </div>
@@ -928,7 +967,7 @@
             <div class="dialog-content">
                 <p class="form-hint" id="analysisCollectScene"></p>
                 <div class="analysis-collect-new">
-                    <input type="text" class="analysis-picker-input" id="analysisCollectName" placeholder="New collection" aria-label="Name of a new collection" autocomplete="off">
+                    <input type="text" class="analysis-picker-input" id="analysisCollectName" placeholder="New collection" aria-label="Name of a new collection" autocomplete="off" maxlength="80">
                     <button class="btn btn-primary" id="analysisCollectCreate" title="Create it and add the scene">Create</button>
                 </div>
                 <div class="analysis-collect-group" id="analysisCollectList"></div>
@@ -953,13 +992,61 @@
                 <div class="analysis-lineup-rows" id="analysisManageRows"></div>
             </div>
             <div class="dialog-actions">
+                <button class="btn btn-secondary" id="analysisManageFromBasic" title="A collection that fills itself from the Basic filter of the List">From Basic Filter</button>
+                <button class="btn btn-secondary" id="analysisManageFromMatrix" title="Pick a field of the Player Matrix: a collection that fills itself with its scenes">From Player Matrix</button>
                 <button class="btn btn-secondary" id="analysisManageNew">New</button>
                 <button class="btn btn-primary" id="analysisManageDone">Done</button>
             </div>
         </div>
     </div>
 
+    <!-- Studio: a collection, new from the Basic filter or to edit: its name, and the Basic filter it fills itself from -->
+    <div class="dialog-overlay" id="analysisCollectionEditDialog">
+        <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="analysisCollectionEditTitle">
+            <div class="dialog-header">
+                <h2 id="analysisCollectionEditTitle">Edit collection</h2>
+                <button class="icon-button" id="analysisCollectionEditClose" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="form-group">
+                    <label for="analysisCollectionEditName">Name</label>
+                    <input type="text" class="form-input" id="analysisCollectionEditName" maxlength="80">
+                    <p class="form-hint modal-warning hidden" id="analysisCollectionEditWarning" role="alert"></p>
+                </div>
+                <div class="form-group" id="analysisCollectionEditRule">
+                    <label>Basic Filter</label>
+                    <p class="form-hint">New and changed items that fit join by themselves.</p>
+                    <div class="analysis-list-filters analysis-collection-filters" id="analysisCollectionEditFilters"></div>
+                    <p class="form-hint" id="analysisCollectionEditCount"></p>
+                </div>
+                <p class="form-hint" id="analysisCollectionEditMatrix">Fills itself from a field of the Player Matrix.</p>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="analysisCollectionEditCancel">Cancel</button>
+                <button class="btn btn-primary" id="analysisCollectionEditSave">Save</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Studio: the begin and the end of one scene (see js/analysis-adjust.js) -->
+    <!-- The List of the Studio, big. Its rows move in here while it is open. -->
+    <div class="dialog-overlay" id="analysisFullListDialog">
+        <div class="dialog analysis-full-list" role="dialog" aria-modal="true" aria-labelledby="analysisFullListTitle">
+            <div class="dialog-header">
+                <div class="analysis-full-list-head">
+                    <h2 id="analysisFullListTitle">Full filtered list</h2>
+                    <div class="analysis-full-list-count" id="analysisFullListCount"></div>
+                </div>
+                <button class="icon-button" id="analysisFullListClose" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content" id="analysisFullListBody"></div>
+        </div>
+    </div>
+
     <div class="dialog-overlay" id="analysisAdjustDialog">
         <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="analysisAdjustTitle">
             <div class="dialog-header">
@@ -1010,6 +1097,19 @@
                         <button type="button" class="analysis-tool" data-step="1" title="End: 1 s later">+1s</button>
                         <button type="button" class="analysis-tool" data-reset title="End: back to where it was when this window opened">Reset</button>
                     </div>
+                </div>
+                <!-- A drawing: stop the video there, and how long its shapes show. Saved with Save. -->
+                <div class="analysis-adjust-row analysis-adjust-drawing hidden" id="analysisAdjustDrawingRow">
+                    <label class="analysis-adjust-freeze" title="On: the video stops here. Off: it plays on, and the shapes show for the duration.">
+                        <span class="analysis-adjust-name">Freeze</span>
+                        <input type="checkbox" role="switch" class="toggle-switch toggle-switch-small" id="analysisAdjustFreeze">
+                    </label>
+                    <span class="analysis-adjust-duration">
+                        <span class="analysis-adjust-name">Duration</span>
+                        <button type="button" class="analysis-tool" data-duration="-0.2" title="0.2 s shorter">−</button>
+                        <output id="analysisAdjustDuration"></output>
+                        <button type="button" class="analysis-tool" data-duration="0.2" title="0.2 s longer">+</button>
+                    </span>
                 </div>
                 <div class="analysis-adjust-row analysis-adjust-event hidden" id="analysisAdjustEventRow">
                     <span class="analysis-adjust-name">Event</span>
@@ -1077,6 +1177,7 @@
                 <p class="modal-message" id="modalMessage"></p>
                 <div class="form-group modal-field">
                     <input type="text" class="modal-input hidden" id="modalInput" aria-labelledby="modalTitle">
+                    <p class="form-hint modal-warning hidden" id="modalWarning" role="alert"></p>
                 </div>
             </div>
             <div class="dialog-actions">
@@ -1087,6 +1188,54 @@
     </div>
 
     <!-- Phone sender settings (phone page only) -->
+    <!-- A QR code as big as the screen (a tap on the phone's code or the Add Camera code) -->
+    <div class="phone-qr-full hidden" id="phoneQrFull">
+        <div class="phone-qr-full-panel">
+            <button class="icon-button phone-qr-full-close" id="phoneQrFullClose" title="Close">
+                <span class="material-icons">close</span>
+            </button>
+            <div class="phone-qr-full-code" id="phoneQrFullCode"></div>
+        </div>
+    </div>
+
+    <!-- Scan a QR code with the camera of this device (js/qr-scanner.js) -->
+    <div class="dialog-overlay" id="qrScanDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Scan Phone QR-code</h2>
+                <button class="icon-button" id="closeQrScan">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <video class="qr-scan-video" id="qrScanVideo" muted autoplay playsinline></video>
+                <small class="form-hint" id="qrScanStatus"></small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelQrScan">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import ... → From connected camera: the copies kept on the phones -->
+    <div class="dialog-overlay" id="phoneImportDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>From connected camera</h2>
+                <button class="icon-button" id="closePhoneImport">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div id="phoneImportList" class="phone-import-list"></div>
+                <small class="form-hint">The phone keeps a copy when "Keep a copy on this phone" is on in its settings. The download goes over Wi-Fi.</small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelPhoneImport">Close</button>
+            </div>
+        </div>
+    </div>
+
     <div class="dialog-overlay" id="phoneSettingsDialog">
         <div class="dialog dialog-small">
             <div class="dialog-header">
@@ -1095,7 +1244,40 @@
                     <span class="material-icons">close</span>
                 </button>
             </div>
+            <div class="phone-tabs">
+                <button type="button" class="phone-tab active" data-tab="phoneGeneralTab">General</button>
+                <button type="button" class="phone-tab" data-tab="phoneStreamingTab">Streaming</button>
+            </div>
             <div class="dialog-content">
+                <div class="phone-tab-content" id="phoneGeneralTab">
+                <div class="form-group phone-reload-row">
+                    <button type="button" class="btn btn-secondary btn-small" id="phoneReload">
+                        <span class="material-icons">refresh</span>
+                        Reload app
+                    </button>
+                    <small class="form-hint">Loads the app again, e.g. when the picture stays bad. A recording on the PC goes on; the phone connects again.</small>
+                </div>
+                <!-- PhoneStore: a copy of the video on this phone, for the tablet to download later -->
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="phoneKeepCopy">
+                        Keep a copy on this phone
+                    </label>
+                    <small class="form-hint">The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → From connected camera.</small>
+                    <div class="phone-store-info" id="phoneStoreInfo"></div>
+                    <div class="phone-store-row">
+                        <button type="button" class="btn btn-secondary btn-small" id="phoneShowVideos">
+                            <span class="material-icons">video_library</span>
+                            Show videos
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-small" id="phoneStoreClear">
+                            <span class="material-icons">delete</span>
+                            Delete copies
+                        </button>
+                    </div>
+                </div>
+                </div>
+                <div class="phone-tab-content hidden" id="phoneStreamingTab">
                 <div class="form-group">
                     <label>What is sent</label>
                     <div class="phone-settings-preview">
@@ -1143,6 +1325,7 @@
                         <select id="phoneCodec">
                             <option value="auto">Auto</option>
                             <option value="h264">H.264</option>
+                            <option value="h264only">H.264 only (experiment)</option>
                             <option value="vp8">VP8</option>
                             <option value="vp9">VP9</option>
                         </select>
@@ -1159,6 +1342,7 @@
                     </label>
                 </div>
                 <small class="form-hint">The same settings as in the Camera Settings on the PC. A change here goes to the PC, and the other way.</small>
+                </div>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="cancelPhoneSettings">Cancel</button>
@@ -1167,6 +1351,28 @@
         </div>
     </div>
 
+    <!-- Phone: the copies; tap one to play it; download or share it -->
+    <div class="dialog-overlay" id="phoneVideosDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Videos on this phone</h2>
+                <button class="icon-button" id="closePhoneVideos" aria-label="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <small class="form-hint" id="phoneVideosStatus"></small>
+                <div class="phone-video-list" id="phoneVideoList"></div>
+            </div>
+        </div>
+    </div>
+    <!-- Phone: plays one copy of the list -->
+    <div class="phone-player hidden" id="phonePlayer">
+        <button type="button" class="icon-button phone-player-close" id="phonePlayerClose" aria-label="Close">
+            <span class="material-icons">close</span>
+        </button>
+        <video id="phonePlayerVideo" controls playsinline></video>
+    </div>
     <!-- Editor settings: the field on the video and its real size -->
     <div class="dialog-overlay field-dialog" id="editorFieldDialog">
         <div class="dialog dialog-full">
@@ -1427,11 +1633,18 @@
                     <small class="form-hint">Supported formats: MJPEG, MP4, HLS (HTTP/HTTPS)</small>
                 </div>
                 <div class="form-group" id="phoneSourceGroup">
+                    <small class="form-hint">Scan the code with your phone (click on the QR code to show it bigger). Tap Start on the phone to start streaming its video and audio directly from the phone to this device.</small>
                     <div class="phone-qr" id="phoneQr"></div>
                     <video class="phone-preview hidden" id="phonePreview" muted autoplay playsinline></video>
                     <div class="phone-status" id="phoneStatus"></div>
+                    <div class="phone-scan-row hidden" id="phoneScanRow">
+                        <span>Offline? Pair the phone manually by scanning the QR-code from your phone.</span>
+                        <button type="button" class="btn btn-secondary btn-small phone-scan-btn">
+                            <span class="material-icons">qr_code_scanner</span>
+                            Scan
+                        </button>
+                    </div>
                     <a class="phone-link" id="phoneLink" target="_blank" rel="noopener"></a>
-                    <small class="form-hint">Scan the code with your phone and tap Start. Video and audio go directly from the phone to this device. Keep the phone screen on.</small>
                     <small class="form-hint form-warning hidden" id="phoneHint"></small>
                 </div>
                 <div class="form-group hidden" id="deviceSourceGroup">
@@ -1474,7 +1687,12 @@
                     <label for="editCameraUrl" id="editCameraUrlLabel">Stream URL</label>
                     <input type="url" id="editCameraUrl" placeholder="http://192.168.1.100:8080/video" data-no-i18n required>
                     <small class="form-hint" id="editCameraUrlHint">Supported formats: MJPEG, MP4, HLS (HTTP/HTTPS)</small>
-                    <div class="camera-link hidden" id="editCameraLink"></div>
+                    <div class="camera-link-row">
+                        <div class="camera-link hidden" id="editCameraLink"></div>
+                        <button type="button" class="icon-button hidden" id="editCameraQr" title="Show the QR code" aria-label="Show the QR code">
+                            <span class="material-icons">qr_code_2</span>
+                        </button>
+                    </div>
                 </div>
                 <div class="hidden" id="editCameraResolutionGroup">
                 <div class="form-row">
@@ -1518,10 +1736,11 @@
                     <select id="editCameraCodec">
                         <option value="auto">Auto</option>
                         <option value="h264">H.264</option>
+                        <option value="h264only">H.264 only (experiment)</option>
                         <option value="vp8">VP8</option>
                         <option value="vp9">VP9</option>
                     </select>
-                    <small class="form-hint">Auto: H.264 when this device can record it (phones and tablets with the GPU), else VP8. A phone camera sends in this codec too.</small>
+                    <small class="form-hint">Auto: H.264 when this device can record it (phones and tablets with the GPU), else VP8. A phone camera sends in this codec too. H.264 only (experiment): the phone may not switch to VP8; if its H.264 encoder fails, there is no picture.</small>
                 </div>
                 <div class="form-group">
                     <label>Rotation</label>

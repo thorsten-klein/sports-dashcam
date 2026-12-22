@@ -119,9 +119,9 @@ test.describe('Studio: the menu of a tag', () => {
         await page.locator('.context-menu-item', { hasText: 'Add to Collection' }).click();
         await expect(page.locator('#analysisCollectList [data-collection]', { hasText: /^Tags$/ })).toBeDisabled();
         await page.locator('#analysisCollectCancel').click();
-        // Remove from Collection
+        // Drop from collection
         await rows.first().locator('xpath=..').locator('.analysis-list-menu').click();
-        await page.locator('.context-menu-item', { hasText: 'Remove from Collection' }).click();
+        await page.locator('.context-menu-item', { hasText: 'Drop from collection' }).click();
         await expect(rows).toHaveCount(0);
     });
 

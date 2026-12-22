@@ -8,9 +8,11 @@
  * Nothing else reacts to a press then. "Done" ends it, "Reset" goes back to
  * the default. All is kept for each tab.
  *
- * Rows of buttons (ROWS) become a grid at the first change: 4 columns for a
- * button of the longest line. Each button gets the cells where it is, so
- * nothing moves then. Drag it to any free place, also to another line. Its
+ * Rows of buttons (ROWS) become a grid at the first change: 12 columns for a
+ * button of the longest line (older layouts: 4), fewer where the gaps between
+ * the columns would not fit. Each button gets the cells
+ * where it is, so nothing moves then. Its text stays on one line if it lost
+ * less than a column to the grid. Drag it to any free place, also to another line. Its
  * corner: wider or narrower by grid columns, 1 or 2 lines high (beside a
  * button 2 lines high, two buttons fit one above the other). Higher: the
  * buttons below it go down a line. Too wide for a free place: it
@@ -42,7 +44,8 @@ class PanelLayout {
     static LISTS = '.analysis-panel-list, .analysis-results-list, .analysis-jump-list, .analysis-collections';
     static BUTTONS = 'button, .quick-field';
     static ROWS = '.analysis-group, .analysis-court-actions, .editor-tools-drawing, .follow-tools';
-    static SUB = 4; // grid columns for each button
+    static SUB = 12; // grid columns for each button: fine, so a button keeps its width
+    static OLD_SUB = 4; // layouts saved before
 
     constructor() {
         this.saved = PanelLayout.load();
@@ -272,7 +275,7 @@ class PanelLayout {
         this.styled.forEach(el => {
             if (el.dataset.layoutTab !== tab.id) return;
             ['order', 'width', 'height', 'flex', 'max-width', 'margin-right', 'margin-bottom', 'overflow',
-                'grid-column', 'grid-row', 'grid-template-columns', 'min-width', 'min-height', 'align-items', 'align-self', '--layout-step'].forEach(name => el.style.removeProperty(name));
+                'grid-column', 'grid-row', 'grid-template-columns', 'min-width', 'min-height', 'align-items', 'align-self', 'white-space', '--layout-step'].forEach(name => el.style.removeProperty(name));
             if (el.dataset.layoutFlex || el.dataset.layoutGrid) el.style.removeProperty('display');
             if (el.dataset.layoutFlex) el.style.removeProperty('flex-direction');
             el.classList.remove('layout-flat', 'layout-flat-row', 'layout-flat-root', 'layout-level');
@@ -334,7 +337,7 @@ class PanelLayout {
         this.balance(tab, grids);
         // The grids: each button in its cell. New buttons: in the next free place.
         grids.forEach(container => {
-            const { cols } = grid[this.key(tab, container)];
+            const { cols, sub = PanelLayout.OLD_SUB } = grid[this.key(tab, container)];
             container.style.display = 'grid';
             container.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
             container.style.alignItems = 'start'; // a higher button: the others keep their height
@@ -356,7 +359,7 @@ class PanelLayout {
                 el.style.minWidth = '0';
                 const c = cell[this.key(tab, el)];
                 if (!c) {
-                    el.style.gridColumn = `span ${Math.min(PanelLayout.SUB, cols)}`;
+                    el.style.gridColumn = `span ${Math.min(Math.round(sub), cols)}`;
                     return;
                 }
                 el.style.gridColumn = `${c.c} / span ${c.w}`;
@@ -367,7 +370,14 @@ class PanelLayout {
                     el.style.minHeight = `${2 * el.offsetHeight + (parseFloat(getComputedStyle(container).rowGap) || 0)}px`;
                     el.style.alignSelf = 'stretch';
                 }
-                el.dataset.layoutSize = `${c.w} × ${h}`; // in grid columns and lines
+                el.dataset.layoutSize = `${PanelLayout.share(c.w / sub)} × ${h}`; // in buttons and lines
+            });
+            // The grid rounds a width to its columns. A button that lost a bit
+            // of it: its text stays on one line, else it wrapped and got higher.
+            const step = PanelLayout.geometry(container, cols).step;
+            buttons.forEach(el => {
+                el.style.whiteSpace = 'nowrap';
+                if (el.scrollWidth > el.clientWidth + step) el.style.removeProperty('white-space');
             });
         });
         // Boxes: a share of the normal place. First measure all, then change them.
@@ -456,8 +466,12 @@ class PanelLayout {
             if (line && item.box.top < line[0].box.bottom - 4) line.push(item);
             else lines.push([item]);
         });
-        const cols = Math.max(1, ...lines.map(line => line.length)) * PanelLayout.SUB;
-        layout.grid[key] = { cols };
+        // Fine columns, but each at least twice its gap: the grid puts a gap between all of them
+        const most = Math.max(1, ...lines.map(line => line.length));
+        const { step, gap } = PanelLayout.geometry(container, 1);
+        const fit = gap > 0 ? Math.floor(step / (2 * gap)) : Infinity;
+        const cols = Math.max(most * PanelLayout.OLD_SUB, Math.min(most * PanelLayout.SUB, fit));
+        layout.grid[key] = { cols, sub: cols / most };
         // Measured in its own row: joined boxes lose their padding, the buttons keep their share
         lines.forEach((line, r) => line.forEach(({ el, box }) => {
             const geom = PanelLayout.geometry(el.parentElement, cols);
@@ -543,9 +557,9 @@ class PanelLayout {
         this.drag = { tab, el, key, corner, x: e.clientX, y: e.clientY, w: box.width, h: box.height };
         if (container) {
             const layout = this.layoutOf(tab);
-            const { cols } = layout.grid[this.key(tab, container)];
+            const { cols, sub = PanelLayout.OLD_SUB } = layout.grid[this.key(tab, container)];
             const geom = PanelLayout.geometry(container, cols);
-            const c = layout.cell[key] || { r: 1, c: 1, w: PanelLayout.SUB };
+            const c = layout.cell[key] || { r: 1, c: 1, w: Math.round(sub) };
             layout.cell[key] = c;
             // Where in the button it was taken: that place stays under the finger. Its normal height: without its own share.
             Object.assign(this.drag, { container, cols, start: { ...c }, offC: geom.colAt(e.clientX) - c.c, offR: geom.rowAt(e.clientY) - c.r, unitH: box.height / PanelLayout.lines(c) });

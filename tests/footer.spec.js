@@ -12,6 +12,8 @@ test('footer: the author and a link to the project, on the Cameras tab', async (
     await expect(link).toHaveAttribute('href', 'https://github.com/thorsten-klein/sports-dashcam');
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(footer).toBeInViewport({ ratio: 1 });
+    // At the left: a tablet's own bar may lie over the middle
+    expect((await footer.locator('span').first().boundingBox()).x).toBeLessThan(30);
 });
 
 test('footer: not on the other tabs; back on the Cameras tab', async ({ page }) => {

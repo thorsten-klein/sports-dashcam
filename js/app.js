@@ -165,7 +165,6 @@ class SportsDashcamApp {
 
         // Settings Dialog
         document.getElementById('settingsBtn').addEventListener('click', () => this.openSettingsDialog());
-        this.initInfoDialog();
         document.getElementById('cancelSettings').addEventListener('click', () => this.closeSettingsDialog());
         document.getElementById('saveSettings').addEventListener('click', () => this.saveSettings());
 
@@ -219,6 +218,7 @@ class SportsDashcamApp {
         document.getElementById('closeCameraSettingsDialog').addEventListener('click', () => this.cameraController.closeCameraSettingsDialog());
         document.getElementById('cancelCameraSettings').addEventListener('click', () => this.cameraController.closeCameraSettingsDialog());
         document.getElementById('saveCameraSettings').addEventListener('click', () => this.cameraController.saveCameraSettings());
+        document.getElementById('editCameraQr').addEventListener('click', () => this.cameraController.showBigPhoneQr());
         document.getElementById('cameraFieldBtn').addEventListener('click', () => this.cameraController.placeCameraField());
         document.getElementById('rotateLeft').addEventListener('click', () => this.cameraController.rotateCamera(-90));
         document.getElementById('rotateRight').addEventListener('click', () => this.cameraController.rotateCamera(90));
@@ -241,7 +241,7 @@ class SportsDashcamApp {
         });
 
         // Import videos as tags or full videos
-        const bindImport = (buttonId, inputId, ui) => {
+        const bindImport = (buttonId, inputId, ui, fromCamera = false) => {
             const input = document.getElementById(inputId);
             // A copy in the app, or a link: the video stays where it is (e.g. an external drive)
             const button = document.getElementById(buttonId);
@@ -260,7 +260,8 @@ class SportsDashcamApp {
                 const r = button.getBoundingClientRect();
                 ContextMenu.open([
                     { icon: 'content_copy', text: 'Import as copy', run: () => input.click() },
-                    { icon: 'link', text: 'Import as link', run: asLink }
+                    { icon: 'link', text: 'Import as link', run: asLink },
+                    ...(fromCamera ? [{ icon: 'phone_android', text: 'From connected camera', run: () => this.phoneImport.open() }] : [])
                 ], r.left, r.bottom);
             });
             input.addEventListener('change', async () => {
@@ -269,7 +270,9 @@ class SportsDashcamApp {
             });
         };
         bindImport('importTagsBtn', 'importTagsInput', this.tagUI);
-        bindImport('importFullVideosBtn', 'importFullVideosInput', this.fullVideoUI);
+        bindImport('importFullVideosBtn', 'importFullVideosInput', this.fullVideoUI, true);
+        this.phoneImport = new PhoneImport(this);
+        this.qrScanner = new QrScanner();
 
         // Clear all tags
         document.getElementById('clearAllTags').addEventListener('click', async () => {
@@ -355,8 +358,11 @@ class SportsDashcamApp {
 
     openSettingsDialog() { this.settingsController.open(); }
 
-    /** The About dialog: support and imprint. ×, OK, Escape or a click beside it: close. */
-    initInfoDialog() {
+    /**
+     * The About dialog: support and imprint. ×, OK, Escape or a click beside it: close.
+     * On every page: the phone pages have the info button too.
+     */
+    static initInfoDialog() {
         const dialog = document.getElementById('infoDialog');
         const close = () => dialog.classList.remove('active');
         document.getElementById('infoBtn').addEventListener('click', () => dialog.classList.add('active'));
@@ -1349,6 +1355,7 @@ class SportsDashcamApp {
 // "?remote=<peerId>": a phone remote (Settings → Remote control).
 const startApp = async () => {
     I18n.init(); // the language: also for the phone pages
+    SportsDashcamApp.initInfoDialog();
     const params = new URLSearchParams(location.search);
     const sendTo = params.get('send');
     if (sendTo) {

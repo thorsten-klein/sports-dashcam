@@ -96,6 +96,33 @@ test.describe('Layout editor of the sidebar tabs', () => {
         }
     });
 
+    for (const [width, height, tablet] of [[820, 1500, true], [400, 860, true], [400, 860, false]]) {
+        test(`portrait ${width}×${height}${tablet ? ', tablet mode' : ''}: a first press on a corner keeps the sizes, also of a long name`, async ({ page }) => {
+            await studio(page, { width, height, tablet });
+            await page.evaluate(() => {
+                const b = [...document.querySelectorAll('#analysisButtons .analysis-type-btn')].find(x => x.textContent.includes('Kick-in'));
+                [...b.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()).textContent = ' Kick-in from the left side of the field';
+            });
+            await edit(page);
+            const before = await places(page);
+            // Bug: the grid had 4 columns for a button: widths jumped by a column, long texts wrapped and got higher
+            const kick = await box(page, 'Kick-in');
+            await page.mouse.move(kick.x + kick.width - 4, kick.y + kick.height - 4);
+            await page.mouse.down();
+            await page.mouse.up();
+            const after = await places(page);
+            for (const name of Object.keys(before)) {
+                const [x, y, w, h] = before[name];
+                expect(Math.abs(after[name][0] - x), `${name} left`).toBeLessThanOrEqual(10);
+                // Not lower (a long name above may get a line less: then it is higher)
+                expect(after[name][1], `${name} top`).toBeLessThanOrEqual(y);
+                expect(Math.abs(after[name][2] - w), `${name} width`).toBeLessThanOrEqual(10);
+                // Not higher (the bug). The widths snap to the grid by a few px: with other fonts a long text can get a line less
+                expect(after[name][3], `${name} height`).toBeLessThanOrEqual(h);
+            }
+        });
+    }
+
     test('a smaller button leaves room: the next one moves into it; a button moves to a new line; kept; Reset', async ({ page }) => {
         await studio(page);
         await edit(page);
@@ -115,7 +142,8 @@ test.describe('Layout editor of the sidebar tabs', () => {
         const paused = await box(page, 'Paused');
         await drag(page, 'Paused', 0, paused.height + 12);
         now = await places(page);
-        expect(now.Paused[1]).toBeGreaterThan(start.Paused[1] + paused.height / 2);
+        // Portrait: the sidebar is docked at the bottom and grows up, so compare with Offense
+        expect(now.Paused[1] - now.Offense[1]).toBeGreaterThan(start.Paused[1] - start.Offense[1] + paused.height / 2);
         await page.locator(`${tab} .layout-edit-done`).click();
         expect(await page.evaluate((KEY) => Boolean(JSON.parse(localStorage.getItem(KEY)).analysisPanelTag.cell), KEY)).toBe(true);
 
@@ -140,7 +168,7 @@ test.describe('Layout editor of the sidebar tabs', () => {
         const now = await places(page);
         expect(now.Defense[3]).toBeGreaterThan(h * 2); // 2 lines, not 4
         expect(now.Defense[3]).toBeLessThan(h * 2.5);
-        await expect(page.locator(`${tab} .layout-selected`)).toHaveAttribute('data-layout-size', '4 × 2');
+        await expect(page.locator(`${tab} .layout-selected`)).toHaveAttribute('data-layout-size', '1 × 2');
         // Left of it: Offense and Transition Defense, each 1 line high, one above the other
         expect(now.Offense[3]).toBe(h);
         expect(now['Transition Defense'][3]).toBe(h);
@@ -177,8 +205,8 @@ test.describe('Layout editor of the sidebar tabs', () => {
         // Bug: the badge was only there while dragging, and it said 1 × 1
         // (Firefox gives the content as "attr(...)", Chromium as the text)
         const badge = await button(page, 'Kick-in').evaluate(b => [b.dataset.layoutSize, getComputedStyle(b, '::before').content]);
-        expect(badge[0]).toBe('4 × 1');
-        expect(['"4 × 1"', 'attr(data-layout-size)']).toContain(badge[1]);
+        expect(badge[0]).toBe('1 × 1'); // in buttons, not grid columns
+        expect(['"1 × 1"', 'attr(data-layout-size)']).toContain(badge[1]);
         await expect(page.locator(`${tab} .layout-selected`)).toHaveCount(1);
         await page.locator(`${tab} .layout-edit-done`).click();
         await expect(page.locator(`${tab} .layout-selected`)).toHaveCount(0);
@@ -228,10 +256,14 @@ test.describe('Layout editor of the sidebar tabs', () => {
         expect(now.Goal[1]).toBe(now.End[1]);
         expect(now.Goal[0]).toBeGreaterThan(now.End[0]);
         // Substitution can move too: it is in the same grid
-        const sub = await box(page, 'Substitution');
-        const k = await box(page, 'Kick-in');
-        await drag(page, 'Substitution', 0, k.y - sub.y - 30);
-        expect((await places(page)).Substitution[1]).toBeLessThan(sub.y);
+        // Substitution can move too: it is in the same grid. Small, then into the free cell next to Foul.
+        let sub = await box(page, 'Substitution');
+        await drag(page, 'Substitution', -sub.width * 0.75, 0, { corner: true });
+        sub = await box(page, 'Substitution');
+        const foul = await box(page, 'Foul');
+        await drag(page, 'Substitution', foul.x + foul.width + 12 - sub.x, foul.y - sub.y);
+        const after = await places(page);
+        expect(after.Substitution[1]).toBe(after.Foul[1]);
         await group.click();
         await expect(group).toHaveText('Ungroup');
         await expect(page.locator('.analysis-marking .analysis-section-title:visible')).toHaveCount(3);
@@ -320,6 +352,57 @@ test.describe('Layout editor of the sidebar tabs', () => {
         expect(errors).toEqual([]);
     });
 
+    test('a row without gaps gets 12 columns for a button; a layout saved before keeps its 4', async ({ page }) => {
+        await studio(page);
+        await edit(page);
+        await page.evaluate(() => document.querySelectorAll('#analysisButtons .analysis-group').forEach(g => { g.style.columnGap = '0'; }));
+        await drag(page, 'Goal', 0, 0);
+        const saved = await page.evaluate((KEY) => JSON.parse(localStorage.getItem(KEY)).analysisPanelTag, KEY);
+        const grids = Object.values(saved.grid);
+        expect(grids.some(g => g.sub === 12)).toBe(true);
+        // Saved before: { cols } only. A button's size is in 4 columns then.
+        await page.evaluate(({ KEY, saved }) => {
+            for (const g of Object.values(saved.grid)) { g.cols = 20; delete g.sub; }
+            for (const k of Object.keys(saved.cell)) saved.cell[k] = { ...saved.cell[k], w: 4, c: Math.min(saved.cell[k].c, 17) };
+            const layout = window.sportsDashcamApp.editorUI.analysis.layout;
+            layout.saved.analysisPanelTag = saved;
+            layout.apply(document.getElementById('analysisPanelTag'));
+        }, { KEY, saved });
+        await expect(button(page, 'Goal')).toHaveAttribute('data-layout-size', '1 × 1');
+        await drag(page, 'Goal', 0, 0);
+        await expect(page.locator(`${tab} .layout-selected`)).toHaveAttribute('data-layout-size', '1 × 1');
+    });
+
+    for (const max of [false, true]) {
+        test(`portrait${max ? ', fullscreen' : ''}: hidden bars leave no room below "Show bars"`, async ({ page }) => {
+            await studio(page, { width: 800, height: 1280 });
+            if (max) await page.evaluate(() => window.sportsDashcamApp.editorUI.setMaximized(true));
+            await page.locator('#analysisLanesToggle').click();
+            await expect(page.locator('#analysisLanes')).toHaveClass(/closed/);
+            // The sidebar is docked over the page: the room is to the end of the page's content
+            const room = () => page.evaluate(() => {
+                const head = document.querySelector('#analysisLanes .analysis-lanes-head').getBoundingClientRect();
+                const main = document.getElementById('editorMain');
+                const end = Math.max(...[...main.children].filter(el => el.offsetParent && getComputedStyle(el).position !== 'fixed').map(el => el.getBoundingClientRect().bottom));
+                return Math.round(end - head.bottom);
+            });
+            // Bug: 18 px fixed, and in fullscreen the free room of the screen went there too
+            await expect.poll(room).toBeLessThanOrEqual(8);
+        });
+    }
+
+    test('portrait, Options: the turned titles are left of their boxes, nothing under them', async ({ page }) => {
+        await studio(page, { width: 400, height: 860 });
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('settings', true));
+        const overlaps = await page.evaluate(() => [...document.querySelectorAll('#analysisPanelSettings .analysis-section')].filter(s => s.offsetParent).flatMap(section => {
+            const title = section.querySelector(':scope > .analysis-section-title').getBoundingClientRect();
+            return [...section.children].filter(c => !c.classList.contains('analysis-section-title') && c.offsetParent)
+                .filter(c => { const r = c.getBoundingClientRect(); return r.left < title.right - 1 && r.top < title.bottom && r.bottom > title.top; })
+                .map(c => `${section.querySelector('.analysis-section-title').textContent}: ${c.id || c.className}`);
+        }));
+        expect(overlaps).toEqual([]);
+    });
+
     test('a new event type: its button gets a place in the grid of its row', async ({ page }) => {
         await studio(page);
         await edit(page);
@@ -331,8 +414,9 @@ test.describe('Layout editor of the sidebar tabs', () => {
         }));
         const rebound = page.locator(`${tab} button`, { hasText: 'Rebound' });
         await expect(rebound).toBeVisible();
-        // It spans one button (4 grid columns), below the others; nothing else moved
-        expect(await rebound.evaluate(b => b.style.gridColumn)).toBe('span 4');
+        // It spans one button (the grid's columns for a button), below the others; nothing else moved
+        const sub = await page.evaluate((KEY) => Object.values(JSON.parse(localStorage.getItem(KEY)).analysisPanelTag.grid).map(g => Math.round(g.sub)), KEY);
+        expect(await rebound.evaluate(b => b.style.gridColumn)).toBe(`span ${sub[0]}`);
         const now = await places(page);
         expect(now.Rebound[1]).toBeGreaterThanOrEqual(now.Highlight[1]);
         expect(now.Goal[0]).toBe(start.Goal[0]);
@@ -343,7 +427,7 @@ test.describe('Layout editor of the sidebar tabs', () => {
         await edit(page);
         const h = (await places(page)).Defense[3];
         await drag(page, 'Defense', 0, h * 1.6, { corner: true });
-        await expect(page.locator(`${tab} .layout-selected`)).toHaveAttribute('data-layout-size', '4 × 2');
+        await expect(page.locator(`${tab} .layout-selected`)).toHaveAttribute('data-layout-size', '1 × 2');
         await page.locator(`${tab} .layout-edit-group`).click();
         // Measured again in the joined grid: its width may change, its height stays
         const defense = button(page, 'Defense');

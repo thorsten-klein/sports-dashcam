@@ -398,7 +398,9 @@ test.describe('Phone camera (PC side)', () => {
 
         const link = await page.locator('#phoneLink').textContent();
         expect(link).toMatch(/^http:\/\/localhost:8000\/\?send=sdc-[0-9a-f]{16}$/);
-        await expect(page.locator('#phoneQr svg.fake-qr')).toHaveAttribute('data-text', link);
+        // The QR code: the link, and the offer for pairing without internet
+        const escaped = link.replace(/[.?/]/g, '\\$&');
+        await expect(page.locator('#phoneQr svg.fake-qr')).toHaveAttribute('data-text', new RegExp(`^${escaped}#o=[\\w-]+$`));
         // localhost cannot be opened by the phone
         await expect(page.locator('#phoneHint')).toContainText('localhost');
 
@@ -624,7 +626,9 @@ test.describe('Phone camera (PC side)', () => {
         await expect(status).toHaveText('Connected');
         await page.evaluate((id) => window.sportsDashcamApp.toggleRecording(id), camera.id);
         await expect(status).toHaveText('Recording');
-        await page.waitForTimeout(1500); // some video to save
+        // Some video to save: a stored piece, not a fixed time (a busy Firefox stores late)
+        await expect.poll(() => page.evaluate(async (id) =>
+            (await window.sportsDashcamApp.cacheManager.getRecordingChunks(id, 0, Date.now())).length, camera.id), { timeout: 15000 }).toBeGreaterThan(0);
 
         // The phone says "stopped" on its data connection
         await page.evaluate((peerId) => {
@@ -1508,6 +1512,7 @@ test.describe('Phone camera (phone side)', () => {
 
     test('settings change audio and are remembered', async ({ page }) => {
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await expect(page.locator('#phoneSettingsDialog')).toHaveClass(/active/);
         await expect(page.locator('#phoneSendsInfo')).toHaveText('Not sending yet');
         await expect(page.locator('#phoneAudio')).toBeChecked();
@@ -1516,6 +1521,7 @@ test.describe('Phone camera (phone side)', () => {
 
         // Save before streaming: used on Start
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await page.locator('#phoneAudio').uncheck();
         await page.locator('#savePhoneSettings').click();
         await page.locator('#phoneSenderStart').click();
@@ -1528,12 +1534,13 @@ test.describe('Phone camera (phone side)', () => {
 
         // Change while streaming: camera reopens and calls again
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await page.locator('#phoneAudio').check();
         await page.locator('#savePhoneSettings').click();
         await page.waitForFunction(() => window.__calls && window.__calls.length === 2);
         expect(await page.evaluate(() => window.__gumCalls[1].audio)).toBe(true);
         expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_phoneSettings'))))
-            .toEqual({ height: 1080, frameRate: 30, audio: true, codec: 'auto' });
+            .toEqual({ height: 1080, frameRate: 30, audio: true, codec: 'auto', keepCopy: false });
     });
 
     test('the phone tells the PC what its camera can do, on each new connection', async ({ page }) => {
@@ -1697,6 +1704,7 @@ test.describe('Phone camera (phone side)', () => {
             return [s.settings.height, s.settings.frameRate, s.turn.rotation, s.turn.mirrored, s.settings.codec, s.settings.audio];
         });
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await expect(page.locator('#phoneResolution')).toHaveValue('1080');
         await expect(page.locator('#phoneSendsInfo')).not.toBeEmpty();
 
@@ -1713,11 +1721,13 @@ test.describe('Phone camera (phone side)', () => {
         // Open and close without a change: nothing sent
         const count = (await sent()).length;
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await page.locator('#closePhoneSettings').click();
         expect((await sent()).length).toBe(count);
 
         // Save keeps a change; a new codec calls again; sound off opens the camera again
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await page.locator('#phoneCodec').selectOption('vp8');
         await page.locator('#phoneAudio').uncheck();
         await page.locator('#savePhoneSettings').click();
@@ -1728,6 +1738,7 @@ test.describe('Phone camera (phone side)', () => {
         // A setting that cannot be used: a message
         await page.evaluate(() => { window.phoneSenderPage.sender.applyLocal = async () => { throw new Error('busy'); }; });
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await page.locator('#phoneFrameRate').selectOption('25');
         await expect(page.locator('#phoneSenderStatus')).toContainText('Could not apply settings: busy');
         await page.locator('#savePhoneSettings').click();
@@ -1759,7 +1770,7 @@ test.describe('Phone camera (phone side)', () => {
             sender.settings.codec = 'auto';
             sender.call.peerConnection = {
                 getStats: async () => new Map([
-                    ['o', { type: 'outbound-rtp', kind: 'video', codecId: 'c' }],
+                    ['o', { type: 'outbound-rtp', kind: 'video', codecId: 'c', powerEfficientEncoder: true }],
                     ['x', { type: 'outbound-rtp', kind: 'video', codecId: 'missing' }],
                     ['c', { mimeType: 'video/H264' }]
                 ])
@@ -1768,7 +1779,7 @@ test.describe('Phone camera (phone side)', () => {
             const line = page.cameraInfo.textContent;
             // Older browsers: "mediaType"; no codec in the numbers: the sender's first codec, or none
             sender.call.peerConnection.getStats = async () => new Map([
-                ['o', { type: 'outbound-rtp', mediaType: 'video', codecId: 'c' }], ['c', { mimeType: 'video/VP9' }]]);
+                ['o', { type: 'outbound-rtp', mediaType: 'video', codecId: 'c', powerEfficientEncoder: false }], ['c', { mimeType: 'video/VP9' }]]);
             const older = await sender.usedCodec();
             sender.call.peerConnection.getStats = async () => new Map();
             sender.call.peerConnection.getSenders = () => [{ track: { kind: 'video' }, getParameters: () => ({ codecs: [{ mimeType: 'video/VP8' }] }) }];
@@ -1791,9 +1802,10 @@ test.describe('Phone camera (phone side)', () => {
         expect(info.vp8).toMatch(/Codec: VP8$/);
         expect(info.other).toMatch(/Codec: VP8$/);
         expect(info.guess).toBe('VP9');
-        expect(info.line).toMatch(/Codec: H\.264$/);
+        expect(info.line).toMatch(/Codec: H\.264 \(video chip\)$/);
         expect(info.turned).toContain('180×320');
-        expect([info.older, info.fromSender, info.unknown, info.noSender]).toEqual(['VP9', 'VP8', '', '']);
+        // Not the chosen one (Auto: H.264), and this phone did not offer it: it says so
+        expect([info.older, info.fromSender, info.unknown, info.noSender]).toEqual(['VP9 (processor; this phone cannot send H.264)', 'VP8 (this phone cannot send H.264)', '', '']);
     });
 
     test('saved settings are loaded on the next visit', async ({ page }) => {
@@ -1804,6 +1816,7 @@ test.describe('Phone camera (phone side)', () => {
         expect(await page.evaluate(() => window.phoneSenderPage.sender.settings))
             .toEqual({ height: 2160, frameRate: 60, audio: false, codec: 'auto' });
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         await expect(page.locator('#phoneAudio')).not.toBeChecked();
         await page.locator('#closePhoneSettings').click();
         await expect(page.locator('#phoneSettingsDialog')).not.toHaveClass(/active/);
@@ -1895,6 +1908,7 @@ test.describe('Phone camera (phone side)', () => {
         await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
         await page.evaluate(() => { window.__gumFail = true; });
         await page.locator('#settingsBtn').click();
+        await page.locator('.phone-tab[data-tab="phoneStreamingTab"]').click();
         // Sound off: the camera opens again, and fails
         await page.locator('#phoneAudio').uncheck();
         await expect(status(page)).toHaveText('Could not apply settings: denied');
@@ -1955,7 +1969,7 @@ test.describe('Phone camera (phone side)', () => {
         });
         expect(infos).toEqual(['1920×1080 @ 30 fps', '1280×720', '']);
         // The line: the size of the shown picture, the frame rate, the codec
-        await expect(page.locator('#phoneSenderCamera')).toHaveText(/^\d+×\d+ @ 30 fps · Codec: (H\.264|VP8)$/);
+        await expect(page.locator('#phoneSenderCamera')).toHaveText(/^\d+×\d+ @ 30 fps · Codec: (H\.264|VP8)( \(.+\))?$/);
     });
 
     test('shows an error without camera access', async ({ page }) => {
@@ -2023,5 +2037,28 @@ test.describe('Phone camera helpers', () => {
             return ['vp9', 'vp8', 'auto', 'other'].map(c => PhoneCamera.codecTransform(c)(sdp).split('\r\n')[1]);
         });
         expect(lines).toEqual(['m=video 9 X 98 96 97', 'm=video 9 X 96 97 98', 'm=video 9 X 97 96 98', 'm=video 9 X 97 96 98']);
+    });
+
+    test('H.264 only (experiment): the other video codecs are gone, its rtx stays', async ({ page }) => {
+        await page.goto('/');
+        const result = await page.evaluate(() => {
+            const sdp = ['v=0', 'm=video 9 X 96 97 98 99 100', 'a=rtpmap:96 VP8/90000', 'a=rtcp-fb:96 nack',
+                'a=rtpmap:97 rtx/90000', 'a=fmtp:97 apt=96', 'a=rtpmap:98 H264/90000', 'a=fmtp:98 profile-level-id=42e01f',
+                'a=rtcp-fb:98 nack', 'a=rtpmap:99 rtx/90000', 'a=fmtp:99 apt=98', 'a=rtpmap:100 VP9/90000', 'a=mid:1',
+                'm=audio 9 X 111', 'a=rtpmap:111 opus/48000/2'].join('\r\n');
+            return {
+                only: PhoneCamera.codecTransform('h264only')(sdp).split('\r\n'),
+                noH264: PhoneCamera.onlyCodec('m=video 9 X 96\r\na=rtpmap:96 VP8/90000', 'H264'),
+                noVideo: PhoneCamera.onlyCodec('v=0\r\nm=audio 9 X 111', 'H264'),
+                last: PhoneCamera.onlyCodec('m=video 9 X 96 98\r\na=rtpmap:96 VP8/90000\r\na=rtpmap:98 H264/90000', 'H264'),
+                expected: PhoneCamera.expectedCodec('h264only')
+            };
+        });
+        expect(result.only).toEqual(['v=0', 'm=video 9 X 98 99', 'a=rtpmap:98 H264/90000', 'a=fmtp:98 profile-level-id=42e01f',
+            'a=rtcp-fb:98 nack', 'a=rtpmap:99 rtx/90000', 'a=fmtp:99 apt=98', 'a=mid:1', 'm=audio 9 X 111', 'a=rtpmap:111 opus/48000/2']);
+        expect(result.noH264).toBe('m=video 9 X 96\r\na=rtpmap:96 VP8/90000');
+        expect(result.noVideo).toBe('v=0\r\nm=audio 9 X 111');
+        expect(result.last).toBe('m=video 9 X 98\r\na=rtpmap:98 H264/90000');
+        expect(result.expected).toMatch(/^(H\.264|VP8)$/);
     });
 });
