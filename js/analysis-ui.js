@@ -1978,7 +1978,7 @@ class AnalysisUI {
 
     /** A name for a new collection. Null: cancelled or empty. */
     async askCollectionName(title, value = '') {
-        const name = await Modal.prompt('', { title, value });
+        const name = await Modal.prompt('', { title, value, maxLength: Analysis.NAME_MAX });
         return (name && name.trim()) || null;
     }
 
@@ -2005,7 +2005,7 @@ class AnalysisUI {
             this.renderRuleDraft();
         }
         const name = document.getElementById('analysisCollectionEditName');
-        name.value = collection ? collection.name : this.basicFilterText() || 'All items';
+        name.value = (collection ? collection.name : this.basicFilterText() || 'All items').slice(0, Analysis.NAME_MAX);
         this.editDialog.classList.add('active'); // over the dialog of all collections (no focus: no keyboard on a tablet)
     }
 

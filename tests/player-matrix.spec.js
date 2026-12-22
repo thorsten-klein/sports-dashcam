@@ -285,4 +285,46 @@ test.describe('Collections that fill themselves', () => {
         await expect(page.locator('#analysisMatrixPick')).toBeHidden();
         await expect(page.locator('#analysisMatrixActions')).toBeHidden();
     });
+
+    test('a collection name has at most 80 characters: typed, suggested, and in the model', async ({ page }) => {
+        await ready(page);
+        await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
+        await page.locator('#analysisCollectionManage').click();
+        // Typed in the question: cut at 80
+        await page.locator('#analysisManageNew').click();
+        await page.locator('#modalInput').fill('x'.repeat(100));
+        await expect(page.locator('#modalInput')).toHaveValue('x'.repeat(80));
+        await page.locator('#modalOk').click();
+        // Many fields of the matrix: the suggested name is cut too
+        await page.locator('#analysisManageFromMatrix').click();
+        const fields = page.locator('#analysisMatrixTable button.analysis-matrix-field');
+        for (let i = 0; i < 6; i++) await fields.nth(i).click();
+        await page.locator('#analysisMatrixApply').click();
+        expect((await page.locator('#modalInput').inputValue()).length).toBe(80);
+        await page.locator('#modalOk').click();
+        // The Edit field
+        await page.locator('#analysisCollectionManage').click();
+        await page.locator('#analysisManageRows .analysis-lineup-row').first().getByTitle('Edit').click();
+        await page.locator('#analysisCollectionEditName').fill('y'.repeat(100));
+        await expect(page.locator('#analysisCollectionEditName')).toHaveValue('y'.repeat(80));
+        // The model: also a name from elsewhere (a file)
+        const names = await page.evaluate(() => {
+            const a = window.sportsDashcamApp.editorUI.analysis.analysis;
+            const id = a.addCollection('z'.repeat(100));
+            a.renameCollection(id, 'w'.repeat(100));
+            const loaded = new Analysis({ collections: [{ id: 'c1', name: 'v'.repeat(100), events: [] }] });
+            return [...a.collections, ...loaded.collections].map(c => c.name.length);
+        });
+        expect(Math.max(...names)).toBe(80);
+        // Other prompts: no limit
+        await page.locator('#analysisCollectionEditCancel').click();
+        await page.locator('#analysisManageDone').click();
+        const free = await page.evaluate(async () => {
+            const asked = Modal.prompt('', { title: 'Free' });
+            document.getElementById('modalInput').value = 'q'.repeat(100);
+            document.getElementById('modalOk').click();
+            return (await asked).length;
+        });
+        expect(free).toBe(100);
+    });
 });

@@ -210,7 +210,7 @@ class Analysis {
             .map(l => ({ teamId: String(l.teamId), time: Number(l.time), players: (l.players || []).map(String), ...(l.full && { full: true }), ...(l.wrong && { wrong: { out: l.wrong.out.map(String), into: l.wrong.into.map(String) } }) }));
         // Only what was filled, created or changed: see allCollections(). hidden: one of a player that was deleted
         this.collections = (data.collections || []).map(c => ({
-            id: String(c.id), name: String(c.name || ''), events: (c.events || []).map(String), ...(c.hidden && { hidden: true }),
+            id: String(c.id), name: String(c.name || '').slice(0, Analysis.NAME_MAX), events: (c.events || []).map(String), ...(c.hidden && { hidden: true }),
             ...(c.rule && { rule: c.rule, dropped: (c.dropped || []).map(String) })
         }));
         this.filter = data.filter && data.filter.items ? data.filter : Analysis.emptyFilter();
@@ -375,15 +375,17 @@ class Analysis {
         return collection;
     }
 
+    static NAME_MAX = 80; // a collection's name: at most this many characters
+
     /** A new collection; with a rule it fills itself (see allCollections). Returns its id. */
     addCollection(name, rule = null) {
         const id = Analysis.newId('collection');
-        this.collections.push({ id, name, events: [], ...(rule && { rule, dropped: [] }) });
+        this.collections.push({ id, name: name.slice(0, Analysis.NAME_MAX), events: [], ...(rule && { rule, dropped: [] }) });
         return id;
     }
 
     renameCollection(id, name) {
-        this.collection(id).name = name;
+        this.collection(id).name = name.slice(0, Analysis.NAME_MAX);
     }
 
     /** A new rule for a collection that fills itself (the items taken out stay out). */

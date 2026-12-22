@@ -22,18 +22,21 @@ const Modal = {
     },
 
     /** Ask for a text, filled with `value`. Resolves the text (OK, Enter) or null (Cancel). */
-    prompt(message, { title = 'Please enter', value = '', ok = 'OK', cancel = 'Cancel' } = {}) {
-        return this.open({ title, message, ok, cancel, danger: false, input: value })
+    /** `maxLength`: at most that many characters in the field (0: no limit). */
+    prompt(message, { title = 'Please enter', value = '', ok = 'OK', cancel = 'Cancel', maxLength = 0 } = {}) {
+        return this.open({ title, message, ok, cancel, danger: false, input: maxLength ? value.slice(0, maxLength) : value, maxLength })
             .then(yes => (yes ? this.input.value : null));
     },
 
-    open({ title, message, ok, cancel, danger, input = null }) {
+    open({ title, message, ok, cancel, danger, input = null, maxLength = 0 }) {
         this.init();
         this.close(false); // an open one counts as cancelled
         this.title.textContent = title;
         this.message.textContent = message.trim();
         this.message.classList.toggle('hidden', !message.trim());
         this.input.classList.toggle('hidden', input === null);
+        if (maxLength) this.input.maxLength = maxLength;
+        else this.input.removeAttribute('maxlength');
         if (input !== null) this.input.value = input;
         this.okButton.textContent = ok;
         this.okButton.className = `btn ${danger ? 'btn-danger' : 'btn-primary'}`;
