@@ -366,6 +366,22 @@ test.describe('Layout editor of the sidebar tabs', () => {
         await expect(page.locator(`${tab} .layout-selected`)).toHaveAttribute('data-layout-size', '1 × 1');
     });
 
+    for (const max of [false, true]) {
+        test(`portrait${max ? ', fullscreen' : ''}: hidden bars leave no room below "Show bars"`, async ({ page }) => {
+            await studio(page, { width: 800, height: 1280 });
+            if (max) await page.evaluate(() => window.sportsDashcamApp.editorUI.setMaximized(true));
+            await page.locator('#analysisLanesToggle').click();
+            await expect(page.locator('#analysisLanes')).toHaveClass(/closed/);
+            const room = await page.evaluate(() => {
+                const head = document.querySelector('#analysisLanes .analysis-lanes-head').getBoundingClientRect();
+                const panel = document.getElementById('analysisPanel').getBoundingClientRect();
+                return Math.round(panel.top - head.bottom);
+            });
+            // Bug: 18 px fixed, and in fullscreen the free room of the screen went there too
+            expect(room).toBeLessThanOrEqual(8);
+        });
+    }
+
     test('a new event type: its button gets a place in the grid of its row', async ({ page }) => {
         await studio(page);
         await edit(page);

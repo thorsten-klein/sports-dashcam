@@ -8440,6 +8440,23 @@ span.analysis-player {
     display: none;
 }
 
+/* Hidden bars: no room below "Show bars" either */
+.analysis-lanes.closed {
+    margin-bottom: 0;
+}
+
+.analysis-lanes.closed .analysis-lanes-head {
+    margin-bottom: 0;
+}
+
+/* Narrow screens: the sidebar is below the bars (wide ones: beside them) */
+@media (max-width: 999px), (orientation: portrait) {
+    .editor-main.studio > .analysis-lanes.closed ~ .analysis-panel {
+        margin-top: 2px;
+        padding-top: 4px;
+    }
+}
+
 /* The line above the bars: hide them at the left, zoom at the right */
 .analysis-lanes-head {
     display: flex;
