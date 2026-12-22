@@ -9493,7 +9493,7 @@ span.analysis-player {
     transform: scaleX(-1); /* the front camera: like a mirror */
 }
 
-/* The phone's code as big as the screen */
+/* The QR code as big as the screen: a modal over the dimmed page (not like a photo) */
 .phone-qr-full {
     position: fixed;
     inset: 0;
@@ -9501,16 +9501,28 @@ span.analysis-player {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #fff;
+    background: rgba(0, 0, 0, 0.6);
 }
 
 .phone-qr-full.hidden {
     display: none;
 }
 
+.phone-qr-full-panel {
+    position: relative;
+    width: 95vw;
+    height: 95vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
 .phone-qr-full-code {
-    width: min(100vw, 100vh);
-    padding: 16px;
+    width: min(95vw, 95vh);
+    padding: 48px 16px 16px;
     box-sizing: border-box;
 }
 
@@ -9518,6 +9530,7 @@ span.analysis-player {
     display: block;
     width: 100%;
     height: auto;
+    max-height: calc(95vh - 64px);
 }
 
 .phone-qr-full-close {

@@ -1110,10 +1110,12 @@
     <!-- Phone sender settings (phone page only) -->
     <!-- A QR code as big as the screen (a tap on the phone's code or the Add Camera code) -->
     <div class="phone-qr-full hidden" id="phoneQrFull">
-        <button class="icon-button phone-qr-full-close" id="phoneQrFullClose" title="Close">
-            <span class="material-icons">close</span>
-        </button>
-        <div class="phone-qr-full-code" id="phoneQrFullCode"></div>
+        <div class="phone-qr-full-panel">
+            <button class="icon-button phone-qr-full-close" id="phoneQrFullClose" title="Close">
+                <span class="material-icons">close</span>
+            </button>
+            <div class="phone-qr-full-code" id="phoneQrFullCode"></div>
+        </div>
     </div>
 
     <!-- Scan a QR code with the camera of this device (js/qr-scanner.js) -->
