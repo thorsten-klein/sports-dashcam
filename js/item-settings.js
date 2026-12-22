@@ -1,6 +1,6 @@
 /**
  * ItemSettingsDialog - settings of one tag or full video:
- * its name, category (tags), labels, field and notes. Also its download.
+ * its name, category (tags), field and notes. Also its download.
  *
  * The field is the same as in the Editor: set here, the Editor has it.
  */
@@ -18,7 +18,6 @@ class ItemSettingsDialog {
         this.categoryGroup = document.getElementById('itemSettingsCategoryGroup');
         this.categories = document.getElementById('itemSettingsCategories');
         this.fieldSummary = document.getElementById('itemFieldSummary');
-        this.labelBox = document.getElementById('itemSettingsLabels');
 
         document.getElementById('closeItemSettings').addEventListener('click', () => this.close());
         document.getElementById('cancelItemSettings').addEventListener('click', () => this.close());
@@ -40,15 +39,7 @@ class ItemSettingsDialog {
         this.field = EditorDrawing.calibrationOf(this.clipId);
         this.fieldSummary.textContent = EditorFieldDialog.describe(this.field);
 
-        // All labels in use, so they can be picked; the ones of this video are on
-        this.labels = [...(record.labels || [])];
         const app = this.app;
-        const items = [...app.tagManager.getAllTags(), ...app.fullVideoManager.getAllFullVideos()];
-        this.knownLabels = Utils.allLabels(items, app.settings.labels);
-        // Labels of other videos and project labels stay in the list
-        this.kept = new Set(Utils.allLabels(items.filter(item => item !== record), app.settings.labels));
-        this.renderLabels();
-
         this.categoryGroup.classList.toggle('hidden', isFullVideo);
         this.label = record.label || 'A';
         if (!isFullVideo) this.renderCategories();
@@ -94,49 +85,6 @@ class ItemSettingsDialog {
             });
             this.categories.appendChild(button);
         });
-    }
-
-    /** Label chips: on (this video has it) or grey; then + for a new one. */
-    renderLabels() {
-        this.labelBox.innerHTML = '';
-        this.knownLabels.forEach(label => {
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            const on = this.labels.includes(label);
-            chip.className = 'label-filter' + (on ? ' active' : '');
-            chip.textContent = label;
-            chip.title = on ? `Take "${label}" away` : `Add "${label}"`;
-            chip.addEventListener('click', () => {
-                if (on) {
-                    this.labels = this.labels.filter(l => l !== label);
-                    // Used nowhere else: gone at once
-                    if (!this.kept.has(label)) this.knownLabels = this.knownLabels.filter(l => l !== label);
-                } else {
-                    this.labels = [...this.labels, label];
-                }
-                this.renderLabels();
-            });
-            this.labelBox.appendChild(chip);
-        });
-        const add = document.createElement('button');
-        add.type = 'button';
-        add.className = 'label-add';
-        add.id = 'itemLabelAdd';
-        add.textContent = '+';
-        add.title = 'New label';
-        add.addEventListener('click', () => this.addLabel());
-        this.labelBox.appendChild(add);
-    }
-
-    /** Ask for a new label and put it on. A known one (any case) is used as it is. */
-    async addLabel() {
-        const text = await Modal.prompt('', { title: 'New label', ok: 'Add' });
-        const name = (text || '').trim();
-        if (!name || !this.record) return;
-        const label = this.knownLabels.find(l => l.toLowerCase() === name.toLowerCase()) || name;
-        if (!this.knownLabels.includes(label)) this.knownLabels = [...this.knownLabels, label].sort((a, b) => a.localeCompare(b));
-        if (!this.labels.includes(label)) this.labels.push(label);
-        this.renderLabels();
     }
 
     /** Place the field on a still of the video. */
@@ -197,7 +145,7 @@ class ItemSettingsDialog {
         const app = this.app;
         const filename = this.nameInput.value.trim() || record.filename;
         const notes = this.notesInput.value.trim();
-        const changes = { filename, notes, labels: this.labels };
+        const changes = { filename, notes };
         if (!this.isFullVideo) changes.label = this.label;
 
         if (this.isFullVideo) {
@@ -205,13 +153,10 @@ class ItemSettingsDialog {
             app.fullVideoManager.saveToStorage();
             const el = document.getElementById(`fullvideo-${record.id}`);
             if (el) el.replaceWith(app.fullVideoUI.createFullVideoItem(record));
-            app.fullVideoUI.refreshLabelFilters();
-            app.fullVideoUI.applyLabelFilters();
         } else {
             app.tagManager.updateTag(record.id, changes);
             const el = document.getElementById(`tag-${record.id}`);
             if (el) el.replaceWith(app.tagUI.createTagItem(app.tagManager.getTag(record.id)));
-            app.tagUI.refreshLabelFilters();
             app.tagUI.applyTagFilters();
         }
         app.editorUI.renamed(this.clipId, filename);

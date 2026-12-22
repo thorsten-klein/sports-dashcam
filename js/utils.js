@@ -332,27 +332,9 @@ const Utils = {
      * Remove the date-separator for dateString from containerElement if no
      * sibling tag-item / fullvideo-item remains under it.
      */
-    /** Sorted unique labels of all items. */
-    allLabels(items, extra = []) {
-        const labels = new Set(extra);
-        items.forEach(item => (item.labels || []).forEach(l => labels.add(l)));
-        return [...labels].sort((a, b) => a.localeCompare(b));
-    },
-
-    /** Show the labels of an item in the list and keep them for filtering. */
-    appendItemLabels(itemEl, labels) {
-        const list = labels || [];
-        itemEl.dataset.labels = JSON.stringify(list);
-        if (list.length === 0) return;
-        const row = document.createElement('div');
-        row.className = 'tag-info-row item-labels';
-        row.innerHTML = list.map(l => `<span class="label-chip">${Utils.escapeHtml(l)}</span>`).join('');
-        itemEl.querySelector('.tag-info').appendChild(row);
-    },
-
     /**
-     * Label filter chips. Keeps the chips that were selected.
-     * Nothing selected: show all. Else: items with at least one selected label.
+     * Filter chips (e.g. the devices that tagged). Keeps the chips that were selected.
+     * Nothing selected: show all.
      */
     renderLabelFilters(container, labels, onToggle) {
         const selected = Utils.selectedLabels(container);
@@ -362,7 +344,6 @@ const Utils = {
             chip.className = 'label-filter' + (selected.has(label) ? ' active' : '');
             chip.dataset.label = label;
             chip.textContent = label;
-            chip.title = `Show only videos with label "${label}"`;
             chip.addEventListener('click', () => {
                 chip.classList.toggle('active');
                 onToggle();
@@ -373,12 +354,6 @@ const Utils = {
 
     selectedLabels(container) {
         return new Set([...container.querySelectorAll('.label-filter.active')].map(c => c.dataset.label));
-    },
-
-    /** True if the item has one of the selected labels, or nothing is selected. */
-    matchesLabels(itemEl, selected) {
-        if (selected.size === 0) return true;
-        return JSON.parse(itemEl.dataset.labels || '[]').some(l => selected.has(l));
     },
 
     /** Hide date separators without visible items below them. */

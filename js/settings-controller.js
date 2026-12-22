@@ -175,7 +175,6 @@ class SettingsController {
             analysisPhasePre: 0,
             analysisPhasePost: 0,
             analysisReaction: 1, // seconds: marked this much earlier while playing
-            labels: [], // project labels: to pick, also before a video has them
             tabletMode: null, // true / false: set by hand; null: found out (SettingsController.isTablet)
             // Developer
             debug: false, // live fullscreen shows measurements (LiveStats)
@@ -248,8 +247,6 @@ class SettingsController {
         this.errorLogInput.checked = Boolean(s.errorLogOnScreen);
         this.renderLog();
         this.renderAnglePreview();
-        this.labels = [...this.app.settings.labels];
-        this.renderLabels();
         this.app.hotkeyController.renderHotkeysList();
         this.switchTab('app');
         this.dialog.classList.add('active');
@@ -258,44 +255,6 @@ class SettingsController {
     close() {
         this.dialog.classList.remove('active');
         this.selectedTags = null;
-    }
-
-    /** Project labels: each with × to remove; + adds one. Saved with Save. */
-    renderLabels() {
-        const box = document.getElementById('projectLabels');
-        box.innerHTML = '';
-        this.labels.forEach(label => {
-            const chip = document.createElement('span');
-            chip.className = 'label-chip';
-            chip.textContent = label;
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.className = 'label-remove';
-            remove.textContent = '×';
-            remove.title = `Remove "${label}" (videos keep it)`;
-            remove.addEventListener('click', () => {
-                this.labels = this.labels.filter(l => l !== label);
-                this.renderLabels();
-            });
-            chip.appendChild(remove);
-            box.appendChild(chip);
-        });
-        const add = document.createElement('button');
-        add.type = 'button';
-        add.className = 'label-add';
-        add.id = 'projectLabelAdd';
-        add.textContent = '+';
-        add.title = 'New label';
-        add.addEventListener('click', () => this.addLabel());
-        box.appendChild(add);
-    }
-
-    async addLabel() {
-        const text = await Modal.prompt('', { title: 'New label', ok: 'Add' });
-        const label = (text || '').trim();
-        if (!label || this.labels.some(l => l.toLowerCase() === label.toLowerCase())) return;
-        this.labels = [...this.labels, label].sort((a, b) => a.localeCompare(b));
-        this.renderLabels();
     }
 
     /**
@@ -392,7 +351,6 @@ class SettingsController {
         this.app.settings.editorFreezeSeconds = freeze;
         this.app.settings.editorLineWidth = lineWidth;
         this.analysisInputs.forEach((input, i) => { this.app.settings[input.id] = analysisSeconds[i]; });
-        this.app.settings.labels = this.labels;
         this.app.settings.debug = this.debugInput.checked;
         // Like the device: back to automatic
         this.app.settings.tabletMode = this.tabletInput.checked === SettingsController.isTablet() ? null : this.tabletInput.checked;
@@ -406,11 +364,6 @@ class SettingsController {
         this.app.editorUI.detection.follow(); // a longer default duration: follow the players further
         DevLog.show(this.app.settings.errorLogOnScreen);
         this.app.cameraController.setLiveBuffer(this.app.settings.liveBufferMs);
-        // The filters show the project labels too
-        this.app.tagUI.refreshLabelFilters();
-        this.app.tagUI.applyTagFilters();
-        this.app.fullVideoUI.refreshLabelFilters();
-        this.app.fullVideoUI.applyLabelFilters();
         this.app.editorUI.board.render();
         this.app.editorUI.renderDrawings(); // the ones with the default time
 

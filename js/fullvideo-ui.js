@@ -120,7 +120,6 @@ class FullVideoUI {
         const failed = this.failed.has(video.id);
         const item = this.buildFullVideoItem(video, !failed && Boolean(isInProgress || video.isRecording));
         if (failed) FullVideoUI.showLost(item, 'Not saved yet. The next start of the app tries again.');
-        Utils.appendItemLabels(item, video.labels);
         return item;
     }
 
@@ -304,13 +303,11 @@ class FullVideoUI {
             duration: video.duration,
             isMjpeg: video.type === 'mjpeg-full-video',
             isFullVideo: true, // no tag category
-            fullVideoId: video.id,
-            labels: video.labels || []
+            fullVideoId: video.id
         };
     }
 
     updateFullVideosEmptyState() {
-        this.refreshLabelFilters();
         const hasVideos = this.fullVideoManager.getCount() > 0;
         const clearAllContainer = document.getElementById('clearAllFullVideosContainer');
 
@@ -343,20 +340,6 @@ class FullVideoUI {
 
         this.fullVideosList.innerHTML = '';
         this.updateFullVideosEmptyState();
-    }
-
-    /** Filter chips for all labels used by full videos. */
-    refreshLabelFilters() {
-        Utils.renderLabelFilters(document.getElementById('fullVideoLabelFilters'),
-            Utils.allLabels(this.fullVideoManager.getAllFullVideos(), this.app.settings.labels), () => this.applyLabelFilters());
-    }
-
-    applyLabelFilters() {
-        const selected = Utils.selectedLabels(document.getElementById('fullVideoLabelFilters'));
-        this.fullVideosList.querySelectorAll('.tag-item').forEach(item => {
-            item.style.display = Utils.matchesLabels(item, selected) ? '' : 'none';
-        });
-        Utils.updateSeparatorVisibility(this.fullVideosList);
     }
 
     /** Import video files as full videos under today's date. */

@@ -3645,7 +3645,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     color: var(--on-surface-variant);
 }
 
-/* Free-text labels: chips in lists, filters and the player */
+/* Filter chips (e.g. the devices that tagged) */
 .label-filters {
     display: flex;
     flex-wrap: wrap;
@@ -3673,46 +3673,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     border-color: var(--primary-color);
     background: rgba(14, 165, 233, 0.2);
     color: var(--on-surface);
-}
-
-/* Video Settings: + makes a new label */
-.label-add {
-    width: 28px;
-    height: 26px;
-    padding: 0;
-    border: 1px solid var(--outline-solid);
-    border-radius: 14px;
-    background: transparent;
-    color: var(--on-surface);
-    font-size: 16px;
-    line-height: 1;
-    cursor: pointer;
-}
-
-.label-add:hover {
-    border-color: var(--primary-color);
-}
-
-.label-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 1px 8px;
-    margin-right: 4px;
-    border-radius: 10px;
-    background: rgba(14, 165, 233, 0.15);
-    color: var(--primary-light);
-    font-size: 12px;
-}
-
-.label-remove {
-    margin-left: 4px;
-    padding: 0;
-    border: none;
-    background: none;
-    color: inherit;
-    font-size: 14px;
-    line-height: 1;
-    cursor: pointer;
 }
 
 /* Settings: tag letters A to J. Off: grey. On: in colour, with a white ring. */
