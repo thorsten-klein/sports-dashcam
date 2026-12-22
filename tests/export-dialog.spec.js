@@ -1,7 +1,7 @@
 const { test, expect } = require('./test-config');
 const { ready, addTag } = require('./player-helpers');
 
-// QuickEdit: "Export video ..." downloads the video or shares it.
+// QuickDraw: "Export video ..." downloads the video or shares it.
 
 test.describe('Export video ...', () => {
     test.beforeEach(async ({ page }) => {
@@ -19,11 +19,11 @@ test.describe('Export video ...', () => {
         return app.editorUI.open(app.tagManager.getAllTags()[0]);
     });
     const openDialog = async (page) => {
-        // In the row, or in the menu of "…" when there is no room
-        if (await page.locator('#quickExport').isVisible()) {
-            await page.locator('#quickExport').click();
+        // In the row, or in the menu of "…" of the player when there is no room
+        if (await page.locator('#editorExport').isVisible()) {
+            await page.locator('#editorExport').click();
         } else {
-            await page.locator('#editorDrawingMore').click();
+            await page.locator('#analysisRateMore').click();
             await page.locator('.context-menu-item', { hasText: 'Export video ...' }).click();
         }
         await expect(dialog(page)).toHaveClass(/active/);

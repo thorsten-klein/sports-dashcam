@@ -44,6 +44,10 @@ test.describe('Studio: floating tabs of the sidebar', () => {
         let tag = await box(page, win('tag'));
         expect(tag.width).toBeGreaterThanOrEqual(240);
         expect(tag.y).toBeGreaterThanOrEqual(studio.y); // not over the top bar
+        // Bug: the "Edit" button of the layout covered the title bar of the window
+        const head = await box(page, `${win('tag')} .analysis-float-bar`);
+        const edit = await box(page, `${win('tag')} .layout-edit-start`);
+        expect(edit.y).toBeGreaterThanOrEqual(head.y + head.height - 1);
 
         // Draw too: a second window, a bit apart
         await page.locator(opener('draw')).click();

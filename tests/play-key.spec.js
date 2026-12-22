@@ -1,7 +1,7 @@
 const { test, expect } = require('./test-config');
 
 // Space plays or pauses the open video: in the player, a camera in
-// fullscreen, the QuickEdit and the Studio, also while a dialog is open.
+// fullscreen, the QuickDraw and the Studio, also while a dialog is open.
 
 test.describe('Space: play / pause', () => {
     test.beforeEach(async ({ page }) => {
@@ -12,7 +12,7 @@ test.describe('Space: play / pause', () => {
         await page.evaluate(() => window.sportsDashcamApp.ready);
     });
 
-    // An MJPEG full video of 40 s, open in the QuickEdit or the Studio (`tab`)
+    // An MJPEG full video of 40 s, open in the QuickDraw or the Studio (`tab`)
     const open = (page, tab) => page.evaluate(async (tab) => {
         const app = window.sportsDashcamApp;
         const canvas = document.createElement('canvas');
@@ -32,7 +32,7 @@ test.describe('Space: play / pause', () => {
         await expect.poll(() => active(page)).toBe(playing);
     };
 
-    test('QuickEdit: plays and pauses, does not press the button with the focus; S is Select', async ({ page }) => {
+    test('QuickDraw: plays and pauses, does not press the button with the focus; S is Select', async ({ page }) => {
         await open(page, 'editor');
         await page.keyboard.press('l');
         await page.locator('#editorUndo').evaluate(el => el.focus());

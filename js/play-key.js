@@ -2,7 +2,7 @@
  * PlayKey - Space plays or pauses the video that is open, in all screens
  * and also while a dialog is open over it:
  *
- *   the video player, a camera in fullscreen, the QuickEdit, the Studio
+ *   the video player, a camera in fullscreen, the QuickDraw, the Studio
  *
  * Not in the Adjust dialog: it has no Play button.
  * In a text field Space stays a space. No video open: Space works as usual.

@@ -1,7 +1,7 @@
 const { test, expect } = require('./test-config');
 
 // A phone held across: the picture, the player buttons and the progress bar of
-// QuickEdit and Studio are in view together, and a finger scrolls to the rest.
+// QuickDraw and Studio are in view together, and a finger scrolls to the rest.
 
 async function openVideo(page, size, tab) {
     await page.setViewportSize(size);

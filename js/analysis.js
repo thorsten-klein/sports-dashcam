@@ -12,7 +12,9 @@
  *   (null: the default from the settings). goal: it is a goal (not used now).
  *   ask: after setting it, ask who was involved.
  *   opposite: the type it is for the other team (Offense <-> Defense).
- * Teams: a name, a color and players { number, name }.
+ * Teams: a name, a color and players { number, name }. library: the team of
+ *   the settings it comes from (TeamLibrary); then a player's sid is its
+ *   player in the squad there.
  * Events: { id, typeId, teamId, time, players, note }. players: involved
  *   players as "teamId:number". typeId Analysis.END ends a phase (its group
  *   in `groupId`). Only if set: name (shown instead of the type), and for
@@ -177,9 +179,10 @@ class Analysis {
             id: String(t.id),
             name: String(t.name || ''),
             color: String(t.color || '#94a3b8'),
+            ...(t.library && { library: String(t.library) }),
             // Older data: plain numbers
             players: (lineups[t.name] || t.players || []).map(p => (typeof p === 'object'
-                ? { number: String(p.number), name: String(p.name || '') }
+                ? { number: String(p.number), name: String(p.name || ''), ...(p.sid && { sid: String(p.sid) }) }
                 : { number: String(p), name: '' }))
         }));
         const typeIds = new Set(this.types.map(t => t.id));
@@ -232,6 +235,34 @@ class Analysis {
     /** A player of a team, or null. */
     player(teamId, number) {
         return this.team(teamId)?.players.find(p => p.number === number) || null;
+    }
+
+    /**
+     * Another number for a player of a team. Its events, court changes and
+     * collection go along. Returns false if the number is taken.
+     */
+    renumber(teamId, from, to) {
+        const team = this.team(teamId);
+        const player = this.player(teamId, from);
+        if (!player || from === to || this.player(teamId, to)) return false;
+        player.number = to;
+        team.players.sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+        const [oldKey, newKey] = [`${teamId}:${from}`, `${teamId}:${to}`];
+        this.events.forEach(e => { e.players = e.players.map(p => (p === oldKey ? newKey : p)); });
+        const swap = (list) => list.map(n => (n === from ? to : n));
+        this.lineups.filter(l => l.teamId === teamId).forEach(l => {
+            l.players = swap(l.players);
+            if (l.wrong) l.wrong = { out: swap(l.wrong.out), into: swap(l.wrong.into) };
+        });
+        this.collections.forEach(c => { if (c.id === oldKey) c.id = newKey; });
+        // The filter: its parts for this player
+        const walk = (node) => {
+            if (!node || typeof node !== 'object') return;
+            if (node.team === teamId && node.value === from) node.value = to;
+            Object.values(node).forEach(walk);
+        };
+        walk(this.filter);
+        return true;
     }
 
     /** "teamId:7" -> "#7 Tom" (with the team if `withTeam`). */
@@ -602,6 +633,7 @@ class Analysis {
      * (`defaults` for types without their own: { moment: {pre, post}, phase: {pre, post} }).
      * players: "teamId:number" of everyone on the court in the scene.
      * involved: the players set on the event.
+     * phases: the phases going on at its start (other ones than itself): [{ typeId, teamId, opposite }].
      * views: the event as marked, and as the other team sees it (opposite
      * type, other team), if the type has an opposite and there are 2 teams.
      */
@@ -636,8 +668,11 @@ class Analysis {
             if (opposite && team && this.teams.length === 2) {
                 views.push({ type: opposite, team: this.teams.find(t => t.id !== team.id) });
             }
+            const phases = this.groups.filter(g => g.kind === 'phase').map(g => this.phaseAt(g.id, start))
+                .filter(p => p && p !== event)
+                .map(p => ({ typeId: p.typeId, teamId: p.teamId, opposite: this.type(p.typeId)?.opposite || null }));
             list.push({
-                event, type, group, team, start, end, players, views,
+                event, type, group, team, start, end, players, views, phases,
                 from: Math.max(0, start - pre),
                 to: Math.min(duration, end + post),
                 involved: event.players
@@ -687,6 +722,14 @@ class Analysis {
         return false;
     }
 
+    /**
+     * A phase as a team sees it: the other team's Offense is its Defense.
+     * No team: as marked.
+     */
+    static seenAs(phase, teamId) {
+        return teamId && phase.teamId && phase.teamId !== teamId && phase.opposite ? phase.opposite : phase.typeId;
+    }
+
     /** Does a scene match the filter? (As marked, or as the other team sees it.) */
     static matches(node, scene) {
         return scene.views.some(view => Analysis.test(node, scene, view));
@@ -710,6 +753,8 @@ class Analysis {
             result = scene.players.includes(`${node.team}:${node.value}`);
         } else if (node.field === 'involved') {
             result = scene.involved.includes(`${node.team}:${node.value}`);
+        } else if (node.field === 'during') {
+            result = (scene.phases || []).some(p => Analysis.seenAs(p, node.team) === node.value);
         } else {
             result = scene.event.note !== '';
         }

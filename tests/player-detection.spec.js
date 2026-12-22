@@ -118,11 +118,6 @@ async function drag(page, from, to) {
 }
 const polygonTool = (page) => page.locator('[data-tool="polygon"]').click();
 const playerTool = (page, name) => page.locator(`#followTools [data-tool="follow-${name}"]`).click();
-const setTime = async (page, id, seconds) => {
-    await page.locator(id).fill(String(seconds));
-    await page.locator(id).press('Enter');
-};
-const setStay = (page, seconds) => setTime(page, '#editorStay', seconds);
 /** The Freeze toggle in the Info of the first drawing. Off: its shapes follow the players. */
 const setFreeze = (page, on) => page.evaluate((on) => {
     const { board } = window.sportsDashcamApp.editorUI;
@@ -176,10 +171,7 @@ test.describe('Player detection and polygons', () => {
         expect(d.players).toEqual([true, true, true]);
         for (const t of [0.5, 1, 1.8]) expect(await offBy(page, d, t)).toBeLessThan(5);
 
-        // The time field above is not for it. The duration of the drawing is
-        await expect(page.locator('#editorStayText')).toHaveText('New shapes stay');
-        await setStay(page, 1);
-        await followed(page, 2);
+        // The duration of the drawing is its time
         expect((await shapes(page))[0].stay).toBeUndefined();
         await setDuration(page, 2.5); // longer: followed further
         await followed(page, 2.5);
@@ -277,7 +269,7 @@ test.describe('Player detection and polygons', () => {
         await page.evaluate(() => window.sportsDashcamApp.editorUI.exporter.cancel());
         expect(await cancelled).toBeNull();
         await followed(page, 2);
-        // The recording begins only when they are followed. QuickEdit and Studio
+        // The recording begins only when they are followed. QuickDraw and Studio
         for (const studio of [false, true]) {
             await setDuration(page, studio ? 2.8 : 2.5);
             const tracked = await page.evaluate(async (studio) => {
@@ -398,9 +390,12 @@ test.describe('Player detection and polygons', () => {
     test('the player palette: highlight, line and arrow, in the color from above', async ({ page }) => {
         await openVideo(page);
         const palette = page.locator('#dynamicDrawings');
-        await expect(palette).toBeHidden();
-        await detect(page);
+        const tools = palette.locator('#followTools button');
+        // Detection off: the tools are there, but grey
         await expect(palette).toBeVisible();
+        for (const tool of await tools.all()) await expect(tool).toBeDisabled();
+        await detect(page);
+        for (const tool of await tools.all()) await expect(tool).toBeEnabled();
         await expect(palette).toContainText('Dynamic drawings automatically follow the player in the video (if the drawing is configured to not freeze).');
         await page.locator('#editorColorBtn').click();
         await page.locator('#editorColors .editor-color').nth(1).click();
@@ -436,14 +431,15 @@ test.describe('Player detection and polygons', () => {
         expect(bigger.points[1][0] - bigger.points[0][0]).toBeGreaterThan(ring[0][1][0] - ring[0][0][0]);
         expect(bigger.players).toEqual([true, false]);
 
-        // Detection off: the palette and its tool are gone
+        // Detection off: the tools are grey again, and its tool is dropped
         await playerTool(page, 'polygon');
         await page.locator('#playerDetection').uncheck();
-        await expect(palette).toBeHidden();
+        await expect(palette).toBeVisible();
+        for (const tool of await tools.all()) await expect(tool).toBeDisabled();
         await expect(page.locator('[data-tool="select"]')).toHaveClass(/active/);
     });
 
-    test('QuickEdit has the toggle and the player tools too', async ({ page }) => {
+    test('QuickDraw has the toggle and the player tools too', async ({ page }) => {
         await openVideo(page);
         await page.locator('#editorTab').click();
         // With room the toggle is in the row
@@ -453,23 +449,23 @@ test.describe('Player detection and polygons', () => {
         await quick.click();
         await expect(page.locator('#playerDetection')).not.toBeChecked();
         await expect(quick).not.toBeChecked();
-        await page.setViewportSize({ width: 840, height: 900 });
+        // Little room: the toggle is in the "…" menu
+        await page.setViewportSize({ width: 760, height: 390 });
         const more = page.locator('#editorDrawingMore');
         const toggle = page.locator('.context-menu .toggle-switch');
-        const palette = page.locator('#quickPlayers #followTools');
         await expect(page.locator('#quickPlayers')).toBeHidden();
-        // The toggle is in the "…" menu
         await more.click();
         await expect(toggle).not.toBeChecked();
         await toggle.click();
         await expect(page.locator('.context-menu')).toContainText('3 players found'); // it stays open
-        await expect(palette).toBeVisible();
+        await expect(page.locator('.context-menu #followTools button').first()).toBeEnabled();
         await expect(more).toBeVisible(); // the row does not change under the open menu
-        // Closed: the player tools made a second row, with room for the toggle and its text
         await page.keyboard.press('Escape');
-        await expect(more).toBeHidden();
         await expect(quick).toBeChecked();
-        await expect(page.locator('#quickMore #playerDetectionInfo')).toHaveText('3 players found');
+        // More room: back in the row, with its text
+        await page.setViewportSize({ width: 1400, height: 900 });
+        await expect(more).toBeHidden();
+        await expect(page.locator('#quickDetectionBox #playerDetectionInfo')).toHaveText('3 players found');
         // Picking a player tool does not move the video
         const top = () => page.evaluate(() => document.getElementById('editorCanvas').getBoundingClientRect().top);
         const before = await top();
@@ -513,9 +509,6 @@ test.describe('Player detection and polygons', () => {
         [d] = await shapes(page);
         expect(d.players).toBeUndefined();
         expect(d.tracks).toBeUndefined();
-        await expect(page.locator('#editorStayText')).toHaveText('This shape stays');
-        await setStay(page, 1);
-        expect((await shapes(page))[0].stay).toBe(1);
         await drag(page, [110, 60], [110, 100]);
         expect((await shapes(page))[0].points[0][1] * 360).toBeGreaterThan(90);
     });
@@ -562,47 +555,32 @@ test.describe('Player detection and polygons', () => {
         await expect(page.locator('#editorSizeControls')).toBeVisible();
     });
 
-    test('QuickEdit has no time field, and its shapes do not get the time of the Studio', async ({ page }) => {
+    test('no "New shapes stay" field: the duration of the drawing is the time', async ({ page }) => {
         await openVideo(page);
-        await expect(page.locator('#editorStay')).toBeVisible();
-        await setStay(page, 1);
-        await page.locator('#editorTab').click();
-        await expect(page.locator('[data-tool="line"]')).toBeVisible();
-        await expect(page.locator('#editorStay')).toBeHidden();
+        // Removed: it is not to set, neither in the Studio nor in QuickDraw
+        await expect(page.locator('#editorStay')).toHaveCount(0);
+        await expect(page.locator('#analysisPanel')).not.toContainText('New shapes stay');
         await page.locator('[data-tool="line"]').click();
         await drag(page, [100, 100], [200, 100]);
-        const [d] = await shapes(page);
-        expect(d.stay).toBeUndefined();
-    });
-
-    test('every drawing has a time to stay; switched off it does not', async ({ page }) => {
-        await openVideo(page);
-        await expect(page.locator('#editorStayText')).toHaveText('New shapes stay');
-        await setStay(page, 1);
-        await page.locator('[data-tool="line"]').click();
-        await drag(page, [100, 100], [200, 100]);
+        expect((await shapes(page))[0].stay).toBeUndefined();
         const shown = () => page.evaluate(() => {
             const d = window.sportsDashcamApp.editorUI.board;
             return [[0], [0.5], [1.2], [0, true], [0.5, true]].map(args => d.shown(...args).length);
         });
+        // Freeze: only at its moment. Off: for the duration
+        expect(await shown()).toEqual([1, 0, 0, 1, 0]);
+        await setFreeze(page, false);
+        await setDuration(page, 1);
         expect(await shown()).toEqual([1, 1, 0, 1, 1]);
+        // Switched off: it does not show while it plays on
         await page.evaluate(() => {
             const { board } = window.sportsDashcamApp.editorUI;
             board.setDrawingOff(board.drawings[0], true);
         });
         expect(await shown()).toEqual([1, 0, 0, 0, 0]);
-        // Limits, and the same time again is no new step
-        const steps = await page.evaluate(() => {
-            const { board } = window.sportsDashcamApp.editorUI;
-            board.setTool(null);
-            [board.selected] = board.shapes;
-            const before = board.undoStack.length;
-            board.setStay(100);
-            board.setStay(60);
-            board.setStay(NaN);
-            return [board.undoStack.length - before, board.shapes[0].stay];
-        });
-        expect(steps).toEqual([2, 0]);
+        await page.locator('#editorTab').click();
+        await expect(page.locator('[data-tool="line"]')).toBeVisible();
+        await expect(page.locator('#editorMain')).not.toContainText('New shapes stay');
         // While it plays: no frame around the selected drawing
         await page.evaluate(() => window.sportsDashcamApp.editorUI.togglePlay());
         await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.time > 0.2);

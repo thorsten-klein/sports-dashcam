@@ -90,7 +90,7 @@ test.describe('Studio: taps on the video', () => {
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.gesturesOn(new PointerEvent('pointerdown')))).toBe(false);
     });
 
-    test('a page scroll (cancel) ends a swipe; QuickEdit: no taps', async ({ page }) => {
+    test('a page scroll (cancel) ends a swipe; QuickDraw: no taps', async ({ page }) => {
         const result = await page.evaluate(() => {
             const editor = window.sportsDashcamApp.editorUI;
             const g = editor.gestures;

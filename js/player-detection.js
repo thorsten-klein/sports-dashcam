@@ -1,5 +1,5 @@
 /**
- * PlayerDetection - "Player Detection" in the Studio (tab Draw) and in QuickEdit.
+ * PlayerDetection - "Player Detection" in the Studio (tab Draw) and in QuickDraw.
  *
  * On: each time the video stands still, it looks for the players and the
  * ball, and marks them. A second palette has tools that connect them.
@@ -39,8 +39,9 @@ class PlayerDetection {
     init() {
         this.toggle = document.getElementById('playerDetection');
         this.info = document.getElementById('playerDetectionInfo');
-        // Only while it is on. In QuickEdit the tools and the hint are not in the box.
-        this.palette = ['dynamicDrawings', 'followTools', 'followHint'].map(id => document.getElementById(id));
+        // The player tools: always there, but off (grey) while the detection is off
+        this.tools = document.getElementById('followTools');
+        this.hint = document.getElementById('followHint');
         this.progress = document.getElementById('playerDetectionProgress');
         this.toggle.addEventListener('change', () => {
             this.setOn(this.toggle.checked);
@@ -52,8 +53,9 @@ class PlayerDetection {
     setOn(on) {
         this.on = on;
         this.toggle.checked = on;
-        document.getElementById('quickDetection').checked = on; // the one of QuickEdit
-        this.palette.forEach(part => part.classList.toggle('hidden', !on));
+        document.getElementById('quickDetection').checked = on; // the one of QuickDraw
+        this.tools.querySelectorAll('button').forEach(button => { button.disabled = !on; });
+        this.hint.classList.toggle('hidden', !on);
         if (!on) {
             this.board.dropFollowTool();
             clearTimeout(this.timer);

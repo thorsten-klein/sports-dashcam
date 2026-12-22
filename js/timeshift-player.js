@@ -76,7 +76,7 @@ class TimeshiftPlayer {
                         <input class="timeshift-progress" type="range" min="0" max="1" step="any" value="1" aria-label="Position">
                         <div class="timeshift-markers"></div>
                         <div class="fsc-tag-moment timeshift-tag-moment hidden">
-                            <span class="fsc-tag-moment-label"><span class="timeshift-moment-text"></span><button class="timeshift-tag-adjust" title="Move it, delete it, or set its event"><span class="material-icons">tune</span></button></span>
+                            <span class="fsc-tag-moment-label"><span class="timeshift-moment-text"></span></span>
                         </div>
                     </div>
                     <button class="timeshift-live" title="Go to live">LIVE</button>
@@ -105,7 +105,6 @@ class TimeshiftPlayer {
         this.markersEl = this.layer.querySelector('.timeshift-markers');
         this.momentEl = this.layer.querySelector('.timeshift-tag-moment');
         this.momentId = null; // the tag jumped to: its time is shown below the bar
-        this.layer.querySelector('.timeshift-tag-adjust').addEventListener('click', () => this.adjustTag());
         // Like the Record button of the top bar (hidden in fullscreen): all cameras
         this.recordBtn.addEventListener('click', () => this.app.recordingController.toggleRecordingAll());
         this.clockBtn.addEventListener('click', () => this.setTimeOfDay(!this.clockOn));
@@ -187,6 +186,11 @@ class TimeshiftPlayer {
 
     /** Collect taps; act when no more tap comes. */
     onTap(e) {
+        // Controls hidden: the first tap only shows them
+        if (this.taps === 0 && this.container.classList.contains('timeshift-controls-hidden')) {
+            this.showControls();
+            return;
+        }
         this.taps++;
         const box = e.currentTarget.getBoundingClientRect();
         const direction = e.clientX < box.left + box.width / 2 ? -1 : 1;
@@ -812,7 +816,7 @@ class TimeshiftPlayer {
 
     /**
      * Below the bar, after a jump to a tag: "Tag B · 2.0 s before", at the
-     * tag's place on the bar, with a button to adjust it.
+     * tag's place on the bar.
      */
     renderTagMoment(oldest, now) {
         const tag = this.momentId && this.app.tagManager.getTag(this.momentId);
@@ -830,7 +834,7 @@ class TimeshiftPlayer {
     }
 
     /**
-     * The Adjust dialog for the tag below the bar: move it, delete it, set
+     * The Adjust dialog for the tag below the bar (from the menu of its marker): move it, delete it, set
      * its event. Its time line: seconds from the oldest moment to now.
      */
     adjustTag() {
@@ -869,9 +873,21 @@ class TimeshiftPlayer {
                 await this.app.tagUI.removeTag(t.id);
                 this.momentId = null;
                 this.render();
-            }
+            },
+            openIn: (t, view, fullscreen) => this.openTagIn(t, view, fullscreen) // "Open in ..." of the Adjust dialog
         };
         this.app.editorUI.analysis.adjust.open({ tag: { tag, time: (tag.tagTimestamp - from) / 1000 } }, host);
+    }
+
+    /**
+     * Open a tag in QuickDraw or the Studio (`view`). Fullscreen: closing it comes
+     * back here. Else the camera fullscreen ends.
+     */
+    async openTagIn(tag, view, fullscreen) {
+        const saved = this.app.tagManager.getTag(tag.id);
+        if (fullscreen) return this.app.recordingController.openTagInEditor(saved, null, view);
+        this.app.cameraController.leaveVideoFullscreen();
+        return this.app.editorUI.open(saved, { tab: view });
     }
 
     /** Where a tag's scene starts (ms): the time before the tag, before its moment. */
@@ -882,7 +898,7 @@ class TimeshiftPlayer {
 
     /**
      * A marker on the bar at each tag of this camera that can be rewound to.
-     * A tap jumps to the start of the tag.
+     * A tap jumps to the start of the tag. Right click or long press: a menu.
      */
     renderMarkers(oldest, now) {
         const tags = oldest === null ? [] : this.app.tagManager.getAllTags()
@@ -896,7 +912,7 @@ class TimeshiftPlayer {
                 const label = tag.label || 'A';
                 marker.className = 'player-tag-marker timeshift-marker'; // looks like in the full video player
                 marker.dataset.time = tag.tagTimestamp;
-                marker.title = `Tag ${label}: jump to its start`;
+                marker.title = `Tag ${label}: jump to its start. Long press: menu`;
                 marker.textContent = label;
                 SportsDashcamApp.paintTag(marker, label);
                 marker.addEventListener('click', () => {
@@ -904,6 +920,14 @@ class TimeshiftPlayer {
                     this.momentId = tag.id;
                     this.seekTo(TimeshiftPlayer.tagStart(tag, this.app.settings));
                 });
+                // Like in the full video player: "Adjust" or "Open in ..."
+                ContextMenu.attach(marker, (x, y) => ContextMenu.open([
+                    { icon: 'tune', text: 'Adjust', run: () => {
+                        this.momentId = tag.id; // its time shows below the bar
+                        this.adjustTag();
+                    } },
+                    { icon: 'open_in_new', text: 'Open in ...', run: () => this.app.openInMenu(tag, null, { at: { x, y }, open: (view, fullscreen) => this.openTagIn(tag, view, fullscreen) }) }
+                ], x, y));
                 this.markersEl.appendChild(marker);
             });
         }

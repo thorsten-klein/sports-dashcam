@@ -159,6 +159,24 @@ test.describe('Player: taps on the picture', () => {
         }
     });
 
+    test('the bar hidden: the first tap only shows it, it does not pause; the next tap pauses', async ({ page }) => {
+        const hidden = () => page.evaluate(() => window.__controls.wrapper.classList.contains('fsc-hidden'));
+        const hide = () => page.evaluate(() => window.__controls.wrapper.classList.add('fsc-hidden'));
+        for (const x of [500, 900]) {
+            await page.evaluate(() => window.__start(true));
+            await hide();
+            expect(await page.evaluate((x) => window.__tap(x), x)).toEqual(['plays 30']);
+            expect(await hidden()).toBe(false);
+            await page.evaluate(() => { window.__controls.gestures.taps = 0; });
+            expect(await page.evaluate((x) => window.__tap(x), x)).toEqual(['paused 30']);
+        }
+        // Paused too: the first tap does not play
+        await page.evaluate(() => window.__start(false));
+        await hide();
+        expect(await page.evaluate(() => window.__tap(500))).toEqual(['paused 30']);
+        expect(await hidden()).toBe(false);
+    });
+
     test('side, playing: pauses at once; more taps play on and jump 1, 5, 15 s', async ({ page }) => {
         expect(await page.evaluate(() => { window.__start(true); return window.__tap(900, 5); }))
             .toEqual(['paused 30', 'plays 31', 'plays 35', 'plays 45', 'plays 45']);

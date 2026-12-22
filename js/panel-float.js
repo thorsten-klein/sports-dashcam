@@ -161,7 +161,7 @@ class PanelFloat {
      */
     bounds() {
         const full = document.fullscreenElement === this.main;
-        // QuickEdit and the Studio move `main` between hosts: the one it is in now
+        // QuickDraw and the Studio move `main` between hosts: the one it is in now
         const box = full ? { left: 0, top: 0, right: innerWidth } : this.main.parentElement.getBoundingClientRect();
         const rail = document.getElementById('analysisOpeners').getBoundingClientRect();
         const right = Math.min(innerWidth, box.right, rail.width ? rail.left : Infinity);

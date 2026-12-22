@@ -380,7 +380,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .main-tab {
     flex: 1;
-    max-width: 260px; /* 5 × 260px <= 1400px so tab widths stay constant when QuickEdit/Studio widens .main-content */
+    max-width: 260px; /* 5 × 260px <= 1400px so tab widths stay constant when QuickDraw/Studio widens .main-content */
     padding: 8px 12px;
     background: transparent;
     border: none;
@@ -1507,7 +1507,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 28px;
 }
 
-/* Top left: open in QuickEdit or Studio */
+/* Top left: open in QuickDraw or Studio */
 .fsc-editor {
     position: absolute;
     top: 12px;
@@ -2902,7 +2902,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-variant-numeric: tabular-nums;
 }
 
-/* QuickEdit and Studio: an old MP4 gets its index before it opens */
+/* QuickDraw and Studio: an old MP4 gets its index before it opens */
 .editor-preparing {
     position: absolute;
     inset: 0;
@@ -3834,7 +3834,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     display: none;
 }
 
-/* Only in QuickEdit */
+/* Only in QuickDraw */
 .editor-main.studio :is(#editorDrawingMore, #quickMore) {
     display: none;
 }
@@ -4055,7 +4055,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: pointer;
 }
 
-/* QuickEdit: time badge above the selected tag or drawing circle */
+/* QuickDraw: time badge above the selected tag or drawing circle */
 .editor-timeline > .editor-marker-moment {
     position: absolute;
     top: -28px;
@@ -4373,7 +4373,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
         inset: -14px -16px -10px;
     }
 
-    /* QuickEdit and Studio: a finger next to it moved the cursor there, not to the tag */
+    /* QuickDraw and Studio: a finger next to it moved the cursor there, not to the tag */
     .editor-tag-marker::after {
         inset: -16px -14px -8px;
     }
@@ -6307,8 +6307,8 @@ span.analysis-player {
     }
 }
 
-/* Jump to and "Export frame": only the icon. The title tells what it does. */
-.editor-main.studio :is(#editorJumpTo, #editorExportFrame) {
+/* Jump to: only the icon. The title tells what it does. */
+.editor-main.studio #editorJumpTo {
     font-size: 0;
 }
 
@@ -6359,6 +6359,7 @@ span.analysis-player {
 .editor-main.studio > .analysis-lanes,
 .editor-main.studio > .analysis-panel {
     order: 1; /* narrow screens: after the buttons */
+    position: relative; /* for the edit button (PanelLayout); wide screens: sticky or fixed */
 }
 
 /* Narrow phone: wrap transport into 2 symmetric rows (|< ▶ >| above −5s −1s +1s +5s) so Play stays perfectly centered */
@@ -6498,6 +6499,30 @@ span.analysis-player {
     }
 }
 
+/* Portrait: the video uses the whole width of the screen. All padding at the
+   sides is in the Studio's box, so the video can reach over it without a scrollbar. */
+@media (orientation: portrait) {
+    body:has(#studioTabContent:not(.hidden)) .main-content-area {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    #studioTabContent .editor {
+        --side-pad: 28px;
+        padding-left: var(--side-pad);
+        padding-right: var(--side-pad);
+    }
+
+    .editor-main.studio:not(:fullscreen) {
+        --video-width: calc(var(--main-width) + 2 * var(--side-pad));
+    }
+
+    .editor-main.studio:not(:fullscreen) > .editor-stage-area {
+        margin-left: calc(-1 * var(--side-pad));
+        margin-right: calc(-1 * var(--side-pad));
+    }
+}
+
 .editor-main.studio.panel-closed > .analysis-panel,
 .editor-main.studio.panel-closed > .analysis-panel-resizer {
     display: none;
@@ -6576,6 +6601,51 @@ span.analysis-player {
 
 .analysis-opener .material-icons {
     font-size: 20px;
+}
+
+/* Portrait: the openers in one row at the bottom of the screen,
+   right above the footer (fullscreen: at the bottom edge). The Studio gets room
+   for them below. What else sticks to the bottom (event buttons, list buttons)
+   stays above them. */
+@media (orientation: portrait) {
+    .editor-main.studio {
+        --openers-bar: 57px; /* 44px buttons, the padding and the line */
+        padding-bottom: var(--openers-bar);
+    }
+
+    .editor-main.studio > .analysis-openers {
+        gap: 2px;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: var(--footer-height);
+        z-index: 8;
+        flex-wrap: nowrap;
+        justify-content: stretch;
+        box-sizing: border-box;
+        height: var(--openers-bar);
+        margin: 0;
+        padding: 6px 8px;
+        border-top: 1px solid var(--outline);
+        background: var(--background);
+    }
+
+    .editor-main.studio > .analysis-openers > .analysis-opener {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 0;
+        padding: 0 1px; /* a long word (German) still fits */
+        font-size: 9px;
+        letter-spacing: -0.3px;
+    }
+
+    .editor-main.studio:fullscreen > .analysis-openers {
+        bottom: 0;
+    }
+
+    .editor-main.studio :is(.analysis-marking, .analysis-panel-foot) {
+        bottom: var(--openers-bar);
+    }
 }
 
 .editor-main.studio .editor-stage-fullscreen {
@@ -6657,33 +6727,6 @@ span.analysis-player {
     }
 }
 
-/* How long a drawing stays */
-.editor-stay {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
-    white-space: nowrap;
-}
-
-.editor-main:not(.studio) .editor-stay {
-    display: none; /* only in the Studio */
-}
-
-.editor-stay .material-icons {
-    font-size: 18px;
-}
-
-.editor-stay input {
-    width: 62px;
-    padding: 5px 6px;
-    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.35));
-    border-radius: var(--border-radius-sm);
-    background: rgba(148, 163, 184, 0.12);
-    color: inherit;
-    font: inherit;
-}
-
 .editor-polygon-hint,
 .player-detection-info {
     flex-basis: 100%;
@@ -6702,16 +6745,31 @@ span.analysis-player {
     opacity: 0.8;
 }
 
+/* The text, then in one row (like in QuickDraw): the switch, the download %, the player tools */
 .player-detection {
-    margin-top: 12px;
-    padding-top: 10px;
-    border-top: 1px solid var(--outline);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px 8px;
     font-weight: 600;
 }
 
-/* Right beside the toggle */
+.player-detection > .follow-tools {
+    order: 2;
+    margin: 0 0 0 4px;
+}
+
+.player-detection > .dynamic-drawings-text {
+    flex-basis: 100%;
+}
+
+.player-detection > .dynamic-drawings-text {
+    font-weight: normal;
+}
+
 .player-detection-progress {
-    margin-left: auto;
+    order: 1;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     opacity: 0.8;
@@ -6730,7 +6788,7 @@ span.analysis-player {
     margin-top: 10px;
 }
 
-/* QuickEdit, instead of the menu of "…": a small label above each control */
+/* QuickDraw, instead of the menu of "…": a small label above each control */
 .quick-more {
     position: relative; /* for the text of the player detection */
     display: flex;
@@ -6781,6 +6839,13 @@ span.analysis-player {
     cursor: default;
 }
 
+/* Studio, Draw: Freeze and Duration of the drawing here, side by side */
+.studio-drawing-fields {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+}
+
 #quickDuration.disabled,
 .quick-field:disabled {
     opacity: 0.4;
@@ -6806,8 +6871,17 @@ span.analysis-player {
     cursor: pointer;
 }
 
+/* QuickDraw: Player Detection, first in the box of the player tools */
+.quick-detection {
+    position: relative; /* for the text of the player detection */
+    display: flex;
+    align-items: center;
+    height: 34px;
+    padding-right: 4px;
+}
+
 /* In the line of the title, so the video does not move. Fullscreen has no title: over the picture */
-.quick-more .player-detection-info {
+.quick-detection .player-detection-info {
     position: absolute;
     bottom: calc(100% + 4px);
     left: 0;
@@ -6820,12 +6894,12 @@ span.analysis-player {
     pointer-events: none;
 }
 
-.editor-main:fullscreen .quick-more .player-detection-info {
+.editor-main:fullscreen .quick-detection .player-detection-info {
     top: calc(100% + 12px);
     bottom: auto;
 }
 
-/* QuickEdit: the player tools in a small box */
+/* QuickDraw: the player tools in a small box */
 .quick-players {
     display: flex;
     align-items: center;
@@ -6842,9 +6916,20 @@ span.analysis-player {
     margin: 0;
 }
 
-.editor-main.studio .quick-players,
-.quick-players:has(> .follow-tools.hidden) {
+.editor-main.studio .quick-players {
     display: none;
+}
+
+/* No room in the row: the player tools are in the menu of "…" */
+.quick-players.quick-players-folded .follow-tools {
+    display: none;
+}
+
+.context-menu .context-menu-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 10px;
 }
 
 /* The tools wrap, undo and redo stay in the first row */
@@ -8313,35 +8398,6 @@ span.analysis-player {
     pointer-events: none;
 }
 
-.timeshift-track > .timeshift-tag-moment .fsc-tag-moment-label {
-    pointer-events: auto; /* its Adjust button */
-}
-
-/* Live view: the button to adjust the tag, in its time label */
-.timeshift-tag-moment .fsc-tag-moment-label {
-    display: flex;
-    align-items: center;
-    padding-top: 0;
-    padding-bottom: 0;
-}
-
-.timeshift-tag-adjust {
-    display: inline-flex;
-    height: 20px;
-    margin-left: 6px;
-    padding: 0 2px;
-    border: none;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.15);
-    color: #ffffff;
-    align-items: center;
-    cursor: pointer;
-}
-
-.timeshift-tag-adjust .material-icons {
-    font-size: 16px;
-}
-
 
 .tag-details-title {
     padding-left: 10px;
@@ -8512,6 +8568,7 @@ span.analysis-player {
 
 /* The tab itself: it scrolls; −/+ make it smaller or bigger */
 .analysis-float-body {
+    position: relative; /* holds the "Edit" button of the layout, below the title bar */
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
@@ -8621,4 +8678,546 @@ span.analysis-player {
 /* Rows of buttons in Settings wrap on narrow screens (longer words in German) */
 #settingsDialog .rotation-controls {
     flex-wrap: wrap;
+}
+
+/* ── Tablet mode (Settings → General): bigger buttons in the Studio ──────────
+   Each row of buttons is filled: they grow to the side. They grow only a bit
+   in height, so the Studio does not need to scroll more. */
+
+/* Tag: the phase and event buttons, and Substitution */
+.tablet-mode .editor-main.studio :is(.analysis-group > .analysis-type-btn, .analysis-court-actions > .btn) {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 44px;
+    font-size: 14px;
+}
+
+/* Draw: the drawing tools, and the dynamic tools beside the switch */
+.tablet-mode .editor-main.studio .editor-tools-drawing > .editor-tool,
+.tablet-mode .editor-main.studio .player-detection > .follow-tools {
+    flex: 1 1 0;
+}
+
+/* Wider than high: rounded corners, not an oval */
+.tablet-mode .editor-main.studio .editor-tools-drawing > .editor-tool,
+.tablet-mode .editor-main.studio .follow-tools > .editor-tool {
+    height: 44px;
+    border-radius: var(--border-radius-sm);
+}
+
+.tablet-mode .editor-main.studio .follow-tools > .editor-tool {
+    flex: 1 1 0;
+}
+
+/* The player buttons below the video */
+.tablet-mode .editor-main.studio .editor-transport .icon-button {
+    width: 44px;
+    height: 44px;
+}
+
+.tablet-mode .editor-main.studio .editor-transport .editor-play {
+    width: 52px;
+    height: 52px;
+}
+
+/* The tab buttons: above the footer (portrait) or on the rail */
+.tablet-mode .editor-main.studio {
+    --openers-bar: 65px; /* 52px buttons, the padding and the line */
+}
+
+.tablet-mode .editor-main.studio > .analysis-openers > .analysis-opener {
+    height: 52px;
+    font-size: 11px;
+}
+
+.tablet-mode .analysis-opener .material-icons {
+    font-size: 24px;
+}
+
+/* The rows of buttons in the middle of their box */
+.tablet-mode .editor-main.studio :is(.analysis-group, .analysis-court-actions, .editor-tools-drawing, .player-detection, .studio-drawing-fields) {
+    justify-content: center;
+}
+
+.tablet-mode .editor-main.studio .player-detection > .dynamic-drawings-text {
+    text-align: center;
+}
+
+/* ── Layout of the sidebar tabs (PanelLayout) ──────────────────────────────── */
+
+/* At the top of each tab: "Edit", over the corner of the first box (no room of its own).
+   While editing: a line with a hint, Reset and Done. */
+.layout-edit-bar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.analysis-panel [role="tabpanel"]:not(.layout-editing) > .layout-edit-bar {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    z-index: 5;
+}
+
+.layout-edit-start {
+    width: 28px;
+    height: 28px;
+}
+
+.layout-edit-start .material-icons {
+    font-size: 16px;
+}
+
+.layout-edit-hint {
+    margin-right: auto;
+    font-size: 12px;
+    color: var(--on-surface-variant);
+}
+
+/* While editing: each part has a frame and a corner to drag. A press moves, it does not scroll. */
+.layout-editing .layout-item {
+    outline: 1px dashed var(--primary-color);
+    outline-offset: -1px;
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+}
+
+/* The corner: its own part, so a hover or focus look of a button does not hide it */
+.layout-editing .layout-item::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    width: 12px;
+    height: 12px;
+    background: linear-gradient(135deg, transparent 50%, var(--primary-color) 50%);
+    pointer-events: none;
+}
+
+.layout-editing .layout-item.layout-dragging {
+    outline-style: solid;
+    cursor: grabbing;
+}
+
+/* While editing: Reset and Done over all parts. The event buttons do not stick
+   to the bottom then, so they stay below the bar. */
+.layout-editing > .layout-edit-bar {
+    position: relative;
+    z-index: 10;
+}
+
+/* While editing nothing sticks to the bottom: its offset would push it over the bar */
+.layout-editing :is(.layout-item, .analysis-marking) {
+    inset: auto !important;
+}
+
+/* Tag tab: the holder of Phases and Events steps aside. They and "On the court" are on one level. */
+.layout-level {
+    display: contents !important;
+}
+
+/* Ungrouped: the joined boxes have no frame and title. Their buttons are in one grid. */
+.layout-flat,
+.layout-flat-row {
+    display: contents !important;
+}
+
+.layout-flat > .analysis-section-title {
+    display: none;
+}
+
+/* Ungrouped: the box around the joined boxes is the grid */
+.layout-flat-root {
+    gap: 6px;
+}
+
+/* A grid of buttons while editing: its columns as thin lines */
+.layout-editing [data-layout-grid] {
+    background-image: linear-gradient(to right, rgba(14, 165, 233, 0.35) 1px, transparent 1px);
+    background-size: var(--layout-step) 100%;
+}
+
+/* The line between "Select" and the other tools: not in a grid */
+[data-layout-grid] > .editor-tool-separator {
+    display: none;
+}
+
+/* The selected part, and while sizing: its share of the normal size, e.g. "½ × 1" */
+.layout-editing .layout-item[data-layout-size]:is(.layout-dragging, .layout-selected)::before {
+    content: attr(data-layout-size);
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    z-index: 1;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--primary-color);
+    color: #ffffff;
+    font-size: 11px;
+    line-height: 16px;
+}
+
+.layout-editing .layout-item {
+    position: relative;
+}
+
+/* ── Portrait: the title of each box of the sidebar on its left, turned (reads upward) ──
+   It floats: the rows of buttons are next to it, the box is at least as high as the title. */
+@media (orientation: portrait) {
+    .editor-main.studio .analysis-panel .analysis-section {
+        display: flow-root;
+        padding-left: 6px;
+    }
+
+    /* Long titles: two short columns, so the box does not get higher for it */
+    .editor-main.studio .analysis-panel .analysis-section > .analysis-section-title {
+        float: left;
+        max-height: 60px;
+        margin: 0 8px 0 0;
+        font-size: 10px;
+        letter-spacing: 0.02em;
+        line-height: 1.15;
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+        text-align: center;
+        hyphens: auto;
+        overflow-wrap: anywhere;
+    }
+
+    .editor-main.studio .analysis-panel .analysis-section > :not(.analysis-section-title) + :not(.analysis-section-title) {
+        margin-top: 6px;
+    }
+}
+
+/* ── Settings, Teams: each team with its squad ── */
+.team-lib-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 10px 0;
+}
+
+.team-lib-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+}
+
+.team-lib-head,
+.team-lib-player {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.form-group .team-lib-card input {
+    padding: 8px 10px;
+}
+
+.form-group .team-lib-head input[type="color"] {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 2px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: none;
+}
+
+.form-group .team-lib-name,
+.form-group .team-lib-player-name {
+    flex: 1;
+    min-width: 0;
+}
+
+.team-lib-name {
+    font-weight: 600;
+}
+
+.form-group .team-lib-number {
+    flex: none;
+    width: 56px;
+    text-align: center;
+}
+
+.team-lib-squad {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.team-lib-add {
+    align-self: flex-start;
+}
+
+/* ── Studio: players for this game ── */
+.analysis-squad-tools {
+    display: flex;
+    gap: 6px;
+    margin: 8px 0;
+}
+
+.analysis-squad-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.analysis-squad-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 0 8px;
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    cursor: pointer;
+}
+
+.analysis-squad-row input[type="checkbox"] {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    accent-color: var(--team-color, var(--primary-color));
+}
+
+.analysis-squad-number {
+    flex: none;
+    width: 56px;
+    height: 32px;
+    border: 2px solid var(--team-color, var(--outline-solid));
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--on-surface);
+    font: inherit;
+    font-weight: 700;
+    text-align: center;
+}
+
+.analysis-squad-row:has(input[type="checkbox"]:not(:checked)) .analysis-squad-number {
+    border-style: dashed;
+    opacity: 0.6;
+}
+
+.analysis-squad-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.analysis-squad-name.empty {
+    color: var(--on-surface-variant);
+    font-style: italic;
+}
+
+.analysis-squad-name small {
+    color: var(--on-surface-variant);
+}
+
+.analysis-squad-info:empty {
+    display: none;
+}
+
+.analysis-team-lib {
+    flex: 1;
+    min-width: 0;
+}
+
+/* ── Studio: the Player Matrix ── */
+.analysis-matrix-dialog {
+    max-width: min(96vw, 1400px);
+}
+
+.analysis-matrix-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-bottom: 10px;
+}
+
+.analysis-matrix-bar select {
+    padding: 6px 10px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    color: var(--on-surface);
+    font: inherit;
+}
+
+/* Scrolls both ways; the first column and the head stay */
+.analysis-matrix-scroll {
+    max-height: 70vh;
+    overflow: auto;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+}
+
+.analysis-matrix {
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12px;
+}
+
+.analysis-matrix th,
+.analysis-matrix td {
+    padding: 0;
+    border-bottom: 1px solid var(--outline);
+    text-align: center;
+}
+
+/* The start of each phase: a line */
+.analysis-matrix .first {
+    border-left: 2px solid var(--outline-solid);
+}
+
+.analysis-matrix thead th {
+    position: sticky;
+    z-index: 2;
+    background-color: var(--surface);
+}
+
+.analysis-matrix-phase {
+    top: 0;
+    height: 28px;
+    padding: 0 6px;
+    border-left: 2px solid var(--outline-solid);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* The events: turned, so the columns stay narrow */
+.analysis-matrix-event {
+    top: 28px;
+    height: 96px;
+    vertical-align: bottom;
+}
+
+.analysis-matrix-event span {
+    display: inline-block;
+    padding: 6px 0;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+/* The players: always in view, also when the fields scroll sideways */
+.analysis-matrix-corner,
+.analysis-matrix-player {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 140px;
+    max-width: 200px;
+    padding: 0 8px;
+    border-right: 2px solid var(--outline-solid);
+    background: var(--surface);
+    text-align: left;
+}
+
+.analysis-matrix thead .analysis-matrix-corner {
+    top: 0;
+    z-index: 3;
+}
+
+.analysis-matrix-player {
+    height: 34px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.analysis-matrix-player .analysis-player {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 30px;
+    height: 24px;
+    border-color: var(--team-color, var(--outline-solid));
+    margin-right: 6px;
+    vertical-align: middle;
+}
+
+.analysis-matrix-name {
+    font-weight: 500;
+}
+
+/* A number: a click shows its events in the List. In the middle of its field. */
+.analysis-matrix-cell {
+    vertical-align: middle;
+}
+
+.analysis-matrix-cell .analysis-matrix-field {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 30px;
+    height: 34px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--on-surface);
+    font: inherit;
+    cursor: pointer;
+}
+
+.analysis-matrix-value {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 5px;
+    border-radius: 11px;
+    background: rgba(255, 255, 255, 0.16);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.analysis-matrix-cell.all .analysis-matrix-value {
+    background: rgba(255, 255, 255, 0.28);
+}
+
+.analysis-matrix-cell .analysis-matrix-field:not(.zero):hover .analysis-matrix-value {
+    background: var(--primary-color);
+    color: #ffffff;
+}
+
+/* "All" of a phase: a line after it, bold */
+.analysis-matrix .all {
+    border-right: 1px solid var(--outline-solid);
+}
+
+.analysis-matrix-event.all span {
+    font-weight: 800;
+    letter-spacing: 0.04em;
+}
+
+.analysis-matrix-cell.all button {
+    min-width: 36px;
+    font-size: 13px;
+}
+
+/* Zero: only a faint dash, nothing to click */
+.analysis-matrix-cell .analysis-matrix-field.zero {
+    cursor: default;
+}
+
+.analysis-matrix-cell .analysis-matrix-field.zero .analysis-matrix-value {
+    background: none;
+    color: var(--on-surface-variant);
+    font-weight: 400;
+    opacity: 0.5;
 }

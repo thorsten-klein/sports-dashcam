@@ -32,7 +32,7 @@ class EditorUI {
         this.seekBar = document.getElementById('editorSeek');
         this.markers = document.getElementById('editorMarkers');
         this.markerMomentEl = document.getElementById('editorMarkerMoment');
-        this.quickMoment = null; // QuickEdit: the tag or drawing whose time shows above its circle
+        this.quickMoment = null; // QuickDraw: the tag or drawing whose time shows above its circle
         this.drawingList = document.getElementById('editorDrawingList');
         this.freezeBadge = document.getElementById('editorFreezeBadge');
         this.timeLabel = document.getElementById('editorTime');
@@ -85,7 +85,7 @@ class EditorUI {
         this.overlaysBtn = document.getElementById('editorOverlays');
         this.overlaysBtn.addEventListener('click', () => this.setOverlaysOn(!this.overlaysOn));
         this.showOverlaysOn(localStorage.getItem(EditorUI.OVERLAYS_KEY) !== '0');
-        // QuickEdit: Player Detection and the drawing here
+        // QuickDraw: Player Detection and the drawing here
         this.drawingMoreBtn = document.getElementById('editorDrawingMore');
         this.drawingMoreBtn.addEventListener('click', () => this.openDrawingMenu());
         this.initQuickMore();
@@ -150,31 +150,39 @@ class EditorUI {
             if (studio) this.analysis.float.placeAll(); // the size of the Studio is known now
             this.board.render();
         });
-        this.updateControls(); // the drawings are on this bar only in QuickEdit
+        this.updateControls(); // the drawings are on this bar only in QuickDraw
         this.updateUndoButtons();
     }
 
     /**
-     * Studio: the drawing tools are in the panel, "Export frame" left of undo,
-     * "Jump to" is left of the loop button. Editor: the tools are above the
+     * Studio: the drawing tools are in the panel, "Jump to" is left of the
+     * loop button, "Export frame" is in the menu of "…". Editor: the tools are above the
      * video, with the player tools beside them. The other buttons are hidden, the menu of "…" presses them.
      */
     placeButtons(studio) {
         const [jump, frame, video] = ['editorJumpTo', 'editorExportFrame', 'editorExport'].map(id => document.getElementById(id));
         const actions = document.querySelector('.editor-control-actions');
         const tools = document.querySelector('.editor-tools-drawing');
-        const { toggle, progress, info } = this.detection; // the last two can be in the menu of "…"
+        const { toggle, progress, info } = this.detection; // progress and info: next to the switch of each place
         const [box, players, hint] = ['dynamicDrawings', 'followTools', 'followHint'].map(id => document.getElementById(id));
+        // Freeze and Duration of the drawing here: QuickDraw in its row, the Studio in Draw
+        const freeze = document.getElementById('quickFreeze').closest('label');
+        const duration = document.getElementById('quickDuration');
         if (studio) {
             document.getElementById('analysisDrawTitle').after(tools);
             toggle.before(progress);
             toggle.parentElement.after(info);
-            box.append(players, hint);
+            toggle.after(players); // the player tools right of the switch
+            box.append(hint);
             document.querySelector('.editor-rate').prepend(jump);
-            document.querySelector('.editor-tools-actions').prepend(frame);
+            actions.append(frame); // hidden: the menu of "…" presses it
+            document.getElementById('studioDrawingFields').append(freeze, duration);
         } else {
             document.getElementById('editorTools').prepend(tools);
             document.getElementById('quickPlayers').append(players);
+            document.getElementById('quickDetection').before(progress);
+            document.getElementById('quickDetectionBox').append(info);
+            document.getElementById('quickMore').prepend(freeze, duration);
             actions.append(jump, frame, video);
         }
         // Each place has its own look
@@ -187,7 +195,6 @@ class EditorUI {
         document.querySelectorAll('.editor-transport [data-jump]').forEach(button => {
             button.title = button.title.replace(/ \(.*/, '') + (studio ? ` (${I18n.t(button.dataset.key)})` : '');
         });
-        video.classList.toggle('hidden', studio); // the Studio exports by "Export …" in the List
     }
 
     /**
@@ -399,7 +406,7 @@ class EditorUI {
     /**
      * Open a video in the Editor, in fullscreen, from a list (`tab`, e.g.
      * 'tags'). When the Editor's fullscreen ends, the app goes back there.
-     * `view`: 'editor' (QuickEdit) or 'studio'. `ready`: wait for it before
+     * `view`: 'editor' (QuickDraw) or 'studio'. `ready`: wait for it before
      * the video loads (e.g. its clip is still cut).
      */
     async openFrom(item, tab, then = null, view = 'editor', ready = null) {
@@ -578,7 +585,7 @@ class EditorUI {
         );
     }
 
-    /** Go to a drawing (playing goes on there, with the freeze first). Studio: select it. QuickEdit: show its time above the circle. */
+    /** Go to a drawing (playing goes on there, with the freeze first). Studio: select it. QuickDraw: show its time above the circle. */
     openDrawing(drawing) {
         this.seek(drawing.time, true, true);
         if (this.analysis.studio) this.analysis.select({ drawing: drawing.time });
@@ -978,19 +985,21 @@ class EditorUI {
         this.analysis.update(tick);
     }
 
-    /** QuickEdit: "Disable" is for the drawing where the video stands. */
+    /** QuickDraw: "Disable" is for the drawing where the video stands. */
     renderDrawingOff() {
         const drawing = this.board.drawingAt(this.player.time);
         this.drawingOffBtn.disabled = !drawing;
-        this.drawingOffBtn.textContent = drawing?.off ? 'Enable' : 'Disable';
+        const text = drawing?.off ? 'Enable' : 'Disable';
+        if (this.drawingOffBtn.textContent !== text) this.drawingOffBtn.textContent = text; // on every frame: no change, no new layout
         this.drawingOffBtn.classList.toggle('enable', Boolean(drawing?.off)); // "Disable" is red
         this.drawingOffBtn.title = drawing ? 'This drawing off or on' : 'No drawing here: go to one first';
         this.renderQuickMore(drawing);
     }
 
-    /** QuickEdit: what the menu of "…" has, as buttons in the row. */
+    /** QuickDraw: what the menu of "…" has, as buttons in the row. */
     initQuickMore() {
         this.quickMore = document.getElementById('quickMore');
+        this.foldLevel = 0; // what of the row is in the menu of "…" (fitDrawingMore)
         this.quickFreeze = document.getElementById('quickFreeze');
         this.quickDuration = document.getElementById('quickDuration');
         const here = () => this.board.drawingAt(this.player.time);
@@ -1001,7 +1010,6 @@ class EditorUI {
             this.board.setDrawingDuration(drawing, this.board.drawingDuration(drawing) + Number(button.dataset.step));
             this.updateControls();
         }));
-        document.getElementById('quickExport').addEventListener('click', () => this.exportDialog.open());
         this.quickAdjust = document.getElementById('quickAdjust');
         this.quickAdjust.addEventListener('click', () => {
             const target = this.resolveQuickMoment();
@@ -1019,25 +1027,34 @@ class EditorUI {
         if (this.main.classList.contains('studio') || this.main.offsetParent === null) return;
         if (ContextMenu.anchor === this.drawingMoreBtn) return; // its menu is open: after that
         const tools = document.querySelector('.editor-tools-drawing');
-        const show = (inRow) => {
-            this.quickMore.classList.toggle('hidden', !inRow);
-            this.drawingMoreBtn.classList.toggle('hidden', inRow);
+        const players = document.getElementById('quickPlayers');
+        // They may still be in the menu: back to their place
+        const { progress, info } = this.detection;
+        const follow = document.getElementById('followTools');
+        follow.classList.remove('context-menu-tools');
+        players.append(follow);
+        document.getElementById('quickDetection').before(progress);
+        document.getElementById('quickDetectionBox').append(info);
+        // What goes into the menu of "…", step by step: 1 freeze, duration and
+        // adjust; 2 also the player tools; 3 also Player Detection
+        const fold = (level) => {
+            this.quickMore.classList.toggle('hidden', level >= 1);
+            players.classList.toggle('quick-players-folded', level >= 2);
+            players.classList.toggle('hidden', level >= 3);
+            this.drawingMoreBtn.classList.toggle('hidden', level === 0);
             return tools.offsetHeight;
         };
-        const { progress, info } = this.detection;
-        const low = show(false);
-        if (show(true) > low) {
-            show(false);
-            return;
-        }
-        // They may still be in the menu
-        document.getElementById('quickDetection').before(progress);
-        this.quickMore.append(info);
+        // One line: a label above a switch makes it a little higher, a second line much more
+        const oneLine = fold(3) + 12;
+        this.foldLevel = [0, 1, 2].find(level => fold(level) <= oneLine) ?? 3;
+        fold(this.foldLevel);
+        if (this.player) this.renderQuickMore(this.board.drawingAt(this.player.time));
     }
 
     /** No drawing here: freeze and duration are off, but keep their place. */
     renderQuickMore(drawing) {
         this.quickFreeze.disabled = !drawing || Boolean(drawing.off);
+        this.drawingMoreBtn.disabled = !drawing && this.foldLevel < 2; // without the player tools its menu is only for a drawing
         this.quickFreeze.checked = Boolean(drawing) && drawing.freeze !== false;
         this.quickDuration.classList.toggle('disabled', !drawing);
         this.quickDuration.querySelectorAll('button').forEach(button => { button.disabled = !drawing; });
@@ -1049,27 +1066,37 @@ class EditorUI {
         this.quickAdjust.title = target?.drawing ? 'Adjust this drawing' : target ? `Adjust Tag ${target.place.tag.label}` : 'Select a tag or drawing to adjust';
     }
 
-    /** QuickEdit, no room for the buttons (see fitDrawingMore): the menu of the "…" button: Player Detection, freeze & duration of the drawing here, and the export. */
+    /**
+     * QuickDraw, no room for the buttons (see fitDrawingMore): the menu of the
+     * "…" button: freeze, duration and adjust of the drawing here; on a small
+     * screen also the player tools and Player Detection.
+     */
     openDrawingMenu() {
-        const { detection, board } = this;
-        const players = document.createElement('label');
-        players.className = 'context-menu-item context-menu-switch';
-        players.innerHTML = 'Player Detection <input type="checkbox" role="switch" class="toggle-switch">';
-        const toggle = players.querySelector('input');
-        toggle.checked = detection.on;
-        toggle.addEventListener('change', () => detection.toggle.click());
-        toggle.before(detection.progress);
-        const drawing = board.drawingAt(this.player.time);
-        const here = this.tagHere();
+        const drawing = this.board.drawingAt(this.player.time);
+        const level = this.foldLevel;
+        const items = [];
+        if (level >= 3) {
+            const { detection } = this;
+            const players = document.createElement('label');
+            players.className = 'context-menu-item context-menu-switch';
+            players.innerHTML = 'Player Detection <input type="checkbox" role="switch" class="toggle-switch">';
+            const toggle = players.querySelector('input');
+            toggle.checked = detection.on;
+            toggle.addEventListener('change', () => detection.toggle.click());
+            toggle.before(detection.progress);
+            items.push(players, detection.info);
+        }
+        if (level >= 2) {
+            const tools = document.getElementById('followTools');
+            tools.classList.add('context-menu-tools');
+            items.push(tools);
+        }
+        if (drawing) {
+            items.push(this.freezeRow(drawing), this.durationRow(drawing), { icon: 'tune', text: 'Adjust drawing ...', run: () => this.adjustDrawing(drawing) });
+        }
+        // Not empty: without a drawing and the player tools the button is off
         const { left, bottom } = this.drawingMoreBtn.getBoundingClientRect();
-        ContextMenu.open([
-            ...(drawing ? [this.freezeRow(drawing)] : []),
-            players,
-            detection.info,
-            ...(drawing ? [this.durationRow(drawing), { icon: 'tune', text: 'Adjust drawing ...', run: () => this.adjustDrawing(drawing) }] : []),
-            ...(here ? [{ icon: 'sell', text: `Tag ${here.tag.label || 'A'}: move or delete ...`, run: () => this.adjustTag(here) }] : []),
-            { icon: 'movie', text: 'Export video ...', run: () => this.exportDialog.open() }
-        ], left, bottom + 4, this.drawingMoreBtn);
+        ContextMenu.open(items, left, bottom + 4, this.drawingMoreBtn);
     }
 
     /** Freeze switch for the drawing here: stop the video, or play on while showing the shapes. */
@@ -1121,19 +1148,6 @@ class EditorUI {
             .filter(tag => tag.cameraId === this.videoCamera)
             .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - this.videoStart) / 1000 }))
             .filter(({ time }) => time >= 0 && this.videoStart + time * 1000 <= end);
-    }
-
-    /**
-     * The tag here: { tag, time } with `time` (s) in the video, or null.
-     * A tag's own clip: that tag. A full video: its tag nearest to where the video stands.
-     */
-    tagHere() {
-        if (this.videoStart === null) {
-            const own = this.app.tagManager.getAllTags().find(t => t.clipId === this.item?.clipId);
-            return own ? { tag: own, time: own.preTagDuration ?? 0, own: true } : null;
-        }
-        const now = this.player.time;
-        return this.videoTags().reduce((best, place) => (!best || Math.abs(place.time - now) < Math.abs(best.time - now) ? place : best), null);
     }
 
     /** The "Adjust" dialog for a drawing: move it in time. */

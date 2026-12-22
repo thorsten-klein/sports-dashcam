@@ -321,7 +321,7 @@ test.describe('Fragmented MP4', () => {
         expect(texts[texts.length - 1]).toBe('Preparing the video 100%');
     });
 
-    test('QuickEdit and the Studio show how far an old MP4 is prepared', async ({ page }) => {
+    test('QuickDraw and the Studio show how far an old MP4 is prepared', async ({ page }) => {
         await build(page);
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;

@@ -1,5 +1,5 @@
 /**
- * ExportDialog - "Export video ..." of QuickEdit: download the video
+ * ExportDialog - "Export video ..." of QuickDraw and the Studio: download the video
  * with its drawings, or share it with another app (Web Share).
  *
  * With drawings the video must be recorded first. That takes as long as the
