@@ -137,6 +137,7 @@ class AnalysisUI {
         const savedTab = localStorage.getItem(AnalysisUI.PANEL_TAB_KEY);
         this.showPanelTab(this.float.docked(AnalysisUI.PANEL_TABS.includes(savedTab) ? savedTab : 'tag'));
         this.keepOpenersVisible();
+        this.watchPanelCover();
         this.watchRateOverflow();
         const openTab = (tab, show) => {
             // In its own window: that window shows
@@ -1245,6 +1246,22 @@ class AnalysisUI {
         const button = document.getElementById('analysisPanelPin');
         button.setAttribute('aria-pressed', String(pin));
         button.title = pin ? 'Unpin: show the sidebar over the video' : 'Pin: show the sidebar next to the video';
+        this.updatePanelCover?.();
+    }
+
+    /**
+     * Portrait, not pinned: the sidebar lies over the bottom of the page.
+     * The page gets as much room below, so it scrolls to what is hidden.
+     */
+    watchPanelCover() {
+        const { main } = this.editor;
+        const panel = document.getElementById('analysisPanel');
+        this.updatePanelCover = () => {
+            const over = getComputedStyle(panel).position === 'fixed';
+            main.style.setProperty('--panel-cover', `${over ? panel.offsetHeight : 0}px`);
+        };
+        new ResizeObserver(this.updatePanelCover).observe(panel);
+        window.addEventListener('resize', this.updatePanelCover);
     }
 
     /** Show a tab of the sidebar: 'info' (the selected item), 'draw' (the tools), 'tag' (set events), 'list' (all events and phases), 'collections' or 'settings'. */

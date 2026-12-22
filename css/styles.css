@@ -6885,6 +6885,46 @@ span.analysis-player {
     transform: rotate(45deg);
 }
 
+/* Portrait, not pinned: the sidebar is docked at the bottom, above the
+   openers, over the page. The page gets that much room below (--panel-cover). */
+@media (orientation: portrait) {
+    .editor-main.studio > .analysis-panel {
+        padding-top: 30px; /* the pin */
+    }
+
+    #analysisPanelPin {
+        display: flex;
+    }
+
+    .editor-main.studio.panel-unpinned {
+        padding-bottom: calc(var(--openers-bar) + var(--panel-cover, 0px));
+    }
+
+    .editor-main.studio.panel-unpinned > .analysis-panel {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: calc(var(--footer-height) + var(--openers-bar));
+        z-index: 7;
+        box-sizing: border-box;
+        max-height: 50%;
+        margin: 0;
+        padding: 30px 12px 8px;
+        overflow-y: auto;
+        border-top: 1px solid var(--outline);
+        background: var(--background);
+        box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
+    }
+
+    .editor-main.studio.maximized.panel-unpinned > .analysis-panel {
+        bottom: var(--openers-bar);
+    }
+
+    .editor-main.studio.panel-unpinned > .analysis-panel :is(.analysis-marking, .analysis-panel-foot) {
+        bottom: 0;
+    }
+}
+
 /* Not pinned: the sidebar lies over the right side from the video down to the bottom.
    The toolbar at the top stays free and the video keeps its size. */
 @media (min-width: 1000px) and (orientation: landscape) {
