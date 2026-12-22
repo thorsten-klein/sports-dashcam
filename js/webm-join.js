@@ -30,7 +30,13 @@ const WebmJoin = {
         TRACK_NUMBER: 0xD7,
         TRACK_TYPE: 0x83,
         DURATION: 0x4489,
-        TIMECODE_SCALE: 0x2AD7B1
+        TIMECODE_SCALE: 0x2AD7B1,
+        CUES: 0x1C53BB6B, // the index: where the key frames are
+        CUE_POINT: 0xBB,
+        CUE_TIME: 0xB3,
+        CUE_TRACK_POSITIONS: 0xB7,
+        CUE_TRACK: 0xF7,
+        CUE_CLUSTER_POSITION: 0xF1
     },
 
     // Elements directly in a Segment. One of these ends a cluster of unknown size.
@@ -119,13 +125,12 @@ const WebmJoin = {
         }
         if (!ebml || !segment) throw new Error('Not a WebM file');
 
-        const file = { ebml, info: null, scale: 1000000, tracks: null, clusters: [], end: 0 };
-        let videoTrack = null;
+        const file = { ebml, info: null, scale: 1000000, tracks: null, videoTrack: null, clusters: [], end: 0 };
         const end = segment.dataEnd ?? size;
         for (let pos = segment.dataStart; pos < end;) {
             const el = await this.head(reader, pos, end);
             if (el.id === this.ID.CLUSTER) {
-                const { cluster, next } = await this.readCluster(reader, el, end, videoTrack);
+                const { cluster, next } = await this.readCluster(reader, el, end, file.videoTrack);
                 file.clusters.push(cluster);
                 file.end = Math.max(file.end, cluster.end);
                 pos = next;
@@ -142,7 +147,7 @@ const WebmJoin = {
                 file.info = children.filter(e => e.id !== this.ID.DURATION).map(e => bytes.subarray(e.start, e.dataEnd));
             } else if (el.id === this.ID.TRACKS) {
                 file.tracks = await reader.copy(el.start, elEnd);
-                videoTrack = this.videoTrackNumber(file.tracks, { dataStart: el.dataStart - el.start, dataEnd: file.tracks.length });
+                file.videoTrack = this.videoTrackNumber(file.tracks, { dataStart: el.dataStart - el.start, dataEnd: file.tracks.length });
             }
             pos = elEnd;
         }
@@ -207,12 +212,46 @@ const WebmJoin = {
     /** Write a WebM file from a parsed header and clusters. */
     build(header, clusters, duration) {
         const info = this.element(this.ID.INFO, [...header.info, this.element(this.ID.DURATION, [this.float(duration)])]);
-        const segment = this.element(this.ID.SEGMENT, [
-            info,
-            header.tracks,
-            ...clusters.map(c => this.element(this.ID.CLUSTER, [this.element(this.ID.TIMECODE, [this.uint(c.time)]), ...c.blocks]))
-        ]);
-        return [header.ebml, ...segment];
+        const data = clusters.map(c => this.element(this.ID.CLUSTER, [this.element(this.ID.TIMECODE, [this.uint(c.time)]), ...c.blocks]));
+        const head = [...info, header.tracks];
+        // The places count from the first element; the index itself is before the clusters, its size does not change
+        const start = this.length(head) + this.length(this.cues(header, clusters, data, 0));
+        return [header.ebml, ...this.element(this.ID.SEGMENT, [...head, ...this.cues(header, clusters, data, start), ...data])];
+    },
+
+    /**
+     * The index: time and place of each cluster that starts with a key frame.
+     * Without it, Firefox jumps to the end when only the first frame is a key
+     * frame, like in its own recordings.
+     */
+    cues(header, clusters, data, start) {
+        const points = [];
+        let position = start;
+        clusters.forEach((cluster, i) => {
+            if (cluster.key && header.videoTrack !== null) {
+                points.push(this.element(this.ID.CUE_POINT, [
+                    this.element(this.ID.CUE_TIME, [this.uint(cluster.time)]),
+                    this.element(this.ID.CUE_TRACK_POSITIONS, [
+                        this.element(this.ID.CUE_TRACK, [this.uint(header.videoTrack)]),
+                        this.element(this.ID.CUE_CLUSTER_POSITION, [this.uint8(position)])
+                    ].flat())
+                ].flat()));
+            }
+            position += this.length(data[i]);
+        });
+        return points.length ? this.element(this.ID.CUES, points) : [];
+    },
+
+    /** Bytes of a list of byte arrays and Blobs. */
+    length(parts) {
+        return parts.reduce((sum, p) => sum + (p instanceof Blob ? p.size : p.length), 0);
+    },
+
+    /** Number in 8 bytes, big endian. */
+    uint8(value) {
+        const bytes = new Uint8Array(8);
+        new DataView(bytes.buffer).setBigUint64(0, BigInt(value));
+        return bytes;
     },
 
     /** Number of the first video track, or null. */
@@ -312,8 +351,7 @@ const WebmJoin = {
     /** Build an element. Returns a list of byte arrays and Blobs (no copying). */
     element(id, parts) {
         const flat = parts.flat();
-        const size = flat.reduce((sum, p) => sum + (p instanceof Blob ? p.size : p.length), 0);
-        return [this.uint(id), this.size(size), ...flat];
+        return [this.uint(id), this.size(this.length(flat)), ...flat];
     },
 
     /** Big endian, as few bytes as needed. */

@@ -122,22 +122,21 @@ test('two cameras: the event is in both videos, at the same real time; Undo take
 
 test('rewound: the shown moment; the video waits and plays on after the event', async ({ page }) => {
     await record(page);
-    // Enough stored after the place to rewind to: else (a slow Firefox) it runs into the end and is live again
-    await expect.poll(() => page.evaluate(async () => {
-        const app = window.sportsDashcamApp;
-        const t = app.cameraController.timeshift;
-        const pieces = await app.cacheManager.getRecordingChunks(t.cameraId, t.oldest, Date.now());
-        const last = pieces.at(-1);
-        return last ? (last.end ?? last.timestamp) - t.oldest : 0;
-    }), { timeout: 20000 }).toBeGreaterThan(6000);
+    await page.waitForTimeout(5000);
     const live = () => page.evaluate(() => { const t = window.sportsDashcamApp.cameraController.timeshift; return { live: t.live, playing: t.playing, at: t.position }; });
     await page.evaluate(() => { const t = window.sportsDashcamApp.cameraController.timeshift; return t.seekTo(t.oldest + 1500); });
     await expect.poll(async () => (await live()).live).toBe(false);
     await page.locator(event).click();
-    expect((await live()).playing).toBe(false);
+    const waits = await live();
+    expect([waits.live, waits.playing]).toEqual([false, false]);
     expect(await page.evaluate(() => window.sportsDashcamApp.liveEvents.at)).toBeLessThan(4);
     await page.locator(`${sheet} [data-type="highlight"]`).click();
     await expect.poll(async () => (await live()).playing).toBe(true);
+    // It plays on from there, not live
+    await page.waitForTimeout(1000);
+    const after = await live();
+    expect(after.live).toBe(false);
+    expect(after.at).toBeGreaterThan(waits.at);
 });
 
 test('the video of another part, open in the Studio, shows the event; the fullscreen closes the tab', async ({ page }) => {
@@ -589,9 +588,16 @@ test('Create event (Ctrl+E) and phase (Ctrl+D): arrow keys, Enter, Space, Shift,
         await close();
         await expect(dialog).not.toHaveClass(/active/);
     }
-    // The focus is lost: an arrow key picks the first one again
-    await press('Control+e');
+    // The focus is lost: an arrow key goes on from the one picked last
+    await press('Control+e', 'ArrowRight');
+    const second = await focused();
     await page.evaluate(() => document.activeElement.blur());
+    await press('ArrowLeft');
+    expect(await focused()).toBe('Kick-in');
+    await press('ArrowRight');
+    expect(await focused()).toBe(second);
+    // From the X: the first one
+    await page.locator('#createEventClose').focus();
     await press('ArrowDown');
     expect(await focused()).toBe('Kick-in');
     // The X with the keyboard

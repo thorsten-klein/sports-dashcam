@@ -47,7 +47,7 @@ class CreateEvent {
         this.event = this.buttons[0]; // the event picked last: a team gives the focus back to it
         this.renderTeams();
         this.dialog.classList.add('active');
-        this.event?.focus();
+        this.pick(this.event);
     }
 
     /** The teams, the first one is picked. */
@@ -63,8 +63,9 @@ class CreateEvent {
             button.textContent = team.name;
             button.addEventListener('click', () => {
                 this.setTeam(team.id);
-                this.event?.focus();
+                this.pick(this.event);
             });
+            button.addEventListener('focus', () => { this.picked = button; });
             this.buttons.push(button);
             return button;
         }));
@@ -97,9 +98,21 @@ class CreateEvent {
             this.close();
             add(e.shiftKey ? this.otherTeam() : this.team);
         });
-        button.addEventListener('focus', () => { this.event = button; });
+        button.addEventListener('focus', () => { this.event = this.picked = button; });
         this.buttons.push(button);
         return button;
+    }
+
+    /**
+     * Focus a button. Just opened, the window does not take the focus yet:
+     * `picked` keeps the button for fast keys, and the next frame focuses it.
+     */
+    pick(button) {
+        this.picked = button;
+        button?.focus();
+        requestAnimationFrame(() => {
+            if (this.isOpen && !this.dialog.contains(document.activeElement)) this.picked?.focus();
+        });
     }
 
     close() {
@@ -110,12 +123,13 @@ class CreateEvent {
         if (!this.isOpen || e.key === 'Tab') return;
         e.preventDefault();
         e.stopPropagation();
-        const button = this.buttons.find(b => b === document.activeElement);
+        const focused = document.activeElement;
+        const button = this.dialog.contains(focused) ? this.buttons.find(b => b === focused) : this.picked;
         const own = this.buttons.find(b => b.dataset.key === e.key.toLowerCase());
         if (e.key === 'Escape') this.close();
         else if (e.key.startsWith('Arrow')) this.move(button, e.key.slice(5));
         else if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-        else if (e.key === 'Enter' || e.key === ' ') (button || document.activeElement).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: e.shiftKey }));
+        else if (e.key === 'Enter' || e.key === ' ') (button || focused).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: e.shiftKey }));
         else if (own) own.dispatchEvent(new MouseEvent('click', { shiftKey: e.shiftKey }));
         else if (e.key.toLowerCase() === 't') this.setTeam(this.otherTeam());
     }
@@ -125,9 +139,9 @@ class CreateEvent {
         const { buttons } = this;
         const at = buttons.indexOf(from);
         if (at < 0) {
-            buttons[0]?.focus();
+            this.pick(buttons[0]);
         } else if (way === 'Left' || way === 'Right') {
-            buttons[(at + (way === 'Right' ? 1 : -1) + buttons.length) % buttons.length].focus();
+            this.pick(buttons[(at + (way === 'Right' ? 1 : -1) + buttons.length) % buttons.length]);
         } else {
             const place = (b) => {
                 const r = b.getBoundingClientRect();
@@ -137,8 +151,9 @@ class CreateEvent {
             const down = way === 'Down' ? 1 : -1;
             const next = buttons.map(b => ({ b, ...place(b) })).filter(p => (p.y - here.y) * down > 1);
             const line = Math.min(...next.map(p => (p.y - here.y) * down));
-            next.filter(p => (p.y - here.y) * down < line + 1)
-                .sort((p, q) => Math.abs(p.x - here.x) - Math.abs(q.x - here.x))[0]?.b.focus();
+            const [nearest] = next.filter(p => (p.y - here.y) * down < line + 1)
+                .sort((p, q) => Math.abs(p.x - here.x) - Math.abs(q.x - here.x));
+            if (nearest) this.pick(nearest.b);
         }
     }
 }

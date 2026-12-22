@@ -140,7 +140,7 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
       // 4. EditorField: calibration with invalid field corners
       const efc = app.editorUI.fieldDialog;
       efc.corners = [[0, 0], [0, 0], [0, 0], [0, 0]];
-      efc.type = 'soccer'; // a field type, but no field from these corners
+      efc.none = false; // a field, but none from these corners
       const straightMid = efc.straightMiddle(0); // triggers fallback straightMiddle
       efc.render(); // triggers else { this.corners.map(...) } in drawField
       efc.showInfo(); // triggers else { this.info.textContent = 'The corners or the size do not make a field.' }
