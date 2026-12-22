@@ -194,7 +194,7 @@ class FullVideoUI {
                 </div>
                 <div class="tag-content">
                     <div class="tag-header">
-                        <div class="tag-title" title="${Utils.escapeHtml(video.filename || video.cameraName)}">${Utils.escapeHtml(video.filename || video.cameraName)}</div>
+                        <div class="tag-title" data-no-i18n title="${Utils.escapeHtml(video.filename || video.cameraName)}">${Utils.escapeHtml(video.filename || video.cameraName)}</div>
                         <button class="tag-settings" title="Settings: name, field, notes">
                             <span class="material-icons">settings</span>
                         </button>

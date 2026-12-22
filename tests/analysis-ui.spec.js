@@ -33,6 +33,15 @@ function addMjpegVideo(page, { id = 'fv_m', frames = 40, duration = 40, start = 
     }, { id, frames, duration, start, camera });
 }
 
+// Own keys for events, for the next videos: { id: key }
+function eventKeys(page, keys) {
+    return page.evaluate(keys => {
+        const setup = Analysis.futsal();
+        setup.types.forEach(t => { t.key = keys[t.id] || t.key; });
+        localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(setup));
+    }, keys);
+}
+
 // A WebM full video of about `ms` milliseconds, no sound.
 function addWebmVideo(page, { id = 'fv_w', ms = 2500, start = Date.now() } = {}) {
     return page.evaluate(async ({ id, ms, start }) => {
@@ -94,8 +103,13 @@ const exportList = (page) => page.evaluate(() => {
     const ui = window.sportsDashcamApp.editorUI.analysis;
     ui.openFilter({ name: 'List', ids: ui.listScenes().map(s => s.event.id) });
 });
+// List: "More" shows the other filters and lists
+const showMore = async (page) => {
+    if (!await page.locator('#analysisListMore').isVisible()) await page.locator('#analysisListMoreBtn').click();
+};
 const clickScenes = async (page, button) => {
     await ensurePanelTab(page, 'list');
+    await showMore(page);
     await page.locator(button).click();
     await ensurePanelTab(page, 'tag');
 };
@@ -208,6 +222,7 @@ test.describe('Studio', () => {
 
     test('keyboard only: lineup, phases, goal with scorer, note, change, undo, keys', async ({ page }) => {
         test.setTimeout(60000);
+        await eventKeys(page, { 'kick-in': '5', foul: '6', goal: '7' });
         await addMjpegVideo(page);
         // From the list of full videos
         await page.locator('#fullVideosTab').click();
@@ -220,7 +235,7 @@ test.describe('Studio', () => {
         expect(await page.locator('#editorSpeed option').count()).toBe(26);
 
         // Starting players on the court via Substitution: S, numbers, Enter alone: done
-        await page.keyboard.press('s');
+        await page.keyboard.press('c');
         await expect(page.locator('#analysisPickerDialog')).toHaveClass(/active/);
         await pick(page, 1, 4, 7, 9, 10, 99);
         await expect(page.locator('#analysisPickerInfo')).toHaveText('No player #99 in Team A.');
@@ -230,12 +245,12 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisCourt [data-team="team-a"] .analysis-player')).toHaveCount(5);
 
         // Offense now, the same again: nothing new
-        await page.keyboard.press('1');
-        await page.keyboard.press('1');
+        await page.keyboard.press('a');
+        await page.keyboard.press('a');
         await toast(page, 'Already Offense');
         // → 1 s, Shift+→ 5 s, ← back
         await page.keyboard.press('ArrowRight');
-        await page.keyboard.press('Shift+ArrowRight');
+        await page.keyboard.press('Alt+ArrowRight');
         await page.keyboard.press('ArrowLeft');
         expect(await time(page)).toBe(5);
         // Goal: asks who. Type the number, Enter, Enter
@@ -253,7 +268,7 @@ test.describe('Studio', () => {
 
         // A change: 7 out, 8 in (the picker sorts them)
         await seek(page, 12);
-        await page.keyboard.press('s');
+        await page.keyboard.press('c');
         await expect(page.locator('#analysisPickerTitle')).toHaveText('Substitution at 0:12.00');
         await pick(page, 7);
         await expect(page.locator('#analysisPickerInfo .analysis-picked')).toHaveText(['7']);
@@ -267,19 +282,19 @@ test.describe('Studio', () => {
         await page.keyboard.press('Enter');
         expect(await lineups(page)).toEqual(['team-a@0:1,4,7,9,10', 'team-a@12:1,4,9,10,8']);
         // A substitution with nobody picked: nothing
-        await page.keyboard.press('s');
+        await page.keyboard.press('c');
         await page.keyboard.press('Enter');
         expect((await lineups(page)).length).toBe(2);
 
         // Shift + key: for the other team (Team B); a key alone: Team A
-        await page.keyboard.press('Shift+Digit2');
+        for (const key of ['Control+d', 'ArrowRight', 'Shift+Enter']) await page.keyboard.press(key); // Shift + D is the tag D
         await seek(page, 20);
         await page.keyboard.press('5');
         await page.keyboard.press('Shift+Digit6');
         await page.keyboard.press('Escape');
         expect((await events(page)).filter(e => e.startsWith('foul'))).toEqual(['foul/team-b@20']);
         await page.keyboard.press('Control+z');
-        await page.keyboard.press('Shift+KeyX'); // no event: nothing
+        await page.keyboard.press('Shift+KeyK'); // no event: nothing
         // A letter key of an event: Shift + it, as typed (any keyboard layout)
         const added = await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI.analysis;
@@ -292,14 +307,14 @@ test.describe('Studio', () => {
             return count;
         });
         expect(added).toBe(1);
-        await page.keyboard.press('0'); // End of the phase
-        await page.keyboard.press('0'); // no phase now: nothing
+        await page.keyboard.press('w'); // End of the phase
+        await page.keyboard.press('w'); // no phase now: nothing
         expect(await events(page)).toEqual(['offense/team-a@0', 'goal/team-a@5[team-a:10]"Great finish"', 'defense/team-b@12', 'kick-in/team-a@20', 'end@20']);
         await expect(page.locator('#analysisLanes .analysis-end')).toHaveCount(1);
         await expect(page.locator('#analysisLanes .analysis-substitution')).toHaveCount(2);
 
-        // ↑ ↓ select the events around; Delete; Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
-        await page.keyboard.press('ArrowUp');
+        // Shift + ↑ ↓ select the phases, ↑ ↓ the events; Delete; Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y
+        await page.keyboard.press('Shift+ArrowUp');
         await expect(page.locator('#analysisSelected .analysis-selected-time')).toHaveText('0:12.00');
         await page.keyboard.press('ArrowDown');
         await expect(page.locator('#analysisSelected .analysis-select-type')).toHaveValue('kick-in');
@@ -340,38 +355,39 @@ test.describe('Studio', () => {
         // Play, frame steps, speed
         await page.keyboard.press('.');
         await page.keyboard.press(',');
-        await page.keyboard.press('+');
-        await page.keyboard.press('=');
+        await page.keyboard.press('+'); // without Shift: nothing
+        await page.keyboard.press('Shift+Equal');
+        await page.keyboard.press('Shift+Equal');
         const speed = () => page.evaluate(() => document.getElementById('editorSpeed').value);
         expect(await speed()).toBe('1.2');
-        await page.keyboard.press('-');
+        await page.keyboard.press('Shift+Minus');
         expect(await speed()).toBe('1.1');
         await page.keyboard.press(' ');
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.playing)).toBe(true);
         await page.keyboard.press(' ');
         // Keys not used: other handlers get them
-        await page.keyboard.press('x');
+        await page.keyboard.press('h');
         await page.keyboard.press('Alt+1');
         await page.keyboard.press('Control+q');
         expect((await events(page)).length).toBe(5);
 
-        // G: the Settings tab; again: the sidebar hides
+        // Options: its button; again: the sidebar hides
         const main = page.locator('#editorMain');
-        await page.keyboard.press('g');
+        await page.locator('#analysisSettingsOpener').click();
         await expect(page.locator('#analysisPanelSettings')).toBeVisible();
-        await page.keyboard.press('g');
+        await page.locator('#analysisSettingsOpener').click();
         await expect(main).toHaveClass(/panel-closed/);
         await page.locator('#analysisOpeners [data-panel-tab="tag"]').click();
-        // ?, E open dialogs; Escape closes them
-        for (const [key, dialog] of [['?', 'Help'], ['e', 'Filter']]) {
-            await page.keyboard.press(key);
-            await expect(page.locator(`#analysis${dialog}Dialog`)).toHaveClass(/active/);
-            await page.keyboard.press('Escape');
-            await expect(page.locator(`#analysis${dialog}Dialog`)).not.toHaveClass(/active/);
-        }
-        await expect(page.locator('#analysisHelpContent')).toContainText('Goal (Events), then who');
+        // ? opens the keys; Escape closes them
+        const help = page.locator('#analysisHelpDialog');
+        await page.keyboard.press('?');
+        await expect(help).toHaveClass(/active/);
+        await page.keyboard.press('Escape');
+        await expect(help).not.toHaveClass(/active/);
+        await expect(page.locator('#analysisHelpContent')).toContainText('Goal, then who');
 
         // Ctrl+S: a file; Ctrl+O: pick a file
+        await page.evaluate(() => { delete window.showSaveFilePicker; }); // as in Firefox: a download
         const download = page.waitForEvent('download');
         await page.keyboard.press('Control+s');
         expect((await download).suggestedFilename()).toMatch(/\.analysis\.json$/);
@@ -386,9 +402,9 @@ test.describe('Studio', () => {
         // A field of a closed dialog keeps the focus: keys still go to the Studio
         await page.evaluate(() => document.getElementById('analysisPickerInput').focus());
         await page.keyboard.press('ArrowRight');
-        // Typing in a field: not for the Studio
-        await page.keyboard.press('e');
-        await page.locator('#analysisFilterCancel').click();
+        await page.keyboard.press('?');
+        await expect(help).toHaveClass(/active/);
+        await page.keyboard.press('Escape');
         // (a field outside a dialog: the Editor's speed list, hidden in the Studio)
         await page.evaluate(() => {
             document.querySelector('.editor-speed').style.display = 'flex';
@@ -398,6 +414,7 @@ test.describe('Studio', () => {
         expect((await events(page)).length).toBe(5);
 
         // Back in the Editor: its own speeds, keys are the Editor's
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.setMaximized(false)); // the big view covers the tabs
         await page.locator('#editorTab').click();
         expect(await page.locator('#editorSpeed option').count()).toBe(6);
         await expect(page.locator('#editorSpeed')).toHaveValue('1');
@@ -1194,7 +1211,7 @@ test.describe('Studio', () => {
         await page.locator('#analysisPanelDraw .editor-tool[data-tool="arrow"]').click();
         await draw();
         await seek(page, 3);
-        await page.keyboard.press('5');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.addEvent('kick-in'));
         const count = () => page.evaluate(() => {
             const ed = window.sportsDashcamApp.editorUI;
             return [ed.analysis.analysis.events.length, ed.board.shapes.length];
@@ -1214,7 +1231,7 @@ test.describe('Studio', () => {
         await toast(page, 'Nothing to redo');
     });
 
-    test('zoom the bars: buttons, Z keys, Ctrl + wheel; zoomed, the view follows the playhead', async ({ page }) => {
+    test('zoom the bars: buttons, Ctrl with + and -, Ctrl + wheel; zoomed, the view follows the playhead', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         await page.evaluate(() => {
@@ -1229,11 +1246,11 @@ test.describe('Studio', () => {
         await page.locator('#analysisZoomOut').click(); // not below 1×
         expect((await view()).zoom).toBe('1×');
         await page.locator('#analysisZoomIn').click();
-        await page.keyboard.press('z');
+        await page.keyboard.press('Control++');
         expect(await view()).toMatchObject({ zoom: '4×', ratio: 4, left: 0 });
-        await page.keyboard.press('Shift+Z');
+        await page.keyboard.press('Control+-');
         expect((await view()).zoom).toBe('2×');
-        for (let i = 0; i < 6; i++) await page.keyboard.press('z');
+        for (let i = 0; i < 6; i++) await page.keyboard.press('Control++');
         expect((await view()).zoom).toBe('32×'); // not above
         // Ctrl + wheel over the bars: out, in; a plain wheel does not zoom
         const box = await page.locator('#analysisLanesScroll').boundingBox();
@@ -1249,8 +1266,8 @@ test.describe('Studio', () => {
         await page.mouse.wheel(0, 100);
         await expect.poll(async () => (await view()).left).toBeGreaterThan(before);
         expect((await view()).zoom).toBe('32×');
-        await page.keyboard.press('Shift+Z');
-        await page.keyboard.press('Shift+Z'); // 8×
+        await page.keyboard.press('Control+-');
+        await page.keyboard.press('Control+-'); // 8×
         // The playhead moves out of view: the view goes there
         await seek(page, 30);
         const followed = (await view()).left;
@@ -1302,8 +1319,8 @@ test.describe('Studio', () => {
         expect(await share()).toBeCloseTo(0.75, 1);
         expect(await time(page)).toBeGreaterThan(0);
         // Zoomed in: at the edges the bars scroll; a cancel keeps the place
-        await page.keyboard.press('z');
-        await page.keyboard.press('z');
+        await page.keyboard.press('Control+=');
+        await page.keyboard.press('Control++');
         await grab();
         const left = await view.evaluate(v => v.scrollLeft);
         await page.mouse.move(box.x + box.width - 4, y);
@@ -1393,7 +1410,7 @@ test.describe('Studio', () => {
         await expect(zoom).toBeHidden();
         expect(await height()).toBeLessThan(open - 20); // the room is free
         // Zoom hotkey still works while bars are hidden
-        await page.keyboard.press('z');
+        await page.keyboard.press('Control++');
         await expect(page.locator('#analysisZoomValue')).toHaveText('2×');
 
         await page.reload();
@@ -1429,7 +1446,7 @@ test.describe('Studio', () => {
         await expect(panel).toBeVisible();
         await show.click();
         await expect(panel).toBeHidden();
-        await page.keyboard.press('1');
+        await page.keyboard.press('a');
         await expect.poll(async () => (await events(page)).length).toBe(1);
 
         await page.reload();
@@ -1466,9 +1483,9 @@ test.describe('Studio', () => {
         await expect(tag).toBeHidden();
         await expect(page.locator('#analysisListRows')).toContainText('No events or phases yet.');
         // New marks come into the list. A click goes there and selects it.
-        await page.keyboard.press('1');
+        await page.keyboard.press('a');
         await seek(page, 8);
-        await page.keyboard.press('2');
+        await page.keyboard.press('d');
         await expect(rows).toHaveCount(2);
         await expect(rows.nth(0)).toContainText('Offense');
         // In front: the name of the bar
@@ -1715,6 +1732,18 @@ test.describe('Studio', () => {
         await page.locator('.editor-transport [data-jump="-5"]').click();
         await expect(panel).toBeVisible();
         await page.locator('#analysisOpeners [data-panel-tab="tag"]').click();
+        // Undo and redo keep it, also when there is nothing left to undo (grey)
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.addEvent('highlight'));
+        const count = async () => (await events(page)).length;
+        const before = await count();
+        await page.locator('#editorUndo').click();
+        expect(await count()).toBe(before - 1);
+        await expect(panel).toBeVisible();
+        await page.locator('#editorUndo').click({ force: true });
+        await expect(panel).toBeVisible();
+        await page.locator('#editorRedo').click();
+        expect(await count()).toBe(before);
+        await expect(panel).toBeVisible();
         // A click outside hides it, and still does its own work
         await page.locator('.editor-transport [data-jump="5"]').click();
         await expect(panel).toBeHidden();
@@ -2017,11 +2046,11 @@ test.describe('Studio', () => {
         await expect(items.nth(0)).toBeFocused();
         await page.keyboard.press('ArrowUp');
         await expect(items.nth(3)).toBeFocused();
-        await page.keyboard.press('x');
+        await page.keyboard.press('h');
         await expect(menu).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(menu).toBeHidden();
-        await page.keyboard.press('x'); // closed: the keys are free again
+        await page.keyboard.press('h'); // closed: the keys are free again
         // Double click: Info
         await row.dblclick();
         await expect(page.locator('#analysisOpeners [data-panel-tab="info"]')).toHaveClass(/active/);
@@ -2132,7 +2161,7 @@ test.describe('Studio', () => {
         const player = (n) => page.locator(`#analysisPickerBody [data-player="${n}"]`);
         // 2 goes out, nobody comes in
         await seek(page, 5);
-        await page.keyboard.press('s');
+        await page.keyboard.press('c');
         await player(2).click();
         await expect(ok).toBeDisabled();
         await none('in').click();
@@ -2152,7 +2181,7 @@ test.describe('Studio', () => {
         expect(await lineups(page)).toEqual(['team-a@0:1,2,3', 'team-a@5:1,3']);
         // 2 comes back, by keys. N does nothing as long as nobody is picked, or on both sides
         await seek(page, 12);
-        await page.keyboard.press('s');
+        await page.keyboard.press('c');
         await page.keyboard.press('n');
         await expect(info).toHaveText('Nobody picked yet.');
         await pick(page, 2);
@@ -2222,7 +2251,7 @@ test.describe('Studio', () => {
         expect(await lineups(page)).toEqual(start);
         // One added before: the later ones do not undo it
         await seek(page, 5);
-        await page.keyboard.press('s');
+        await page.keyboard.press('c');
         await tap('out', 1);
         await tap('in', 4);
         await done();
@@ -2230,7 +2259,7 @@ test.describe('Studio', () => {
         await expect(wrong).toHaveCount(0);
         // 8 comes in at 5, and again at 20
         await page.locator('#editorUndo').click();
-        await page.keyboard.press('s');
+        await page.keyboard.press('c');
         await tap('out', 1);
         await tap('in', 8);
         await done();
@@ -2783,7 +2812,7 @@ test.describe('Studio', () => {
             await page.locator('#settingsBtn').click();
             await page.locator('#editorSettingsTab').click();
             await page.locator('#editorFreezeSeconds').fill(value);
-            await page.locator('#saveSettings').click();
+            await page.locator('#closeSettings').click();
             await expect.poll(seekMax).toBe(expected);
             await expect(seconds).toHaveValue('');
         }
@@ -2886,6 +2915,7 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisListFilters [data-kind="player"]')).toHaveCount(0);
         const rows = page.locator('#analysisListRows');
         const count = await rows.locator('.analysis-list-item').count();
+        await showMore(page);
         await page.locator('#analysisListFull').click();
         const dialog = page.locator('#analysisFullListDialog');
         await expect(dialog).toHaveClass(/active/);
@@ -2971,6 +3001,7 @@ test.describe('Studio', () => {
         await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
         const filters = page.locator('#analysisFullListCount');
         const openFull = async () => {
+            await showMore(page);
             await page.locator('#analysisListFull').click();
             await expect(page.locator('#analysisFullListDialog')).toHaveClass(/active/);
         };
@@ -3017,6 +3048,7 @@ test.describe('Studio', () => {
         await page.locator('#analysisListFilters [data-kind-chip="event"]').click();
         await page.locator('#analysisListFilters .analysis-jump-chip', { hasText: 'Goal' }).first().click();
         await expect(rows).toHaveCount(1);
+        await showMore(page);
         await page.locator('#analysisListAll').click();
         const dialog = page.locator('#analysisFullListDialog');
         await expect(dialog).toHaveClass(/active/);
@@ -3275,6 +3307,7 @@ test.describe('Studio', () => {
         expect(await rows.evaluate(r => r.style.maxHeight)).toBe(cap);
         await page.evaluate(() => window.sportsDashcamApp.editorUI.board.removeDrawing(window.sportsDashcamApp.editorUI.board.drawings[0]));
         // The Full list: all of them, no cap
+        await showMore(page);
         await page.locator('#analysisListFull').click();
         await expect.poll(() => rows.evaluate(r => r.style.maxHeight)).toBe('');
         await page.locator('#analysisFullListClose').click();
@@ -3580,44 +3613,78 @@ test.describe('Studio', () => {
         const box = page.locator('#analysisHelpContent');
         const row = (text) => box.locator('tr', { hasText: text }).first();
         await expect(row('Play / pause').locator('kbd')).toHaveText('Space');
-        await expect(box.locator('input')).toHaveCount(0);
+        await expect(row('0.1× faster').locator('kbd')).toHaveText('Shift + +');
+        await expect(box.locator('h3')).toHaveText(['Playing', 'Phases', 'Selected event', 'Tagging', 'General']);
+        // Each Studio key is in a group
+        const texts = await box.locator('td:last-child').allTextContents();
+        expect((await page.evaluate(() => AnalysisUI.COMMANDS.map(c => c[2]))).filter(text => !texts.includes(text))).toEqual([]);
+        // It fits in 1000 px height
+        await page.setViewportSize({ width: 1280, height: 1000 });
+        expect(await box.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
+        // Edit keys: the settings, at the keys of the Studio
         await box.locator('.analysis-edit-keys').click();
-        // Filter on K; Note: no key; Play on Space again after a change
-        await row('Filter & Export').locator('input').press('k');
-        await expect(page.locator('#analysisFilterBtn')).toHaveAttribute('title', 'Extended Filter: create a custom combination of filters (K)');
-        await row('Note on the selected event').locator('input').press('Delete');
-        await row('Play / pause').locator('input').press('x');
-        await row('Play / pause').locator('input').press(' ');
-        await expect(row('Play / pause').locator('input')).toHaveValue('Space');
+        await expect(page.locator('#analysisHelpDialog')).not.toHaveClass(/active/);
+        await expect(page.locator('#studioKeys')).toBeVisible();
+        const field = (text) => page.locator('[data-hotkey-content="studio"] .key-row', { hasText: text }).locator('button').last();
+        const error = page.locator('#keyDialogError');
+        const change = async (text, key) => {
+            await field(text).click();
+            if (key) await page.keyboard.press(key);
+            await page.locator(key ? '#keyDialogApply' : '#keyDialogNone').click();
+        };
+        // Zoom out on K; Note: no key; Play on Space again after a change
+        await change('Zoom the bars out', 'k');
+        await expect(page.locator('#analysisZoomOut')).toHaveAttribute('title', 'Bars: zoom out (K)');
+        await change('Note on the selected event');
+        await change('Play / pause', 'b');
+        await change('Play / pause', ' ');
+        await expect(field('Play / pause')).toHaveText('Space');
         // An event key: this video, can be undone; a phase end
-        await row('Goal (').locator('input').press('y');
-        await row('End the Phases phase').locator('input').press('w');
-        // Used twice: a message, the old key stays
-        await row('Foul (').locator('input').press('k');
-        await toast(page, 'The key K is used twice: Studio: Filter & Export and Foul.');
-        await expect(row('Foul (').locator('input')).toHaveValue('6');
-        await row('Filter & Export').locator('input').press('y');
-        await toast(page, 'The key Y is used twice: Studio: Filter & Export and Goal.');
-        await box.locator('.analysis-edit-keys').click(); // Done
+        await change('Goal (', 'h');
+        await change('End the Phases phase', 'u');
+        // Used twice: the dialog tells it, the old key stays
+        await field('Foul (').click();
+        await page.keyboard.press('k');
+        await expect(error).toHaveText('The key K is used twice: Studio: Zoom the bars out. Also Ctrl + mouse wheel. and Foul.');
+        await page.keyboard.press('Shift+Equal'); // faster, also as an event key
+        await expect(error).toHaveText('The key Shift + + is used twice: Studio: Speed 0.1× faster (up to 3×) and Foul.');
+        await page.keyboard.press('Escape');
+        await expect(field('Foul (')).toHaveText('—');
+        // Ctrl with plus or minus can be picked too, other keys with Ctrl not
+        await field('Zoom the bars out').click();
+        await page.keyboard.press('Control+b');
+        await expect(error).toHaveText('This key cannot be used here.');
+        await page.keyboard.press('Control++');
+        await expect(page.locator('#keyDialogKey')).toHaveText('Ctrl + +');
+        await expect(error).toContainText('is used twice');
+        await page.keyboard.press('Escape');
+        // Another command gets Shift + -, once slower is on V
+        await change('0.1× slower', 'o');
+        await change('Substitution', 'Shift+Minus');
+        await expect(field('Substitution')).toHaveText('Shift + -');
+        await page.locator('#closeSettings').click();
+        await page.keyboard.press('?');
         await expect(row('Note on the selected event').locator('kbd')).toHaveText('—');
         await page.keyboard.press('Escape');
         // The new keys work, the old ones not
-        await page.keyboard.press('e');
-        await expect(page.locator('#analysisFilterDialog')).not.toHaveClass(/active/);
+        const zoom = page.locator('#analysisZoomValue');
+        await page.keyboard.press('Control++');
+        await expect(zoom).toHaveText('2×');
+        await page.keyboard.press('Control+-');
+        await expect(zoom).toHaveText('2×');
         await page.keyboard.press('k');
-        await expect(page.locator('#analysisFilterDialog')).toHaveClass(/active/);
-        await page.keyboard.press('Escape');
+        await expect(zoom).toHaveText('1×');
         await seek(page, 4);
-        await page.keyboard.press('y');
+        await page.keyboard.press('h');
         await page.keyboard.press('Escape');
         expect(await events(page)).toEqual(['goal/team-a@4']);
         // No key: the title has none
         await page.evaluate(() => {
-            localStorage.setItem('sportsDashcam_analysisKeys', JSON.stringify({ filter: null }));
+            localStorage.setItem('sportsDashcam_analysisKeys', JSON.stringify({ zoomOut: null }));
             AnalysisUI.showKeys();
             localStorage.removeItem('sportsDashcam_analysisKeys');
         });
-        await expect(page.locator('#analysisFilterBtn')).toHaveAttribute('title', 'Extended Filter: create a custom combination of filters');
+        await expect(page.locator('#analysisZoomOut')).toHaveAttribute('title', 'Bars: zoom out');
     });
 
     test('touch: buttons for everything', async ({ page }) => {
@@ -3884,21 +3951,16 @@ test.describe('Studio', () => {
         await fill(type.locator('.analysis-pre'), '4');
         await fill(type.locator('.analysis-post'), '1');
         await type.locator('.analysis-ask').check();
-        // Its key: in the Keys dialog
+        // Its key: in the settings, by Edit keys
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openHelp()); // the key ?
         await page.locator('.analysis-edit-keys').click();
-        const keyField = page.locator('#analysisHelpContent tr', { hasText: 'Shot (Chances)' }).locator('.analysis-key');
-        await keyField.press('Enter'); // not a key
-        await keyField.press('='); // a fixed key of the Studio
-        await toast(page, 'The key = (Shot) is used by the Studio. Please pick another one.');
-        await expect(keyField).toHaveValue('');
-        await keyField.press('q');
-        await expect(keyField).toHaveValue('Q');
-        await keyField.press('Delete');
-        await expect(keyField).toHaveValue('');
-        await keyField.press('q');
-        await page.keyboard.press('Escape');
-        expect((await setup()).types.at(-1)).toMatchObject({ name: 'Shot', color: '#00ff00', pre: 4, post: 1, ask: true, key: 'q' });
+        const keyField = page.locator('#eventKeys .key-row', { hasText: 'Shot (Chances)' }).locator('button');
+        await keyField.click();
+        await page.keyboard.press('h');
+        await page.locator('#keyDialogApply').click();
+        await expect(keyField).toHaveText('H');
+        await page.locator('#closeSettings').click();
+        expect((await setup()).types.at(-1)).toMatchObject({ name: 'Shot', color: '#00ff00', pre: 4, post: 1, ask: true, key: 'h' });
         // The arrow hides the other fields
         await type.locator('.analysis-more').click();
         await expect(type.locator('.analysis-pre')).toBeHidden();
@@ -3915,10 +3977,10 @@ test.describe('Studio', () => {
         expect((await setup()).types.at(-1).opposite).toBe(null);
         await second.locator('.analysis-remove').click();
         await expect(bar.locator('.analysis-setup-type')).toHaveCount(1);
-        // A key used twice (here: 7 is also a Studio key): a message, nothing changes
-        await page.evaluate(() => localStorage.setItem(AnalysisUI.KEYS_KEY, JSON.stringify({ filter: '7' })));
+        // A key used twice (here: A is also a Studio key): a message, nothing changes
+        await page.evaluate(() => localStorage.setItem(AnalysisUI.KEYS_KEY, JSON.stringify({ note: 'a' })));
         await fill(bar.locator('.analysis-name').first(), 'Other');
-        await expect(page.locator('#modalMessage')).toContainText('The key 7 is used twice');
+        await expect(page.locator('#modalMessage')).toContainText('The key A is used twice');
         await page.locator('#modalOk').click();
         await expect(bar.locator('.analysis-name').first()).toHaveValue('Chances');
         await page.evaluate(() => localStorage.removeItem(AnalysisUI.KEYS_KEY));
@@ -3927,17 +3989,69 @@ test.describe('Studio', () => {
         await page.keyboard.press('Control+z');
         await expect(bar.locator('.analysis-name').first()).toHaveValue('Chances');
         // The key of the new type works
-        await page.keyboard.press('q');
+        await page.keyboard.press('h');
         await page.keyboard.press('Escape');
         expect((await events(page)).length).toBe(2);
 
-        // One event lost: "1 event"; then the Futsal setup. The teams stay.
+        // One event lost: "1 event"; then the preset. The teams stay.
         await bar.locator('.analysis-remove').first().click();
         await expect(page.locator('#modalMessage')).toHaveText('1 event or court change uses it. Remove it anyway?');
         await page.locator('#modalCancel').click();
-        await page.locator('#analysisSetupFutsal').click();
+        // The bars were changed: "Custom"
+        const preset = page.locator('#analysisPreset');
+        await expect(preset.locator('option:not([hidden])')).toHaveText(['Custom', 'Soccer / Futsal']);
+        await expect(preset).toHaveValue('');
+        await preset.selectOption('soccer');
+        // Used events that the preset does not have: a warning. No: nothing changes
+        await expect(page.locator('#modalMessage')).toHaveText(/^"Soccer \/ Futsal" does not have these events of this video: .+\. They will be deleted\.$/);
+        await page.locator('#modalCancel').click();
+        await expect(preset).toHaveValue('');
+        await preset.selectOption('soccer');
         await page.locator('#modalOk').click();
+        await expect(preset).toHaveValue('soccer');
         await expect(box.locator('.analysis-setup-group')).toHaveCount(2);
+        // A change: "Custom"
+        await page.locator('#analysisAddGroup').click();
+        await expect(preset.locator('option:checked')).toHaveText('Custom');
+        const own = async () => { const { groups, types } = await setup(); return { groups, types }; };
+        const custom = await own();
+        await preset.selectOption('soccer');
+        await expect(preset).toHaveValue('soccer');
+        await expect(box.locator('.analysis-setup-group')).toHaveCount(2);
+        // Custom is kept, as it was: back and forth
+        for (let i = 0; i < 2; i++) {
+            await preset.selectOption('');
+            await expect(box.locator('.analysis-setup-group')).toHaveCount(3);
+            expect(await own()).toEqual(custom);
+            await preset.selectOption('soccer');
+            await expect(box.locator('.analysis-setup-group')).toHaveCount(2);
+        }
+        // Own events: only a used one is asked for (the switches above did not ask)
+        await preset.selectOption('');
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            ui.change(a => {
+                const bar = { id: 'own', name: 'Own', kind: 'phase', endKey: null };
+                a.groups.push(bar);
+                a.types.push({ ...a.types[0], id: 'press', groupId: 'own', name: 'Press', key: null, opposite: null });
+                a.addEvent('press', 'team-a', 1);
+                a.endPhase('own', 2);
+                a.addEvent('press', 'team-a', 3);
+                a.addEvent('goal', 'team-a', 4);
+            });
+        });
+        const total = (await events(page)).length;
+        await preset.selectOption('soccer');
+        await expect(page.locator('#modalMessage')).toHaveText('"Soccer / Futsal" does not have these events of this video: 2× Press, 1× End. They will be deleted.');
+        await page.locator('#modalOk').click();
+        await expect(preset).toHaveValue('soccer');
+        expect((await events(page)).length).toBe(total - 3);
+        // Never an own one: only the preset
+        await page.evaluate(() => {
+            localStorage.removeItem(PresetLibrary.CUSTOM_KEY);
+            window.sportsDashcamApp.editorUI.analysis.renderSetup();
+        });
+        await expect(preset.locator('option:not([hidden])')).toHaveText(['Soccer / Futsal']);
         await expect(teams).toHaveCount(2);
         // No video: nothing to change
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.load(null));
@@ -3959,7 +4073,7 @@ test.describe('Studio', () => {
             a.addEvent('foul', 'team-b', 30);
             ui.changed();
         });
-        await page.keyboard.press('e');
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openFilter());
         const tree = page.locator('#analysisFilterTree');
         await expect(page.locator('#analysisResultsSummary')).toHaveText('2 events match · 2 scenes · 0:24.00 in all');
         // One condition: type is Goal
@@ -4112,6 +4226,7 @@ test.describe('Studio', () => {
         await page.locator('#analysisFilterFold').click();
         await expect(page.locator('#analysisListFilters')).toBeVisible();
         await expect(page.locator('#analysisFilterFold')).toHaveAttribute('aria-expanded', 'true');
+        await showMore(page);
         // Clicking "Basic Filter" while active also folds/unfolds
         await page.locator('#analysisFilterBasic').click();
         await expect(page.locator('#analysisListFilters')).toBeHidden();
@@ -4119,7 +4234,7 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisListFilters')).toBeVisible();
     });
 
-    test('play the scenes of the filter one after another', async ({ page }) => {
+    test('play scenes one after another; L does not start it', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         await page.evaluate(() => {
@@ -4131,17 +4246,16 @@ test.describe('Studio', () => {
             ui.analysis.addEvent('kick-in', null, 10);
             ui.changed();
         });
-        await page.keyboard.press('l');
+        const start = () => page.evaluate(() => { const ui = window.sportsDashcamApp.editorUI.analysis; ui.startPlaylist(ui.matching()); });
+        await page.keyboard.press('l'); // no key any more
+        await expect(page.locator('#analysisPlaylistBadge')).toBeHidden();
+        await start();
         await expect(page.locator('#analysisPlaylistBadge')).toHaveText('1/2 · Foul · Team A');
         await expect(page.locator('#analysisPlaylistBadge')).toHaveText('2/2 · Kick-in', { timeout: 5000 });
         await toast(page, 'All scenes played');
         await expect(page.locator('#analysisPlaylistBadge')).toBeHidden();
-        // L, then L stops; Escape stops too
-        await page.keyboard.press('l');
-        await expect(page.locator('#analysisPlaylistBadge')).toBeVisible();
-        await page.keyboard.press('l');
-        await expect(page.locator('#analysisPlaylistBadge')).toBeHidden();
-        await page.keyboard.press('l');
+        // Escape stops it
+        await start();
         await expect(page.locator('#analysisPlaylistBadge')).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(page.locator('#analysisPlaylistBadge')).toBeHidden();
@@ -4149,7 +4263,7 @@ test.describe('Studio', () => {
         await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI.analysis;
             ui.analysis.filter = { op: 'all', not: true, items: [] };
-            ui.startPlaylist();
+            ui.startPlaylist(ui.matching());
         });
         await toast(page, 'No scene matches the filter');
         // While playing: a note shows in the badge
@@ -4157,7 +4271,7 @@ test.describe('Studio', () => {
             const ui = window.sportsDashcamApp.editorUI.analysis;
             ui.analysis.filter = Analysis.emptyFilter();
             ui.analysis.events[0].note = 'Too late';
-            ui.startPlaylist();
+            ui.startPlaylist(ui.matching());
         });
         await expect(page.locator('#analysisPlaylistBadge')).toHaveText('1/2 · Foul · Team A — Too late');
         // Another video: playing stops
@@ -4229,6 +4343,119 @@ test.describe('Studio', () => {
         await toast(page, 'Export failed: gone');
     });
 
+    test('Ctrl+S: pick a file once, then the same file is written again, also by itself', async ({ page }) => {
+        // The timer of the auto-save: run by hand
+        await page.addInitScript(() => {
+            const original = window.setInterval;
+            window.setInterval = (run, ms, ...rest) => (ms === 15000 ? (window.__tick = run, 0) : original(run, ms, ...rest));
+        });
+        await page.reload();
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        // Files in memory: { name: text }. Real ones need the dialog of the browser
+        await page.evaluate(() => {
+            const { cacheManager } = window.sportsDashcamApp;
+            const kept = window.__kept = new Map();
+            cacheManager.getHandle = async (key) => kept.get(key) || null;
+            cacheManager.putHandle = async (key, handle) => { kept.set(key, handle); };
+            cacheManager.deleteHandle = async (key) => { kept.delete(key); };
+            window.__files = {};
+            window.__picks = [];
+            window.__allowed = 'granted';
+            window.showSaveFilePicker = async ({ suggestedName }) => {
+                window.__picks.push(suggestedName);
+                await window.__dialog;
+                if (window.__cancel) throw new DOMException('cancelled', 'AbortError');
+                const name = `file${window.__picks.length}.json`;
+                return {
+                    name,
+                    requestPermission: async () => window.__allowed,
+                    queryPermission: async () => window.__allowed,
+                    createWritable: async () => {
+                        if (window.__error) throw new DOMException('broken', window.__error);
+                        let text = '';
+                        return { write: async (blob) => { text = await blob.text(); }, close: async () => { window.__files[name] = text; } };
+                    }
+                };
+            };
+        });
+        const set = (values) => page.evaluate(v => Object.assign(window, v), values);
+        const goals = () => page.evaluate(() => Object.entries(window.__files).map(([name, text]) => `${name} ${JSON.parse(text).events.length}`));
+        const picks = () => page.evaluate(() => window.__picks.length);
+        const add = (time) => page.evaluate(time => window.sportsDashcamApp.editorUI.analysis.change(a => a.addEvent('goal', 'team-a', time)), time);
+        const tick = () => page.evaluate(async () => { window.__tick(); await window.sportsDashcamApp.editorUI.analysis.autoSaving; });
+        // No file yet: the auto-save does nothing
+        await add(0.5);
+        await tick();
+        expect(await goals()).toEqual([]);
+        await page.keyboard.press('Control+z');
+        // Cancelled: nothing is saved
+        await set({ __cancel: true });
+        await page.keyboard.press('Control+s');
+        await expect.poll(() => page.evaluate(() => window.__picks.length && !window.sportsDashcamApp.editorUI.analysis.savingFile)).toBe(true);
+        expect(await goals()).toEqual([]);
+        // Two times while the dialog is open: one dialog
+        await page.evaluate(() => { window.__cancel = false; window.__dialog = new Promise(r => { window.__close = r; }); });
+        await add(1);
+        await page.keyboard.press('Control+s');
+        await page.keyboard.press('Control+s');
+        await page.evaluate(() => window.__close());
+        await toast(page, 'Saved file2.json');
+        expect(await picks()).toBe(2);
+        expect(await page.evaluate(() => window.__picks[0])).toMatch(/^Cam-[0-9-]+\.analysis\.json$/);
+        // Again: the same file, no dialog
+        await add(2);
+        await page.keyboard.press('Control+s');
+        await expect.poll(goals).toEqual(['file2.json 2']);
+        expect(await picks()).toBe(2);
+        // Not allowed, or an error: a message
+        await set({ __allowed: 'denied' });
+        await page.keyboard.press('Control+s');
+        await toast(page, 'Not saved: the browser may not write the file.');
+        await set({ __allowed: 'granted', __error: 'QuotaExceededError' });
+        await page.keyboard.press('Control+s');
+        await toast(page, 'Not saved: broken');
+        // The file is gone: pick again (here the new one fails too, the next save works)
+        await set({ __error: 'NotFoundError' });
+        await page.keyboard.press('Control+s');
+        await expect.poll(picks).toBe(3);
+        await set({ __error: null });
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.savingFile)).toBe(false);
+        await page.keyboard.press('Control+s');
+        await toast(page, 'Saved file3.json');
+        // With Shift: another file
+        await page.keyboard.press('Control+Shift+S');
+        await toast(page, 'Saved file4.json');
+        // The auto-save: only changes, only into the last file
+        await page.evaluate(() => { window.__files = {}; });
+        await tick();
+        expect(await goals()).toEqual([]);
+        await add(3);
+        await tick();
+        expect(await goals()).toEqual(['file4.json 3']);
+        // No access: one message, then it goes on when it can
+        await set({ __allowed: 'prompt' });
+        await add(4);
+        await tick();
+        await toast(page, 'Auto-save to the file does not work now. Press Ctrl+S.');
+        await page.evaluate(() => window.sportsDashcamApp.showToast('other'));
+        await tick();
+        await toast(page, 'other');
+        expect(await goals()).toEqual(['file4.json 3']);
+        await set({ __allowed: 'granted' });
+        await tick();
+        expect(await goals()).toEqual(['file4.json 4']);
+        // The video closes: the last changes too
+        await add(5);
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.closeVideo());
+        await expect.poll(goals).toEqual(['file4.json 5']);
+        // The video is deleted: its file is forgotten
+        expect(await page.evaluate(async () => {
+            await window.sportsDashcamApp.cacheManager.deleteClip('fv_m');
+            return window.__kept.size;
+        })).toBe(0);
+    });
+
     test('save to a file and load it', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
@@ -4241,6 +4468,7 @@ test.describe('Studio', () => {
             ui.analysis.addEvent('foul', null, 6);
             ui.changed();
         });
+        await page.evaluate(() => { delete window.showSaveFilePicker; }); // as in Firefox: a download
         const download = page.waitForEvent('download');
         await clickSetting(page, '#analysisSaveBtn');
         const file = await download;
@@ -4353,12 +4581,13 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisPanel')).toBeVisible();
         // Settings: seconds before and after
         await page.locator('#settingsBtn').click();
-        await page.locator('#editorSettingsTab').click();
+        await page.locator('#studioSettingsTab').click();
+        // Too much: the saved value again
         await page.locator('#analysisMomentPre').fill('400');
-        await page.locator('#saveSettings').click();
-        await expect(page.locator('#settingsDialog')).toHaveClass(/active/);
+        await page.locator('#analysisMomentPre').blur();
+        await expect(page.locator('#analysisMomentPre')).toHaveValue('10');
         await page.locator('#analysisMomentPre').fill('8');
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.analysisMomentPre)).toBe(8);
     });
 });

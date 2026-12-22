@@ -38,6 +38,7 @@ async function ready(page, width = 1400) {
         });
         ui.openTab('list', true);
     });
+    await page.locator('#analysisListMoreBtn').click(); // the Player Matrix is under "More"
 }
 
 /** The values of the matrix: { '#7': { 'Offense · All': 2, ... } }. Zero fields: 0. */

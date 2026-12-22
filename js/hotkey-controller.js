@@ -97,10 +97,14 @@ class HotkeyController {
 
         const labelText = document.createElement('span');
         labelText.className = 'hotkey-label-text';
-        labelText.textContent = hotkey.label;
+        // Saved before as "Shift+*": show the key
+        const label = KeyNames.base(hotkey) ? HotkeyController.label(hotkey) : hotkey.label;
+        labelText.textContent = label;
 
         hotkeyInfo.appendChild(typeIcon);
         hotkeyInfo.appendChild(labelText);
+        hotkeyInfo.title = 'Change the key';
+        hotkeyInfo.addEventListener('click', () => this.changeHotkey(hotkey, label));
 
         // Delete button
         const deleteBtn = document.createElement('button');
@@ -119,6 +123,26 @@ class HotkeyController {
         this.addTagChangeHandlers(tagBadge, hotkey, item);
 
         return item;
+    }
+
+    /** Another key for the same tag, in the small dialog. */
+    async changeHotkey(hotkey, label) {
+        const picked = await this.app.keyRecorder.open({
+            name: `Tag ${hotkey.tagLabel}`,
+            current: label,
+            none: false, // the list has a delete button
+            read: e => HotkeyController.fromEvent(e, hotkey.tagLabel),
+            show: key => key.label,
+            problem: key => {
+                const other = this.findConflictingHotkey(key);
+                return other ? `The key ${key.label} is used already: Tag ${other.tagLabel}` : null;
+            }
+        });
+        if (!picked) return;
+        const { hotkeys } = this.app.settings;
+        this.app.settings.hotkeys = hotkeys.map(h => (h === hotkey ? picked.key : h));
+        this.app.saveSettingsToStorage();
+        this.renderHotkeysList();
     }
 
     addTagChangeHandlers(element, hotkey, hotkeyItem) {
@@ -304,32 +328,7 @@ class HotkeyController {
                 return;
             }
 
-            const parts = [];
-            if (e.ctrlKey) parts.push('Ctrl');
-            if (e.altKey) parts.push('Alt');
-            if (e.shiftKey) parts.push('Shift');
-            if (e.metaKey) parts.push('Meta');
-
-            // Add the actual key (capitalize single letters)
-            let keyName = e.key === ' ' ? 'Space' : e.key;
-            if (keyName.length === 1 && keyName >= 'a' && keyName <= 'z') {
-                keyName = keyName.toUpperCase();
-            }
-            parts.push(keyName);
-
-            const label = parts.join('+');
-            const hotkey = {
-                type: 'keyboard',
-                label: label,
-                ctrlKey: e.ctrlKey,
-                altKey: e.altKey,
-                shiftKey: e.shiftKey,
-                metaKey: e.metaKey,
-                key: e.key,
-                code: e.code, // Also store code for backup matching
-                keyCode: e.keyCode, // Store keyCode for legacy support
-                tagLabel: this.currentDetectionTagLabel
-            };
+            const hotkey = HotkeyController.fromEvent(e, this.currentDetectionTagLabel);
 
             // Store the hotkey for confirmation
             this.pendingHotkey = hotkey;
@@ -338,7 +337,7 @@ class HotkeyController {
             const message = document.getElementById('hotkeyDetectorMessage');
             const confirmBtn = document.getElementById('confirmDetectHotkey');
 
-            message.textContent = `Detected: ${label}`;
+            message.textContent = `Detected: ${hotkey.label}`;
             confirmBtn.classList.remove('hidden');
         };
 
@@ -491,17 +490,55 @@ class HotkeyController {
             // The Editor and Studio tabs have their own keys (tools, undo, events)
             if (['editor', 'studio'].includes(this.app.activeTab)) return;
 
-            this.app.settings.hotkeys.forEach(hotkey => {
-                if (hotkey.type !== 'keyboard') return;
-                const modifiers = hotkey.ctrlKey === e.ctrlKey && hotkey.altKey === e.altKey &&
-                    hotkey.shiftKey === e.shiftKey && hotkey.metaKey === e.metaKey;
-                if (modifiers && HotkeyController.sameKey(hotkey, e)) {
-                    e.preventDefault();
-                    this.app.showToast(this.app.formatHotkeyDisplay(hotkey), 1500);
-                    this.tagWith(hotkey);
-                }
+            const player = !this.app.playerLayer.classList.contains('hidden');
+            this.pressed(e).forEach(hotkey => {
+                e.preventDefault();
+                if (player && this.tagInPlayer(hotkey.tagLabel)) return;
+                this.app.showToast(this.app.formatHotkeyDisplay(hotkey), 1500);
+                this.tagWith(hotkey);
             });
         });
+    }
+
+    /** The hotkeys of tags for this key press. */
+    pressed(e) {
+        return this.app.settings.hotkeys.filter(hotkey => hotkey.type === 'keyboard'
+            && hotkey.ctrlKey === e.ctrlKey && hotkey.altKey === e.altKey && hotkey.shiftKey === e.shiftKey && hotkey.metaKey === e.metaKey
+            && HotkeyController.sameKey(hotkey, e));
+    }
+
+    /** The player of a full video: like a click on its tag button. False: it has none. */
+    tagInPlayer(label) {
+        const button = [...document.querySelectorAll('#playerTagButtons:not(.hidden) .timeshift-tag')].find(b => b.textContent === label);
+        button?.click();
+        return Boolean(button);
+    }
+
+    /**
+     * QuickDraw and Studio: a tag key with Shift, Ctrl or Alt tags the scene
+     * here. Not a plain key: it is a tool or an event there. True if used.
+     */
+    tagInEditor(e) {
+        const hotkey = this.pressed(e).find(h => h.ctrlKey || h.altKey || h.shiftKey || h.metaKey);
+        if (!hotkey || !this.app.isTagEnabled(hotkey.tagLabel)) return false;
+        if (this.app.playerLayer.classList.contains('hidden')) this.app.editorUI.tagScene(hotkey.tagLabel);
+        else this.tagInPlayer(hotkey.tagLabel);
+        return true;
+    }
+
+    /** A key with its modifiers as shown: "Shift+A", "Shift + +". */
+    static label(e) {
+        const { key, ctrlKey, altKey, shiftKey, metaKey } = e;
+        const name = key === ' ' ? 'Space' : /^[a-z]$/.test(key) ? key.toUpperCase() : KeyNames.base(e) || key;
+        return KeyNames.join([ctrlKey && 'Ctrl', altKey && 'Alt', shiftKey && 'Shift', metaKey && 'Meta', name].filter(Boolean));
+    }
+
+    /** The hotkey of a key press, for a tag. */
+    static fromEvent(e, tagLabel) {
+        const { key, code, keyCode, ctrlKey, altKey, shiftKey, metaKey } = e;
+        const label = HotkeyController.label(e);
+        // code and keyCode: other ways to find the key again, as remotes differ
+        return { type: 'keyboard', label, ctrlKey, altKey, shiftKey, metaKey, key, code, keyCode, tagLabel };
     }
 
     /**

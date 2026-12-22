@@ -11,7 +11,7 @@ test.describe('Settings → Developer', () => {
 
     const openTab = async (page) => {
         await page.locator('#settingsBtn').click();
-        await page.locator('#developerSettingsTab').click();
+        await page.locator('#showDeveloperSettings').click();
         await expect(page.locator('#developerSettingsContent')).toBeVisible();
     };
 
@@ -44,7 +44,7 @@ test.describe('Settings → Developer', () => {
         await page.locator('#keepScreenFast').check();
         await page.locator('#liveBufferMs').selectOption('200');
         await page.locator('#keyFrameEvery').selectOption('4000');
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
 
         await page.reload();
         await page.waitForFunction(() => window.sportsDashcamApp);
@@ -56,10 +56,9 @@ test.describe('Settings → Developer', () => {
         await expect(page.locator('#liveBufferMs')).toHaveValue('200');
         await expect(page.locator('#keyFrameEvery')).toHaveValue('4000');
 
-        // Cancel keeps the old values
+        // Saved at once, before Close
         await page.locator('#keepScreenFast').uncheck();
-        await page.locator('#cancelSettings').click();
-        expect(await page.evaluate(() => window.sportsDashcamApp.settings.keepScreenFast)).toBe(true);
+        expect(await page.evaluate(() => window.sportsDashcamApp.settings.keepScreenFast)).toBe(false);
     });
 
     test('Debug: one switch per kind of event; a switched off kind is left out of the log', async ({ page }) => {
@@ -80,12 +79,12 @@ test.describe('Settings → Developer', () => {
         // KEY off: saved, and still off when opened again
         await page.locator('#debugEvent-KEY').uncheck();
         await page.locator('#debugEvent-PLAYER-DROPPED').uncheck();
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.debugHiddenEvents)).toEqual(['PLAYER DROPPED', 'KEY']);
         await openTab(page);
         await expect(page.locator('#debugEvent-KEY')).not.toBeChecked();
         await expect(page.locator('#debugEvent-GAP')).toBeChecked();
-        await page.locator('#cancelSettings').click();
+        await page.locator('#closeSettings').click();
 
         // The log leaves out what is switched off
         const lines = await page.evaluate(() => {
@@ -117,7 +116,7 @@ test.describe('Settings → Developer', () => {
         // Not on screen until switched on
         await expect(page.locator('#devLogBox')).toHaveCount(0);
         await page.locator('#errorLogOnScreen').check();
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         const box = page.locator('#devLogBox');
         await expect(box).toBeVisible();
         await expect(box).toContainText('Broken thing');
@@ -159,7 +158,7 @@ test.describe('Settings → Developer', () => {
 
         // Off again: the box goes
         await page.locator('#errorLogOnScreen').uncheck();
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         await expect(page.locator('#devLogBox')).toHaveCount(0);
     });
 
@@ -210,7 +209,7 @@ test.describe('Settings → Developer', () => {
         });
         await openTab(page);
         await page.locator('#liveBufferMs').selectOption('100');
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         expect(await page.evaluate(() => window.__buffers)).toEqual([100]);
         await page.evaluate(() => window.sportsDashcamApp.cameraController.phoneReceivers.delete('cam'));
     });

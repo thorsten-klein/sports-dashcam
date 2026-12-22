@@ -147,4 +147,44 @@ test.describe('Studio: the menu of a tag', () => {
         }), ids.b);
         expect(left).toEqual({ tag: null, events: [] });
     });
+
+    test('arrow up and down go through all in the bars; with Shift through the phases', async ({ page }) => {
+        const ids = await studioWithTags(page); // tags at 4 s and 8 s
+        const names = await page.evaluate(({ b, c }) => {
+            const { editorUI } = window.sportsDashcamApp;
+            const ui = editorUI.analysis;
+            const names = { [b]: 'B', [c]: 'C', v1: 'voice' };
+            ui.change(a => {
+                [['offense', 1], ['goal', 2], ['defense', 3], ['foul', 6]].forEach(([type, time]) => { names[a.addEvent(type, 'team-a', time).id] = type; });
+                names[a.endPhase('phases', 7).id] = 'end';
+                a.substitute('team-a', 5, [], ['1', '2']);
+            });
+            editorUI.board.addDrawing(4); // the same moment as tag B
+            editorUI.voices.setItems([{ id: 'v1', time: 9, duration: 0.5, freeze: false, off: true, blob: new Blob() }]);
+            ui.select(null);
+            editorUI.seek(0);
+            return names;
+        }, ids);
+        const press = async (key, times) => {
+            const seen = [];
+            for (let i = 0; i < times; i++) {
+                await page.keyboard.press(key);
+                seen.push(await page.evaluate((names) => {
+                    const { analysis, player } = window.sportsDashcamApp.editorUI;
+                    const s = analysis.selected;
+                    const name = names[s.eventId || s.tagId || s.voiceId] || (s.drawing !== undefined ? 'drawing' : 'court');
+                    return `${name} ${Math.round(player.time)}`;
+                }, names));
+            }
+            return seen;
+        };
+        const all = ['goal 2', 'B 4', 'drawing 4', 'court 5', 'foul 6', 'C 8', 'voice 9'];
+        expect(await press('ArrowDown', 8)).toEqual([...all, 'voice 9']); // the last one: stays
+        expect(await press('ArrowUp', 7)).toEqual([...all.slice(0, -1).reverse(), 'goal 2']);
+        expect(await press('Shift+ArrowDown', 3)).toEqual(['defense 3', 'end 7', 'end 7']);
+        expect(await press('Shift+ArrowUp', 2)).toEqual(['defense 3', 'offense 1']);
+        // Moved away from the selected one: from the time now
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(5.5));
+        expect(await press('ArrowDown', 1)).toEqual(['foul 6']);
+    });
 });

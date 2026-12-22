@@ -9,6 +9,7 @@ const path = require('path');
 async function chooseBackup(page, file) {
     for (let i = 0; ; i++) {
         const chooser = page.waitForEvent('filechooser', { timeout: 3000 });
+        await page.locator('#projectSettingsTab').click();
         await page.locator('#restoreSettings').click();
         try {
             await (await chooser).setFiles(file);
@@ -36,14 +37,15 @@ test.describe('Backup and Restore Settings', () => {
     await expect(settingsDialog).toHaveClass(/active/);
 
     // Check for backup button
+    await page.locator('#projectSettingsTab').click();
     const backupBtn = page.locator('#backupSettings');
     await expect(backupBtn).toBeVisible();
-    await expect(backupBtn).toHaveAttribute('title', 'Backup Settings');
+    await expect(backupBtn).toContainText('Back up settings');
 
     // Check for restore button
     const restoreBtn = page.locator('#restoreSettings');
     await expect(restoreBtn).toBeVisible();
-    await expect(restoreBtn).toHaveAttribute('title', 'Restore Settings');
+    await expect(restoreBtn).toContainText('Restore settings');
   });
 
   test('should backup settings to JSON file', async ({ page }) => {
@@ -62,7 +64,7 @@ test.describe('Backup and Restore Settings', () => {
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await page.locator('#preTagDuration').fill('15');
     await page.locator('#postTagDuration').fill('5');
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Wait for dialog to close
     await page.waitForTimeout(300);
@@ -75,6 +77,7 @@ test.describe('Backup and Restore Settings', () => {
     const downloadPromise = page.waitForEvent('download');
 
     // Click backup button
+    await page.locator('#projectSettingsTab').click();
     await page.locator('#backupSettings').click();
 
     // Wait for download
@@ -234,7 +237,7 @@ test.describe('Backup and Restore Settings', () => {
 
     // Set preTag to a known value
     await page.locator('#preTagDuration').fill('10');
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
     await page.waitForTimeout(300);
 
     // Open settings again
@@ -305,6 +308,7 @@ test.describe('Backup and Restore Settings', () => {
     // Backup
     await page.locator('#settingsBtn').click();
     const downloadPromise = page.waitForEvent('download');
+    await page.locator('#projectSettingsTab').click();
     await page.locator('#backupSettings').click();
     const download = await downloadPromise;
 
@@ -330,6 +334,7 @@ test.describe('Backup and Restore Settings', () => {
       localStorage.setItem('sportsDashcam_remote', '{"phone":"me"}');
     });
     await page.locator('#settingsBtn').click();
+    await page.locator('#projectSettingsTab').click();
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#backupSettings').click()]);
     const file = testInfo.outputPath('backup.json');
     await download.saveAs(file);

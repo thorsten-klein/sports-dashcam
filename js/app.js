@@ -44,6 +44,17 @@ class SportsDashcamApp {
         return this.settings.enabledTags.includes(label);
     }
 
+    /** The name of a tag letter from Settings, e.g. "Goal"; none: ''. */
+    tagName(label) {
+        return this.settings.tagNames[label] || '';
+    }
+
+    /** "Tag A", or with a name: "A · Goal". */
+    tagTitle(label) {
+        const name = this.tagName(label);
+        return name ? `${label} · ${name}` : `Tag ${label}`;
+    }
+
     constructor() {
         this.cameraManager = new CameraManager();
         this.tagManager = new TagManager();
@@ -72,6 +83,8 @@ class SportsDashcamApp {
         this.remoteHub = new RemoteHub(this);
         this.remoteControl = new RemoteControlSettings(this);
         this.gamepads = new GamepadController(this);
+        KeyNames.start();
+        this.keyRecorder = new KeyRecorder(); // before PlayKey: it needs Space too
         this.playKey = new PlayKey(this);
         this.cameraWatch = new CameraWatch(this);
         this.downloadAbortController = null;
@@ -165,8 +178,7 @@ class SportsDashcamApp {
 
         // Settings Dialog
         document.getElementById('settingsBtn').addEventListener('click', () => this.openSettingsDialog());
-        document.getElementById('cancelSettings').addEventListener('click', () => this.closeSettingsDialog());
-        document.getElementById('saveSettings').addEventListener('click', () => this.saveSettings());
+        document.getElementById('closeSettings').addEventListener('click', () => this.closeSettingsDialog());
 
         // Settings Tabs
         document.getElementById('generalSettingsTab').addEventListener('click', () => this.switchSettingsTab('general'));
@@ -177,10 +189,12 @@ class SportsDashcamApp {
             button.classList.toggle('active', button.dataset.lang === I18n.lang);
             button.addEventListener('click', () => I18n.set(button.dataset.lang));
         });
+        document.getElementById('presetsSettingsTab').addEventListener('click', () => this.switchSettingsTab('presets'));
         document.getElementById('hotkeySettingsTab').addEventListener('click', () => this.switchSettingsTab('hotkey'));
         document.getElementById('remoteSettingsTab').addEventListener('click', () => this.switchSettingsTab('remote'));
         document.getElementById('projectSettingsTab').addEventListener('click', () => this.switchSettingsTab('project'));
         document.getElementById('editorSettingsTab').addEventListener('click', () => this.switchSettingsTab('editor'));
+        document.getElementById('studioSettingsTab').addEventListener('click', () => this.switchSettingsTab('studio'));
         document.getElementById('developerSettingsTab').addEventListener('click', () => this.switchSettingsTab('developer'));
         Utils.makeScrollRow(document.querySelector('.settings-tabs'));
 
@@ -318,14 +332,17 @@ class SportsDashcamApp {
 
         // Escape, with no dialog or menu open: close the view on top (player, camera, big Editor)
         let busy = false;
+        let inUse = false; // the big Editor: Escape first drops its selection or tool
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') busy = Boolean(document.querySelector('.dialog-overlay.active, .context-menu:not(.hidden), .player-tag-sheet'));
+            if (e.key !== 'Escape') return;
+            busy = Boolean(document.querySelector('.dialog-overlay.active, .context-menu:not(.hidden), .player-tag-sheet'));
+            inUse = this.editorUI.inUse;
         }, true);
         document.addEventListener('keydown', (e) => {
             if (e.key !== 'Escape' || busy || e.defaultPrevented) return;
             if (!this.playerLayer.classList.contains('hidden')) this.closeVideoPlayer();
             else if (this.cameraController.videoFullscreenId) this.cameraController.leaveVideoFullscreen();
-            else if (this.editorUI.maximized) this.editorUI.setMaximized(false);
+            else if (this.editorUI.maximized && !inUse) this.editorUI.setMaximized(false);
         });
 
         // Listen for fullscreen changes (e.g., when user presses ESC)
@@ -557,8 +574,8 @@ class SportsDashcamApp {
     switchSettingsTab(tab) { this.settingsController.switchTab(tab); }
 
     /** `action`: { label, run } for a button in the toast. */
-    showToast(message, duration = 3000, action = null) {
-        this.toastController.show(message, duration, action);
+    showToast(message, duration = 3000, action = null, second = null) {
+        this.toastController.show(message, duration, action, second);
     }
 
     // ========== Tags Management ==========
@@ -776,7 +793,7 @@ class SportsDashcamApp {
         this.tagUI.renderTag(tag);
         this.tagUI.updateTagsEmptyState();
         // Its mark on the bar at once, not only when the video opens again
-        if (this.playerControls === controls) this.renderPlayerTagMarkers(clip, clip.metadata.duration || source.duration);
+        if (controls && this.playerControls === controls) this.renderPlayerTagMarkers(clip, clip.metadata.duration || source.duration);
         this.showToast(`Tagged ${label}: ${filename}`);
         return tag;
     }
@@ -846,27 +863,47 @@ class SportsDashcamApp {
     }
 
     /**
-     * "Open in ...": a small menu, QuickDraw or Studio, each also in fullscreen.
+     * "Open in ...": a small menu, QuickDraw or Studio.
      * With a button: below it. Else at `at` ({ x, y }).
-     * `open(view, fullscreen)`: what a pick does; else it opens `item`.
+     * `open(view)`: what a pick does; else it opens `item`.
      */
-    openInMenu(item, button, { at = null, open = (view, fullscreen) => this.openIn(item, view, fullscreen) } = {}) {
+    openInMenu(item, button, { at = null, open = (view) => this.openIn(item, view) } = {}) {
         const box = button?.getBoundingClientRect();
         const { x, y } = at ?? { x: box.left, y: box.bottom + 4 };
-        const entry = (icon, text, view, fullscreen) => ({ icon, text, run: () => open(view, fullscreen) });
+        const entry = (icon, text, view) => ({ icon, text, run: () => open(view) });
         ContextMenu.open([
-            entry('draw', 'QuickDraw', 'editor', false),
-            entry('draw', 'QuickDraw (Fullscreen)', 'editor', true),
-            entry('analytics', 'Studio', 'studio', false),
-            entry('analytics', 'Studio (Fullscreen)', 'studio', true)
+            entry('draw', 'QuickDraw', 'editor'),
+            entry('analytics', 'Studio', 'studio')
         ], x, y, button);
     }
 
-    /** `view`: 'editor' (QuickDraw) or 'studio'. Closing its fullscreen goes back to the list. */
-    async openIn(item, view, fullscreen) {
+    /** Open it over the whole window, without the tabs. Closing it comes back here. `view`: 'editor' (QuickDraw) or 'studio'. */
+    async openIn(item, view) {
         await this.closeVideoPlayer();
-        if (fullscreen) await this.editorUI.openFrom(item, item.isFullVideo ? 'fullVideos' : 'tags', null, view);
-        else await this.editorUI.open(item, { tab: view });
+        await this.editorUI.openFrom(item, this.activeTab || 'cameras', null, view);
+    }
+
+    static RECENT = 5; // so many videos on the empty QuickDraw and Studio
+
+    /** QuickDraw and Studio without a video: the newest videos. One click opens one. */
+    renderRecent(view) {
+        const videos = this.fullVideoManager.getAllFullVideos()
+            .filter(v => !v.isRecording && v.type !== 'lost' && !this.fullVideoUI.saving.has(v.id))
+            .map(v => ({ item: this.fullVideoUI.playerItem(v), thumbnail: v.thumbnail }));
+        const scenes = this.tagManager.getAllTags().map(tag => ({ item: tag, thumbnail: tag.thumbnail }));
+        const newest = [...videos, ...scenes]
+            .sort((a, b) => new Date(b.item.timestamp) - new Date(a.item.timestamp))
+            .slice(0, SportsDashcamApp.RECENT);
+        document.getElementById(view === 'studio' ? 'studioRecent' : 'editorRecent').replaceChildren(...newest.map(({ item, thumbnail }) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'recent-video';
+            button.innerHTML = `<img alt=""><span class="recent-video-name" data-no-i18n></span><span class="recent-video-kind">${item.isFullVideo ? 'Full video' : 'Scene'}</span>`;
+            button.querySelector('img').src = thumbnail || 'assets/logo.svg';
+            button.querySelector('.recent-video-name').textContent = item.filename;
+            button.addEventListener('click', () => this.editorUI.open(item, { tab: view }));
+            return button;
+        }));
     }
 
     static OPENING_MS = 400; // the second click of a double click comes this soon: it does nothing
@@ -1022,7 +1059,7 @@ class SportsDashcamApp {
                 if (change.begin !== undefined) return this.recutTagClip(saved, clip, change.begin, change.end);
                 return null;
             },
-            openIn: (tag, view, fullscreen) => this.openIn(this.tagManager.getTag(tag.id), view, fullscreen),
+            openIn: (tag, view) => this.openIn(this.tagManager.getTag(tag.id), view),
             deleteTag: async (tag) => {
                 await this.tagUI.removeTag(tag.id);
                 done();
@@ -1320,7 +1357,10 @@ class SportsDashcamApp {
         document.getElementById('studioTabContent').classList.add('hidden');
         if (tab !== 'editor' && tab !== 'studio') this.editorUI.pause();
         // Editor and Studio share the video, tools and controls: they move to the open one
-        if (tab === 'editor' || tab === 'studio') this.editorUI.showIn(tab);
+        if (tab === 'editor' || tab === 'studio') {
+            this.editorUI.showIn(tab);
+            this.renderRecent(tab);
+        }
         this.activeTab = tab;
         // The footer: always on the Cameras tab, on the others only in portrait (see the CSS)
         document.querySelector('.app').classList.toggle('no-footer', tab !== 'cameras');

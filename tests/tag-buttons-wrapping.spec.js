@@ -18,7 +18,7 @@ test.describe('Tag Buttons Wrapping', () => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 10);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
     await page.locator('#settingsDialog.active').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
@@ -54,7 +54,7 @@ test.describe('Tag Buttons Wrapping', () => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 10);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
     await page.locator('#settingsDialog.active').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
@@ -90,7 +90,7 @@ test.describe('Tag Buttons Wrapping', () => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 10);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
     await page.locator('#settingsDialog.active').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
@@ -129,7 +129,7 @@ test.describe('Tag Buttons Wrapping', () => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 10);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
     await page.locator('#settingsDialog.active').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
@@ -171,7 +171,7 @@ test.describe('Tag Buttons Wrapping', () => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 10);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
     await page.locator('#settingsDialog.active').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
@@ -211,7 +211,7 @@ test.describe('Tag Buttons Wrapping', () => {
     // Set tag label count to 4 (should easily fit in one line)
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 4);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Add a camera
     await page.locator('#addFirstCamera').click();
@@ -252,7 +252,7 @@ test.describe('Tag Buttons Wrapping', () => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 10);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
     await page.locator('#settingsDialog.active').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});

@@ -53,7 +53,32 @@ class EditorDrawing {
     static STORAGE_KEY = 'sportsDashcam_editor';
     static COLORS = ['#FFEB3B', '#F44336', '#FFFFFF', '#2196F3', '#FF9800', '#4CAF50', '#000000'];
     static SAME_MOMENT = 0.05; // seconds: closer than this is the same moment
-    static TOOL_KEYS = { s: 'select', d: 'pen', t: 'text', a: 'arrow', l: 'line', r: 'rect', c: 'circle', g: 'polygon', p: 'player' };
+    // [tool, its default key, text]. Not tools: 'drawing' adds a drawing here, 'detection' is a switch
+    static TOOLS = [
+        ['select', 's', 'Select and move'],
+        ['pen', 'd', 'Draw'],
+        ['text', 't', 'Text'],
+        ['arrow', 'a', 'Arrow'],
+        ['line', 'l', 'Line'],
+        ['rect', 'r', 'Rectangle'],
+        ['circle', 'c', 'Circle on the pitch'],
+        ['polygon', 'g', 'Polygon'],
+        ['player', 'p', 'Player highlight'],
+        ['drawing', 'f', 'A new drawing here'],
+        // Player Detection: on or off, and its tools
+        ['detection', 'k', 'Player Detection on / off'],
+        ['follow-player', 'u', 'Highlight a player: the ring moves along'],
+        ['follow-line', 'i', 'Line between two players'],
+        ['follow-arrow', 'o', 'Arrow from a player to another one'],
+        ['follow-polygon', 'h', 'Polygon: connect players']
+    ];
+    // As they show in the settings: [title, ...tools]
+    static TOOL_GROUPS = [
+        ['General', 'select', 'drawing'],
+        ['Shapes', 'pen', 'text', 'arrow', 'line', 'rect', 'circle', 'polygon', 'player'],
+        ['Player Detection', 'detection', 'follow-player', 'follow-line', 'follow-arrow', 'follow-polygon']
+    ];
+    static KEYS_KEY = 'sportsDashcam_drawKeys'; // { quickdraw: { tool: key }, studio: { tool: key }, own: the Studio has its own }
     static PLAYER_SIZE = 0.025; // part of the picture width: ring of a Player placed with a click
     static PLAYER_PARTS = 2; // turning parts of the Player ring
     static BASIC_ANGLE = 17; // view angle "Basic"
@@ -484,12 +509,8 @@ class EditorDrawing {
      * Tool keys, Delete/Backspace (remove selected), Escape (no tool).
      */
     handleKey(e) {
-        const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-        const tool = EditorDrawing.TOOL_KEYS[key];
-        if (tool) {
-            this.setTool(tool, { toggle: false });
-            return true;
-        }
+        const { key } = e;
+        if (this.toolKey(key)) return true;
         if ((key === 'Delete' || key === 'Backspace') && this.selected) {
             this.removeSelected();
             return true;
@@ -499,6 +520,52 @@ class EditorDrawing {
             return true;
         }
         return false;
+    }
+
+    /** The key of a tool: takes it. True if the key was used. */
+    toolKey(key) {
+        const studio = this.editor.main.classList.contains('studio');
+        const [tool] = Object.entries(EditorDrawing.toolKeys(studio)).find(([, k]) => k && k === key.toLowerCase()) || [];
+        if (!tool) return false;
+        const { detection } = this.editor;
+        if (tool === 'drawing') this.addDrawing(this.time());
+        else if (tool === 'detection') detection.toggle.click();
+        else if (tool.startsWith(EditorDrawing.FOLLOW) && !detection.on) this.editor.app.showToast('Switch on Player Detection first');
+        else this.setTool(tool, { toggle: false });
+        return true;
+    }
+
+    static savedKeys() {
+        return JSON.parse(localStorage.getItem(EditorDrawing.KEYS_KEY) || '{}');
+    }
+
+    /** The keys of the tools now: { tool: key or null }. The Studio: its own, or the ones of QuickDraw. */
+    static toolKeys(studio) {
+        const saved = EditorDrawing.savedKeys();
+        const keys = { ...saved.quickdraw, ...(studio && saved.own && saved.studio) };
+        return Object.fromEntries(EditorDrawing.TOOLS.map(([tool, key]) => [tool, tool in keys ? keys[tool] : key]));
+    }
+
+    /** Another tool has this key: the problem as text, else null. */
+    static toolKeyProblem(studio, tool, key) {
+        const keys = EditorDrawing.toolKeys(studio);
+        const twice = EditorDrawing.TOOLS.find(([other]) => other !== tool && keys[other] === key);
+        return twice ? `The key ${AnalysisUI.keyName(key)} is used already: ${twice[2]}` : null;
+    }
+
+    /** Another key for a tool (null: none). */
+    static setToolKey(studio, tool, key) {
+        const keys = { ...EditorDrawing.toolKeys(studio), [tool]: key };
+        localStorage.setItem(EditorDrawing.KEYS_KEY, JSON.stringify({ ...EditorDrawing.savedKeys(), [studio ? 'studio' : 'quickdraw']: keys }));
+    }
+
+    /** The titles of the tools with their keys, e.g. "Arrow (A)". */
+    static showToolKeys(studio) {
+        const keys = EditorDrawing.toolKeys(studio);
+        EditorDrawing.TOOLS.forEach(([tool, , text]) => {
+            const button = tool === 'detection' ? document.getElementById('quickDetection') : document.querySelector(`.editor-tool[data-tool="${tool}"]`);
+            if (button) button.title = text + (keys[tool] ? ` (${AnalysisUI.keyName(keys[tool])})` : '');
+        });
     }
 
     time() {

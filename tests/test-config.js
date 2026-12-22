@@ -95,7 +95,15 @@ async function setTagCount(page, n) {
         const controller = window.sportsDashcamApp.settingsController;
         controller.selectedTags = SportsDashcamApp.TAG_LETTERS.slice(0, count);
         controller.renderTagToggles();
+        controller.save(); // like a click on a letter
     }, n);
 }
 
-module.exports = { test, expect, setTagCount };
+/** Add a scene. The filters show only when there is one. */
+const addScene = (page) => page.evaluate(() => {
+    const app = window.sportsDashcamApp;
+    app.tagUI.renderTag(app.tagManager.addTag('cam', 'Cam', { filename: 'Scene', duration: 1, size: 1, label: 'A', durationKnown: true }));
+    app.tagUI.updateTagsEmptyState();
+});
+
+module.exports = { test, expect, setTagCount, addScene };

@@ -122,7 +122,7 @@ test.describe('Rare paths: developer tools, storage, editor', () => {
     test('Copy log without a clipboard: the log is selected to copy by hand', async ({ page }) => {
         await page.evaluate(() => console.warn('select me'));
         await page.locator('#settingsBtn').click();
-        await page.locator('#developerSettingsTab').click();
+        await page.locator('#showDeveloperSettings').click();
         await expect(page.locator('#devLogList')).toContainText('select me');
         const selected = await page.evaluate(async () => {
             Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) }, configurable: true });

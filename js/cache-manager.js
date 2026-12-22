@@ -191,7 +191,12 @@ class CacheManager {
         return this._req(store.delete(`${list}:${id}`));
     }
 
-    /** A stored folder handle, or null. */
+    /** The key of the file that Ctrl+S writes for a video. */
+    static analysisFileKey(clipId) {
+        return `analysisFile:${clipId}`;
+    }
+
+    /** A stored folder or file handle, or null. */
     async getHandle(key) {
         const record = await this._req(this.db.transaction(['handles'], 'readonly').objectStore('handles').get(key));
         return record ? record.handle : null;
@@ -468,6 +473,7 @@ class CacheManager {
         await this.deleteVoices(clipId); // and its voice overlays
         await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').delete(CacheManager.framesOf(clipId))); // and its pictures
         await this.deleteIndex(clipId); // and its sidecar index
+        await this.deleteHandle(CacheManager.analysisFileKey(clipId)); // the file on the disk stays
     }
 
     /** The voice overlays of a video, by time. */

@@ -390,8 +390,8 @@ class RecordingController {
             button.className = 'tag-button';
             button.id = `tagButton${label}`;
             button.dataset.tagLabel = label;
-            button.title = `Tag all recording cameras with ${label}`;
-            button.innerHTML = `<span class="material-icons">bookmark</span><span class="tag-label">Tag ${label}</span>`;
+            button.title = `Tag all recording cameras with ${label}. Long press: add details`;
+            button.innerHTML = '<span class="material-icons">bookmark</span><span class="tag-label"></span>';
             SportsDashcamApp.paintTag(button, label);
             button.addEventListener('click', () => this.tagAllRecordingCameras(label));
             // Long press: pick event type, phase, team and players first
@@ -400,7 +400,19 @@ class RecordingController {
         });
     }
 
+    /** The names of the letters on the tag buttons (Settings → Recording). */
+    nameTagButtons() {
+        document.querySelectorAll('#tagButtonsContainer .tag-label').forEach(el => {
+            const text = this.app.tagTitle(el.parentElement.dataset.tagLabel);
+            el.toggleAttribute('data-no-i18n', !text.startsWith('Tag '));
+            if (el.dataset.text === text) return; // "Tag A" may be shown in German
+            el.dataset.text = text;
+            el.textContent = text;
+        });
+    }
+
     updateTagButtonVisibility() {
+        this.nameTagButtons();
         const startRecordingBtn = document.getElementById('startRecordingBtn');
         const tagButtonsContainer = document.getElementById('tagButtonsContainer');
         let recordingCount = 0;
@@ -552,8 +564,6 @@ class RecordingController {
             this.app.tagUI.renderTag(tag);
             this.app.tagUI.updateTagsEmptyState();
             this.updateTagButtonVisibility();
-            // In the camera fullscreen: stay on the live picture
-            if (!this.app.cameraController.videoFullscreenId) this.app.switchTab('tags');
 
             // Wait for postTag duration before creating clip
             // Wait until the time after the tag is recorded (not at all for an earlier moment)
@@ -621,7 +631,6 @@ class RecordingController {
             this.app.tagUI.renderTag(tag);
             this.app.tagUI.updateTagsEmptyState();
             this.updateTagButtonVisibility();
-            this.app.switchTab('tags');
 
             return { success: true, cameraName: camera.name, error: error.message };
         }
@@ -741,9 +750,24 @@ class RecordingController {
         const done = results.filter(r => r && r.tag);
         const shown = done.find(r => r.tag.cameraId === fullscreenId) || done[0];
         if (shown) {
-            this.app.showToast(`Tagged ${label}${by ? ` by ${by}` : ''}`, 6000, { label: 'Open in QuickDraw (Fullscreen)', run: () => this.openTagInEditor(shown.tag, shown.made) });
+            const open = { label: 'Open in QuickDraw', run: () => this.openTagInEditor(shown.tag, shown.made) };
+            const add = { label: 'Add details', run: () => this.addDetails(label, done.map(r => r.tag)) };
+            this.app.showToast(`Tagged ${this.app.tagName(label) || label}${by ? ` by ${by}` : ''}`, 6000, open, details ? null : add);
         }
         return done.length;
+    }
+
+    /** "Add details" in the toast: event, team and players for tags just made. */
+    async addDetails(label, tags) {
+        const details = await this.app.tagDetails.open(label, { ok: 'Save' });
+        if (!details) return;
+        const { tagManager } = this.app;
+        // Changed in place: the clip may still be in the making, it writes into the same tag
+        tags.forEach(({ id }) => {
+            const tag = tagManager.getTag(id);
+            if (tag) tag.details = details;
+        });
+        tagManager.saveToStorage();
     }
 
     /**

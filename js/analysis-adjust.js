@@ -26,7 +26,7 @@ class AnalysisAdjust {
         $('analysisAdjustSave').addEventListener('click', () => this.save());
         this.saveOpenBtn = $('analysisAdjustSaveOpen');
         this.saveOpenBtn.addEventListener('click', () => {
-            this.ui.editor.app.openInMenu(this.point, this.saveOpenBtn, { open: (view, fullscreen) => this.saveAndOpen(view, fullscreen) });
+            this.ui.editor.app.openInMenu(this.point, this.saveOpenBtn, { open: (view) => this.saveAndOpen(view) });
         });
         this.deleteBtn = $('analysisAdjustDelete');
         this.deleteBtn.addEventListener('click', () => this.deleteItem());
@@ -340,10 +340,10 @@ class AnalysisAdjust {
     }
 
     /** A tag: save, then open it in QuickDraw or the Studio (`view`), when its new clip is cut. */
-    async saveAndOpen(view, fullscreen) {
+    async saveAndOpen(view) {
         const tag = this.point;
         await this.save();
-        await this.host.openIn(tag, view, fullscreen);
+        await this.host.openIn(tag, view);
     }
 
     /** Delete the tag or drawing, after a question. */

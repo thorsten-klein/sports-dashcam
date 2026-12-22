@@ -74,6 +74,7 @@
     <script defer src="js/video-metadata.js"></script>
     <script defer src="js/item-settings.js"></script>
     <script defer src="js/camera-controller.js"></script>
+    <script defer src="js/key-recorder.js"></script>
     <script defer src="js/hotkey-controller.js"></script>
     <script defer src="js/tag-details.js"></script>
     <script defer src="js/recording-controller.js"></script>
@@ -93,7 +94,10 @@
     <script defer src="js/analysis-adjust.js"></script>
     <script defer src="js/panel-float.js"></script>
     <script defer src="js/panel-layout.js"></script>
+    <script defer src="js/presets.js"></script>
     <script defer src="js/analysis-ui.js"></script>
+    <script defer src="js/create-event.js"></script>
+    <script defer src="js/live-events.js"></script>
     <script defer src="js/play-key.js"></script>
     <script defer src="js/camera-watch.js"></script>
     <script defer src="js/app.js"></script>
@@ -228,7 +232,7 @@
                             <div class="empty-state" id="emptyState">
                                 <span class="material-icons empty-icon">videocam_off</span>
                                 <h2>No Cameras Added</h2>
-                                <p>Add your first IP camera to start monitoring</p>
+                                <p>Add a camera to record your game</p>
                                 <button class="btn btn-primary" id="addFirstCamera">
                                     <span class="material-icons">add</span>
                                     Add Camera
@@ -241,6 +245,7 @@
                                 <!-- Add Camera Card (always last) -->
                                 <div class="add-camera-card hidden" id="addCameraCard">
                                     <span class="material-icons add-icon">add</span>
+                                    <span class="add-text">Add camera</span>
                                 </div>
                             </div>
                         </div>
@@ -273,7 +278,7 @@
                             <div class="tags-empty" id="tagsEmpty">
                                 <span class="material-icons">bookmark_border</span>
                                 <p>No saved clips yet</p>
-                                <small>Save video clips to see them here</small>
+                                <small>Press a tag button while recording. The scene shows up here.</small>
                             </div>
 
                             <!-- Tags List -->
@@ -322,10 +327,14 @@
                             <div class="tags-empty" id="editorEmpty">
                                 <span class="material-icons">draw</span>
                                 <p>No video open</p>
-                                <small id="editorEmptyText">Open a video and click "Open in QuickDraw".</small>
+                                <small id="editorEmptyText">Pick a video here, or record one first.</small>
+                                <div class="recent-videos" id="editorRecent"></div>
                             </div>
                             <div class="editor-main hidden" id="editorMain">
-                                <div class="editor-title" id="editorTitle"></div>
+                                <div class="editor-title">
+                                    <span id="editorTitle"></span>
+                                    <button type="button" class="editor-close" id="editorClose" title="Close the video" aria-label="Close the video"><span class="material-icons">close</span></button>
+                                </div>
                                 <div class="editor-tools" id="editorTools">
                                     <div class="editor-tools-drawing">
                                         <button class="icon-button editor-tool" data-tool="select" title="Select and move (S)">
@@ -357,8 +366,8 @@
                                             <span class="material-icons">person_pin_circle</span>
                                         </button>
                                         <!-- The colors are in its menu -->
-                                        <button type="button" class="editor-pill" id="editorColorBtn" title="Choose the color" aria-haspopup="menu">
-                                            Color: <span id="editorColorNow"></span>
+                                        <button type="button" class="quick-field" id="editorColorBtn" title="Choose the color" aria-haspopup="menu">
+                                            <small>Color</small> <span id="editorColorNow"></span>
                                         </button>
                                         <!-- QuickDraw: a menu with the freeze and duration of the drawing here -->
                                         <button type="button" class="icon-button" id="editorDrawingMore" title="More: freeze, duration" aria-haspopup="menu">
@@ -379,13 +388,13 @@
                                                 </span>
                                             </div>
                                         </div>
-                                        <!-- Always in the row, left of Disable -->
+                                        <!-- Always in the row, left of Hide drawing -->
                                         <button type="button" class="quick-field" id="quickAdjust" title="Adjust the drawing or tag here">
                                             <small>Adjust</small>
                                             <span class="material-icons">compress</span>
                                         </button>
                                         <!-- QuickDraw: the drawing here off or on (the Studio has it in Info) -->
-                                        <button type="button" class="editor-pill editor-drawing-off" id="editorDrawingOff" disabled>Disable</button>
+                                        <button type="button" class="editor-pill editor-drawing-off" id="editorDrawingOff" disabled>Hide drawing</button>
                                         <!-- QuickDraw: Player Detection first, then the player tools (EditorUI.placeButtons). Detection off: the tools are grey. -->
                                         <span class="quick-players" id="quickPlayers">
                                             <span class="quick-detection" id="quickDetectionBox">
@@ -405,7 +414,7 @@
                                         <button class="icon-button" id="editorRedo" title="Redo (Ctrl+Y)">
                                             <span class="material-icons">redo</span>
                                         </button>
-                                        <button class="icon-button" id="editorFullscreen" title="Play in fullscreen">
+                                        <button class="icon-button" id="editorFullscreen" title="Big view: the video with its tools">
                                             <span class="material-icons">open_in_full</span>
                                         </button>
                                     </div>
@@ -416,7 +425,7 @@
                                         <img id="editorImage" class="hidden" alt="">
                                         <canvas class="editor-canvas" id="editorCanvas"></canvas>
                                         <div class="editor-preparing hidden" id="editorPreparing"><div class="spinner"></div><span></span></div>
-                                        <button class="editor-stage-fullscreen" id="editorStageFullscreen" title="Fullscreen player">
+                                        <button class="editor-stage-fullscreen" id="editorStageFullscreen" title="Play in fullscreen">
                                             <span class="material-icons">fullscreen</span>
                                         </button>
                                         <input type="text" class="editor-text-input hidden" id="editorTextInput" placeholder="Text, then Enter">
@@ -471,9 +480,9 @@
                                         </button>
                                         <div class="analysis-tool-group analysis-zoom">
                                             <span class="analysis-control-label">Zoom:</span>
-                                            <button type="button" class="analysis-tool" id="analysisZoomOut" title="Bars: zoom out (Shift+Z)"><span class="material-icons">zoom_out</span></button>
+                                            <button type="button" class="analysis-tool" id="analysisZoomOut" title="Bars: zoom out (Ctrl + -)"><span class="material-icons">zoom_out</span></button>
                                             <span id="analysisZoomValue" title="Zoom of the bars">1×</span>
-                                            <button type="button" class="analysis-tool" id="analysisZoomIn" title="Bars: zoom in (Z)"><span class="material-icons">zoom_in</span></button>
+                                            <button type="button" class="analysis-tool" id="analysisZoomIn" title="Bars: zoom in (Ctrl + +)"><span class="material-icons">zoom_in</span></button>
                                         </div>
                                     </div>
                                     <div class="analysis-lanes-scroll" id="analysisLanesScroll">
@@ -618,18 +627,22 @@
                                         <div class="analysis-jump-line analysis-filter-mode" id="analysisListFilterMode">
                                             <button type="button" class="analysis-jump-chip analysis-filter-fold" id="analysisFilterFold" aria-expanded="true" aria-controls="analysisListFilters" title="Fold basic filters"><span class="material-icons">expand_less</span></button>
                                             <span class="analysis-filter-mode-label">Filter:</span>
-                                            <div class="analysis-jump-chips" role="group" aria-label="Filter mode">
-                                                <button type="button" class="analysis-jump-chip active" id="analysisFilterBasic" data-filter-mode="basic">Basic Filter</button>
-                                                <button type="button" class="analysis-jump-chip" id="analysisFilterBtn" data-filter-mode="extended" title="Extended Filter: create a custom combination of filters (E)">Extended Filter …</button>
-                                                <button type="button" class="analysis-jump-chip" id="analysisMatrixBtn" title="For each player: how many events in each phase while on the court. A click on a number filters the list.">Player Matrix …</button>
-                                            </div>
+                                            <button type="button" class="analysis-jump-chip" id="analysisListMoreBtn" aria-expanded="false" aria-controls="analysisListMore" title="More filters and lists">More</button>
+
                                         </div>
+                                        <div class="analysis-jump-chips analysis-list-more hidden" id="analysisListMore" role="group" aria-label="More filters and lists">
+                                                <button type="button" class="analysis-jump-chip active" id="analysisFilterBasic" data-filter-mode="basic">Basic Filter</button>
+                                                <button type="button" class="analysis-jump-chip" id="analysisFilterBtn" data-filter-mode="extended" title="Extended Filter: create a custom combination of filters">Extended Filter …</button>
+                                                <button type="button" class="analysis-jump-chip" id="analysisMatrixBtn" title="For each player: how many events in each phase while on the court. A click on a number filters the list.">Player Matrix …</button>
+                                                <button type="button" class="analysis-jump-chip" id="analysisListFull" title="Show the filtered list in a big window"><span class="material-icons">open_in_full</span>Full filtered list</button>
+                                                <button type="button" class="analysis-jump-chip" id="analysisListAll" title="Show all items in a big window, without the filters"><span class="material-icons">select_all</span>All items</button>
+                                            </div>
                                         <div class="analysis-jump-filters" id="analysisListFilters"></div>
                                         <div class="analysis-list-meta" id="analysisListMeta">
                                             <div class="analysis-list-count" id="analysisListCount"></div>
                                             <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisListToCurrent" title="Scroll the list to the current video position"><span class="material-icons">my_location</span>Jump to current position</button>
-                                            <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisListFull" title="Show the filtered list in a big window"><span class="material-icons">open_in_full</span>Full filtered list</button>
-                                            <button type="button" class="analysis-jump-chip analysis-list-to-current" id="analysisListAll" title="Show all items in a big window, without the filters"><span class="material-icons">select_all</span>All items</button>
+
+
                                         </div>
                                         <div class="analysis-panel-list analysis-results-list analysis-jump-list" id="analysisListRows"></div>
                                     </div>
@@ -663,7 +676,7 @@
                                         <section class="analysis-section">
                                             <h3 class="analysis-section-title">Metadata</h3>
                                             <div class="analysis-tool-group">
-                                                <button type="button" class="analysis-tool" id="analysisSaveBtn" title="Save the analysis to a file, e.g. to send it (Ctrl+S)"><span class="material-icons">save_alt</span>Save metadata</button>
+                                                <button type="button" class="analysis-tool" id="analysisSaveBtn" title="Save the analysis to a file, e.g. to send it. Then changes go into it every 15 s (Ctrl+S)"><span class="material-icons">save_alt</span>Save metadata</button>
                                                 <button type="button" class="analysis-tool" id="analysisLoadBtn" title="Load an analysis file (Ctrl+O)"><span class="material-icons">upload_file</span>Load metadata</button>
                                                 <input type="file" id="analysisLoadInput" accept=".json,application/json" hidden>
                                                 <button type="button" class="analysis-tool hidden" id="analysisJoinBtn" title="This match is in several parts: join them into one video"><span class="material-icons">merge</span>Join parts</button>
@@ -675,11 +688,18 @@
                                             <button type="button" class="analysis-tool" id="analysisAddTeam"><span class="material-icons">add</span>Team</button>
                                         </section>
                                         <section class="analysis-section">
+                                            <h3 class="analysis-section-title">Presets</h3>
+                                            <!-- PresetLibrary. "Custom": the bars or types were changed. It is kept when a preset is picked -->
+                                            <small class="form-hint" id="analysisPresetHint"><span>Pick an entry to reset the bars and event types to it. Your own ones stay as Custom.</span> <button type="button" class="link-button" id="analysisPresetManage">Create own presets in the settings</button></small>
+                                            <div class="analysis-setup-row">
+                                                <select id="analysisPreset" class="analysis-team-lib" title="Phases and events for a sport: they replace the bars and event types"><option value="" disabled hidden>Custom</option></select>
+                                            </div>
+                                        </section>
+                                        <section class="analysis-section">
                                             <h3 class="analysis-section-title">Bars and event types</h3>
                                             <div id="analysisSetupGroups"></div>
                                             <div class="analysis-tool-group">
                                                 <button type="button" class="analysis-tool" id="analysisAddGroup"><span class="material-icons">add</span>Bar</button>
-                                                <button type="button" class="analysis-tool" id="analysisSetupFutsal" title="Replace the bars and event types with the ones for Futsal"><span class="material-icons">restart_alt</span>Futsal setup</button>
                                             </div>
                                         </section>
                                     </div>
@@ -688,7 +708,7 @@
                                 <div class="analysis-openers studio-only" id="analysisOpeners">
                                     <button type="button" class="analysis-opener" data-panel-tab="info" title="Sidebar: Info"><span class="material-icons">info</span>Info</button>
                                     <button type="button" class="analysis-opener" data-panel-tab="draw" title="Sidebar: Draw"><span class="material-icons">gesture</span>Draw</button>
-                                    <button type="button" class="analysis-opener" data-panel-tab="tag" title="Sidebar: Tag"><span class="material-icons">label</span>Tag</button>
+                                    <button type="button" class="analysis-opener" data-panel-tab="tag" title="Sidebar: Events"><span class="material-icons">label</span>Events</button>
                                     <button type="button" class="analysis-opener" data-panel-tab="list" title="Sidebar: List"><span class="material-icons">view_list</span>List</button>
                                     <button type="button" class="analysis-opener" data-panel-tab="collections" title="Sidebar: Collections"><span class="material-icons">video_library</span>Collections</button>
                                     <button type="button" class="analysis-opener" id="analysisSettingsOpener" data-panel-tab="settings" title="Sidebar: Options"><span class="material-icons">settings</span><span>Options</span></button>
@@ -702,7 +722,8 @@
                             <div class="tags-empty" id="studioEmpty">
                                 <span class="material-icons">analytics</span>
                                 <p>No video open</p>
-                                <small>Open the Details of a video and click "Open in Studio".</small>
+                                <small>Pick a video here, or record one first.</small>
+                                <div class="recent-videos" id="studioRecent"></div>
                             </div>
                         </div>
                     </div>
@@ -1128,6 +1149,23 @@
     </div>
 
     <!-- Studio: all keys -->
+    <div class="dialog-overlay" id="createEventDialog">
+        <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="createEventTitle">
+            <div class="dialog-header">
+                <h2 id="createEventTitle">Create event</h2>
+                <button class="icon-button" id="createEventClose" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div id="createEventList"></div>
+                <h3 class="analysis-section-title" id="createEventTeamTitle">Team</h3>
+                <div class="analysis-row" id="createEventTeams"></div>
+                <small class="form-hint">Arrow keys: pick. Enter or Space: add. T: other team.</small>
+            </div>
+        </div>
+    </div>
+
     <div class="dialog-overlay" id="analysisHelpDialog">
         <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="analysisHelpTitle">
             <div class="dialog-header">
@@ -1625,7 +1663,7 @@
                 </div>
                 <div class="form-group">
                     <label for="cameraName">Camera Name</label>
-                    <input type="text" id="cameraName" placeholder="e.g., Front Door Camera" required>
+                    <input type="text" id="cameraName" placeholder="e.g., Main stand" required>
                 </div>
                 <div class="form-group hidden" id="urlSourceGroup">
                     <label for="cameraUrl">Stream URL</label>
@@ -1681,7 +1719,7 @@
             <div class="dialog-content">
                 <div class="form-group">
                     <label for="editCameraName">Camera Name</label>
-                    <input type="text" id="editCameraName" placeholder="e.g., Front Door Camera" required>
+                    <input type="text" id="editCameraName" placeholder="e.g., Main stand" required>
                 </div>
                 <div class="form-group" id="editCameraUrlGroup">
                     <label for="editCameraUrl" id="editCameraUrlLabel">Stream URL</label>
@@ -1729,18 +1767,7 @@
                         <canvas id="cameraSettingsPreview"></canvas>
                         <div class="settings-preview-empty" id="cameraSettingsPreviewEmpty">No live picture</div>
                     </div>
-                    <small class="form-hint codec-checks" id="cameraCodecChecks"></small>
-                </div>
-                <div class="form-group" id="editCameraCodecGroup">
-                    <label for="editCameraCodec">Codec</label>
-                    <select id="editCameraCodec">
-                        <option value="auto">Auto</option>
-                        <option value="h264">H.264</option>
-                        <option value="h264only">H.264 only (experiment)</option>
-                        <option value="vp8">VP8</option>
-                        <option value="vp9">VP9</option>
-                    </select>
-                    <small class="form-hint">Auto: H.264 when this device can record it (phones and tablets with the GPU), else VP8. A phone camera sends in this codec too. H.264 only (experiment): the phone may not switch to VP8; if its H.264 encoder fails, there is no picture.</small>
+
                 </div>
                 <div class="form-group">
                     <label>Rotation</label>
@@ -1771,6 +1798,21 @@
                     </div>
                     <small class="form-hint">Place it on the live picture. New tags and full videos of this camera get this field, so QuickDraw has it at once.</small>
                 </div>
+                <details class="advanced-settings">
+                    <summary>Advanced</summary>
+                <div class="form-group" id="editCameraCodecGroup">
+                    <label for="editCameraCodec">Codec</label>
+                    <select id="editCameraCodec">
+                        <option value="auto">Auto</option>
+                        <option value="h264">H.264</option>
+                        <option value="h264only">H.264 only (experiment)</option>
+                        <option value="vp8">VP8</option>
+                        <option value="vp9">VP9</option>
+                    </select>
+                    <small class="form-hint">Auto: H.264 when this device can record it (phones and tablets with the GPU), else VP8. A phone camera sends in this codec too. H.264 only (experiment): the phone may not switch to VP8; if its H.264 encoder fails, there is no picture.</small>
+                </div>
+                    <small class="form-hint codec-checks" id="cameraCodecChecks"></small>
+                </details>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="cancelCameraSettings">Cancel</button>
@@ -1784,27 +1826,19 @@
         <div class="dialog dialog-settings">
             <div class="dialog-header">
                 <h2>Settings</h2>
-                <div class="header-actions">
-                    <button class="icon-button" id="backupSettings" title="Backup Settings">
-                        <span class="material-icons">download</span>
-                        <span>Backup</span>
-                    </button>
-                    <button class="icon-button" id="restoreSettings" title="Restore Settings">
-                        <span class="material-icons">upload</span>
-                        <span>Restore</span>
-                    </button>
-                </div>
             </div>
             <div class="scroll-row-wrap settings-tabs-wrap">
             <div class="settings-tabs scroll-row">
                 <button class="settings-tab active" id="appSettingsTab">General</button>
-                <button class="settings-tab" id="teamsSettingsTab">Teams</button>
-                <button class="settings-tab" id="generalSettingsTab">Camera Tags</button>
+                <button class="settings-tab" id="generalSettingsTab">Recording</button>
                 <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
                 <button class="settings-tab" id="remoteSettingsTab">Remote control</button>
-                <button class="settings-tab" id="projectSettingsTab">Project</button>
+                <button class="settings-tab" id="teamsSettingsTab">Teams</button>
+                <button class="settings-tab" id="presetsSettingsTab">Presets</button>
                 <button class="settings-tab" id="editorSettingsTab">QuickDraw</button>
-                <button class="settings-tab" id="developerSettingsTab">Developer</button>
+                <button class="settings-tab" id="studioSettingsTab">Studio</button>
+                <button class="settings-tab" id="projectSettingsTab">Backup and data</button>
+                <button class="settings-tab hidden" id="developerSettingsTab">Developer</button>
             </div>
             <!-- Arrows show when more tabs are hidden on that side -->
             <button class="scroll-row-arrow left" type="button" aria-label="Earlier tabs" tabindex="-1">
@@ -1813,6 +1847,15 @@
             <button class="scroll-row-arrow right" type="button" aria-label="More tabs" tabindex="-1">
                 <span class="material-icons">chevron_right</span>
             </button>
+            </div>
+
+            <!-- Hotkeys: a tab for each kind -->
+            <div class="hotkey-parts hidden" id="hotkeyParts">
+                <div class="choice-buttons" role="tablist" aria-label="Hotkeys">
+                    <button type="button" class="choice-btn active" role="tab" aria-selected="true" data-hotkey-part="recording">Recording</button>
+                    <button type="button" class="choice-btn" role="tab" aria-selected="false" data-hotkey-part="quickdraw">QuickDraw</button>
+                    <button type="button" class="choice-btn" role="tab" aria-selected="false" data-hotkey-part="studio">Studio</button>
+                </div>
             </div>
 
             <!-- Tag Selection and Detect Buttons (anchored below tabs) -->
@@ -1853,15 +1896,27 @@
                         </label>
                         <small class="form-hint" id="tabletModeHint">On at the start when this device is a tablet.</small>
                     </div>
+                    <button type="button" class="link-button" id="showDeveloperSettings">Show developer settings</button>
                 </div>
 
                 <!-- Teams Settings Tab: the teams and their squads, for all videos -->
                 <div class="settings-tab-content hidden" id="teamsSettingsContent">
                     <div class="form-group">
                         <label>Teams</label>
-                        <small class="form-hint">Each team with its squad and the default numbers. In the Studio, a video takes a team from here; there you pick who plays and the numbers for that game. Saved at once.</small>
+                        <small class="form-hint">Each team with its squad and the default numbers. In the Studio, a video takes a team from here; there you pick who plays and the numbers for that game.</small>
                         <div class="team-lib-list" id="teamLibList"></div>
                         <button type="button" class="btn btn-secondary" id="teamLibAdd"><span class="material-icons">group_add</span>New team</button>
+                    </div>
+                </div>
+
+                <!-- Presets Settings Tab: the bars and event types to pick in the Studio (PresetSettings) -->
+                <div class="settings-tab-content hidden" id="presetsSettingsContent">
+                    <small class="form-hint">A preset has bars (e.g. Phases, Events) and their event types. Pick it in the Studio: Options → Presets. A change here does not change your videos.</small>
+                    <div class="team-lib-list" id="presetList"></div>
+                    <div class="preset-actions">
+                        <button type="button" class="btn btn-secondary" id="presetAdd"><span class="material-icons">add</span>New preset</button>
+                        <button type="button" class="btn btn-secondary" id="presetFromStudio" title="A new preset with the bars, event types and keys of the Studio now"><span class="material-icons">save_alt</span>From the Studio</button>
+                        <button type="button" class="btn btn-secondary" id="presetRestore"><span class="material-icons">restart_alt</span>Restore Soccer / Futsal</button>
                     </div>
                 </div>
 
@@ -1872,6 +1927,9 @@
                         <div class="tag-toggles" id="tagToggles"></div>
                         <small class="form-hint setting-default" data-default-for="enabledTags" data-unit=""></small>
                         <small class="form-hint">Tap a letter to switch its tag button on or off. On: with a white ring. Off: grey. At least one stays on.</small>
+                        <label class="tag-names-title">Names</label>
+                        <div class="tag-names" id="tagNames"></div>
+                        <small class="form-hint">Optional. The name shows on the tag button, e.g. "Goal".</small>
                     </div>
                     <div class="form-row form-row-wrap">
                         <div class="form-group">
@@ -1951,7 +2009,7 @@
 
                 <!-- Hotkeys Settings Tab -->
                 <div class="settings-tab-content hidden" id="hotkeySettingsContent">
-                    <div class="form-group">
+                    <div class="form-group" data-hotkey-content="recording">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                             <label style="margin: 0;">Tag Button Hotkeys</label>
                             <button class="btn btn-secondary" id="resetHotkeys" style="padding: 4px 8px; font-size: 12px;">
@@ -1959,11 +2017,39 @@
                                 Reset
                             </button>
                         </div>
-                        <small class="form-hint">Keyboard keys (also of a remote) for each tag button</small>
+                        <small class="form-hint">Keyboard keys (also of a remote) for each tag button. In QuickDraw and the Studio only keys with Shift, Ctrl or Alt.</small>
 
                         <!-- Tag Hotkeys List -->
                         <div class="tag-hotkeys-list" id="tagHotkeysList">
                             <!-- Tag hotkey items will be rendered here -->
+                        </div>
+                    </div>
+                    <div class="hidden" data-hotkey-content="quickdraw">
+                        <div class="form-group">
+                            <label>Drawing tools</label>
+                            <small class="form-hint">Click a key to change it.</small>
+                            <div class="key-rows" id="quickdrawKeys"></div>
+                        </div>
+                    </div>
+                    <div class="hidden" data-hotkey-content="studio">
+                        <div class="form-group">
+                            <label>Drawing tools</label>
+                            <label class="toggle-row" for="studioDrawKeysSame">
+                                <span>Same as QuickDraw</span>
+                                <input type="checkbox" class="toggle-switch" id="studioDrawKeysSame" role="switch" checked>
+                            </label>
+                            <small class="form-hint">They work while the Draw tab is open. There they go before the other Studio keys.</small>
+                            <div class="key-rows hidden" id="studioDrawKeys"></div>
+                        </div>
+                        <div class="form-group">
+                            <label>Events</label>
+                            <small class="form-hint">With Shift: for the other team. For new videos and the one open in the Studio.</small>
+                            <div class="key-rows" id="eventKeys"></div>
+                        </div>
+                        <div class="form-group">
+                            <label>Other keys</label>
+                            <small class="form-hint">For all videos. Press ? in the Studio to see all keys.</small>
+                            <div class="key-rows" id="studioKeys"></div>
                         </div>
                     </div>
                 </div>
@@ -2017,9 +2103,13 @@
                             <small class="form-hint setting-default" data-default-for="editorLineWidth" data-unit=""></small>
                         </div>
                     </div>
+                </div>
+
+                <!-- Studio Settings Tab -->
+                <div class="settings-tab-content hidden" id="studioSettingsContent">
                     <div class="form-group">
                         <label>Studio export: seconds before and after</label>
-                        <small class="form-hint">Each event type can change it (Studio → Setup). A moment (like a goal): this long before and after it. A phase: added before its start and after its end.</small>
+                        <small class="form-hint">Each event type can change it (Studio → Options). A moment (like a goal): this long before and after it. A phase: added before its start and after its end.</small>
                     </div>
                     <div class="form-row form-row-wrap">
                         <div class="form-group">
@@ -2049,7 +2139,7 @@
                         <small class="form-hint setting-default" data-default-for="analysisReaction" data-unit=" s"></small>
                         <small class="form-hint">You press a key a little after you see the moment. While the video plays, an event or a substitution is set this much earlier. Paused: right at the frame.</small>
                     </div>
-                        </div>
+                </div>
 
                     <!-- Developer Settings Tab: to find problems -->
                     <div class="settings-tab-content hidden" id="developerSettingsContent">
@@ -2121,7 +2211,7 @@
                 <!-- Project Settings Tab -->
                 <div class="settings-tab-content hidden" id="projectSettingsContent">
                     <div class="form-group">
-                        <label>Project</label>
+                        <label>Whole project</label>
                         <div class="rotation-controls">
                             <button class="btn btn-secondary" id="newProject">
                                 <span class="material-icons">note_add</span>
@@ -2138,8 +2228,22 @@
                         </div>
                         <input type="file" id="openProjectInput" accept=".zip,application/zip" hidden>
                         <small class="form-hint"><strong>New:</strong> removes all videos, tags, full videos, cameras and settings.</small>
-                        <small class="form-hint"><strong>Export:</strong> a ZIP file with everything.</small>
+                        <small class="form-hint"><strong>Export:</strong> a ZIP file with everything, also the videos.</small>
                         <small class="form-hint"><strong>Open:</strong> loads such a ZIP. It replaces the current project.</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Settings only</label>
+                        <div class="rotation-controls">
+                            <button class="btn btn-secondary" id="backupSettings" type="button">
+                                <span class="material-icons">download</span>
+                                Back up settings
+                            </button>
+                            <button class="btn btn-secondary" id="restoreSettings" type="button">
+                                <span class="material-icons">upload</span>
+                                Restore settings
+                            </button>
+                        </div>
+                        <small class="form-hint">A small file with your settings and cameras, no videos.</small>
                     </div>
                     <div class="form-group" id="saveFolderGroup">
                         <label class="toggle-row" for="saveToFolder">
@@ -2183,8 +2287,8 @@
                 </div>
             </div>
             <div class="dialog-actions">
-                <button class="btn btn-secondary" id="cancelSettings">Cancel</button>
-                <button class="btn btn-primary" id="saveSettings">Save</button>
+                <small class="settings-saved-hint">Changes are saved at once.</small>
+                <button class="btn btn-primary" id="closeSettings">Close</button>
             </div>
         </div>
     </div>
@@ -2225,7 +2329,7 @@
             <span>Open in ...</span>
         </button>
         <!-- Opened from the Studio: the Tag sidebar over the video (AnalysisUI.tagOverPlayer) -->
-        <button class="fsc-studio-tag hidden" id="playerStudioTag" title="Tag: the Tag sidebar over the video. The video waits." aria-label="Tag">
+        <button class="fsc-studio-tag hidden" id="playerStudioTag" title="Events: the Events sidebar over the video. The video waits." aria-label="Tag">
             <span class="material-icons">local_offer</span>
         </button>
         <button class="fsc-close" id="closeVideoPlayer" title="Close">
@@ -2236,6 +2340,7 @@
     <!-- Toast Notification -->
     <div class="toast" id="toast">
         <span class="toast-message" id="toastMessage"></span>
+        <button class="toast-action toast-action-second hidden" id="toastAction2" type="button"></button>
         <button class="toast-action hidden" id="toastAction" type="button"></button>
     </div>
 
@@ -2259,6 +2364,23 @@
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="cancelDeleteDate">Cancel</button>
                 <button class="btn btn-error" id="confirmDeleteDate">Delete All</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Set one hotkey (KeyRecorder) -->
+    <div class="dialog-overlay" id="keyDialog">
+        <div class="dialog dialog-small" role="dialog" aria-modal="true" aria-labelledby="keyDialogTitle">
+            <div class="dialog-header"><h2 id="keyDialogTitle">Press the new key</h2></div>
+            <div class="dialog-content">
+                <p class="key-dialog-name" id="keyDialogName"></p>
+                <kbd class="key-dialog-key" id="keyDialogKey"></kbd>
+                <p class="key-dialog-error" id="keyDialogError" role="alert"></p>
+            </div>
+            <div class="dialog-actions">
+                <button type="button" class="btn btn-secondary" id="keyDialogNone">No key</button>
+                <button type="button" class="btn btn-secondary" id="keyDialogCancel">Cancel</button>
+                <button type="button" class="btn btn-primary" id="keyDialogApply">Apply</button>
             </div>
         </div>
     </div>

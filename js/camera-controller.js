@@ -859,7 +859,7 @@ class CameraController {
                         <span class="connection-status-dot" id="status-dot-${camera.id}"></span>
                         ${Utils.escapeHtml(camera.name)}
                     </h3>
-                    <div class="camera-url" title="${Utils.escapeHtml(camera.url)}">${Utils.escapeHtml(camera.url)}</div>
+                    <div class="camera-url" title="${Utils.escapeHtml(camera.url)}"${/^https?:/i.test(camera.url) ? '' : ' hidden'}>${Utils.escapeHtml(camera.url)}</div>
                     <div class="camera-stream-line">
                         <span class="camera-stream-status" id="stream-status-${camera.id}">Connecting...</span>
                         <span class="camera-codec" id="codec-${camera.id}" title="How the recording is encoded. (GPU): the browser says the GPU does it."></span>

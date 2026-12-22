@@ -140,7 +140,9 @@ test.describe('Editor', () => {
         await setSpeed(page, '0.25');
         expect(await page.locator('#editorVideo').evaluate(v => v.playbackRate)).toBe(0.25);
 
-        // Leaving the tab pauses
+        // Leaving the tab pauses (small first: the big view covers the tabs)
+        await page.locator('#editorFullscreen').click();
+        await page.locator('#editorTab').click();
         await page.locator('#editorPlay').click();
         await page.locator('#tagsTab').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.player.playing)).toBe(false);
@@ -500,11 +502,11 @@ test.describe('Editor', () => {
         await page.keyboard.press('Escape');
         await expect(menu).toBeHidden();
         // Disable and enable
-        await expect(button).toHaveText('Disable');
+        await expect(button).toHaveText('Hide drawing');
         await button.click();
         expect(await on()).toEqual([0.5]);
         await expect(marks.nth(1)).toHaveClass(/off/);
-        await expect(button).toHaveText('Enable');
+        await expect(button).toHaveText('Show drawing');
         await button.click();
         expect(await on()).toEqual([0.5, 1.5]);
         await page.keyboard.press('Control+z'); // off again
@@ -1240,7 +1242,7 @@ test.describe('Editor tools and keys', () => {
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active)).toBe(false); // does not start playing
         // An X closes the fullscreen
         await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('close');
-        await expect(page.locator('#editorFullscreen')).toHaveAttribute('title', 'Close fullscreen');
+        await expect(page.locator('#editorFullscreen')).toHaveAttribute('title', 'Close the big view');
         // Not at the very end of the screen (curved edges)
         const x = await page.locator('#editorFullscreen').boundingBox();
         expect(await page.evaluate(() => innerWidth) - (x.x + x.width)).toBeGreaterThanOrEqual(30);
@@ -1328,7 +1330,7 @@ test.describe('Editor settings', () => {
         await expect(page.locator('[data-angle-mode="none"]')).toHaveClass(/active/);
         await expect(page.locator('#editorViewAngle')).toBeHidden();
         await expect(page.locator('#editorAnglePreview')).toBeHidden();
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.editorViewAngleMode)).toBe('none');
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.board.settings().angle)).toBe(90);
 
@@ -1346,7 +1348,7 @@ test.describe('Editor settings', () => {
         await expect(page.locator('#editorViewAngleValue')).toHaveText('60°');
         await page.locator('#editorFreezeSeconds').fill('1.4');
         await page.locator('#editorLineWidth').fill('6');
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         const s = await page.evaluate(() => window.sportsDashcamApp.settings);
         expect([s.editorViewAngleMode, s.editorViewAngle, s.editorFreezeSeconds, s.editorLineWidth]).toEqual(['custom', 60, 1.5, 6]);
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.board.settings().angle)).toBe(60);
@@ -1355,7 +1357,7 @@ test.describe('Editor settings', () => {
         await page.locator('#settingsBtn').click();
         await page.locator('#editorSettingsTab').click();
         await page.locator('#editorLineWidth').fill('99');
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.editorLineWidth)).toBe(6);
     });
 });

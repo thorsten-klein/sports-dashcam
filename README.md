@@ -39,8 +39,11 @@ There is no server and no account. Videos stay on your device.
 - **Tag buttons A–J** save a clip of each moment: some seconds before and after.
 - Tag by **keyboard**, **gamepads** (each pad has its own name) or
   **phone remotes** (big buttons on a phone, linked by QR code).
-- **Long press** on a tag button: add the event type, team and players.
-  The Studio uses them later.
+- **Names for the letters**: "A" can be "Goal". Set them in the settings.
+- **Add details** after a tag, or by a **long press** on its button:
+  the event type, team and players. The Studio uses them later.
+- **Live events**: the red button in the live fullscreen opens the events of the
+  Studio. A goal or a phase is then already in the video when you open it there.
 - Each tag shows **who made it**, and you can filter by it.
 
 ### Watching
@@ -149,11 +152,23 @@ Any MJPEG or video stream works, for example an Android phone with the
 
 Open them with the gear icon:
 
-- **Tags**: how many buttons, and the seconds before and after a tag.
-- **Hotkeys**: keys (also of a remote) that tag.
+- **General**: language and look.
+- **Recording**: the tag buttons and their names, the seconds before and after a tag.
+- **Hotkeys**: the keys for Recording, QuickDraw and the Studio.
+  **Shift+A … J** tag, everywhere. In the Studio **A S D Q E** are the phases, **W** ends one.
+  **Ctrl+E** there: pick an event with the arrow keys. **Ctrl+D**: a phase.
 - **Remote control**: gamepads and phone remotes, each with a name and a camera.
-- **Debug**: in the live fullscreen, show frames, stalls, CPU, GPU and RAM.
-  Also on with `?debug=1` in the address.
+- **Teams**: your teams and players.
+- **Presets**: sets of bars and event types for the Studio. Soccer / Futsal is there; add your own.
+- **QuickDraw** and **Studio**: how these pages work.
+- **Backup and data**: save or load the whole project, or only the settings.
+
+Changes are saved at once. **Ctrl+S** in the Studio also saves to a file (Chrome, Edge).
+Then the file is updated every 15 s.
+
+**General → Show developer settings** opens one more tab. Its **Debug** switch shows
+frames, stalls, CPU, GPU and RAM in the live fullscreen. Also on with `?debug=1`
+in the address.
 
 ## How recording works
 

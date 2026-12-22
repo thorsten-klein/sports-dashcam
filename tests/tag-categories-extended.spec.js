@@ -1,4 +1,4 @@
-const { test, expect, setTagCount } = require('./test-config');
+const { test, expect, setTagCount, addScene } = require('./test-config');
 
 test.describe('Tag Category Colors', () => {
   test.beforeEach(async ({ page }) => {
@@ -14,7 +14,7 @@ test.describe('Tag Category Colors', () => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 10);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
     await page.locator('#settingsDialog.active').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
@@ -68,7 +68,7 @@ test.describe('Tag Category Colors', () => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 10);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
     await page.locator('#settingsDialog.active').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
@@ -251,7 +251,7 @@ test.describe('Filter and Settings Integration', () => {
     // Change setting to 7
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 7);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Go back to tags tab
     await page.locator('#tagsTab').click();
@@ -302,10 +302,11 @@ test.describe('Filter and Settings Integration', () => {
   });
 
   test('should filter multiple categories independently', async ({ page }) => {
+    await addScene(page);
     // Set tag label count to 5
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 5);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Go to tags tab
     await page.locator('#tagsTab').click();
@@ -357,7 +358,7 @@ test.describe('Tag Label Count Limits', () => {
   test('should allow setting tag label count to 10', async ({ page }) => {
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 10);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Verify it was saved
     const settings = await page.evaluate(() => {
@@ -371,7 +372,7 @@ test.describe('Tag Label Count Limits', () => {
   test('should show all 10 buttons when set to 10', async ({ page }) => {
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 10);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Add camera and start recording
     await page.locator('#addFirstCamera').click();
@@ -403,7 +404,7 @@ test.describe('Tag Label Count Limits', () => {
     // Default is 4, but let's set it explicitly
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 4);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Add camera and start recording
     await page.locator('#addFirstCamera').click();

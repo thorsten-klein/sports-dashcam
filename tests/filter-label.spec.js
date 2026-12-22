@@ -1,4 +1,4 @@
-const { test, expect } = require('./test-config');
+const { test, expect, addScene } = require('./test-config');
 
 test.describe('Filter Label', () => {
   test.beforeEach(async ({ page }) => {
@@ -12,6 +12,7 @@ test.describe('Filter Label', () => {
     // Switch to tags tab to see the filters
     await page.locator('#tagsTab').click();
 
+    await addScene(page);
     // Check if the filter label exists
     const filterLabel = page.locator('.filter-label-text');
     await expect(filterLabel).toBeVisible();

@@ -19,7 +19,7 @@ test.describe('Hotkey Conflict Detection', () => {
     // Verify Tag A has KeyA by checking for hotkey-item containing tag badge "A" and label "a"
     const tagAWithA = page.locator('.hotkey-item')
       .filter({ has: page.locator('.tag-badge:has-text("A")') })
-      .filter({ has: page.locator('.hotkey-label-text:text-is("a")') });
+      .filter({ has: page.locator('.hotkey-label-text:text-is("Shift+A")') });
     await expect(tagAWithA.first()).toBeVisible();
 
     // Select Tag B by scrolling into view first
@@ -37,7 +37,7 @@ test.describe('Hotkey Conflict Detection', () => {
     await page.locator('#hotkeyDetector').click();
 
     // Press 'a' key
-    await page.keyboard.press('a');
+    await page.keyboard.press('Shift+A');
 
     // Wait for confirm button to appear and click it
     await expect(page.locator('#confirmDetectHotkey')).toBeVisible();
@@ -61,13 +61,13 @@ test.describe('Hotkey Conflict Detection', () => {
     // Verify Tag B now has KeyA (note: manually added hotkeys have uppercase single letter labels)
     const tagBWithA = page.locator('.hotkey-item')
       .filter({ has: page.locator('.tag-badge:has-text("B")') })
-      .filter({ has: page.locator('.hotkey-label-text:text-is("A")') }); // uppercase because manually added
+      .filter({ has: page.locator('.hotkey-label-text:text-is("Shift+A")') }); // uppercase because manually added
     await expect(tagBWithA.first()).toBeVisible();
 
     // Verify Tag A no longer has KeyA
     const tagAWithAAfter = page.locator('.hotkey-item')
       .filter({ has: page.locator('.tag-badge:has-text("A")') })
-      .filter({ has: page.locator('.hotkey-label-text:text-is("a")') });
+      .filter({ has: page.locator('.hotkey-label-text:text-is("Shift+A")') });
     const countAfter = await tagAWithAAfter.count();
     expect(countAfter).toBe(0);
   });
@@ -83,7 +83,7 @@ test.describe('Hotkey Conflict Detection', () => {
     // Verify Tag A has KeyA before
     const tagAWithABefore = page.locator('.hotkey-item')
       .filter({ has: page.locator('.tag-badge:has-text("A")') })
-      .filter({ has: page.locator('.hotkey-label-text:text-is("a")') });
+      .filter({ has: page.locator('.hotkey-label-text:text-is("Shift+A")') });
     await expect(tagAWithABefore.first()).toBeVisible();
 
     // Select Tag B
@@ -99,7 +99,7 @@ test.describe('Hotkey Conflict Detection', () => {
     await page.locator('#hotkeyDetector').click();
 
     // Press 'a' key
-    await page.keyboard.press('a');
+    await page.keyboard.press('Shift+A');
 
     // Wait for confirm button to appear and click it
     await expect(page.locator('#confirmDetectHotkey')).toBeVisible();
@@ -121,13 +121,13 @@ test.describe('Hotkey Conflict Detection', () => {
     // Verify Tag A still has KeyA
     const tagAWithAAfter = page.locator('.hotkey-item')
       .filter({ has: page.locator('.tag-badge:has-text("A")') })
-      .filter({ has: page.locator('.hotkey-label-text:text-is("a")') });
+      .filter({ has: page.locator('.hotkey-label-text:text-is("Shift+A")') });
     await expect(tagAWithAAfter.first()).toBeVisible();
 
     // Verify Tag B does NOT have KeyA
     const tagBWithA = page.locator('.hotkey-item')
       .filter({ has: page.locator('.tag-badge:has-text("B")') })
-      .filter({ has: page.locator('.hotkey-label-text:text-is("a")') });
+      .filter({ has: page.locator('.hotkey-label-text:text-is("Shift+A")') });
     const countB = await tagBWithA.count();
     expect(countB).toBe(0);
   });

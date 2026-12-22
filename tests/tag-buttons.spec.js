@@ -108,8 +108,9 @@ test.describe('Tag Buttons', () => {
     // Click Tag A button
     await page.locator('#tagButtonA').click();
 
-    // Should switch to tags tab
-    await expect(page.locator('#tagsTab')).toHaveClass(/active/);
+    // The live picture stays; the scene is in the Scenes tab
+    await expect(page.locator('#camerasTab')).toHaveClass(/active/);
+    await page.locator('#tagsTab').click();
 
     // Check that a tag was created
     const tagItem = page.locator('.tag-item').first();
@@ -248,27 +249,27 @@ test.describe('Tag Button Settings', () => {
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await page.locator('[data-tag="B"]').click();
     await page.locator('[data-tag="J"]').click();
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
     const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_settings')));
     expect(settings.enabledTags).toEqual(['A', 'C', 'D', 'J']);
     expect(settings.tagLabelCount).toBeUndefined();
   });
 
-  test('Cancel forgets the changed letters', async ({ page }) => {
+  test('a changed letter is saved at once, without a Save button', async ({ page }) => {
     await page.locator('#settingsBtn').click();
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await page.locator('[data-tag="E"]').click();
-    await page.locator('#cancelSettings').click();
+    await page.locator('#closeSettings').click();
     await page.locator('#settingsBtn').click();
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
-    await expect(page.locator('#tagToggles .tag-toggle.on')).toHaveText(['A', 'B', 'C', 'D']);
+    await expect(page.locator('#tagToggles .tag-toggle.on')).toHaveText(['A', 'B', 'C', 'D', 'E']);
   });
 
   test('should persist tag label count after page reload', async ({ page }) => {
     // Set tag label count to 2
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 2);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Reload page
     await page.reload();
@@ -284,7 +285,7 @@ test.describe('Tag Button Settings', () => {
     // Set tag label count to 2
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 2);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Add a camera
     await page.locator('#addFirstCamera').click();
@@ -311,7 +312,7 @@ test.describe('Tag Button Settings', () => {
     // Set tag label count to 1
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 1);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Add a camera
     await page.locator('#addFirstCamera').click();
@@ -338,7 +339,7 @@ test.describe('Tag Button Settings', () => {
     // Set tag label count to 4
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 4);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Add a camera
     await page.locator('#addFirstCamera').click();
@@ -388,7 +389,7 @@ test.describe('Tag Button Settings', () => {
     // Change setting to 2
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 2);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Wait for settings to be applied
     await page.waitForTimeout(300);

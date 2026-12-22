@@ -185,7 +185,7 @@ class TagUI {
             const filter = document.createElement('button');
             filter.className = 'tag-filter active';
             filter.dataset.category = label;
-            filter.innerHTML = `<span class="filter-indicator"></span><span class="filter-label">${label}</span>`;
+            filter.innerHTML = `<span class="filter-indicator"></span><span class="filter-label" data-no-i18n>${label}</span>`;
             SportsDashcamApp.paintTag(filter, label);
             devices.before(filter);
         });
@@ -194,6 +194,9 @@ class TagUI {
     /** Only the filters of the tag letters switched on in Settings. */
     updateTagFilterVisibility() {
         document.querySelectorAll('.tag-filter').forEach(filter => {
+            const label = filter.dataset.category;
+            const name = this.app.tagName(label);
+            filter.querySelector('.filter-label').textContent = name ? `${label} · ${name}` : label;
             filter.style.display = this.app.isTagEnabled(filter.dataset.category) ? '' : 'none';
         });
     }
@@ -239,7 +242,7 @@ class TagUI {
         const categoryColor = SportsDashcamApp.TAG_COLORS[category] || '#999';
 
         item.innerHTML = `
-            <div class="tag-category-indicator" style="background-color: ${categoryColor};" title="Category ${category}">
+            <div class="tag-category-indicator" style="background-color: ${categoryColor};" title="${Utils.escapeHtml(this.app.tagTitle(category))}">
                 ${category}
             </div>
             <div class="tag-thumbnail">
@@ -247,7 +250,7 @@ class TagUI {
             </div>
             <div class="tag-content">
                 <div class="tag-header">
-                    <div class="tag-title" title="${Utils.escapeHtml(tag.filename)}">${Utils.escapeHtml(tag.filename)}</div>
+                    <div class="tag-title" data-no-i18n title="${Utils.escapeHtml(tag.filename)}">${Utils.escapeHtml(tag.filename)}</div>
                     <button class="tag-settings" title="Settings: name, category, field, notes">
                         <span class="material-icons">settings</span>
                     </button>
@@ -477,10 +480,12 @@ class TagUI {
 
         if (hasTags) {
             this.tagsEmpty.classList.add('hidden');
+            document.getElementById('tagFilters').classList.remove('no-scenes');
             this.tagsList.classList.remove('hidden');
             clearAllContainer.classList.remove('hidden');
         } else {
             this.tagsEmpty.classList.remove('hidden');
+            document.getElementById('tagFilters').classList.add('no-scenes'); // nothing to filter
             this.tagsList.classList.add('hidden');
             clearAllContainer.classList.add('hidden');
         }

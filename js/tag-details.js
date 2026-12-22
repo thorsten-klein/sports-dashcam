@@ -42,7 +42,8 @@ class TagDetails {
         this.picked = { typeId: details?.typeId ?? null, teamId: details?.teamId ?? null, players: new Set(details?.players) };
         this.shownTeam = this.picked.teamId || this.setup.teams[0]?.id || null;
         document.getElementById('tagDetailsOk').textContent = ok;
-        this.title.textContent = `Tag ${label}: details`;
+        const name = window.sportsDashcamApp.tagName(label);
+        this.title.textContent = name ? `${name}: details` : `Tag ${label}: details`;
         SportsDashcamApp.paintTag(this.title, label);
         this.render();
         this.dialog.classList.add('active');
