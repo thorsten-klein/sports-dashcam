@@ -6,11 +6,10 @@ class RecordingController {
         this.app = app;
         this.pendingClips = new Set(); // tags whose clip is still being cut
         this.splits = new Map(); // cameraId -> the split being saved
-        this.joins = new Map(); // cameraId -> the join of the video so far, while recording
         this.kept = new Map(); // cameraId -> keep its pieces up to here: a video could not be saved
     }
 
-    /** Check now and then if a recording is long enough to split, or to join what is recorded so far. */
+    /** Check now and then if a recording is long enough to split. */
     watchPartLength() {
         if (this.partCheck) return;
         this.partCheck = setInterval(() => {
@@ -18,47 +17,10 @@ class RecordingController {
             // a new one starts, with no gap. A long recording is then never
             // in one big file that can get lost.
             const partMs = (this.app.settings.fullVideoMinutes || 0) * 60000;
-            // Join the video so far this often (Settings; 0: only at Stop)
-            const joinMs = (this.app.settings.joinEveryMinutes || 0) * 60000;
             this.app.recordingStartTimes.forEach((start, cameraId) => {
-                if (partMs > 0 && Date.now() - start >= partMs) {
-                    this.splitRecording(cameraId);
-                    return;
-                }
-                if (joinMs <= 0) return;
-                const video = this.app.fullVideoManager.getAllFullVideos().find(v => v.id === `fullvideo_${cameraId}_${start}`);
-                const last = Math.max(start, (video && video.joinedUpTo) || 0);
-                if (Date.now() - last >= joinMs) this.joinSoFar(cameraId);
+                if (partMs > 0 && Date.now() - start >= partMs) this.splitRecording(cameraId);
             });
         }, RecordingController.CHECK_MS);
-    }
-
-    /**
-     * Join and store the full video recorded so far, while it records.
-     * It ends just before the newest key frame: the next join starts there.
-     * At Stop (or when the page died) only the rest is added.
-     */
-    joinSoFar(cameraId) {
-        if (this.joins.has(cameraId)) return this.joins.get(cameraId);
-        if (this.splits.has(cameraId)) return Promise.resolve();
-        const work = this._joinSoFar(cameraId)
-            .catch(error => console.error('Could not join the full video so far:', error))
-            .finally(() => this.joins.delete(cameraId));
-        this.joins.set(cameraId, work);
-        return work;
-    }
-
-    async _joinSoFar(cameraId) {
-        const start = this.app.recordingStartTimes.get(cameraId);
-        const recorder = this.app.videoRecorders.get(cameraId);
-        const manager = this.app.fullVideoManager;
-        const video = manager.getAllFullVideos().find(v => v.id === `fullvideo_${cameraId}_${start}`);
-        if (!recorder || !recorder.isRecording || !video) return;
-        const from = video.joinedUpTo ? video.joinedUpTo + 1 : start;
-        const key = await this.app.cacheManager.getRecordingStart(cameraId, Date.now(), from + 1);
-        if (!key) return; // no new key frame yet
-        const upTo = key.timestamp - 1;
-        if (await this.buildFullVideo(video, upTo)) manager.setJoined(video.id, upTo);
     }
 
     /**
@@ -95,7 +57,6 @@ class RecordingController {
 
         // Save the old part. Its pieces stay as far back as rewinding goes.
         if (!old) return;
-        await this.joins.get(cameraId); // a join of the old part still running
         await recorder.written;
         await this.finishFullVideo(old, splitAt - 1, recorder);
         const rewindMs = this.app.settings.timeshiftMinutes * 60000;
@@ -180,50 +141,34 @@ class RecordingController {
 
     /**
      * Make and store the full video of `video` from its pieces up to `upTo`.
-     * Joined while recording already: only the pieces after that are added.
-     * Null: no pieces (and nothing joined before).
+     * Null: no pieces.
      * `onProgress` gets how much is done: 0 to 1.
      */
     async buildFullVideo(video, upTo, onProgress) {
         const cache = this.app.cacheManager;
         const sessionId = video.sessionId || video.id;
-        const joined = video.joinedUpTo ? await cache.getClip(sessionId) : null;
-        const from = joined ? video.joinedUpTo + 1 : video.timestamp;
-        let chunks = await cache.getRecordingChunks(video.cameraId, from, upTo);
+        let chunks = await cache.getRecordingChunks(video.cameraId, video.timestamp, upTo);
         if (chunks.every(c => c.key === false)) chunks = []; // no key frame: nothing can play
-        if (chunks.length === 0 && !joined) return null;
+        if (chunks.length === 0) return null;
         const startTime = video.timestamp;
-        const endTime = chunks.reduce((end, c) => Math.max(end, c.end ?? c.timestamp), joined ? joined.metadata.endTime : startTime);
+        const endTime = chunks.reduce((end, c) => Math.max(end, c.end ?? c.timestamp), startTime);
         const duration = (endTime - startTime) / 1000;
-        const mjpeg = joined ? joined.metadata.type === 'mjpeg-full-video' : chunks[0].type === 'mjpeg-frame';
-        if (mjpeg) {
-            const frames = [...(joined ? joined.data : []), ...chunks.map(c => c.data)];
-            const thumbnail = joined ? joined.metadata.thumbnail : await Utils.thumbnailFromImageBlob(frames[0]);
-            if (chunks.length > 0) {
-                await cache.storeClip(sessionId, video.cameraId, frames, {
-                    type: 'mjpeg-full-video', frameCount: frames.length, duration, startTime, endTime, thumbnail
-                });
-            }
+        if (chunks[0].type === 'mjpeg-frame') {
+            const frames = chunks.map(c => c.data);
+            const thumbnail = await Utils.thumbnailFromImageBlob(frames[0]);
+            await cache.storeClip(sessionId, video.cameraId, frames, {
+                type: 'mjpeg-full-video', frameCount: frames.length, duration, startTime, endTime, thumbnail
+            });
             const frameRate = duration > 0 ? Math.round(frames.length / duration) : null;
             return { type: 'mjpeg-full-video', duration, frameCount: frames.length, thumbnail, frameRate };
         }
-        let blob = joined ? joined.data : null;
-        if (chunks.length > 0) {
-            // The new pieces are read once, then again with what was joined before.
-            // Joining is most of the work; the thumbnail and storing are the last 10%.
-            const size = chunks.reduce((sum, c) => sum + c.data.size, 0);
-            const first = 0.9 * (blob ? size / (2 * size + blob.size) : 1);
-            const rest = await VideoRecorder.buildVideo(chunks, (done) => onProgress?.(done * first));
-            blob = blob ? await MediaWorkers.run('join', { blobs: [blob, rest], type: blob.type },
-                { onProgress: (done) => onProgress?.(Math.min(0.9, first + done * (0.9 - first))) }) : rest;
-            onProgress?.(0.9);
-        }
-        const thumbnail = joined ? joined.metadata.thumbnail : await Utils.thumbnailFromVideoBlob(blob);
-        if (chunks.length > 0) {
-            await cache.storeClip(sessionId, video.cameraId, blob, {
-                type: 'full-video', duration, mimeType: blob.type, startTime, endTime, thumbnail
-            });
-        }
+        // Joining is most of the work; the thumbnail and storing are the last 10%
+        const blob = await VideoRecorder.buildVideo(chunks, (done) => onProgress?.(done * 0.9));
+        onProgress?.(0.9);
+        const thumbnail = await Utils.thumbnailFromVideoBlob(blob);
+        await cache.storeClip(sessionId, video.cameraId, blob, {
+            type: 'full-video', duration, mimeType: blob.type, startTime, endTime, thumbnail
+        });
         return { type: 'full-video', duration, size: blob.size, mimeType: blob.type, thumbnail };
     }
 
@@ -305,12 +250,10 @@ class RecordingController {
 
                 // Wait a bit for final chunks to be processed
                 setTimeout(async () => {
-                    await this.joins.get(cameraId);
-                    const pieces = this.app.fullVideoManager.getAllFullVideos().find(v => v.id === sessionId && (v.joinedUpTo || lost));
-                    if (pieces) {
-                        // Joined while recording: add the rest. Lost: it ends with its last piece.
+                    if (video && lost) {
+                        // The link broke: it ends with its last piece
                         await BaseRecorder.flushed(recorder);
-                        await this.finishFullVideo(pieces, Date.now(), recorder);
+                        await this.finishFullVideo(video, Date.now(), recorder);
                     } else {
                         try {
                             const result = await recorder.createFullVideo(sessionId, startTime, (done) => video && ui.showProgress(video, done * 0.9));

@@ -307,7 +307,7 @@ test.describe('Saving a recording', () => {
         await expect.poll(() => types(page), { timeout: 20000 }).toEqual(['full-video']);
     });
 
-    test('joined before: the rest is added, the progress only goes up; pieces without a key frame are left out', async ({ page, browserName }) => {
+    test('the progress of a full video only goes up; pieces without a key frame are left out', async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox makes a key frame only about every 10 s');
         const id = await addDemo(page);
         await toggle(page, id);
@@ -316,21 +316,14 @@ test.describe('Saving a recording', () => {
             const app = window.sportsDashcamApp;
             const rc = app.recordingController;
             const video = () => app.fullVideoManager.getAllFullVideos()[0];
-            // It needs a new key frame, and a busy machine is slow
-            for (let n = 0; n < 20 && !video().joinedUpTo; n++) {
-                await rc.joinSoFar(i);
-                await new Promise(r => setTimeout(r, 300));
-            }
-            await new Promise(r => setTimeout(r, 2500));
             const steps = [];
             await rc.buildFullVideo(video(), Date.now(), (done) => steps.push(done));
             // Only pieces that cannot play
             await app.cacheManager.storeRecordingChunk('no-key', new Blob(['x']), 5, 'video-piece', { key: false });
             const nothing = await rc.buildFullVideo({ id: 'n', cameraId: 'no-key', timestamp: 1 }, 10);
             app.fullVideoUI.showProgress({ id: 'not-in-the-list' }, 0.5);
-            return { joined: Boolean(video().joinedUpTo), steps, nothing };
+            return { steps, nothing };
         }, id);
-        expect(result.joined).toBe(true);
         expect(result.steps.length).toBeGreaterThan(1);
         expect(result.steps).toEqual([...result.steps].sort((a, b) => a - b));
         expect(result.steps.at(-1)).toBeCloseTo(0.9, 5);

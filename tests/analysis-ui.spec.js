@@ -525,8 +525,9 @@ test.describe('Studio', () => {
         // The List tab: no footer, its buttons above the list, and the filter mode
         await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
         await expect(page.locator('#analysisPanelList .analysis-panel-foot')).toHaveCount(0);
-        await expect(page.locator('#analysisListMeta button')).toHaveText([/Jump to current position/, /Full filtered list/, /All items/]);
-        await expect(page.locator('#analysisListFilterMode [data-filter-mode]')).toHaveText(['Basic Filter', 'Extended Filter …']);
+        await expect(page.locator('#analysisListMeta button')).toHaveText([/Jump to current position/]);
+        await expect(page.locator('#analysisListMore button').filter({ hasText: /Full filtered list|All items/ })).toHaveCount(2); // under "More"
+        await expect(page.locator('#analysisListMore [data-filter-mode]')).toHaveText(['Basic Filter', 'Extended Filter …']);
         // The selected event: in the Info tab, which does not open by itself
         const hint = page.locator('#analysisInfoEmpty');
         await page.locator('#analysisOpeners [data-panel-tab="info"]').click();
@@ -1770,7 +1771,7 @@ test.describe('Studio', () => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         const tabs = page.locator('#analysisOpeners [data-panel-tab]');
-        await expect(tabs).toHaveText([/Info/, /Draw/, /Tag/, /List/, /Collections/, /Options/]);
+        await expect(tabs).toHaveText([/Info/, /Draw/, /Events/, /List/, /Collections/, /Options/]);
         await expect(page.locator('#editorTools [data-tool]')).toHaveCount(0);
         await expect(page.locator('[data-tool="pen"]')).toBeHidden(); // Tag is open
         await tabs.nth(1).click();
@@ -3999,7 +4000,7 @@ test.describe('Studio', () => {
         await page.locator('#modalCancel').click();
         // The bars were changed: "Custom"
         const preset = page.locator('#analysisPreset');
-        await expect(preset.locator('option:not([hidden])')).toHaveText(['Custom', 'Soccer / Futsal']);
+        await expect(preset.locator('option:not([hidden])')).toHaveText(['Custom', 'Soccer / Futsal', 'Basketball']);
         await expect(preset).toHaveValue('');
         await preset.selectOption('soccer');
         // Used events that the preset does not have: a warning. No: nothing changes
@@ -4051,7 +4052,7 @@ test.describe('Studio', () => {
             localStorage.removeItem(PresetLibrary.CUSTOM_KEY);
             window.sportsDashcamApp.editorUI.analysis.renderSetup();
         });
-        await expect(preset.locator('option:not([hidden])')).toHaveText(['Soccer / Futsal']);
+        await expect(preset.locator('option:not([hidden])')).toHaveText(['Soccer / Futsal', 'Basketball']);
         await expect(teams).toHaveCount(2);
         // No video: nothing to change
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.load(null));

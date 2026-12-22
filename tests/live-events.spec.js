@@ -122,7 +122,14 @@ test('two cameras: the event is in both videos, at the same real time; Undo take
 
 test('rewound: the shown moment; the video waits and plays on after the event', async ({ page }) => {
     await record(page);
-    await page.waitForTimeout(5000);
+    // Enough stored after the place to rewind to: else (a slow Firefox) it runs into the end and is live again
+    await expect.poll(() => page.evaluate(async () => {
+        const app = window.sportsDashcamApp;
+        const t = app.cameraController.timeshift;
+        const pieces = await app.cacheManager.getRecordingChunks(t.cameraId, t.oldest, Date.now());
+        const last = pieces.at(-1);
+        return last ? (last.end ?? last.timestamp) - t.oldest : 0;
+    }), { timeout: 20000 }).toBeGreaterThan(6000);
     const live = () => page.evaluate(() => { const t = window.sportsDashcamApp.cameraController.timeshift; return { live: t.live, playing: t.playing, at: t.position }; });
     await page.evaluate(() => { const t = window.sportsDashcamApp.cameraController.timeshift; return t.seekTo(t.oldest + 1500); });
     await expect.poll(async () => (await live()).live).toBe(false);

@@ -19,7 +19,6 @@ class SettingsController {
         this.preTagInput = document.getElementById('preTagDuration');
         this.timeshiftInput = document.getElementById('timeshiftMinutes');
         this.fullVideoInput = document.getElementById('fullVideoMinutes');
-        this.joinEveryInput = document.getElementById('joinEveryMinutes');
         // − and + next to a number: one step, within its min and max
         this.stepButtons = [...document.querySelectorAll('[data-step-for]')];
         this.stepButtons.forEach(button => {
@@ -143,7 +142,6 @@ class SettingsController {
             postTagDuration: 2,
             timeshiftMinutes: 15, // how far back rewinding goes; 0: to the start of the recording
             fullVideoMinutes: 60, // full videos are saved in parts this long; 0: one for the whole recording
-            joinEveryMinutes: 0, // join the full video so far this often while recording; 0: only at Stop
             hotkeys: DEFAULT_HOTKEYS,
             enabledTags: ['A', 'B', 'C', 'D'], // the tag letters with a button (A to J)
             tagNames: {}, // letter → name, e.g. { A: 'Goal' }
@@ -222,7 +220,6 @@ class SettingsController {
         this.preTagInput.value = this.app.settings.preTagDuration;
         this.timeshiftInput.value = this.app.settings.timeshiftMinutes;
         this.fullVideoInput.value = this.app.settings.fullVideoMinutes;
-        this.joinEveryInput.value = this.app.settings.joinEveryMinutes;
         this.postTagInput.value = this.app.settings.postTagDuration;
         this.selectedTags = [...this.app.settings.enabledTags];
         this.renderTagToggles();
@@ -352,7 +349,6 @@ class SettingsController {
         this.saveNumber(this.postTagInput, 'postTagDuration', 120);
         this.saveNumber(this.timeshiftInput, 'timeshiftMinutes', 600);
         this.saveNumber(this.fullVideoInput, 'fullVideoMinutes', 600);
-        this.saveNumber(this.joinEveryInput, 'joinEveryMinutes', 600);
         this.saveNumber(this.viewAngleInput, 'editorViewAngle', 90, { min: 5 });
         this.saveNumber(this.freezeInput, 'editorFreezeSeconds', 60, { min: 0.5, round: v => Math.round(v * 2) / 2 }); // 0.5 s steps
         this.saveNumber(this.lineWidthInput, 'editorLineWidth', 20, { min: 1, round: v => v });

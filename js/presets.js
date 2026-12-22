@@ -7,9 +7,31 @@ class PresetLibrary {
     static KEY = 'sportsDashcam_presets';
     static CUSTOM_KEY = 'sportsDashcam_analysisCustom'; // the last own bars and types: { groups, types }
 
-    /** The preset that is there from the start. */
-    static soccer() {
-        return PresetLibrary.clean({ id: 'soccer', name: 'Soccer / Futsal', ...Analysis.futsal() });
+    // Basketball: [id, name, color, ask who]
+    static BASKETBALL = [
+        ['two-points', '2 points', '#facc15', true],
+        ['three-points', '3 points', '#f59e0b', true],
+        ['free-throw', 'Free throw', '#a855f7', true],
+        ['missed-shot', 'Missed shot', '#94a3b8', true],
+        ['rebound', 'Rebound', '#3b82f6', true],
+        ['assist', 'Assist', '#22c55e', true],
+        ['steal', 'Steal', '#06b6d4', true],
+        ['block', 'Block', '#6366f1', true],
+        ['turnover', 'Turnover', '#ef4444', true],
+        ['foul', 'Foul', '#f97316', true],
+        ['jump-ball', 'Jump ball', '#8b5cf6', false],
+        ['timeout', 'Timeout', '#6b7280', false],
+        ['highlight', 'Highlight', '#ec4899', false]
+    ];
+
+    /** The presets that are there from the start. Basketball: the phases of Soccer, its own events. */
+    static defaults() {
+        const { groups, types } = Analysis.futsal();
+        const events = PresetLibrary.BASKETBALL.map(([id, name, color, ask]) => ({ id, groupId: 'events', name, color, ask }));
+        return [
+            { id: 'soccer', name: 'Soccer / Futsal', groups, types },
+            { id: 'basketball', name: 'Basketball', groups, types: [...types.filter(t => t.groupId === 'phases'), ...events] }
+        ].map(PresetLibrary.clean);
     }
 
     /** Only the known fields, as in a video. */
@@ -25,11 +47,27 @@ class PresetLibrary {
         } catch (error) {
             console.warn('The presets are damaged:', error);
         }
-        return [PresetLibrary.soccer()];
+        return PresetLibrary.defaults();
     }
 
     static save(presets) {
         localStorage.setItem(PresetLibrary.KEY, JSON.stringify(presets));
+    }
+
+    static ACTIVE_KEY = 'sportsDashcam_activePreset'; // the id of the preset for new videos; none: as used last
+
+    /** The preset for new videos, or null: the bars and types used last. */
+    static active() {
+        const id = localStorage.getItem(PresetLibrary.ACTIVE_KEY);
+        return (id && PresetLibrary.load().find(p => p.id === id)) || null;
+    }
+
+    /** Put these bars and types into the preset for new videos. False: there is none. */
+    static updateActive({ groups, types }) {
+        const active = PresetLibrary.active();
+        if (!active) return false;
+        PresetLibrary.save(PresetLibrary.load().map(p => (p.id === active.id ? { ...p, groups, types } : p)));
+        return true;
     }
 
     /** The own bars and types kept when a preset was picked, or null. */
@@ -173,6 +211,8 @@ class PresetSettings extends SetupRows {
         this.box = $('presetList');
         this.openId = null;
         this.restoreButton = $('presetRestore');
+        this.activeSelect = $('presetActive');
+        this.activeSelect.addEventListener('change', () => localStorage.setItem(PresetLibrary.ACTIVE_KEY, this.activeSelect.value));
         $('presetAdd').addEventListener('click', () => this.add('New preset', {
             groups: [
                 { id: 'phases', name: 'Phases', kind: 'phase', endKey: null },
@@ -180,7 +220,7 @@ class PresetSettings extends SetupRows {
             ],
             types: []
         }));
-        $('presetFromStudio').addEventListener('click', () => this.add('My preset', app.editorUI.analysis.analysis || Analysis.loadSetup()));
+        $('presetFromStudio').addEventListener('click', () => this.add('My preset', app.editorUI.analysis.analysis || Analysis.nextSetup()));
         this.restoreButton.addEventListener('click', () => this.restore());
     }
 
@@ -215,14 +255,23 @@ class PresetSettings extends SetupRows {
         this.edit(presets => presets.splice(presets.findIndex(p => p.id === id), 1));
     }
 
-    /** "Soccer / Futsal" as it was at the start. */
+    /** The presets from the start that are gone or changed: { preset, changed }. */
+    static toRestore(presets) {
+        return PresetLibrary.defaults().map(preset => {
+            const now = presets.find(p => p.id === preset.id);
+            return { preset, changed: Boolean(now), same: Boolean(now) && now.name === preset.name && PresetLibrary.same(now, preset) };
+        }).filter(({ same }) => !same);
+    }
+
+    /** The presets from the start again, as they were. The own ones stay. */
     async restore() {
-        const { id, name } = PresetLibrary.soccer();
-        const changed = PresetLibrary.load().some(p => p.id === id);
-        if (changed && !(await Modal.confirm(`Your changes to the preset "${name}" will be lost.`, { ok: 'Restore', danger: true }))) return;
+        const list = PresetSettings.toRestore(PresetLibrary.load());
+        const changed = list.filter(d => d.changed).map(d => d.preset.name).join(', ');
+        if (changed && !(await Modal.confirm(`Your changes to these presets will be lost: ${changed}.`, { ok: 'Restore', danger: true }))) return;
         this.edit(presets => {
-            const at = presets.findIndex(p => p.id === id);
-            presets.splice(Math.max(0, at), at < 0 ? 0 : 1, PresetLibrary.soccer());
+            const ids = PresetLibrary.defaults().map(p => p.id);
+            const own = presets.filter(p => !ids.includes(p.id));
+            presets.splice(0, presets.length, ...PresetLibrary.defaults(), ...own);
         });
     }
 
@@ -248,8 +297,9 @@ class PresetSettings extends SetupRows {
                 return `${g.name}: ${count}`;
             }).join(' · ');
         });
-        const soccer = PresetLibrary.soccer();
-        this.restoreButton.classList.toggle('hidden', presets.some(p => p.id === soccer.id && p.name === soccer.name && PresetLibrary.same(p, soccer)));
+        this.activeSelect.replaceChildren(this.activeSelect.options[0], ...presets.map(p => new Option(p.name, p.id)));
+        this.activeSelect.value = PresetLibrary.active()?.id || '';
+        this.restoreButton.classList.toggle('hidden', !PresetSettings.toRestore(presets).length);
     }
 
     card(preset, open) {

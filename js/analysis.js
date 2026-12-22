@@ -185,7 +185,7 @@ class Analysis {
 
     constructor(data = {}) {
         const own = data.groups && data.types && data.teams;
-        const setup = own ? data : Analysis.loadSetup();
+        const setup = own ? data : Analysis.nextSetup();
         const lineups = own ? {} : Analysis.lineups(); // a new analysis: the saved players
         this.groups = setup.groups.map(g => ({
             id: String(g.id),
@@ -979,6 +979,13 @@ class Analysis {
             // Use Futsal
         }
         return Analysis.futsal();
+    }
+
+    /** For a new video: the preset picked in the settings, with the teams used last. None picked: all as used last. */
+    static nextSetup() {
+        const setup = Analysis.loadSetup();
+        const preset = PresetLibrary.active();
+        return preset ? { ...setup, groups: preset.groups, types: preset.types } : setup;
     }
 
     /** The content of an analysis file. */

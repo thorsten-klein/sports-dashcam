@@ -28,16 +28,17 @@ const fill = async (input, text) => {
     await input.press('Tab');
 };
 
-test('Settings, Presets: Soccer / Futsal is there; a new one with own bars and types; the Studio takes it', async ({ page }) => {
+test('Settings, Presets: Soccer / Futsal and Basketball are there; a new one with own bars and types; the Studio takes it', async ({ page }) => {
     await open(page);
-    expect(await presets(page)).toEqual(['Soccer / Futsal Phases+Events 14']);
+    expect(await presets(page)).toEqual(['Soccer / Futsal Phases+Events 14', 'Basketball Phases+Events 18']);
     await expect(card(page, 0).locator('.preset-info')).toHaveText('Phases: 5 · Events: 9');
+    await expect(card(page, 1).locator('.preset-info')).toHaveText('Phases: 5 · Events: 13');
     await expect(page.locator('#presetRestore')).toBeHidden();
     // A new one opens. Its name is picked, to type another one
     await page.locator('#presetAdd').click();
     await page.keyboard.type('Handball');
     await page.keyboard.press('Tab');
-    const mine = card(page, 1);
+    const mine = card(page, 2);
     const events = mine.locator('.analysis-setup-group').nth(1);
     await events.locator('.analysis-add-type').click();
     await expect(events.locator('.analysis-pre')).toBeVisible();
@@ -46,7 +47,7 @@ test('Settings, Presets: Soccer / Futsal is there; a new one with own bars and t
     await expect(events.locator('.analysis-pre')).toBeHidden();
     await mine.locator('.preset-add-bar').click();
     await fill(mine.locator('.analysis-setup-group').nth(2).locator('.analysis-name'), 'Extra');
-    expect(await presets(page)).toEqual(['Soccer / Futsal Phases+Events 14', 'Handball Phases+Events+Extra 1']);
+    expect(await presets(page)).toEqual(['Soccer / Futsal Phases+Events 14', 'Basketball Phases+Events 18', 'Handball Phases+Events+Extra 1']);
     await expect(mine.locator('.preset-info')).toHaveText('Phases: 0 · Events: 1 · Extra: 0');
     // An empty bar goes at once, one with types is asked
     await mine.locator('.analysis-setup-group').nth(2).locator('.analysis-remove').first().click();
@@ -81,27 +82,27 @@ test('Settings, Presets: copy, names, from the Studio, delete, restore; damaged 
     // Two copies, their names differ
     await card(page, 0).locator('.preset-copy').click();
     await card(page, 0).locator('.preset-copy').click();
-    expect(await presets(page)).toEqual(['Soccer / Futsal Phases+Events 14', 'Copy of Soccer / Futsal Phases+Events 14', 'Copy of Soccer / Futsal 2 Phases+Events 14']);
+    expect(await presets(page)).toEqual(['Soccer / Futsal Phases+Events 14', 'Basketball Phases+Events 18', 'Copy of Soccer / Futsal Phases+Events 14', 'Copy of Soccer / Futsal 2 Phases+Events 14']);
     // A used name gets a number; an empty one: the old name stays
-    await fill(card(page, 1).locator('.preset-name'), ' Soccer /  Futsal ');
-    await expect(card(page, 1).locator('.preset-name')).toHaveValue('Soccer / Futsal 2');
-    await fill(card(page, 1).locator('.preset-name'), ' ');
-    await expect(card(page, 1).locator('.preset-name')).toHaveValue('Soccer / Futsal 2');
+    await fill(card(page, 2).locator('.preset-name'), ' Soccer /  Futsal ');
+    await expect(card(page, 2).locator('.preset-name')).toHaveValue('Soccer / Futsal 2');
+    await fill(card(page, 2).locator('.preset-name'), ' ');
+    await expect(card(page, 2).locator('.preset-name')).toHaveValue('Soccer / Futsal 2');
     // From the Studio: with its keys. No video open: the ones used last
     await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => { a.types.length = 6; a.types[5].key = 'h'; }));
     await page.locator('#presetFromStudio').click();
     expect(await page.evaluate(() => PresetLibrary.load().at(-1).types.map(t => t.key).join(''))).toBe('adqesh');
     await page.evaluate(() => window.sportsDashcamApp.editorUI.closeVideo());
     await page.locator('#presetFromStudio').click();
-    expect((await presets(page)).slice(3)).toEqual(['My preset Phases+Events 6', 'My preset 2 Phases+Events 6']);
+    expect((await presets(page)).slice(4)).toEqual(['My preset Phases+Events 6', 'My preset 2 Phases+Events 6']);
     // Delete: asked
-    await card(page, 4).locator('.preset-remove').click();
+    await card(page, 5).locator('.preset-remove').click();
     await expect(page.locator('#modalMessage')).toHaveText('Delete the preset "My preset 2"? Your videos keep their bars and events.');
     await page.locator('#modalCancel').click();
-    await expect(page.locator('.preset-card')).toHaveCount(5);
-    await card(page, 4).locator('.preset-remove').click();
+    await expect(page.locator('.preset-card')).toHaveCount(6);
+    await card(page, 5).locator('.preset-remove').click();
     await page.locator('#modalOk').click();
-    await expect(page.locator('.preset-card')).toHaveCount(4);
+    await expect(page.locator('.preset-card')).toHaveCount(5);
     // Soccer / Futsal deleted, then changed: it can come back
     const restore = page.locator('#presetRestore');
     await card(page, 0).locator('.preset-remove').click();
@@ -111,14 +112,55 @@ test('Settings, Presets: copy, names, from the Studio, delete, restore; damaged 
     await expect(restore).toBeHidden();
     await fill(card(page, 0).locator('.preset-name'), 'Soccer');
     await restore.click();
-    await expect(page.locator('#modalMessage')).toHaveText('Your changes to the preset "Soccer / Futsal" will be lost.');
+    await expect(page.locator('#modalMessage')).toHaveText('Your changes to these presets will be lost: Soccer / Futsal.');
     await page.locator('#modalCancel').click();
     await expect(card(page, 0).locator('.preset-name')).toHaveValue('Soccer');
     await restore.click();
     await page.locator('#modalOk').click();
     await expect(card(page, 0).locator('.preset-name')).toHaveValue('Soccer / Futsal');
-    await expect(page.locator('.preset-card')).toHaveCount(4);
-    // Damaged data: the one from the start
+    await expect(page.locator('.preset-card')).toHaveCount(5);
+    // Damaged data: the ones from the start
     await page.evaluate(() => localStorage.setItem(PresetLibrary.KEY, '{'));
-    expect(await presets(page)).toEqual(['Soccer / Futsal Phases+Events 14']);
+    expect(await presets(page)).toEqual(['Soccer / Futsal Phases+Events 14', 'Basketball Phases+Events 18']);
+});
+
+test('the preset for new recordings: live tags and new videos take it, its keys can be changed, a deleted one is not used', async ({ page }) => {
+    await open(page);
+    await page.locator('#presetAdd').click();
+    await page.keyboard.type('Handball');
+    await page.keyboard.press('Tab');
+    await card(page, 2).locator('.analysis-setup-group').nth(1).locator('.analysis-add-type').click();
+    await fill(card(page, 2).locator('.analysis-setup-type .analysis-name'), 'Shot');
+    const next = () => page.evaluate(() => {
+        const { liveEvents, fullVideoManager, recordingStartTimes } = window.sportsDashcamApp;
+        // A camera that records since 10 s
+        const start = Date.now() - 10000;
+        recordingStartTimes.set('camX', start);
+        const video = fullVideoManager.addInProgressRecording('camX', 'Cam X', start);
+        liveEvents.prepare('camX', start + 5000);
+        const names = liveEvents.analysis.types.map(t => t.name);
+        fullVideoManager.removeFullVideo(video.id);
+        recordingStartTimes.delete('camX');
+        return [names.length, names[0]];
+    });
+    // None picked: as used last
+    const select = page.locator('#presetActive');
+    await expect(select).toHaveValue('');
+    expect(await next()).toEqual([14, 'Offense']);
+    await select.selectOption({ label: 'Handball' });
+    expect(await next()).toEqual([1, 'Shot']);
+    // The open video keeps its own. No video open: Hotkeys show the keys of the preset, and change them there
+    expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.keySetup().types.length)).toBe(14);
+    const key = await page.evaluate(() => {
+        const { editorUI } = window.sportsDashcamApp;
+        editorUI.closeVideo();
+        editorUI.analysis.setKeys(s => { s.types[0].key = 'h'; });
+        return PresetLibrary.active().types.map(t => t.name + t.key);
+    });
+    expect(key).toEqual(['Shoth']);
+    // Deleted: as used last again
+    await card(page, 2).locator('.preset-remove').click();
+    await page.locator('#modalOk').click();
+    await expect(select).toHaveValue('');
+    expect(await next()).toEqual([14, 'Offense']);
 });

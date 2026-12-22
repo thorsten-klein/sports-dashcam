@@ -159,7 +159,8 @@ Open them with the gear icon:
   **Ctrl+E** there: pick an event with the arrow keys. **Ctrl+D**: a phase.
 - **Remote control**: gamepads and phone remotes, each with a name and a camera.
 - **Teams**: your teams and players.
-- **Presets**: sets of bars and event types for the Studio. Soccer / Futsal is there; add your own.
+- **Presets**: sets of bars and event types for the Studio. Soccer / Futsal and
+  Basketball are there; add your own.
 - **QuickDraw** and **Studio**: how these pages work.
 - **Backup and data**: save or load the whole project, or only the settings.
 

@@ -3921,7 +3921,7 @@ class AnalysisUI extends SetupRows {
                     setup.types.forEach(t => { a.type(t.id).key = t.key; });
                     setup.groups.forEach(g => { a.group(g.id).endKey = g.endKey; });
                 });
-            } else {
+            } else if (!PresetLibrary.updateActive(setup)) {
                 localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(setup));
             }
         }
@@ -3930,7 +3930,7 @@ class AnalysisUI extends SetupRows {
 
     /** A copy of the bars and event types: of the open video, or for the next one. */
     keySetup() {
-        return JSON.parse(JSON.stringify(this.analysis ? this.analysis.setup() : Analysis.loadSetup()));
+        return JSON.parse(JSON.stringify(this.analysis ? this.analysis.setup() : Analysis.nextSetup()));
     }
 
     /** Settings → Hotkeys: the keys of QuickDraw and the Studio. A click on one opens the dialog to change it. */

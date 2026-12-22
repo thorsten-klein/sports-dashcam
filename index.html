@@ -1912,11 +1912,16 @@
                 <!-- Presets Settings Tab: the bars and event types to pick in the Studio (PresetSettings) -->
                 <div class="settings-tab-content hidden" id="presetsSettingsContent">
                     <small class="form-hint">A preset has bars (e.g. Phases, Events) and their event types. Pick it in the Studio: Options → Presets. A change here does not change your videos.</small>
+                    <div class="form-group">
+                        <label for="presetActive">Preset for new recordings</label>
+                        <select id="presetActive"><option value="">As last used in the Studio</option></select>
+                        <small class="form-hint">A new recording starts with these bars and events, also when you tag it live. A video that has events already keeps its own.</small>
+                    </div>
                     <div class="team-lib-list" id="presetList"></div>
                     <div class="preset-actions">
                         <button type="button" class="btn btn-secondary" id="presetAdd"><span class="material-icons">add</span>New preset</button>
                         <button type="button" class="btn btn-secondary" id="presetFromStudio" title="A new preset with the bars, event types and keys of the Studio now"><span class="material-icons">save_alt</span>From the Studio</button>
-                        <button type="button" class="btn btn-secondary" id="presetRestore"><span class="material-icons">restart_alt</span>Restore Soccer / Futsal</button>
+                        <button type="button" class="btn btn-secondary" id="presetRestore"><span class="material-icons">restart_alt</span>Restore the default presets</button>
                     </div>
                 </div>
 
@@ -1975,20 +1980,6 @@
                             </div>
                             <small class="form-hint setting-default" data-default-for="fullVideoMinutes" data-unit=" min"></small>
                             <small class="form-hint">A longer recording is saved in parts of this length, without a gap. Each part is its own full video. If the page closes, only the running part must be made again. 0: one full video for the whole recording.</small>
-                        </div>
-                        <div class="form-group">
-                            <label for="joinEveryMinutes">Prepare the full video while recording (every N minutes)</label>
-                            <div class="number-input-controls">
-                                <button class="btn btn-secondary btn-icon" data-step-for="joinEveryMinutes" data-step="-1" type="button" aria-label="Less">
-                                    <span class="material-icons">remove</span>
-                                </button>
-                                <input type="number" id="joinEveryMinutes" min="0" max="600" step="1" value="0" required>
-                                <button class="btn btn-secondary btn-icon" data-step-for="joinEveryMinutes" data-step="1" type="button" aria-label="More">
-                                    <span class="material-icons">add</span>
-                                </button>
-                            </div>
-                            <small class="form-hint setting-default" data-default-for="joinEveryMinutes" data-unit=" min"></small>
-                            <small class="form-hint">0: off, fine for most. While you record, the video is stored in small pieces. At Stop they are joined into one video. After a long recording you wait for that. With 10, the app joins them every 10 minutes already: then Stop is faster. It is still one video.</small>
                         </div>
                         <div class="form-group">
                             <label for="timeshiftMinutes">Rewind limit (minutes)</label>
