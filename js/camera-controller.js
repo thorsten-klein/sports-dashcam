@@ -519,7 +519,7 @@ class CameraController {
         hintEl.classList.toggle('hidden', !hint);
 
         const qr = document.getElementById('phoneQr');
-        this.renderQr(qr, link);
+        qr.textContent = ''; // white until the code with the offer is ready (no short, plain code first)
         qr.onclick = () => PhoneCamera.bigQr(qr); // as big as the screen
         const scanRow = document.getElementById('phoneScanRow');
         scanRow.classList.add('hidden');
@@ -533,7 +533,7 @@ class CameraController {
                 const full = PhoneCamera.offlineUrl(link, code);
                 linkEl.href = full;
                 scanRow.classList.toggle('hidden', !code);
-                if (code) this.renderQr(document.getElementById('phoneQr'), full);
+                this.renderQr(qr, code ? full : link); // no offer (failed or used): the link alone
             },
             onStream: (stream) => {
                 this.pendingStream = stream;
@@ -553,6 +553,7 @@ class CameraController {
         receiver.setBuffer(this.app.settings.liveBufferMs);
         this.pendingReceiver = receiver;
         receiver.start();
+        if (!receiver.offerPending) this.renderQr(qr, link); // no offer is coming
     }
 
     /** Stop the dialog's receiver, e.g. when the dialog closes without adding. */
@@ -1790,8 +1791,13 @@ class CameraController {
         const overlay = document.getElementById(`overlay-${camera.id}`);
         const qr = overlay && overlay.querySelector('.phone-qr');
         if (!qr) return; // not waiting (connected)
-        const code = this.phoneReceivers.get(camera.id)?.offlineCode || '';
-        this.renderQr(qr, PhoneCamera.offlineUrl(camera.url, code));
+        const receiver = this.phoneReceivers.get(camera.id);
+        // Its offer is still being made: white, not a short, plain code first
+        if (!receiver || receiver.offerPending) {
+            qr.textContent = '';
+            return;
+        }
+        this.renderQr(qr, PhoneCamera.offlineUrl(camera.url, receiver.offlineCode));
     }
 
     /** "Scan": read the phone's QR code with the camera of this device; that links them without internet. */

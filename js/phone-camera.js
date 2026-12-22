@@ -234,6 +234,7 @@ class PhoneReceiver {
         this.onOfflineCode = onOfflineCode; // a new code for the QR code (offline pairing), or '' once used
         this.offline = null; // OfflineLink: pairing without internet (js/phone-offline.js)
         this.offlineCode = ''; // its offer, for the QR code
+        this.offerPending = false; // the offer is being made: the QR code waits for it
         this.offlinePeer = null;
         this.onStream = onStream;
         this.onEnd = onEnd;
@@ -337,6 +338,7 @@ class PhoneReceiver {
         const link = new OfflineLink();
         this.offline = link;
         this.offlineCode = '';
+        this.offerPending = true;
         link.on('open', () => {
             const peer = new OfflinePeer(link, this.peerId);
             this.offlinePeer = peer;
@@ -353,6 +355,7 @@ class PhoneReceiver {
         });
         const code = await link.offer().catch(() => ''); // e.g. stopped meanwhile
         if (this.offline !== link) return;
+        this.offerPending = false;
         this.offlineCode = code;
         this.onOfflineCode(code);
     }
@@ -362,6 +365,7 @@ class PhoneReceiver {
         const link = this.offline;
         this.offline = null;
         this.offlineCode = '';
+        this.offerPending = false;
         if (this.offlinePeer) this.offlinePeer.destroy();
         this.offlinePeer = null;
         if (link) link.close();

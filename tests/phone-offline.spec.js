@@ -466,6 +466,59 @@ test.describe('Offline pairing: the PC', () => {
         await expect(overlay.locator('.phone-qr svg')).toHaveAttribute('data-text', new RegExp(`#o=${await code()}$`));
     });
 
+    test('the QR code waits white for its offer: never the short, plain code first (reload, Add Camera); no offer: the plain one', async ({ page }) => {
+        await addPhone(page);
+        const camera = await confirm(page);
+        // The next page: each offer waits for window.__offerGo(); every code the page shows is noted
+        await page.addInitScript(() => {
+            window.__shown = [];
+            new MutationObserver(() => document.querySelectorAll('.phone-qr svg').forEach(svg => {
+                const text = svg.getAttribute('data-text');
+                if (window.__shown[window.__shown.length - 1] !== text) window.__shown.push(text);
+            })).observe(document, { childList: true, subtree: true });
+            document.addEventListener('DOMContentLoaded', () => {
+                const offer = OfflineLink.prototype.offer;
+                OfflineLink.prototype.offer = function (...args) {
+                    return new Promise(go => { window.__offerGo = go; }).then(() => (window.__offerFail ? Promise.reject(new Error('no')) : offer.apply(this, args)));
+                };
+            });
+        });
+        await page.reload();
+        await page.waitForFunction(() => window.sportsDashcamApp && window.__offerGo);
+        const qr = page.locator(`#overlay-${camera.id} .phone-qr`);
+        // Waiting for the offer: a white box, no code
+        await expect(qr).toBeVisible();
+        await expect(qr.locator('svg')).toHaveCount(0);
+        await expect(qr).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+        await page.evaluate(() => window.__offerGo());
+        await expect(qr.locator('svg')).toHaveAttribute('data-text', /#o=/);
+        expect(await page.evaluate(() => window.__shown.every(t => t.includes('#o=')))).toBe(true);
+
+        // Add Camera: the same
+        await page.evaluate(() => { window.__offerGo = null; window.__shown = []; });
+        await page.evaluate(() => window.sportsDashcamApp.openAddCameraDialog()); // the phone is picked first
+        await page.waitForFunction(() => window.__offerGo);
+        await expect(page.locator('#phoneQr')).toBeVisible();
+        await expect(page.locator('#phoneQr svg')).toHaveCount(0);
+        await page.evaluate(() => window.__offerGo());
+        await expect(page.locator('#phoneQr svg')).toHaveAttribute('data-text', /#o=/);
+        expect(await page.evaluate(() => window.__shown.every(t => t.includes('#o=')))).toBe(true);
+
+        // The offer fails: the plain link, not white for ever
+        await page.locator('#cancelAddCamera').click();
+        await page.evaluate(() => { window.__offerGo = null; window.__offerFail = true; });
+        await page.evaluate(() => window.sportsDashcamApp.openAddCameraDialog()); // the phone is picked first
+        await page.waitForFunction(() => window.__offerGo);
+        await page.evaluate(() => window.__offerGo());
+        await expect(page.locator('#phoneQr svg')).toHaveAttribute('data-text', /\?send=[^#]*$/);
+
+        // No offer can start (no WebRTC): the plain link at once
+        await page.locator('#cancelAddCamera').click();
+        await page.evaluate(() => { window.RTCPeerConnection = undefined; });
+        await page.evaluate(() => window.sportsDashcamApp.openAddCameraDialog());
+        await expect(page.locator('#phoneQr svg')).toHaveAttribute('data-text', /\?send=[^#]*$/);
+    });
+
     test('a wrong code, or no link: it says so', async ({ page }) => {
         await addPhone(page);
         const camera = await confirm(page);
