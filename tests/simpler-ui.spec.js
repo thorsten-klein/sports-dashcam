@@ -79,11 +79,8 @@ test.describe('Simpler pages', () => {
     });
 
     test('a phone remote shows the name of a letter', async ({ page }) => {
-        const texts = await page.evaluate(() => {
-            const el = document.createElement('div');
-            PhoneRemotePage.prototype.renderButtons.call({ buttonsEl: el, layout() {} }, [{ label: 'A', color: 'red', name: 'Goal' }, { label: 'B' }]);
-            return [...el.children].map(b => b.textContent);
-        });
+        const texts = await page.evaluate(() => PhoneRemotePage.prototype.sceneTiles
+            .call({ tags: [{ label: 'A', color: 'red', name: 'Goal' }, { label: 'B' }] }).map(tile => tile.text));
         expect(texts).toEqual(['A · Goal', 'Tag B']);
     });
 

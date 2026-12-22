@@ -144,6 +144,110 @@ test('the browser tells the keyboard layout: the names of the keys; a key presse
     })).toBe('y');
 });
 
+test('the events are circles on the live bar, like the tags; a tap jumps to the start; removed, it is gone', async ({ page }) => {
+    await record(page);
+    await page.waitForTimeout(3000);
+    const marks = page.locator('.timeshift-event-marker');
+    await expect(marks).toHaveCount(0);
+    await page.locator(event).click();
+    await page.locator(`${sheet} [data-type="highlight"]`).click();
+    await expect(marks).toHaveText(['H']);
+    await expect(marks).toHaveAttribute('title', 'Highlight: jump to its start. Long press: menu');
+    await expect(marks).toHaveCSS('background-color', 'rgb(236, 72, 153)');
+    // At its place on the bar, next to a tag of the same moment
+    await page.evaluate(() => {
+        const app = window.sportsDashcamApp;
+        app.recordingController.tagAllRecordingCameras('B', app.cameraController.timeshift.app.liveEvents.marks(app.cameraController.timeshift.cameraId)[0].time);
+    });
+    const tag = page.locator('.timeshift-marker', { hasText: /^B$/ });
+    await expect(tag).toHaveCount(1);
+    const [a, b] = await Promise.all([marks.evaluate(el => el.style.left), tag.evaluate(el => el.style.left)]);
+    expect(a).toBe(b);
+    // A phase and its end: not shown. A substitution and a goal: shown
+    await page.evaluate(() => {
+        const { liveEvents, cameraController } = window.sportsDashcamApp;
+        const { cameraId } = cameraController.timeshift;
+        const at = (ago, fn) => { liveEvents.prepare(cameraId, Date.now() - ago); liveEvents.change(fn); };
+        at(2500, a => a.addEvent('offense', 'team-a', liveEvents.at));
+        at(2000, a => a.endPhase('phases', liveEvents.at));
+        at(1500, a => a.substitute('team-b', liveEvents.at, [], ['3']));
+        at(1000, a => a.addEvent('goal', 'team-a', liveEvents.at));
+    });
+    const sorted = () => marks.evaluateAll(els => els.sort((x, y) => x.dataset.time - y.dataset.time).map(el => [el.textContent, el.style.getPropertyValue('--tag-text')]));
+    await expect.poll(async () => (await sorted()).map(m => m[0]).sort()).toEqual(['G', 'H', 'S']);
+    expect((await sorted()).map(m => m[0]).filter(m => m !== 'H')).toEqual(['S', 'G']); // in their order
+    expect((await sorted()).find(m => m[0] === 'G')[1]).toBe('#1a1a1a'); // dark on yellow
+    expect(await page.evaluate(() => ['3 points', 'Kick-off', 'Goal'].map(TimeshiftPlayer.initials))).toEqual(['3P', 'KO', 'G']);
+    // A tap: to its start, its name and time show
+    const goal = page.locator('.timeshift-event-marker', { hasText: /^G$/ });
+    const wanted = await page.evaluate(() => {
+        const t = window.sportsDashcamApp.cameraController.timeshift;
+        t.seekTo = (time) => { t.wantedStart = time; };
+        return window.sportsDashcamApp.liveEvents.marks(t.cameraId).find(m => m.name === 'Goal').start;
+    });
+    await goal.dispatchEvent('click');
+    expect(await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.wantedStart)).toBe(wanted);
+    await expect(page.locator('.timeshift-tag-moment')).toHaveText(/^\s*Goal: 0:\d\d/);
+    // Taken away: the circle goes too
+    await page.evaluate(() => {
+        const { liveEvents } = window.sportsDashcamApp;
+        liveEvents.change(a => a.events.filter(e => e.typeId === 'goal').forEach(e => a.removeEvent(e.id)));
+    });
+    await expect(goal).toHaveCount(0);
+    await expect(page.locator('.timeshift-tag-moment')).toBeHidden();
+});
+
+test('the menu of an event on the live bar: Adjust moves it in the videos of all cameras; Cancel keeps it', async ({ page }) => {
+    await record(page, 2);
+    await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos().length)).toBe(2);
+    await page.waitForTimeout(5000);
+    await page.evaluate((id) => {
+        const { liveEvents } = window.sportsDashcamApp;
+        const at = (ago, fn) => { liveEvents.prepare(id, Date.now() - ago); liveEvents.change(fn); };
+        at(4500, a => a.addEvent('offense', 'team-a', liveEvents.at));
+        at(2200, a => a.addEvent('goal', 'team-a', liveEvents.at));
+        at(1000, a => a.substitute('team-b', liveEvents.at, [], ['3']));
+    }, ids[0]);
+    const mark = (text) => page.locator('.timeshift-event-marker', { hasText: new RegExp(`^${text}$`) });
+    const times = () => page.evaluate((ids) => ids.map(id => window.sportsDashcamApp.liveEvents.marks(id).map(m => [m.name, m.time])), ids);
+    const dialog = page.locator('#analysisAdjustDialog');
+    const adjust = async (text) => {
+        await mark(text).click({ button: 'right' });
+        await expect(page.locator('.context-menu-item')).toHaveText([/Adjust$/]);
+        await page.locator('.context-menu-item').click();
+        await expect(dialog).toHaveClass(/active/);
+    };
+    const back = () => page.locator('[data-side="mark"] [data-step="-1"]').click();
+    const before = await times();
+    const expectMoved = async (name, ms) => {
+        const timeOf = (list) => list.map(video => video.find(([n]) => n === name)[1]);
+        const now = timeOf(await times());
+        timeOf(before).forEach((time, i) => expect(Math.abs(now[i] - time - ms)).toBeLessThan(20));
+    };
+
+    // Cancel: nothing changes
+    await adjust('G');
+    await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Goal · Team A');
+    expect(await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.playing)).toBe(false); // it stands still
+    await back();
+    await page.locator('#analysisAdjustCancel').click();
+    expect(await times()).toEqual(before);
+    // Save: 1 s earlier, for both cameras. The recording goes on
+    await adjust('G');
+    await back();
+    await page.locator('#analysisAdjustSave').click();
+    await expect(dialog).not.toHaveClass(/active/);
+    await expectMoved('Goal', -1000);
+    // A substitution
+    await adjust('S');
+    await back();
+    await page.locator('#analysisAdjustSave').click();
+    await expectMoved('Substitution', -1000);
+    // The rest is as before
+    expect((await saved(page)).map(v => v.events.map(e => e[0]).sort())).toEqual([['goal', 'offense'], ['goal', 'offense']]);
+    expect(await page.evaluate(() => [...window.sportsDashcamApp.videoRecorders.values()].every(r => r.isRecording))).toBe(true);
+});
+
 test('rewound: the shown moment; the video waits and plays on after the event', async ({ page }) => {
     await record(page);
     await page.waitForTimeout(5000);

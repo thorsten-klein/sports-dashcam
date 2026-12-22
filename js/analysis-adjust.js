@@ -13,7 +13,8 @@ class AnalysisAdjust {
     static WIDTH = 1920; // px: the picture is at most this wide
 
     constructor(ui) {
-        this.ui = ui;
+        this.studio = ui;
+        this.ui = ui; // whose events: the Studio's, or `host.ui` (events of the live view)
         const $ = (id) => document.getElementById(id);
         this.dialog = $('analysisAdjustDialog');
         this.title = $('analysisAdjustTitle');
@@ -83,8 +84,10 @@ class AnalysisAdjust {
      * `item`: { eventId }, { teamId, time } or { drawing: time }, like AnalysisUI.selected.
      * Or { tag: { tag, time } } (a tag and its time in the video), with `host` for another player
      * (like EditorUI: player, media(), seek(), saveTag(), deleteTag(); and openIn(): "Open in ...").
+     * `host.ui`: events of another analysis (see LiveEvents.adjustUi).
      */
     async open(item, host = this.ui.editor) {
+        this.ui = host.ui || this.studio;
         const { editor, analysis } = this.ui;
         this.host = host;
         const drawing = item.drawing !== undefined && editor.board.drawings.find(f => f.time === item.drawing);

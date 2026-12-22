@@ -112,6 +112,7 @@ class EditorUI {
         this.analysis = new AnalysisUI(this);
         this.analysis.init();
         this.app.liveEvents = new LiveEvents(this.analysis);
+        this.app.remoteEvents = new LiveEvents(this.analysis); // from the phone remotes: an open Events tab is not touched
         this.initGestures();
 
         // Reopen the video that was open before the reload

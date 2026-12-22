@@ -405,7 +405,7 @@ test.describe('Remote control: phone remotes', () => {
         await expect(page.locator('#phoneRemoteStatus')).toHaveText('Not connected');
 
         await page.evaluate(() => { const c = window.__conns[0]; c.open = true; c.emit('open'); });
-        await expect(page.locator('#phoneRemoteStatus')).toHaveText('Connected');
+        await expect(page.locator('#phoneRemoteStatus')).toHaveText('Connected. Not recording.');
         const hello = (await conn())[0];
         expect(hello).toEqual({ type: 'hello', phone: expect.stringMatching(/^phone-/), name: 'Phone' });
 
@@ -438,10 +438,11 @@ test.describe('Remote control: phone remotes', () => {
         await page.evaluate(() => window.__conns[0].emit('data', { type: 'tagged', label: 'B', count: 0 }));
         await expect(page.locator('#phoneRemoteStatus')).toHaveText('Disabled on the base');
         await page.evaluate(() => window.__conns[0].emit('data', { type: 'disabled', disabled: false }));
-        await expect(page.locator('#phoneRemoteStatus')).toHaveText('Connected');
+        await expect(page.locator('#phoneRemoteStatus')).toHaveText('Connected. Not recording.');
         await expect(page.locator('#phoneRemoteButtons')).not.toHaveClass(/disabled/);
 
         // Renamed here: sent to the base and kept
+        await page.locator('#settingsBtn').click();
         await page.locator('#phoneRemoteName').fill('Anna');
         await page.locator('#phoneRemoteName').dispatchEvent('change');
         expect((await conn()).at(-1)).toEqual({ type: 'name', phone: hello.phone, name: 'Anna' });
@@ -534,12 +535,20 @@ test.describe('Remote control: phone remotes', () => {
 });
 
 test.describe('Remote control: phone buttons', () => {
-    test('the top bar: only fullscreen, which toggles', async ({ page }) => {
+    test('the top bar: fullscreen, which toggles, and the settings with the name', async ({ page }) => {
         await mockLibraries(page);
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto('/?remote=sdc-base');
         await expect(page.locator('.app-header')).toBeVisible();
-        await expect(page.locator('.header-actions > :visible')).toHaveCount(1);
+        await expect(page.locator('.header-actions > :visible')).toHaveCount(2);
+        const settings = page.locator('#phoneRemoteSettings');
+        await page.locator('#settingsBtn').click();
+        await expect(page.locator('#phoneRemoteName')).toBeVisible();
+        await page.locator('#phoneRemoteSettingsDone').click();
+        await expect(settings).not.toHaveClass(/active/);
+        await page.locator('#settingsBtn').click();
+        await settings.click({ position: { x: 5, y: 5 } }); // beside it
+        await expect(settings).not.toHaveClass(/active/);
         const icon = page.locator('#fullscreenBtn .material-icons');
         await page.locator('#fullscreenBtn').click();
         await expect(icon).toHaveText('fullscreen_exit');
@@ -582,6 +591,6 @@ test.describe('Remote control: phone buttons', () => {
         await page.setViewportSize({ width: 844, height: 390 });
         await expect.poll(async () => (await grid()).columns).toBe(5);
         expect(await grid()).toMatchObject({ rows: 2, right: 16, bottom: 16 });
-        expect(await page.evaluate(() => [3, 6].map(n => PhoneRemotePage.columns(n, false)))).toEqual([2, 2]);
+        expect(await page.evaluate(() => [3, 6].map(n => RemoteLayout.fitting(n, false)))).toEqual([2, 2]);
     });
 });

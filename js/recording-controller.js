@@ -356,6 +356,7 @@ class RecordingController {
 
     updateTagButtonVisibility() {
         this.nameTagButtons();
+        this.app.remoteHub.sendRecording();
         const startRecordingBtn = document.getElementById('startRecordingBtn');
         const tagButtonsContainer = document.getElementById('tagButtonsContainer');
         let recordingCount = 0;

@@ -38,7 +38,9 @@ There is no server and no account. Videos stay on your device.
 
 - **Tag buttons A–J** save a clip of each moment: some seconds before and after.
 - Tag by **keyboard**, **gamepads** (each pad has its own name) or
-  **phone remotes** (big buttons on a phone, linked by QR code).
+  **phone remotes** (big buttons on a phone, linked by QR code). The phone has
+  two tabs: **Scenes** (the tag buttons) and **Tags** (the phases and events of the
+  Studio, with team and players). The pen changes the layout.
 - **Names for the letters**: "A" can be "Goal". Set them in the settings.
 - **Add details** after a tag, or by a **long press** on its button:
   the event type, team and players. The Studio uses them later.
