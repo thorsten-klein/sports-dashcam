@@ -1912,12 +1912,12 @@ class AnalysisUI {
         const row = document.createElement('div');
         row.className = 'analysis-lineup-row analysis-manage-row';
         row.dataset.collection = id;
-        row.innerHTML = `<button type="button" class="analysis-lineup-name" title="Open this collection"></button>
+        row.innerHTML = `<button type="button" class="analysis-lineup-name" title="Open this collection"><span data-no-i18n></span></button>
             <span class="analysis-manage-count"></span>
             <button type="button" class="analysis-tool" title="Edit"><span class="material-icons">edit</span><span class="analysis-manage-text">Edit</span></button>
             <button type="button" class="analysis-tool" title="Delete (its scenes stay in the list)"><span class="material-icons">delete</span><span class="analysis-manage-text">Delete</span></button>`;
         const [open, size, rename, remove] = row.children;
-        open.textContent = name;
+        open.firstElementChild.textContent = name; // the user's name: not translated
         size.textContent = `(${events.length} item${events.length === 1 ? '' : 's'})`; // left of Edit
         if (rule) { // it fills itself
             const mark = document.createElement('span');
