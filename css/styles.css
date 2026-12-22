@@ -4844,15 +4844,20 @@ body.editor-maximized {
     height: 36px;
 }
 
-.item-settings-team input.item-settings-team-color {
+.item-settings-team .item-settings-team-color {
     flex: none;
-    width: 36px;
-    height: 36px;
-    padding: 2px;
-    border: 1px solid var(--outline-solid);
-    border-radius: 8px;
-    background: transparent;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 2px solid var(--outline-solid);
+    border-radius: 50%;
     cursor: pointer;
+}
+
+/* The 20 colors of a team: 5 in a row */
+.editor-colors.team-colors {
+    display: grid;
+    grid-template-columns: repeat(5, 28px);
 }
 
 .item-settings-categories {

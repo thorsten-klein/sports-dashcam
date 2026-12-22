@@ -159,13 +159,33 @@ class ItemSettingsDialog {
         const rows = this.teamRows.map((row, index) => {
             const line = document.createElement('div');
             line.className = 'item-settings-team';
-            // Its own color for this video (e.g. two groups of one team in training)
-            const color = document.createElement('input');
-            color.type = 'color';
+            // Its own color for this video (e.g. two groups of one team in training): one of 20
+            const color = document.createElement('button');
+            color.type = 'button';
             color.className = 'item-settings-team-color';
             color.title = 'The color of this team in this video';
-            color.value = row.color;
-            color.addEventListener('input', () => { row.color = color.value; });
+            color.style.background = row.color;
+            color.setAttribute('aria-haspopup', 'menu');
+            color.addEventListener('click', () => {
+                const grid = document.createElement('div');
+                grid.className = 'editor-colors team-colors';
+                grid.append(...TeamLibrary.COLORS.map(value => {
+                    const swatch = document.createElement('button');
+                    swatch.type = 'button';
+                    swatch.className = 'editor-color' + (value === row.color ? ' active' : '');
+                    swatch.style.backgroundColor = value;
+                    swatch.dataset.color = value;
+                    swatch.title = 'Color';
+                    swatch.addEventListener('click', () => {
+                        ContextMenu.close();
+                        row.color = value;
+                        color.style.background = value;
+                    });
+                    return swatch;
+                }));
+                const { left, bottom } = color.getBoundingClientRect();
+                ContextMenu.open([grid], left, bottom + 4, color);
+            });
             const select = document.createElement('select');
             select.setAttribute('aria-label', `Team ${index + 1}`);
             if (!row.library) select.add(new Option(`Own team: ${row.name}`, ''));
