@@ -2359,19 +2359,20 @@ class AnalysisUI {
         // A click on the video beside it closes it, and does nothing else (no play)
         const layer = this.app.playerLayer;
         const beside = (e) => !e.target.closest('.player-tag-sheet, .dialog-overlay, .context-menu');
+        // Closed when the finger or mouse goes up: on touch, no click may follow
         const swallow = (e) => {
             if (!beside(e)) return;
-            e.preventDefault();
+            if (!e.type.startsWith('touch')) e.preventDefault(); // else touch makes no click
             e.stopPropagation();
-            if (e.type === 'click') end(false);
+            if (e.type === 'pointerup' || e.type === 'click') end(false);
         };
         const kinds = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick'];
         kinds.forEach(kind => layer.addEventListener(kind, swallow, true));
         const end = (play) => {
             if (this.playerSheet !== state) return;
             this.playerSheet = null;
-            // Still swallow the click of this tap, then let the video have them again
-            setTimeout(() => kinds.forEach(kind => layer.removeEventListener(kind, swallow, true)), 0);
+            // Still swallow the rest of this tap (its click), then let the video have them again
+            setTimeout(() => kinds.forEach(kind => layer.removeEventListener(kind, swallow, true)), 500);
             home.parent.insertBefore(tab, home.next);
             tab.classList.toggle('hidden', home.hidden);
             sheet.remove();
