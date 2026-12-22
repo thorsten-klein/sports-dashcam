@@ -754,12 +754,11 @@ class RecordingController {
     async openTagInEditor(tag, made = null, view = 'editor') {
         const cameras = this.app.cameraController;
         const back = { tab: this.app.activeTab || 'cameras', cameraId: cameras.videoFullscreenId, time: TimeshiftPlayer.tagStart(tag, this.app.settings) };
-        // The Editor cannot show over the camera fullscreen. The page stays in fullscreen.
-        if (back.cameraId) cameras.leaveVideoFullscreen({ keepPage: true });
+        // The Editor cannot show over the camera view
+        if (back.cameraId) cameras.leaveVideoFullscreen();
         await this.app.editorUI.openFrom(tag, back.tab, () => {
             if (!back.cameraId || !this.app.videoRecorders.has(back.cameraId)) return;
             cameras.enterVideoFullscreen(back.cameraId);
-            cameras.ownsPageFullscreen = Boolean(document.fullscreenElement);
             cameras.timeshift.seekTo(back.time);
         }, view, made); // fullscreen at once, the video when its clip is cut
     }

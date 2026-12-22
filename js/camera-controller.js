@@ -1268,24 +1268,13 @@ class CameraController {
     }
 
     /**
-     * Show the camera's video over the whole screen. Again (or Back): back.
-     *
-     * The page goes fullscreen, not the video box. Chrome shows its notice
-     * ("drag from the top to exit") each time a page enters fullscreen.
-     * So when the page is fullscreen already, no notice comes at all.
+     * Show the camera's video over the whole window. Again (or Escape): back.
+     * The browser's fullscreen does not change: only the top bar button does that.
      */
-    async toggleVideoFullscreen(cameraId) {
+    toggleVideoFullscreen(cameraId) {
         if (this.videoFullscreenId === cameraId) {
             this.leaveVideoFullscreen();
             return;
-        }
-        if (!document.fullscreenElement) {
-            try {
-                await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-                this.ownsPageFullscreen = true; // leave it again with the video
-            } catch (error) {
-                console.warn('Fullscreen failed:', error); // still fills the window
-            }
         }
         this.enterVideoFullscreen(cameraId);
     }
@@ -1315,8 +1304,7 @@ class CameraController {
         this.lockOrientation(cameraId);
     }
 
-    /** `keepPage`: the page stays in fullscreen (e.g. for the Editor). */
-    leaveVideoFullscreen({ keepPage = false } = {}) {
+    leaveVideoFullscreen() {
         const cameraId = this.videoFullscreenId;
         this.videoFullscreenId = null;
         this.timeshift.close();
@@ -1332,23 +1320,12 @@ class CameraController {
             this.orientationLocked = false;
             Utils.unlockOrientation();
         }
-        if (this.ownsPageFullscreen && !keepPage) {
-            this.ownsPageFullscreen = false;
-            if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-        }
     }
 
     setFullscreenButton(cameraId, on) {
         const button = document.getElementById(`fullscreen-${cameraId}`);
         button.querySelector('.material-icons').textContent = on ? 'fullscreen_exit' : 'fullscreen';
         button.title = on ? 'Exit fullscreen' : 'Fullscreen';
-    }
-
-    /** The page left fullscreen (Back, Escape): leave the video view too. */
-    onVideoFullscreenChange() {
-        if (document.fullscreenElement) return;
-        this.ownsPageFullscreen = false;
-        if (this.videoFullscreenId) this.leaveVideoFullscreen();
     }
 
     /** Turn the screen like the picture (also when the camera is turned). */

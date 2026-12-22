@@ -294,10 +294,21 @@ class SportsDashcamApp {
         // Back from the background: make the thumbnails that could not be made there
         document.addEventListener('visibilitychange', () => this.tagUI.fillThumbnails());
 
+        // Escape, with no dialog or menu open: close the view on top (player, camera, big Editor)
+        let busy = false;
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') busy = Boolean(document.querySelector('.dialog-overlay.active, .context-menu, .player-tag-sheet'));
+        }, true);
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape' || busy || e.defaultPrevented) return;
+            if (!this.playerLayer.classList.contains('hidden')) this.closeVideoPlayer();
+            else if (this.cameraController.videoFullscreenId) this.cameraController.leaveVideoFullscreen();
+            else if (this.editorUI.maximized) this.editorUI.setMaximized(false);
+        });
+
         // Listen for fullscreen changes (e.g., when user presses ESC)
         document.addEventListener('fullscreenchange', () => {
             this.handleFullscreenChange();
-            this.cameraController.onVideoFullscreenChange();
         });
     }
 
@@ -800,8 +811,7 @@ class SportsDashcamApp {
 
     /** `view`: 'editor' (QuickDraw) or 'studio'. Closing its fullscreen goes back to the list. */
     async openIn(item, view, fullscreen) {
-        // Into the app's fullscreen again only without a fullscreen next: that would use up the click
-        await this.closeVideoPlayer({ backToAppFullscreen: !fullscreen });
+        await this.closeVideoPlayer();
         if (fullscreen) await this.editorUI.openFrom(item, item.isFullVideo ? 'fullVideos' : 'tags', null, view);
         else await this.editorUI.open(item, { tab: view });
     }
@@ -837,18 +847,8 @@ class SportsDashcamApp {
         layer.classList.remove('hidden');
         layer.classList.add('opening');
         setTimeout(() => layer.classList.remove('opening'), SportsDashcamApp.OPENING_MS);
-        // Only what is inside of the layer can be seen in fullscreen
+        // Over the player: the messages and the footer
         layer.appendChild(document.getElementById('toast'));
-
-        // The app may be fullscreen already. It stays so after the video.
-        this.playerInAppFullscreen = document.fullscreenElement === document.documentElement;
-        this.playerEntered = document.fullscreenElement === layer;
-        document.addEventListener('fullscreenchange', () => {
-            // Left with Back or Escape: close
-            if (document.fullscreenElement === layer) this.playerEntered = true;
-            else if (this.playerEntered) this.closeVideoPlayer();
-        }, { signal });
-        this.enterPlayerFullscreen();
 
         try {
             // An old MP4 gets its index first: how far, in %
@@ -872,19 +872,6 @@ class SportsDashcamApp {
         } catch (error) {
             console.error('Error loading clip:', error);
             this.showPlayerMessage(`Error loading clip: ${error.message}`);
-        }
-    }
-
-    async enterPlayerFullscreen() {
-        const layer = this.playerLayer;
-        try {
-            await layer.requestFullscreen({ navigationUI: 'hide' });
-            // Closed before fullscreen began
-            if (layer.classList.contains('hidden')) await document.exitFullscreen();
-            // In fullscreen now, also if its event comes late (Firefox: with the exit at once)
-            else this.playerEntered = true;
-        } catch (error) {
-            console.warn('No fullscreen, the player fills the page:', error.message);
         }
     }
 
@@ -995,8 +982,8 @@ class SportsDashcamApp {
         this.playerEnd?.abort();
     }
 
-    /** Stop the video and leave its fullscreen. The app's own fullscreen stays. */
-    async closeVideoPlayer({ backToAppFullscreen = true } = {}) {
+    /** Stop the video and close the player. The fullscreen of the browser (top bar) stays as it is. */
+    async closeVideoPlayer() {
         const layer = this.playerLayer;
         if (layer.classList.contains('hidden')) return;
         const time = this.playerControls?.player.time;
@@ -1007,11 +994,6 @@ class SportsDashcamApp {
         this.playerContent.innerHTML = '';
         this.playerItem = null;
         document.body.appendChild(document.getElementById('toast'));
-        if (document.fullscreenElement === layer) await document.exitFullscreen().catch(() => {});
-        // The browser left all fullscreen at once (Back on Android): the app goes back in
-        if (backToAppFullscreen && this.playerInAppFullscreen && !document.fullscreenElement) {
-            document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-        }
         onClose?.(time);
     }
 

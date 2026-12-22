@@ -3,9 +3,9 @@
  */
 const Utils = {
     /**
-     * A dialog that opens while an element is fullscreen (e.g. the Editor)
-     * would stay behind it: only the fullscreen element is shown. So it moves
-     * into that element while open, and back to its place when it closes.
+     * A dialog that opens while an element is fullscreen, or the video player
+     * is open, would stay behind it. So it moves into that element while open,
+     * and back to its place when it closes.
      */
     showDialogsInFullscreen() {
         const moved = new Map(); // overlay -> { parent, next }
@@ -16,9 +16,10 @@ const Utils = {
             home.parent.insertBefore(overlay, home.next);
         };
         const update = (overlay) => {
-            const host = document.fullscreenElement;
+            const full = document.fullscreenElement;
+            const host = (full !== document.documentElement && full) || document.querySelector('.fsc-wrapper:not(.hidden)');
             const open = overlay.classList.contains('active');
-            if (!open || !host || host === document.documentElement || host.contains(overlay)) {
+            if (!open || !host || host.contains(overlay)) {
                 if (!open || !host || !host.contains(overlay)) back(overlay);
                 return;
             }

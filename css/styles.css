@@ -3860,8 +3860,29 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     background: rgba(0, 0, 0, 0.8);
 }
 
-/* Editor in fullscreen: the picture takes all room left by the tools and controls */
-.editor-main:fullscreen {
+/* The Editor over the whole window (its fullscreen button): like the browser's
+   own fullscreen of an element, but the browser stays as it is. Below the dialogs. */
+.editor-main.maximized {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 950;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    transform: none !important;
+}
+
+body.editor-maximized {
+    overflow: hidden;
+}
+
+/* Editor over the whole window: the picture takes all room left by the tools and controls */
+.editor-main.maximized {
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -3873,13 +3894,13 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     background: var(--background);
 }
 
-.editor-main:fullscreen .editor-stage {
+.editor-main.maximized .editor-stage {
     width: 100%;
     height: 100%;
     aspect-ratio: auto;
 }
 
-.editor-main:fullscreen .editor-title {
+.editor-main.maximized .editor-title {
     display: none;
 }
 
@@ -6595,11 +6616,11 @@ span.analysis-player {
         padding-right: var(--side-pad);
     }
 
-    .editor-main.studio:not(:fullscreen) {
+    .editor-main.studio:not(.maximized) {
         --video-width: calc(var(--main-width) + 2 * var(--side-pad));
     }
 
-    .editor-main.studio:not(:fullscreen) > .editor-stage-area {
+    .editor-main.studio:not(.maximized) > .editor-stage-area {
         margin-left: calc(-1 * var(--side-pad));
         margin-right: calc(-1 * var(--side-pad));
     }
@@ -6721,7 +6742,7 @@ span.analysis-player {
         letter-spacing: -0.3px;
     }
 
-    .editor-main.studio:fullscreen > .analysis-openers {
+    .editor-main.studio.maximized > .analysis-openers {
         bottom: 0;
     }
 
@@ -6976,7 +6997,7 @@ span.analysis-player {
     pointer-events: none;
 }
 
-.editor-main:fullscreen .quick-detection .player-detection-info {
+.editor-main.maximized .quick-detection .player-detection-info {
     top: calc(100% + 12px);
     bottom: auto;
 }
@@ -8005,17 +8026,17 @@ span.analysis-player {
 
 /* Studio in fullscreen, narrow screen: the video gets more room, the
    panel below can be scrolled to */
-.editor-main.studio:fullscreen {
+.editor-main.studio.maximized {
     --main-width: calc(100vw - 20px - max(32px, env(safe-area-inset-right))); /* without its padding */
     overflow-y: auto;
 }
 
-.editor-main.studio:fullscreen .editor-stage-area {
+.editor-main.studio.maximized .editor-stage-area {
     height: min(70vh, var(--video-height));
 }
 
 /* The shape of the video, like outside of fullscreen: no black bars */
-.editor-main.studio:fullscreen .editor-stage {
+.editor-main.studio.maximized .editor-stage {
     width: min(100cqw, calc(100cqh * (var(--ratio, 16 / 9))));
     height: auto;
     aspect-ratio: var(--ratio, 16 / 9);
@@ -8023,17 +8044,17 @@ span.analysis-player {
 
 @media (min-width: 1000px) and (orientation: landscape) {
     /* Wide fullscreen: the video fills its row; pinned sidebar stays in place when it scrolls */
-    .editor-main.studio:fullscreen .editor-stage-area {
+    .editor-main.studio.maximized .editor-stage-area {
         height: auto;
     }
 
-    .editor-main.studio:fullscreen:not(.panel-unpinned) > :is(.analysis-panel, .analysis-panel-resizer),
-    .editor-main.studio:fullscreen > .analysis-openers {
+    .editor-main.studio.maximized:not(.panel-unpinned) > :is(.analysis-panel, .analysis-panel-resizer),
+    .editor-main.studio.maximized > .analysis-openers {
         height: calc(100dvh - 16px);
     }
 
     /* Only the rail is at the right edge: little room there */
-    .editor-main.studio:fullscreen {
+    .editor-main.studio.maximized {
         --main-width: calc(100vw - 20px - max(6px, env(safe-area-inset-right)));
         padding-right: max(6px, env(safe-area-inset-right));
     }
@@ -8107,11 +8128,11 @@ span.analysis-player {
         height: min(max(100px, 100dvh - 212px - var(--footer-height)), var(--video-height));
     }
 
-    .editor-main.studio:fullscreen .editor-stage-area {
+    .editor-main.studio.maximized .editor-stage-area {
         height: min(max(100px, 100dvh - 150px), var(--video-height));
     }
 
-    .editor-main:fullscreen {
+    .editor-main.maximized {
         overflow-y: auto;
     }
 
@@ -8579,7 +8600,7 @@ span.analysis-player {
     /* A window over the Studio: place and size from PanelFloat. Also when the sidebar is closed. */
     .editor-main.studio > .analysis-panel.analysis-float,
     .editor-main.studio.panel-closed > .analysis-panel.analysis-float,
-    .editor-main.studio:fullscreen:not(.panel-unpinned) > .analysis-panel.analysis-float {
+    .editor-main.studio.maximized:not(.panel-unpinned) > .analysis-panel.analysis-float {
         position: fixed;
         display: flex;
         flex-direction: column;
