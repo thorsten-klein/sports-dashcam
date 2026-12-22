@@ -3,6 +3,7 @@
 // Firefox / WebKit don't support page.coverage — they fall through silently.
 const { test: base, expect } = require('@playwright/test');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const v8toIstanbul = require('v8-to-istanbul');
 
@@ -14,6 +15,21 @@ if (!fs.existsSync(coverageDir)) {
 }
 
 const test = base.extend({
+    // WebKit: the usual window is like a private one, and there Safari cannot
+    // store a Blob in IndexedDB (no videos). So: a window with its own profile folder.
+    context: async ({ browserName, playwright, context: usual }, use, testInfo) => {
+        if (browserName !== 'webkit') {
+            await use(usual);
+            return;
+        }
+        const { launchOptions } = testInfo.project.use;
+        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'webkit-profile-'));
+        const context = await playwright.webkit.launchPersistentContext(folder, launchOptions);
+        await use(context);
+        await context.close();
+        fs.rmSync(folder, { recursive: true, force: true });
+    },
+
     page: async ({ page, browserName }, use) => {
         const canCollect = browserName === 'chromium';
 

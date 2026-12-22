@@ -14,13 +14,17 @@ concurrency:
 jobs:
   test:
     # Not ubuntu-latest: Playwright 1.60 cannot install its browsers on Ubuntu 26.04
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]    # webkit: Safari
+        os: [ubuntu-24.04, macos-15]
+        exclude:
+          - { browser: chromium, os: macos-15 }
+          - { browser: firefox, os: macos-15 }
         shard: [1, 2, 3, 4]    # each browser's tests in 4 parts, at the same time
-    name: Tests (${{ matrix.browser }} ${{ matrix.shard }}/4)
+    name: Tests (${{ matrix.browser }} ${{ matrix.shard }}/4${{ matrix.os == 'macos-15' && ' macOS' || '' }})
     steps:
       - uses: actions/checkout@v4
 
@@ -33,7 +37,7 @@ jobs:
         run: npm ci
 
       - name: Install Python dependencies
-        run: pip install Pillow
+        run: python3 -m pip install --break-system-packages Pillow
 
       # Only this job's browser: far fewer system packages.
       # A slow Ubuntu mirror once took 29 min for all of them.
@@ -47,7 +51,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-shard-${{ matrix.browser }}-${{ matrix.shard }}
+          name: coverage-shard-${{ matrix.browser }}-${{ matrix.os }}-${{ matrix.shard }}
           path: .nyc_output/
           # Chromium MUST produce coverage data; firefox/webkit don't (page.coverage is Chromium-only)
           if-no-files-found: ${{ matrix.browser == 'chromium' && 'error' || 'ignore' }}
