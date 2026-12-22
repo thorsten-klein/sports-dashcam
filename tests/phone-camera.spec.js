@@ -637,7 +637,7 @@ test.describe('Phone camera (PC side)', () => {
         await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.videoRecorders.get(id).isRecording, camera.id)).toBe(false);
         await expect(page.locator('#startRecordingBtn .record-btn-label')).toHaveText('Record');
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()
-            .filter(v => !v.isRecording).length), { timeout: 20000 } // Firefox on a busy CI machine saves slowly).toBe(1);
+            .filter(v => !v.isRecording).length), { timeout: 20000 }).toBe(1); // Firefox on a busy CI machine saves slowly
     });
 
     test('Stop on the phone: other cameras still recording, the recording goes on', async ({ page }) => {
