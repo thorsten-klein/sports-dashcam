@@ -398,7 +398,9 @@ test.describe('Phone camera (PC side)', () => {
 
         const link = await page.locator('#phoneLink').textContent();
         expect(link).toMatch(/^http:\/\/localhost:8000\/\?send=sdc-[0-9a-f]{16}$/);
-        await expect(page.locator('#phoneQr svg.fake-qr')).toHaveAttribute('data-text', link);
+        // The QR code: the link, and the offer for pairing without internet
+        const escaped = link.replace(/[.?/]/g, '\\$&');
+        await expect(page.locator('#phoneQr svg.fake-qr')).toHaveAttribute('data-text', new RegExp(`^${escaped}#o=[\\w-]+$`));
         // localhost cannot be opened by the phone
         await expect(page.locator('#phoneHint')).toContainText('localhost');
 
@@ -1533,7 +1535,7 @@ test.describe('Phone camera (phone side)', () => {
         await page.waitForFunction(() => window.__calls && window.__calls.length === 2);
         expect(await page.evaluate(() => window.__gumCalls[1].audio)).toBe(true);
         expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_phoneSettings'))))
-            .toEqual({ height: 1080, frameRate: 30, audio: true, codec: 'auto' });
+            .toEqual({ height: 1080, frameRate: 30, audio: true, codec: 'auto', keepCopy: false });
     });
 
     test('the phone tells the PC what its camera can do, on each new connection', async ({ page }) => {

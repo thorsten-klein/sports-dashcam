@@ -272,6 +272,7 @@ class SportsDashcamApp {
         bindImport('importTagsBtn', 'importTagsInput', this.tagUI);
         bindImport('importFullVideosBtn', 'importFullVideosInput', this.fullVideoUI, true);
         this.phoneImport = new PhoneImport(this);
+        this.qrScanner = new QrScanner();
 
         // Clear all tags
         document.getElementById('clearAllTags').addEventListener('click', async () => {

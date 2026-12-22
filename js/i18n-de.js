@@ -1068,5 +1068,20 @@ I18n.add('de', {
     "Download failed: {0}": "Download fehlgeschlagen: {0}",
     "Delete copies": "Kopien löschen",
     "Keep a copy on this phone": "Kopie auf diesem Handy behalten",
-    "The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → From connected camera.": "Das Handy nimmt auch auf, was es sendet. War das WLAN schlecht, kann das Tablet diese Kopie später herunterladen: Ganze Videos → Importieren ... → Von verbundener Kamera."
+    "The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → From connected camera.": "Das Handy nimmt auch auf, was es sendet. War das WLAN schlecht, kann das Tablet diese Kopie später herunterladen: Ganze Videos → Importieren ... → Von verbundener Kamera.",
+    "Alternative: Scan Phone QR-code manually": "Alternative: QR-Code des Handys manuell scannen",
+    "Scan": "Scannen",
+    "Scan Phone QR-code": "QR-Code des Handys scannen",
+    "Hold the code in front of the camera.": "Den Code vor die Kamera halten.",
+    "No camera access: {0}": "Kein Zugriff auf die Kamera: {0}",
+    "Could not load the QR code reader. Check the internet connection.": "Der QR-Code-Leser konnte nicht geladen werden. Internetverbindung prüfen.",
+    "Linked to the phone without internet": "Ohne Internet mit dem Handy verbunden",
+    "Not waiting for a phone.": "Es wird auf kein Handy gewartet.",
+    "No link to the phone. Are both in the same Wi-Fi?": "Keine Verbindung zum Handy. Sind beide im selben WLAN?",
+    "This is not the code of a phone camera.": "Das ist nicht der Code einer Handy-Kamera.",
+    "This code cannot be read. Scan it again.": "Dieser Code kann nicht gelesen werden. Noch einmal scannen.",
+    "No internet connection? Show QR Code for manual scan": "Keine Internetverbindung? QR-Code zum manuellen Scannen zeigen",
+    "Hide": "Ausblenden",
+    "On the PC: tap \"Scan\" and hold this code in front of its camera.": "Am PC: \"Scannen\" tippen und diesen Code vor seine Kamera halten.",
+
 });

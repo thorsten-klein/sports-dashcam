@@ -9442,3 +9442,96 @@ span.analysis-player {
 .phone-import-note {
     color: var(--on-surface-variant);
 }
+
+/* Pairing without internet: Scan on the PC, the code on the phone */
+.phone-scan-row,
+.phone-offline-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--on-surface-variant);
+}
+
+.phone-offline-row {
+    padding: 4px 12px;
+}
+
+.phone-offline-box {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 16px;
+    background: #fff;
+    color: #000;
+    text-align: center;
+    z-index: 5;
+}
+
+.phone-offline-box .phone-qr {
+    width: min(80vw, 60vh);
+    max-width: none;
+}
+
+.phone-offline-box .phone-qr svg {
+    width: 100%;
+    height: auto;
+}
+
+.qr-scan-video {
+    width: 100%;
+    max-height: 60vh;
+    background: #000;
+    border-radius: 8px;
+    transform: scaleX(-1); /* the front camera: like a mirror */
+}
+
+/* The phone's code as big as the screen */
+.phone-qr-full {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+}
+
+.phone-qr-full.hidden {
+    display: none;
+}
+
+.phone-qr-full-code {
+    width: min(100vw, 100vh);
+    padding: 16px;
+    box-sizing: border-box;
+}
+
+.phone-qr-full-code svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.phone-qr-full-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    color: #000;
+}
+
+.phone-offline-box .phone-qr {
+    cursor: zoom-in;
+}
+
+/* The overlay lets clicks through to the video; its Scan button takes them */
+.video-overlay .phone-scan-row {
+    pointer-events: auto;
+}
