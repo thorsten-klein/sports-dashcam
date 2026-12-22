@@ -4828,15 +4828,26 @@ body.editor-maximized {
 }
 
 .item-settings-team {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 6px;
 }
 
+.item-settings-team select {
+    flex: 1;
+    min-width: 0;
+}
+
+.item-settings-team .icon-button {
+    flex: none;
+    width: 36px;
+    height: 36px;
+}
+
 .item-settings-team-color {
     flex: none;
-    width: 10px;
-    height: 10px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
 }
 

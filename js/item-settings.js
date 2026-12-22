@@ -41,7 +41,7 @@ class ItemSettingsDialog {
         this.fieldSummary.textContent = EditorFieldDialog.describe(this.field);
 
         const app = this.app;
-        this.teamPicks = new Set(this.analysis().teams.map(t => t.library).filter(Boolean));
+        this.teamRows = this.analysis().teams.map(t => ({ id: t.id, library: t.library || '', name: t.name, color: t.color }));
         this.renderTeams();
         this.categoryGroup.classList.toggle('hidden', isFullVideo);
         this.label = record.label || 'A';
@@ -149,11 +149,49 @@ class ItemSettingsDialog {
     }
 
     /**
-     * The teams of the settings as chips: on = this video plays with it (in the
-     * Studio). One or more. No team there yet: a hint and a button to make one first.
+     * The teams of this video, in their order (the Studio has the same): each
+     * a team of the settings, or its own one. Up, down, remove; Add below.
+     * No team in the settings yet: a hint and a button to make one first.
      */
     renderTeams() {
         const library = TeamLibrary.load();
+        const rows = this.teamRows.map((row, index) => {
+            const line = document.createElement('div');
+            line.className = 'item-settings-team';
+            const dot = document.createElement('span');
+            dot.className = 'item-settings-team-color';
+            dot.style.background = TeamLibrary.team(row.library)?.color || row.color;
+            const select = document.createElement('select');
+            select.setAttribute('aria-label', `Team ${index + 1}`);
+            if (!row.library) select.add(new Option(`Own team: ${row.name}`, ''));
+            select.append(...library.map(t => new Option(t.name || 'Team', t.id)));
+            if (row.library && !library.some(t => t.id === row.library)) select.add(new Option('(deleted in the settings)', row.library));
+            select.value = row.library;
+            select.addEventListener('change', () => {
+                row.library = select.value;
+                this.renderTeams();
+            });
+            const button = (icon, title, disabled, run) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'icon-button';
+                b.title = title;
+                b.disabled = disabled;
+                b.innerHTML = `<span class="material-icons">${icon}</span>`;
+                b.addEventListener('click', () => {
+                    run();
+                    this.renderTeams();
+                });
+                return b;
+            };
+            const move = (by) => this.teamRows.splice(index + by, 0, ...this.teamRows.splice(index, 1));
+            line.append(dot, select,
+                button('arrow_upward', 'Move up', index === 0, () => move(-1)),
+                button('arrow_downward', 'Move down', index === this.teamRows.length - 1, () => move(1)),
+                button('close', 'Remove this team from the video', false, () => this.teamRows.splice(index, 1)));
+            return line;
+        });
+        const parts = [...rows];
         if (!library.length) {
             const hint = document.createElement('p');
             hint.className = 'item-settings-no-teams';
@@ -168,56 +206,47 @@ class ItemSettingsDialog {
                 settings.open();
                 settings.switchTab('teams');
             });
-            this.teamsBox.replaceChildren(hint, button);
-            return;
-        }
-        const chips = document.createElement('div');
-        chips.className = 'label-filters item-settings-team-chips';
-        chips.append(...library.map(team => {
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = 'label-filter item-settings-team' + (this.teamPicks.has(team.id) ? ' active' : '');
-            chip.dataset.team = team.id;
-            chip.setAttribute('aria-pressed', String(this.teamPicks.has(team.id)));
-            chip.innerHTML = '<span class="item-settings-team-color"></span>';
-            chip.firstChild.style.background = team.color;
-            chip.append(team.name || 'Team');
-            chip.addEventListener('click', () => {
-                if (this.teamPicks.has(team.id)) this.teamPicks.delete(team.id);
-                else this.teamPicks.add(team.id);
+            parts.push(hint, button);
+        } else {
+            const add = document.createElement('button');
+            add.type = 'button';
+            add.className = 'btn btn-secondary btn-small';
+            add.id = 'itemSettingsTeamAdd';
+            add.innerHTML = '<span class="material-icons">add</span>Add';
+            add.title = 'Add a team of the settings';
+            add.addEventListener('click', () => {
+                // The first team not in the list yet (else the first one)
+                const free = library.find(t => !this.teamRows.some(r => r.library === t.id)) || library[0];
+                this.teamRows.push({ id: null, library: free.id, name: free.name, color: free.color });
                 this.renderTeams();
             });
-            return chip;
-        }));
-        this.teamsBox.replaceChildren(chips);
+            parts.push(add);
+        }
+        this.teamsBox.replaceChildren(...parts);
     }
 
-    /** The teams in the settings changed (their dialog closed): show them, keep what was picked. */
+    /** The teams in the settings changed (their dialog closed): show them, keep the list. */
     teamsChanged() {
         if (!this.dialog.classList.contains('active')) return;
         this.renderTeams();
     }
 
     /**
-     * The picked teams: a team switched on takes the place of a team of the video
-     * that is not from the settings (or is added). Switched off: it is an own
-     * team again, its events stay.
+     * Save the list: the teams of the video in this order. A team that is still
+     * there keeps its events; a new team of the settings gets its squad.
+     * A removed team takes its events along (asked first).
      */
     async saveTeams() {
         const before = this.analysis();
-        const library = new Set(TeamLibrary.load().map(t => t.id));
-        const had = new Set(before.teams.map(t => t.library).filter(id => library.has(id)));
-        const picks = [...this.teamPicks].filter(id => library.has(id));
-        if (picks.length === had.size && picks.every(id => had.has(id))) return true;
+        const same = this.teamRows.length === before.teams.length
+            && this.teamRows.every((row, i) => row.id === before.teams[i].id && row.library === (before.teams[i].library || ''));
+        if (same) return true;
         const edit = (setup) => {
-            setup.teams.filter(t => library.has(t.library) && !this.teamPicks.has(t.library)).forEach(t => Analysis.takeTeam(t, null));
-            picks.filter(id => !setup.teams.some(t => t.library === id)).forEach(id => {
-                let slot = setup.teams.find(t => !t.library);
-                if (!slot) {
-                    slot = { id: Analysis.newId('team'), name: '', color: '#94a3b8', players: [] };
-                    setup.teams.push(slot);
-                }
-                Analysis.takeTeam(slot, TeamLibrary.team(id));
+            setup.teams = this.teamRows.map(row => {
+                const old = setup.teams.find(t => t.id === row.id);
+                const team = old || { id: Analysis.newId('team'), name: row.name, color: row.color, players: [] };
+                if (!old || row.library !== (old.library || '')) Analysis.takeTeam(team, TeamLibrary.team(row.library));
+                return team;
             });
         };
         const ui = this.app.editorUI.analysis;
@@ -226,8 +255,12 @@ class ItemSettingsDialog {
             await ui.editSetup(edit);
             return ui.analysis !== before; // false: not done
         }
-        edit(before);
-        before.save(this.clipId);
+        const setup = JSON.parse(JSON.stringify(before.setup()));
+        edit(setup);
+        const next = new Analysis({ ...before.toJSON(), ...setup });
+        const lost = before.events.filter(e => next.event(e.id)?.teamId !== e.teamId).length + (before.lineups.length - next.lineups.length);
+        if (lost > 0 && !(await Modal.confirm(`${lost} event${lost === 1 ? '' : 's'} or court change${lost === 1 ? '' : 's'} ${lost === 1 ? 'uses' : 'use'} a removed team. Remove ${lost === 1 ? 'it' : 'them'} too?`, { ok: 'Remove', danger: true }))) return false;
+        next.save(this.clipId);
         return true;
     }
 
