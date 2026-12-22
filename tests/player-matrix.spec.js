@@ -165,3 +165,74 @@ test.describe('Player Matrix', () => {
         await expect(dialog(page)).not.toHaveClass(/active/);
     });
 });
+
+test.describe('Collections that fill themselves', () => {
+    const count = (page) => page.locator('#analysisCollectionCount');
+    const addEvent = (page, type, time) => page.evaluate(([type, time]) => {
+        window.sportsDashcamApp.editorUI.analysis.change(a => a.addEvent(type, 'team-a', time));
+    }, [type, time]);
+
+    test('From Basic Filter: the List\'s filter; new and changed events join or leave; a dropped one stays out', async ({ page }) => {
+        await ready(page);
+        await page.locator('#analysisListFilters [data-kind-chip="event"]').click();
+        await page.locator('#analysisListFilters .analysis-jump-chip', { hasText: 'Goal' }).first().click();
+        await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
+        await page.locator('#analysisCollectionManage').click();
+        await page.locator('#analysisManageFromBasic').click();
+        // Its name: the filter
+        await expect(page.locator('#modalInput')).toHaveValue('Type: Events · Events: Goal');
+        await page.locator('#modalOk').click();
+        await expect(page.locator('#analysisManageDialog')).not.toHaveClass(/active/);
+        await expect(page.locator('#analysisCollectionSelect option:checked')).toHaveText('Type: Events · Events: Goal · 2');
+        await expect(count(page)).toHaveText('2 items');
+        // A new goal: in it; a goal that is a foul now: out
+        await addEvent(page, 'goal', 16);
+        await expect(count(page)).toHaveText('3 items');
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI.analysis;
+            ui.change(a => a.updateEvent(a.events.find(e => e.typeId === 'goal').id, { typeId: 'foul' }));
+        });
+        await expect(count(page)).toHaveText('2 items');
+        // Dropped by hand: it does not come back
+        await page.locator('#analysisCollectionsList .analysis-list-menu').first().click();
+        await page.locator('.context-menu-item', { hasText: 'Drop from collection' }).click();
+        await expect(count(page)).toHaveText('1 item');
+        await addEvent(page, 'foul', 18);
+        await expect(count(page)).toHaveText('1 item');
+        // The List's filter can change: the collection keeps its own
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.jumpTypes.clear());
+        await addEvent(page, 'goal', 19);
+        await expect(count(page)).toHaveText('2 items');
+        // Saved with its rule; marked in the manager
+        const saved = await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.analysis.toJSON().collections[0]);
+        expect(saved.rule).toMatchObject({ kind: 'basic', kinds: ['event'], types: ['goal'] });
+        expect(saved.dropped).toHaveLength(1);
+        await page.locator('#analysisCollectionManage').click();
+        await expect(page.locator('#analysisManageRows .analysis-manage-auto')).toHaveCount(1);
+    });
+
+    test('From Player Matrix: a field becomes a collection; a new event of that field joins it', async ({ page }) => {
+        await ready(page);
+        await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
+        await page.locator('#analysisCollectionManage').click();
+        await page.locator('#analysisManageFromMatrix').click();
+        await expect(dialog(page)).toHaveClass(/active/);
+        await expect(page.locator('#analysisMatrixPick')).toBeVisible();
+        const row = page.locator('#analysisMatrixTable tbody tr', { has: page.locator('.analysis-player', { hasText: /^7$/ }) });
+        await row.locator('button.analysis-matrix-field[title$="· Offense · Goal: 1"]').click();
+        await expect(page.locator('#modalInput')).toHaveValue(/#7.* · Offense · Goal$/);
+        await page.locator('#modalOk').click();
+        await expect(dialog(page)).not.toHaveClass(/active/);
+        await expect(count(page)).toHaveText('1 item');
+        // Another goal in offense with #7 on the court: it joins
+        await addEvent(page, 'goal', 6);
+        await expect(count(page)).toHaveText('2 items');
+        // In defense: not that field
+        await addEvent(page, 'goal', 15);
+        await expect(count(page)).toHaveText('2 items');
+        // The matrix by its own button: a field shows in the List again, no new collection
+        await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
+        await page.locator('#analysisMatrixBtn').click();
+        await expect(page.locator('#analysisMatrixPick')).toBeHidden();
+    });
+});

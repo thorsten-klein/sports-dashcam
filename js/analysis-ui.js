@@ -401,6 +401,11 @@ class AnalysisUI {
             this.manageDialog.classList.add('active');
         });
         $('analysisManageNew').addEventListener('click', () => this.newCollection());
+        $('analysisManageFromBasic').addEventListener('click', () => this.collectionFromBasic());
+        $('analysisManageFromMatrix').addEventListener('click', () => {
+            this.closeDialog(this.manageDialog);
+            this.openMatrix(true);
+        });
         ['analysisManageClose', 'analysisManageDone'].forEach(id => $(id).addEventListener('click', () => this.closeDialog(this.manageDialog)));
         this.collectDialog = $('analysisCollectDialog');
         this.collectName = $('analysisCollectName');
@@ -434,6 +439,7 @@ class AnalysisUI {
         this.matrixTable = $('analysisMatrixTable');
         $('analysisMatrixBtn').addEventListener('click', () => this.openMatrix());
         $('analysisMatrixClose').addEventListener('click', () => this.closeDialog(this.matrixDialog));
+        this.ruleCache = new Map(); // a collection's rule: its items, while nothing changed
         this.matrixTeam.addEventListener('change', () => this.renderMatrix());
 
         // Dialog: who of the squad plays in this game
@@ -842,7 +848,10 @@ class AnalysisUI {
 
     // ── Player Matrix ──────────────────────────────────────────────────────
 
-    openMatrix() {
+    /** `pick`: a field makes a collection (Collections → From Player Matrix), else it shows in the List. */
+    openMatrix(pick = false) {
+        this.matrixPick = pick;
+        document.getElementById('analysisMatrixPick').classList.toggle('hidden', !pick);
         const a = this.analysis;
         const current = a.team(this.matrixTeam.value) ? this.matrixTeam.value : (this.currentTeam() || a.teams[0]?.id);
         this.matrixTeam.replaceChildren(...a.teams.map(t => new Option(t.name, t.id, false, t.id === current)));
@@ -948,7 +957,8 @@ class AnalysisUI {
                 button.title = `${a.playerLabel(`${team.id}:${player.number}`)} · ${phase.name} · ${event.name}: ${count}`;
                 if (count) {
                     button.type = 'button';
-                    button.addEventListener('click', () => this.useMatrixFilter(filter));
+                    const name = `${a.playerLabel(`${team.id}:${player.number}`)} · ${phase.name} · ${event.name}`;
+                    button.addEventListener('click', () => (this.matrixPick ? this.collectionFromRule(name, { kind: 'filter', filter }) : this.useMatrixFilter(filter)));
                 }
                 cell.append(button);
             }));
@@ -1535,7 +1545,11 @@ class AnalysisUI {
 
     /** The filters of the List that pick something (not "All"), e.g. "Type: Events · Teams: Team A". */
     listFilterText() {
-        if (this.listFilterMode === 'extended') return 'Extended Filter';
+        return this.listFilterMode === 'extended' ? 'Extended Filter' : this.basicFilterText();
+    }
+
+    /** The Basic filter, as text; empty: it picks all. */
+    basicFilterText() {
         const a = this.analysis;
         const names = (list) => list.map(x => x.name).join(', ');
         const types = [...a.types, this.substitutionFilterType()].filter(t => this.jumpTypes.has(t.id));
@@ -1822,6 +1836,7 @@ class AnalysisUI {
         const count = inside.length;
         document.getElementById('analysisCollectionCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
         document.getElementById('analysisCollectionToCurrent').disabled = count === 0;
+        document.getElementById('analysisCollectionPlayScene').disabled = !this.collectionScene(); // only with an item selected
         this.updateFullTitle();
         this.renderManage();
     }
@@ -1833,7 +1848,7 @@ class AnalysisUI {
 
     /** A collection in the dialog: open, rename or delete it. */
     manageRow(collection) {
-        const { id, name, events } = collection;
+        const { id, name, events, rule } = collection;
         const row = document.createElement('div');
         row.className = 'analysis-lineup-row analysis-manage-row';
         row.dataset.collection = id;
@@ -1842,6 +1857,13 @@ class AnalysisUI {
             <button type="button" class="analysis-tool" title="Delete (its scenes stay in the list)"><span class="material-icons">delete</span><span class="analysis-manage-text">Delete</span></button>`;
         const [open, rename, remove] = row.children;
         open.textContent = `${name} · ${events.length}`;
+        if (rule) { // it fills itself
+            const mark = document.createElement('span');
+            mark.className = 'material-icons analysis-manage-auto';
+            mark.textContent = 'autorenew';
+            open.title = 'Fills itself from its filter. Open this collection';
+            open.prepend(mark);
+        }
         open.classList.toggle('empty', events.length === 0);
         open.addEventListener('click', () => {
             this.collectionId = id;
@@ -1853,10 +1875,13 @@ class AnalysisUI {
         return row;
     }
 
-    /** All collections, with only the tags this video still has. */
+    /** All collections, with only the tags this video still has. One with a rule: also what it picks now. */
     allCollections() {
         const tags = new Set(this.editor.videoTags().map(({ tag }) => AnalysisUI.tagSceneId(tag.id)));
-        return this.analysis.allCollections().map(c => ({ ...c, events: c.events.filter(e => !Analysis.isTag(e) || tags.has(e)) }));
+        return this.analysis.allCollections().map(c => {
+            const events = c.rule ? [...new Set([...c.events, ...this.ruleIds(c.rule)])].filter(e => !c.dropped.includes(e)) : c.events;
+            return { ...c, events: events.filter(e => !Analysis.isTag(e) || tags.has(e)) };
+        });
     }
 
     /**
@@ -1890,6 +1915,49 @@ class AnalysisUI {
     async askCollectionName(title, value = '') {
         const name = await Modal.prompt('', { title, value });
         return (name && name.trim()) || null;
+    }
+
+    /** From Basic Filter: a collection that keeps the List's Basic filter and fills itself. */
+    collectionFromBasic() {
+        const rule = { kind: 'basic', kinds: [...this.listKinds], types: [...this.jumpTypes], teams: [...this.jumpTeams], who: this.jumpWho };
+        this.collectionFromRule(this.basicFilterText() || 'All items', rule);
+    }
+
+    /** A new collection with a rule (after a name): it opens in the Collections tab. */
+    async collectionFromRule(suggested, rule) {
+        const name = await this.askCollectionName('New collection', suggested);
+        if (!name) return;
+        this.closeDialog(this.manageDialog);
+        this.closeDialog(this.matrixDialog);
+        this.change(a => { this.collectionId = a.addCollection(name, JSON.parse(JSON.stringify(rule))); });
+        this.openTab('collections', true);
+    }
+
+    /**
+     * The items of a rule: the ids of the scenes and tags it picks. 'basic': like the List
+     * with that Basic filter (events, phases, tags); 'filter': the scenes of an Extended Filter.
+     * Kept until something changes (this runs often: the Collections tab, Play scene).
+     */
+    ruleIds(rule) {
+        const key = JSON.stringify([rule, this.eventsKey(), this.tagsKey(), this.editor.player.duration, this.defaults()]);
+        if (!this.ruleCache.has(key)) {
+            if (this.ruleCache.size > 50) this.ruleCache.clear();
+            this.ruleCache.set(key, rule.kind === 'basic' ? this.basicIds(rule) : this.matching(rule.filter).map(s => s.event.id));
+        }
+        return this.ruleCache.get(key);
+    }
+
+    /** The ids the List would show with this Basic filter (no drawings, voices or substitutions: not in collections). */
+    basicIds({ kinds, types, teams, who }) {
+        const now = [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho];
+        [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho] = [new Set(kinds), new Set(types), new Set(teams), who];
+        const picked = (kind) => !kinds.length || kinds.includes(kind);
+        const ids = [
+            ...this.jumpScenes('all').filter(s => picked(this.kindOf(s.event.typeId))).map(s => s.event.id),
+            ...(picked('label') ? this.editor.videoTags().map(({ tag }) => AnalysisUI.tagSceneId(tag.id)) : [])
+        ];
+        [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho] = now;
+        return ids;
     }
 
     async newCollection() {
@@ -4156,8 +4224,7 @@ class AnalysisUI {
     }
 
     /** The scenes that match the filter. Phases only if the filter asks for them. */
-    matching() {
-        const filter = this.analysis.filter;
+    matching(filter = this.analysis.filter) {
         const phases = this.analysis.wantsPhases(filter);
         return this.analysis.scenes(this.editor.player.duration, this.defaults())
             .filter(scene => (phases || scene.group.kind !== 'phase') && Analysis.matches(filter, scene));
@@ -4301,9 +4368,8 @@ class AnalysisUI {
         if (!this.editor.runner.active) this.editor.togglePlay();
     }
 
-    /** "Play Collection", or "Pause Collection" while it plays. "Play scene": only with an item selected. */
+    /** "Play Collection", or "Pause Collection" while it plays. */
     renderCollectionPlay() {
-        document.getElementById('analysisCollectionPlayScene').disabled = !this.collectionScene();
         const playing = Boolean(this.playlist) && this.playlist.collectionId === this.currentCollection()?.id && this.editor.runner.active;
         if (playing === this.collectionPlaying) return;
         this.collectionPlaying = playing;

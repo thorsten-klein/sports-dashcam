@@ -884,6 +884,7 @@
                 <div class="analysis-matrix-bar">
                     <select id="analysisMatrixTeam" aria-label="Team"></select>
                     <small class="form-hint">Each number: the events of this kind in this phase while the player is on the court. Click it: the List shows them.</small>
+                    <p class="form-hint analysis-matrix-pick hidden" id="analysisMatrixPick">Pick a field: a new collection with its scenes. New ones join it by themselves.</p>
                 </div>
                 <div class="analysis-matrix-scroll">
                     <table class="analysis-matrix" id="analysisMatrixTable"></table>
@@ -981,6 +982,8 @@
                 <div class="analysis-lineup-rows" id="analysisManageRows"></div>
             </div>
             <div class="dialog-actions">
+                <button class="btn btn-secondary" id="analysisManageFromBasic" title="A collection that fills itself from the Basic filter of the List">From Basic Filter</button>
+                <button class="btn btn-secondary" id="analysisManageFromMatrix" title="Pick a field of the Player Matrix: a collection that fills itself with its scenes">From Player Matrix</button>
                 <button class="btn btn-secondary" id="analysisManageNew">New</button>
                 <button class="btn btn-primary" id="analysisManageDone">Done</button>
             </div>

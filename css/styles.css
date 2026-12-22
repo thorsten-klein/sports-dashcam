@@ -6299,6 +6299,14 @@ span.analysis-player {
     font-size: 16px;
 }
 
+/* Collections dialog: the mark of one that fills itself */
+.analysis-manage-auto {
+    margin-right: 4px;
+    font-size: 16px;
+    vertical-align: -3px;
+    color: var(--primary-color);
+}
+
 /* Filter dialog: saved filters */
 .analysis-saved-filters {
     display: flex;
