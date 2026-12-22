@@ -182,8 +182,13 @@ test.describe('Import as link', () => {
         await page.locator('#modalOk').click();
         await page.locator('#tagsTab').click();
         await page.locator('#importTagsBtn').click();
-        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('.context-menu-item', { hasText: 'Import as copy' }).click()]);
-        expect(chooser.isMultiple()).toBe(true);
+        // Its file input is clicked (Firefox may not show a chooser in tests)
+        await page.evaluate(() => {
+            const input = document.getElementById('importTagsInput');
+            input.click = () => { window.__picked = input.multiple; };
+        });
+        await page.locator('.context-menu-item', { hasText: 'Import as copy' }).click();
+        await expect.poll(() => page.evaluate(() => window.__picked)).toBe(true);
     });
 
     test('the picker fails: a message; closed without a file: nothing', async ({ page }) => {
