@@ -270,7 +270,7 @@ class CacheManager {
      * may not be read.
      */
     static async linkedFile(handle) {
-        let allowed = await handle.queryPermission({ mode: 'read' }).catch(() => 'denied');
+        let allowed = await CacheManager.permission(handle);
         // Asking needs a click: opening a video is one
         if (allowed === 'prompt') allowed = await handle.requestPermission({ mode: 'read' }).catch(() => 'prompt');
         if (allowed !== 'granted') {
@@ -281,6 +281,12 @@ class CacheManager {
         } catch (error) {
             throw new LinkedVideoError(`The video file "${handle.name}" was not found. Is its drive connected? Was it moved or deleted? Choose it again in the Video Settings.`, 'missing', handle.name);
         }
+    }
+
+    /** May the app read the linked file: 'granted', 'prompt' or 'denied'. Browsers without asking: granted. */
+    static async permission(handle) {
+        if (typeof handle.queryPermission !== 'function') return 'granted';
+        return handle.queryPermission({ mode: 'read' }).catch(() => 'denied');
     }
 
     /** Link the clip `clipId` to another file (a FileSystemFileHandle). Its old index goes. */

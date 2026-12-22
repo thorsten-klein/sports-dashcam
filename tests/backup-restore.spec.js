@@ -318,4 +318,43 @@ test.describe('Backup and Restore Settings', () => {
     // Clean up
     fs.unlinkSync(tempPath);
   });
+
+  // On another device, the restored settings shall give the same Studio:
+  // opener layouts, panels, hotkeys, teams, ... Videos and their data stay out.
+  test('the backup has all settings, not the videos; restored the same way', async ({ page }, testInfo) => {
+    await page.evaluate(() => {
+      localStorage.setItem('sportsDashcam_panelLayout', '{"tag":["a","b"]}');
+      localStorage.setItem('sportsDashcam_panelFloats', '{"tag":{"x":1}}');
+      localStorage.setItem('sportsDashcam_teams', '[{"id":"t1","name":"Eagles","squad":[]}]');
+      localStorage.setItem('sportsDashcam_analysis', '{"clip":{}}');
+      localStorage.setItem('sportsDashcam_remote', '{"phone":"me"}');
+    });
+    await page.locator('#settingsBtn').click();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#backupSettings').click()]);
+    const file = testInfo.outputPath('backup.json');
+    await download.saveAs(file);
+    const backup = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(backup.storage['sportsDashcam_panelLayout']).toBe('{"tag":["a","b"]}');
+    expect(backup.storage['sportsDashcam_teams']).toContain('Eagles');
+    for (const key of ['sportsDashcam_analysis', 'sportsDashcam_remote', 'sportsDashcam_settings', 'sportsDashcam_cameras']) {
+      expect(backup.storage[key]).toBeUndefined();
+    }
+
+    // Another device: other layouts; only real settings come in
+    backup.storage['sportsDashcam_analysis'] = '{"x":1}';
+    backup.storage['other_key'] = 'no';
+    backup.storage['sportsDashcam_panelFloats'] = 5;
+    fs.writeFileSync(file, JSON.stringify(backup));
+    await page.evaluate(() => {
+      localStorage.setItem('sportsDashcam_panelLayout', '{}');
+      localStorage.removeItem('sportsDashcam_analysis');
+      window.sportsDashcamApp.reloadPage = () => {};
+    });
+    await chooseBackup(page, file);
+    await expect(page.locator('#modalMessage')).toContainText('opener layouts');
+    await page.locator('#modalOk').click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('sportsDashcam_panelLayout'))).toBe('{"tag":["a","b"]}');
+    expect(await page.evaluate(() => [localStorage.getItem('sportsDashcam_analysis'), localStorage.getItem('other_key'), localStorage.getItem('sportsDashcam_panelFloats')]))
+      .toEqual([null, null, '{"tag":{"x":1}}']);
+  });
 });

@@ -93,7 +93,7 @@ class ItemSettingsDialog {
         document.getElementById('itemLinkName').textContent = handle.name;
         const state = document.getElementById('itemLinkState');
         const icon = document.getElementById('itemLinkIcon');
-        const allowed = await handle.queryPermission({ mode: 'read' }).catch(() => 'denied');
+        const allowed = await CacheManager.permission(handle);
         let text = 'Not checked yet';
         let kind = 'unknown';
         if (ask || allowed === 'granted') {
