@@ -114,6 +114,15 @@ class VideoMetadata {
         return match[1] === '-' ? -seconds : seconds;
     }
 
+    /** 72.23 → "+01:12.23", -772 → "-12:52.00", 0 → "00:00.00". */
+    static clock(seconds) {
+        const sign = seconds > 0 ? '+' : seconds < 0 ? '-' : '';
+        const cs = Math.round(Math.abs(seconds) * 100);
+        const min = Math.floor(cs / 6000);
+        const sec = (cs % 6000) / 100;
+        return `${sign}${String(min).padStart(2, '0')}:${sec.toFixed(2).padStart(5, '0')}`;
+    }
+
     /** 157 → "+2 min 37 s", -772 → "−12 min 52 s". */
     static offsetText(seconds) {
         const sign = seconds < 0 ? '−' : '+';

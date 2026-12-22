@@ -1296,8 +1296,15 @@
                     <!-- Another video of the same game: its times are shifted on loading -->
                     <div class="metadata-offset">
                         <label for="metadataOffset">Offset</label>
-                        <input type="text" id="metadataOffset" inputmode="text" placeholder="0" title="Seconds (+157, -772) or minutes:seconds (2:37, -12:52). +: this video started earlier than the one of the file, so all comes later here." autocomplete="off">
-                        <span class="metadata-offset-text" id="metadataOffsetText"></span>
+                        <div class="number-input-controls">
+                            <button class="btn btn-secondary btn-icon" id="metadataOffsetLess" type="button" aria-label="1 s less" title="1 s less">
+                                <span class="material-icons">remove</span>
+                            </button>
+                            <input type="text" id="metadataOffset" value="00:00.00" title="Minutes:seconds, e.g. +02:37.00 or -12:52.00 (also just seconds: +157). The mouse wheel: 1 s more or less. +: this video started earlier than the one of the file, so all comes later here." autocomplete="off" spellcheck="false">
+                            <button class="btn btn-secondary btn-icon" id="metadataOffsetMore" type="button" aria-label="1 s more" title="1 s more">
+                                <span class="material-icons">add</span>
+                            </button>
+                        </div>
                     </div>
                     <small class="form-hint">To move a video to another device: download the video and save its metadata. There: import the video, open its Video Settings and load the metadata. Another video of the same game: set the offset before loading (+: this video started earlier).</small>
                 </div>

@@ -4825,15 +4825,12 @@ body.editor-maximized {
 
 .form-group .metadata-offset input {
     width: 110px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
 }
 
 .metadata-offset input.invalid {
     border-color: var(--error-color, #ef4444);
-}
-
-.metadata-offset-text {
-    color: var(--on-surface-variant);
-    font-size: 13px;
 }
 
 .item-settings-teams {

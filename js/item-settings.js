@@ -29,8 +29,15 @@ class ItemSettingsDialog {
         document.getElementById('abortDownload').addEventListener('click', () => this.app.abortDownload());
         document.getElementById('saveMetadata').addEventListener('click', () => this.saveMetadata());
         this.offsetInput = document.getElementById('metadataOffset');
-        this.offsetText = document.getElementById('metadataOffsetText');
-        this.offsetInput.addEventListener('input', () => this.showOffset());
+        // Typed, the wheel on it, or − and +: always in steps of 1 s
+        this.offsetInput.addEventListener('input', () => this.checkOffset());
+        this.offsetInput.addEventListener('change', () => this.setOffset(VideoMetadata.parseOffset(this.offsetInput.value) ?? this.offset));
+        this.offsetInput.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            this.stepOffset(e.deltaY < 0 ? 1 : -1);
+        }, { passive: false });
+        document.getElementById('metadataOffsetLess').addEventListener('click', () => this.stepOffset(-1));
+        document.getElementById('metadataOffsetMore').addEventListener('click', () => this.stepOffset(1));
         const metadataInput = document.getElementById('loadMetadataInput');
         document.getElementById('loadMetadata').addEventListener('click', () => metadataInput.click());
         metadataInput.addEventListener('change', async () => {
@@ -59,8 +66,7 @@ class ItemSettingsDialog {
         if (!isFullVideo) this.renderCategories();
         this.item = isFullVideo ? app.fullVideoUI.playerItem(record) : record;
         this.showDownloads(record);
-        this.offsetInput.value = ''; // another video of the game: set it each time
-        this.showOffset();
+        this.setOffset(0); // another video of the game: set it each time
         this.dialog.classList.add('active');
     }
 
@@ -309,11 +315,21 @@ class ItemSettingsDialog {
         this.app.showToast(`Saved ${name}`);
     }
 
-    /** The offset as "+2 min 37 s" next to its field; red if it is not a time. */
-    showOffset() {
-        const seconds = VideoMetadata.parseOffset(this.offsetInput.value);
-        this.offsetInput.classList.toggle('invalid', seconds === null);
-        this.offsetText.textContent = seconds === null ? 'e.g. +157, -772, 2:37 or -12:52' : seconds ? VideoMetadata.offsetText(seconds) : '';
+    /** The offset in seconds, shown as "+01:12.23". */
+    setOffset(seconds) {
+        this.offset = Math.round(seconds * 100) / 100;
+        this.offsetInput.value = VideoMetadata.clock(this.offset);
+        this.checkOffset();
+    }
+
+    /** 1 s more (1) or less (-1), from what is typed. */
+    stepOffset(by) {
+        this.setOffset((VideoMetadata.parseOffset(this.offsetInput.value) ?? this.offset) + by);
+    }
+
+    /** Red while what is typed is not a time. */
+    checkOffset() {
+        this.offsetInput.classList.toggle('invalid', VideoMetadata.parseOffset(this.offsetInput.value) === null);
     }
 
     /** Load a metadata file into this video (asked first): the Studio, drawings, voices, name and notes. */
