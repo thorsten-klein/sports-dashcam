@@ -1527,6 +1527,15 @@ test.describe('Studio', () => {
         const info = await page.locator('#analysisPanel').boundingBox();
         await pin.click();
         expect(Math.abs((await page.locator('#analysisPanel').boundingBox()).y - info.y)).toBeLessThanOrEqual(2);
+        // A tablet: the page is shorter than the screen. Pinned, it still sits on the openers.
+        await page.setViewportSize({ width: 800, height: 1280 });
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('tag', true));
+        await pin.click();
+        await expect(pin).toHaveAttribute('aria-pressed', 'false');
+        await pin.click();
+        const tag = await page.locator('#analysisPanel').boundingBox();
+        const bar = await page.locator('#analysisOpeners').boundingBox();
+        expect(Math.abs(tag.y + tag.height - bar.y)).toBeLessThanOrEqual(2);
     });
 
     test('the sidebar: not pinned it lies over the video, which keeps its size; kept after a reload', async ({ page }) => {

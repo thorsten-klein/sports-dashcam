@@ -1248,6 +1248,7 @@ class AnalysisUI {
     pinPanel(pin) {
         this.editor.main.classList.toggle('panel-unpinned', !pin);
         this.editor.main.style.setProperty('--pin-space', '0px');
+        this.editor.main.style.setProperty('--pin-above', '0px');
         const button = document.getElementById('analysisPanelPin');
         button.setAttribute('aria-pressed', String(pin));
         button.title = pin ? 'Unpin: show the sidebar over the video' : 'Pin: show the sidebar next to the video';
@@ -1256,15 +1257,17 @@ class AnalysisUI {
 
     /**
      * Scroll the Studio so the sidebar's top is at `top` on the screen.
-     * The page is too short for it: room below (--pin-space), until it is unpinned.
+     * The page cannot scroll that far: room above it (--pin-above) or below
+     * the page (--pin-space), until it is unpinned.
      */
     keepPanelAt(top) {
         const host = document.getElementById('studioHost');
-        const { main } = this.editor;
-        const away = this.panel.getBoundingClientRect().top - top;
+        const { style } = this.editor.main;
+        const away = () => this.panel.getBoundingClientRect().top - top;
+        style.setProperty('--pin-above', `${Math.max(0, -away() - host.scrollTop)}px`);
         const room = host.scrollHeight - host.clientHeight - host.scrollTop;
-        if (away > room) main.style.setProperty('--pin-space', `${away - room}px`);
-        host.scrollTop += away;
+        style.setProperty('--pin-space', `${Math.max(0, away() - room)}px`);
+        host.scrollTop += away();
     }
 
     /**

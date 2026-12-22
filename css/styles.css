@@ -6898,7 +6898,7 @@ span.analysis-player {
     .editor-main.studio > .analysis-panel {
         box-sizing: border-box;
         max-height: 50dvh;
-        margin: 8px calc(-1 * var(--side-pad, 0px)) 0;
+        margin: calc(8px + var(--pin-above, 0px)) calc(-1 * var(--side-pad, 0px)) 0;
         padding: 6px 12px 8px;
         overflow: visible; /* the pin and Edit lie on its line; the tab scrolls */
         border-top: 3px solid var(--primary-color);
