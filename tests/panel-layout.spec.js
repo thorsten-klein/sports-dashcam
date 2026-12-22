@@ -377,15 +377,15 @@ test.describe('Layout editor of the sidebar tabs', () => {
             if (max) await page.evaluate(() => window.sportsDashcamApp.editorUI.setMaximized(true));
             await page.locator('#analysisLanesToggle').click();
             await expect(page.locator('#analysisLanes')).toHaveClass(/closed/);
-            // The docked sidebar reaches up to them
+            // The sidebar is docked over the page: the room is to the end of the page's content
             const room = () => page.evaluate(() => {
                 const head = document.querySelector('#analysisLanes .analysis-lanes-head').getBoundingClientRect();
-                const panel = document.getElementById('analysisPanel').getBoundingClientRect();
-                return Math.round(panel.top - head.bottom);
+                const main = document.getElementById('editorMain');
+                const end = Math.max(...[...main.children].filter(el => el.offsetParent && getComputedStyle(el).position !== 'fixed').map(el => el.getBoundingClientRect().bottom));
+                return Math.round(end - head.bottom);
             });
             // Bug: 18 px fixed, and in fullscreen the free room of the screen went there too
             await expect.poll(room).toBeLessThanOrEqual(8);
-            expect(await room()).toBeGreaterThanOrEqual(0);
         });
     }
 

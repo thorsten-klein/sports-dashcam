@@ -2839,6 +2839,17 @@ test.describe('Studio', () => {
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('tag', true));
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('list', true));
         await expect.poll(fits).toEqual([true, true, true]);
+        // Basic filter folded: the docked sidebar is smaller, still on the openers
+        await page.setViewportSize({ width: 400, height: 860 });
+        const panelBox = () => page.locator('#analysisPanel').boundingBox();
+        const open = await panelBox();
+        await page.locator('#analysisFilterFold').click();
+        await expect(page.locator('#analysisListFilters')).toBeHidden();
+        await expect.poll(async () => (await panelBox()).height).toBeLessThan(open.height - 40);
+        const folded = await panelBox();
+        const bar = await page.locator('#analysisOpeners').boundingBox();
+        expect(Math.abs(folded.y + folded.height - bar.y)).toBeLessThanOrEqual(1);
+        await page.locator('#analysisFilterFold').click();
         // Wide again: no cap
         await page.setViewportSize({ width: 1400, height: 900 });
         await expect.poll(() => rows.evaluate(r => r.style.maxHeight)).toBe('');

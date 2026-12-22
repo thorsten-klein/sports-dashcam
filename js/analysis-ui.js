@@ -1278,11 +1278,10 @@ class AnalysisUI {
         const host = document.getElementById('studioHost');
         this.updatePanelCover = () => {
             const over = getComputedStyle(panel).position === 'fixed';
-            // A short page: the sidebar reaches up to the end of its content (no gap above it)
+            // A short page: the sidebar may grow up to the end of its content (more than half the screen)
             const end = Math.max(0, ...[...main.children].filter(el => el.offsetParent && getComputedStyle(el).position !== 'fixed')
                 .map(el => el.getBoundingClientRect().bottom + host.scrollTop));
             const room = Math.round(panel.getBoundingClientRect().bottom - end);
-            panel.style.minHeight = over && room > 0 ? `${room}px` : '';
             panel.style.maxHeight = over && room > 0 ? `max(50%, ${room}px)` : '';
             main.style.setProperty('--panel-cover', `${over ? panel.offsetHeight : 0}px`);
         };
