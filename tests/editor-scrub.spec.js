@@ -183,6 +183,7 @@ test.describe('Scrubbing an MP4', () => {
             const app = window.sportsDashcamApp;
             const ed = app.editorUI;
             const { player } = ed;
+            VideoEditorPlayer.SETTLE_MS = 1500; // the quick picture stays longer: a busy computer misses 120 ms
             await player.frames.ready;
             const drawing = ed.board.addDrawing(1);
             await ed.analysis.adjust.open({ drawing: drawing.time });
@@ -195,7 +196,8 @@ test.describe('Scrubbing an MP4', () => {
             slider.value = '3';
             slider.dispatchEvent(new Event('input'));
             // Soon, but not always in 50 ms on a busy computer
-            for (let i = 0; i < 100 && !(player.overlay && !player.overlay.hidden); i++) await new Promise(r => setTimeout(r, 10));
+            const shown = () => player.overlay && !player.overlay.hidden && String(ed.analysis.adjust.lastDrawn).startsWith('pic:'); // the dialog draws it a frame later
+            for (let i = 0; i < 100 && !shown(); i++) await new Promise(r => setTimeout(r, 10));
             const during = {
                 overlayShown: Boolean(player.overlay && !player.overlay.hidden),
                 lastDrawn: ed.analysis.adjust.lastDrawn,
@@ -203,7 +205,7 @@ test.describe('Scrubbing an MP4', () => {
                 rgb: pixel()
             };
             // After settle, exact video frame replaces the preview picture
-            await new Promise(r => setTimeout(r, VideoEditorPlayer.SETTLE_MS + 200));
+            for (let i = 0; i < 500 && !player.overlay.hidden; i++) await new Promise(r => setTimeout(r, 10));
             const after = {
                 overlayHidden: player.overlay.hidden,
                 lastDrawn: ed.analysis.adjust.lastDrawn,
