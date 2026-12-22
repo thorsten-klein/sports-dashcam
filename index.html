@@ -49,6 +49,7 @@
     <script defer src="js/live-stats.js"></script>
     <script defer src="js/video-gestures.js"></script>
     <script defer src="js/fullscreen-controls.js"></script>
+    <script defer src="js/video-metadata.js"></script>
     <script defer src="js/item-settings.js"></script>
     <script defer src="js/camera-controller.js"></script>
     <script defer src="js/hotkey-controller.js"></script>
@@ -1277,6 +1278,22 @@
                             Download (mjpeg)
                         </button>
                     </div>
+                </div>
+                <!-- All the Studio has for this video, in one file: for another device (VideoMetadata) -->
+                <div class="form-group">
+                    <label>Metadata</label>
+                    <div class="item-downloads">
+                        <button type="button" class="btn btn-secondary" id="saveMetadata" title="Download a file with all the Studio has for this video: events, teams with their players, court, collections, drawings, field, voice overlays, name and notes">
+                            <span class="material-icons">save_alt</span>
+                            Save metadata
+                        </button>
+                        <button type="button" class="btn btn-secondary" id="loadMetadata" title="Load a metadata file into this video: it replaces what the video has">
+                            <span class="material-icons">upload_file</span>
+                            Load metadata
+                        </button>
+                        <input type="file" id="loadMetadataInput" accept=".json,application/json" hidden>
+                    </div>
+                    <small class="form-hint">To move a video to another device: download the video and save its metadata. There: import the video, open its Video Settings and load the metadata.</small>
                 </div>
             </div>
             <div class="dialog-actions">

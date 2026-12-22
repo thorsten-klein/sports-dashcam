@@ -27,6 +27,14 @@ class ItemSettingsDialog {
         document.getElementById('downloadVideo').addEventListener('click', () => this.app.downloadVideo(this.item));
         document.getElementById('downloadMjpeg').addEventListener('click', () => this.app.downloadMjpeg(this.item));
         document.getElementById('abortDownload').addEventListener('click', () => this.app.abortDownload());
+        document.getElementById('saveMetadata').addEventListener('click', () => this.saveMetadata());
+        const metadataInput = document.getElementById('loadMetadataInput');
+        document.getElementById('loadMetadata').addEventListener('click', () => metadataInput.click());
+        metadataInput.addEventListener('change', async () => {
+            const [file] = metadataInput.files;
+            metadataInput.value = ''; // the same file again later
+            if (file) await this.loadMetadata(file);
+        });
         this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.close(); });
     }
 
@@ -283,6 +291,64 @@ class ItemSettingsDialog {
         return true;
     }
 
+    /** The length of this video in seconds, if known. */
+    get duration() {
+        return Number(this.record.duration) || null;
+    }
+
+    /** Download all metadata of this video as one file. */
+    async saveMetadata() {
+        const data = await VideoMetadata.collect(this.app, { ...this.record, filename: this.nameInput.value.trim() || this.record.filename, notes: this.notesInput.value.trim() }, this.clipId, this.duration);
+        const name = `${data.video.filename || 'video'}.metadata.json`;
+        AnalysisUI.download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), name);
+        this.app.showToast(`Saved ${name}`);
+    }
+
+    /** Load a metadata file into this video (asked first): the Studio, drawings, voices, name and notes. */
+    async loadMetadata(file) {
+        let data;
+        try {
+            data = VideoMetadata.read(await file.text());
+        } catch (error) {
+            await Modal.alert(error.message, { title: 'Load metadata' });
+            return;
+        }
+        const name = this.nameInput.value.trim() || this.record.filename;
+        const notes = [];
+        if (data.video?.filename && data.video.filename !== name) notes.push(`The file is for "${data.video.filename}".`);
+        const other = Number(data.video?.duration);
+        if (other && this.duration && Math.abs(other - this.duration) > 1) {
+            notes.push(`That video is ${EditorUI.clock(other)} long, this one ${EditorUI.clock(this.duration)}: the events may not fit.`);
+        }
+        notes.push('It replaces the Studio, drawings, voice overlays, name and notes of this video.');
+        if (!(await Modal.confirm(`${notes.join(' ')} Load it into "${name}"?`, { ok: 'Load', title: 'Load metadata' }))) return;
+        const { teamsAdded } = await VideoMetadata.apply(this.app, data, this.clipId);
+        this.saveRecord({ filename: data.video?.filename || name, notes: data.video?.notes || '' });
+        // Open in QuickDraw or the Studio: show it again with the new data
+        const editor = this.app.editorUI;
+        if (editor.item?.clipId === this.clipId) await editor.open(editor.item, { tab: editor.analysis.studio ? 'studio' : 'editor', show: false });
+        this.open(this.record, this.isFullVideo); // the dialog shows what was loaded
+        this.app.showToast(`Loaded ${file.name}${teamsAdded ? ` (${teamsAdded} new team${teamsAdded === 1 ? '' : 's'} in the settings)` : ''}`);
+    }
+
+    /** Save the name and notes (and the category of a tag) and show them in the list. */
+    saveRecord(changes) {
+        const { app, record } = this;
+        if (this.isFullVideo) {
+            Object.assign(record, changes);
+            app.fullVideoManager.saveToStorage();
+            const el = document.getElementById(`fullvideo-${record.id}`);
+            if (el) el.replaceWith(app.fullVideoUI.createFullVideoItem(record));
+        } else {
+            app.tagManager.updateTag(record.id, changes);
+            this.record = app.tagManager.getTag(record.id);
+            const el = document.getElementById(`tag-${record.id}`);
+            if (el) el.replaceWith(app.tagUI.createTagItem(this.record));
+            app.tagUI.applyTagFilters();
+        }
+        app.editorUI.renamed(this.clipId, changes.filename);
+    }
+
     async save() {
         const record = this.record;
         if (!record) return;
@@ -293,18 +359,7 @@ class ItemSettingsDialog {
         const changes = { filename, notes };
         if (!this.isFullVideo) changes.label = this.label;
 
-        if (this.isFullVideo) {
-            Object.assign(record, changes);
-            app.fullVideoManager.saveToStorage();
-            const el = document.getElementById(`fullvideo-${record.id}`);
-            if (el) el.replaceWith(app.fullVideoUI.createFullVideoItem(record));
-        } else {
-            app.tagManager.updateTag(record.id, changes);
-            const el = document.getElementById(`tag-${record.id}`);
-            if (el) el.replaceWith(app.tagUI.createTagItem(app.tagManager.getTag(record.id)));
-            app.tagUI.applyTagFilters();
-        }
-        app.editorUI.renamed(this.clipId, filename);
+        this.saveRecord(changes);
         app.setClipField(this.clipId, this.field);
         this.close();
         app.showToast('Settings saved');
