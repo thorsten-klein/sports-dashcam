@@ -41,7 +41,7 @@ test.describe('LocalStorage Persistence', () => {
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await page.locator('#preTagDuration').fill('20');
     await page.locator('#postTagDuration').fill('8');
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
     await page.locator('#settingsDialog.active').waitFor({ state: 'detached', timeout: 2000 }).catch(() => {});
@@ -96,7 +96,7 @@ test.describe('LocalStorage Persistence', () => {
     await page.locator('#settingsBtn').click();
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
     await page.locator('#preTagDuration').fill('15');
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Reload
     await page.reload();

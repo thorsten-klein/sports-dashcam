@@ -184,7 +184,7 @@ class RemoteHub {
     }
 
     _sendTags(conn, key) {
-        const color = (label) => ({ label, color: SportsDashcamApp.TAG_COLORS[label] });
+        const color = (label) => ({ label, color: SportsDashcamApp.TAG_COLORS[label], name: this.app.tagName(label) });
         const tags = this.letters(key).map(color);
         if (conn.open) conn.send({ type: 'tags', tags, all: this.app.settings.enabledTags.map(color) });
     }
@@ -409,11 +409,12 @@ class PhoneRemotePage {
 
     renderButtons(tags) {
         this.buttonsEl.innerHTML = '';
-        for (const { label, color } of tags) {
+        for (const { label, color, name } of tags) {
             const button = document.createElement('button');
             button.className = 'phone-remote-tag';
             button.dataset.label = label;
-            button.textContent = `Tag ${label}`;
+            button.textContent = name ? `${label} · ${name}` : `Tag ${label}`;
+            button.toggleAttribute('data-no-i18n', Boolean(name));
             if (color) button.style.background = color;
             button.addEventListener('click', () => this.tag(label));
             this.buttonsEl.appendChild(button);

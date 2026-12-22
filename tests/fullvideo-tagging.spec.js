@@ -494,7 +494,7 @@ test.describe('Full video player: tag markers', () => {
         await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         await page.locator('[data-side="mark"] [data-step="1"]').click();
         await page.locator('#analysisAdjustSaveOpen').click();
-        await expect(page.locator('.context-menu-item')).toHaveText([/QuickDraw$/, /QuickDraw \(Fullscreen\)/, /Studio$/, /Studio \(Fullscreen\)/]);
+        await expect(page.locator('.context-menu-item')).toHaveText([/QuickDraw$/, /Studio$/]);
         await page.locator('.context-menu-item').filter({ hasText: /^\S*QuickDraw$/ }).click();
         // Saved, the player closed, open in QuickDraw
         await expect.poll(() => page.evaluate(() => window.__opened)).toEqual([[id, 'editor']]);

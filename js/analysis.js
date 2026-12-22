@@ -33,6 +33,7 @@ class Analysis {
     static HIGHLIGHT_KEY = 'sportsDashcam_analysisHighlight'; // set: addHighlight() is done
     static STANDARDS_KEY = 'sportsDashcam_analysisStandards'; // set: replaceStandard() is done
     static PAUSED_KEY = 'sportsDashcam_analysisPaused'; // set: addPaused() is done
+    static NEW_KEYS_KEY = 'sportsDashcam_analysisPhaseKeys'; // set: newKeys() is done
     static FILTERS_KEY = 'sportsDashcam_analysisFilters'; // saved filters: [{ name, filter }]
     static END = 'end';
     static SAME_TIME = 0.05; // s: closer than this counts as the same moment
@@ -43,24 +44,24 @@ class Analysis {
         const type = (id, groupId, name, color, key, extra = {}) => ({ id, groupId, name, color, key, pre: null, post: null, goal: false, ask: false, opposite: null, ...extra });
         return {
             groups: [
-                { id: 'phases', name: 'Phases', kind: 'phase', endKey: '0' },
+                { id: 'phases', name: 'Phases', kind: 'phase', endKey: 'w' },
                 { id: 'events', name: 'Events', kind: 'moment', endKey: null }
             ],
             types: [
-                type('offense', 'phases', 'Offense', '#22c55e', '1', { opposite: 'defense' }),
-                type('defense', 'phases', 'Defense', '#ef4444', '2', { opposite: 'offense' }),
-                type('transition-offense', 'phases', 'Transition Offense', '#84cc16', '3', { opposite: 'transition-defense' }),
-                type('transition-defense', 'phases', 'Transition Defense', '#f97316', '4', { opposite: 'transition-offense' }),
-                type('paused', 'phases', 'Paused', '#6b7280', null),
-                type('kick-in', 'events', 'Kick-in', '#a855f7', '5'),
-                type('free-kick', 'events', 'Free-kick', '#8b5cf6', '9'),
+                type('offense', 'phases', 'Offense', '#22c55e', 'a', { opposite: 'defense' }),
+                type('defense', 'phases', 'Defense', '#ef4444', 'd', { opposite: 'offense' }),
+                type('transition-offense', 'phases', 'Transition Offense', '#84cc16', 'q', { opposite: 'transition-defense' }),
+                type('transition-defense', 'phases', 'Transition Defense', '#f97316', 'e', { opposite: 'transition-offense' }),
+                type('paused', 'phases', 'Paused', '#6b7280', 's'),
+                type('kick-in', 'events', 'Kick-in', '#a855f7', null),
+                type('free-kick', 'events', 'Free-kick', '#8b5cf6', null),
                 type('corner-kick', 'events', 'Corner-kick', '#6366f1', null),
                 type('throw-in', 'events', 'Throw-in', '#3b82f6', null),
                 type('kick-off', 'events', 'Kick-off', '#06b6d4', null),
                 type('penalty', 'events', 'Penalty', '#d946ef', null, { ask: true }),
-                type('foul', 'events', 'Foul', '#f59e0b', '6', { ask: true }),
-                type('goal', 'events', 'Goal', '#facc15', '7', { goal: true, ask: true }),
-                type('highlight', 'events', 'Highlight', '#ec4899', '8')
+                type('foul', 'events', 'Foul', '#f59e0b', null, { ask: true }),
+                type('goal', 'events', 'Goal', '#facc15', null, { goal: true, ask: true }),
+                type('highlight', 'events', 'Highlight', '#ec4899', null)
             ],
             teams: [
                 { id: 'team-a', name: 'Team A', color: '#0ea5e9', players: Analysis.numbered(1, 14) },
@@ -135,6 +136,36 @@ class Analysis {
         localStorage.setItem(Analysis.STANDARDS_KEY, '1');
     }
 
+    /**
+     * Once: the new default keys also in what is saved: letters for the phases,
+     * none for the events (Ctrl+E picks them). Only free keys; own keys stay.
+     */
+    static newKeys(used) {
+        if (localStorage.getItem(Analysis.NEW_KEYS_KEY)) return;
+        // The default keys before. Paused first: its old Q is a new key
+        const events = { 'kick-in': '5', 'free-kick': '9', 'corner-kick': 'v', 'throw-in': '4w', 'kick-off': 'x', penalty: 'y', foul: '6', goal: '7', highlight: '8' };
+        const phases = { paused: [null, 'q'], offense: ['1'], defense: ['2'], 'transition-offense': ['3'], 'transition-defense': ['4'] };
+        const { types: defaults, groups: [{ endKey }] } = Analysis.futsal();
+        const add = ({ groups, types }) => {
+            types.filter(t => t.key && events[t.id]?.includes(t.key)).forEach(t => { t.key = null; });
+            const free = (key) => ![...used, ...types.map(t => t.key), ...groups.map(g => g.endKey)].includes(key);
+            Object.entries(phases).forEach(([id, before]) => {
+                const type = types.find(t => t.id === id);
+                const { key } = defaults.find(t => t.id === id);
+                if (type && before.includes(type.key || null) && free(key)) type.key = key;
+            });
+            const bar = groups.find(g => g.id === 'phases');
+            if (bar?.endKey === '0' && free(endKey)) bar.endKey = endKey;
+        };
+        const all = Analysis.readAll();
+        Object.values(all).filter(data => data.groups && data.types).forEach(add);
+        localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(all));
+        const setup = Analysis.loadSetup();
+        add(setup);
+        localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(setup));
+        localStorage.setItem(Analysis.NEW_KEYS_KEY, '1');
+    }
+
     /** Players with the numbers `from` to `to`, no names. */
     static numbered(from, to) {
         const list = [];
@@ -154,7 +185,7 @@ class Analysis {
 
     constructor(data = {}) {
         const own = data.groups && data.types && data.teams;
-        const setup = own ? data : Analysis.loadSetup();
+        const setup = own ? data : Analysis.nextSetup();
         const lineups = own ? {} : Analysis.lineups(); // a new analysis: the saved players
         this.groups = setup.groups.map(g => ({
             id: String(g.id),
@@ -502,15 +533,6 @@ class Analysis {
             if (this.groupOf(e).id === groupId) current = e;
         }
         return current && current.typeId !== Analysis.END ? current : null;
-    }
-
-    /** The events before / after `time` (for the arrow keys). */
-    previousEvent(time) {
-        return [...this.events].reverse().find(e => e.time < time - Analysis.SAME_TIME) || null;
-    }
-
-    nextEvent(time) {
-        return this.events.find(e => e.time > time + Analysis.SAME_TIME) || null;
     }
 
     // ── Who is on the court ────────────────────────────────────────────────
@@ -957,6 +979,13 @@ class Analysis {
             // Use Futsal
         }
         return Analysis.futsal();
+    }
+
+    /** For a new video: the preset picked in the settings, with the teams used last. None picked: all as used last. */
+    static nextSetup() {
+        const setup = Analysis.loadSetup();
+        const preset = PresetLibrary.active();
+        return preset ? { ...setup, groups: preset.groups, types: preset.types } : setup;
     }
 
     /** The content of an analysis file. */

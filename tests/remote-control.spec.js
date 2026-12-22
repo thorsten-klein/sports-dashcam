@@ -75,7 +75,7 @@ test.describe('Remote control: gamepads', () => {
         await page.evaluate(() => window.__press(1, 12, false));
         await rows.nth(1).locator('.remote-name').fill('Coach');
         await rows.nth(1).locator('.remote-camera').selectOption(goal);
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.gamepads)).toEqual({
             0: { name: 'Pad 1', cameraId: null },
             1: { name: 'Coach', cameraId: goal }
@@ -261,12 +261,12 @@ test.describe('Remote control: phone remotes', () => {
 
         // Renamed at the base: the phone gets it; the letters are sent again
         await row.locator('.remote-name').fill('Coach Anna');
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         expect((await sent(page)).slice(-2)).toEqual([{ type: 'name', name: 'Coach Anna' }, expect.objectContaining({ type: 'tags' })]);
         // An empty name keeps the old one
         await openRemoteTab(page);
         await page.locator('#phoneRemoteList .remote-name').fill('');
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.remotes['phone-1'].name)).toBe('Coach Anna');
 
         // Disabled: stays connected, its taps do not tag; the phone hears it
@@ -280,7 +280,7 @@ test.describe('Remote control: phone remotes', () => {
         await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ type: 'tagged', label: 'A', count: 0 });
         expect((await tags(page)).length).toBe(1);
         // Saving the settings keeps it disabled
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.remotes['phone-1'].disabled)).toBe(true);
 
         // The same phone again: the old connection is closed; it hears it is disabled
@@ -297,14 +297,14 @@ test.describe('Remote control: phone remotes', () => {
         const chips = page.locator('#phoneRemoteList .remote-chip');
         await expect(chips).toHaveText(['A', 'B', 'C', 'D']);
         await expect(page.locator('#phoneRemoteList .remote-chip.on')).toHaveCount(4);
-        const buttons = async () => (await sent(page)).at(-1).tags.map(t => t.label);
+        const buttons = async () => (await sent(page)).filter(m => m.type === 'tags').at(-1).tags.map(t => t.label);
         for (const label of ['A', 'C', 'D']) await chips.filter({ hasText: label }).click();
         expect(await buttons()).toEqual(['B']);
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.remotes['phone-1'].tags)).toEqual(['B']);
         await page.evaluate(() => window.__phone.emit('data', { type: 'tag', label: 'A' }));
         await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ type: 'tagged', label: 'A', count: 0 });
         // Saving the settings keeps it; the list shows it again
-        await page.locator('#saveSettings').click();
+        await page.locator('#closeSettings').click();
         expect(await buttons()).toEqual(['B']);
         await openRemoteTab(page);
         await expect(page.locator('#phoneRemoteList .remote-chip.on')).toHaveText(['B']);
@@ -379,7 +379,7 @@ test.describe('Remote control: phone remotes', () => {
         // Started already: nothing new
         await page.evaluate(() => window.sportsDashcamApp.remoteHub.start());
         expect(await page.evaluate(() => window.__peers.filter(p => !p.destroyed).length)).toBe(1);
-        await page.locator('#cancelSettings').click();
+        await page.locator('#closeSettings').click();
 
         await page.unroute('https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js');
         await page.route('https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js', route => route.abort());

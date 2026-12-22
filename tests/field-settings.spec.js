@@ -31,7 +31,7 @@ test.describe('Field settings', () => {
     });
 
     const dialog = (page) => page.locator('#editorFieldDialog');
-    const type = (page, t) => page.locator(`#editorFieldDialog .choice-btn[data-type="${t}"]`);
+    const size = (page, s) => page.locator(`#editorFieldDialog [data-size="${s}"]`);
     const corners = (page) => page.evaluate(() => window.sportsDashcamApp.editorUI.fieldDialog.corners.map(p => p.map(v => Math.round(v * 100) / 100)));
 
     test('Camera Settings: the field is placed on the live picture, full screen; saved with Save', async ({ page }) => {
@@ -43,9 +43,10 @@ test.describe('Field settings', () => {
 
         // None: the picture shows, nothing to place
         await expect(page.locator('#editorFieldCanvas')).toBeVisible();
+        await expect(size(page, 'none')).toHaveClass(/active/);
         await expect(page.locator('#fieldSetup')).toBeHidden();
         await expect(page.locator('#fieldReset')).toBeHidden();
-        await expect(page.locator('#fieldInfo')).toHaveText('No field. Pick a field type to place one.');
+        await expect(page.locator('#fieldInfo')).toHaveText('No field. Pick a size to place one.');
 
         // The modal fills the screen
         const view = await page.evaluate(() => [innerWidth, innerHeight]);
@@ -65,10 +66,10 @@ test.describe('Field settings', () => {
         });
         expect(frames).toBeGreaterThan(3);
 
-        await type(page, 'soccer').click();
+        await size(page, '105x68').click();
         await page.locator('#saveEditorField').click();
         await expect(dialog(page)).not.toHaveClass(/active/);
-        await expect(page.locator('#cameraFieldSummary')).toHaveText('Soccer (105 × 68 m)');
+        await expect(page.locator('#cameraFieldSummary')).toHaveText('105m x 68m');
 
         // Cancel in Camera Settings: not saved
         await page.locator('#cancelCameraSettings').click();
@@ -77,7 +78,7 @@ test.describe('Field settings', () => {
         // Again, with Save
         await page.locator(`#camera-${id} [data-action="settings"]`).click();
         await page.locator('#cameraFieldBtn').click();
-        await type(page, 'indoor').click();
+        await size(page, '40x20').click();
         await page.locator('#saveEditorField').click();
         await page.locator('#saveCameraSettings').click();
         const field = await page.evaluate((i) => window.sportsDashcamApp.cameraManager.getCamera(i).field, id);
@@ -85,10 +86,10 @@ test.describe('Field settings', () => {
 
         // Cancelled placing keeps the field; Camera Settings closed meanwhile: nothing
         await page.locator(`#camera-${id} [data-action="settings"]`).click();
-        await expect(page.locator('#cameraFieldSummary')).toHaveText('Indoor (40 × 20 m)');
+        await expect(page.locator('#cameraFieldSummary')).toHaveText('40m x 20m');
         await page.locator('#cameraFieldBtn').click();
         await page.locator('#closeEditorField').click();
-        await expect(page.locator('#cameraFieldSummary')).toHaveText('Indoor (40 × 20 m)');
+        await expect(page.locator('#cameraFieldSummary')).toHaveText('40m x 20m');
         await page.evaluate(() => {
             const c = window.sportsDashcamApp.cameraController;
             const placing = c.placeCameraField();
@@ -104,7 +105,7 @@ test.describe('Field settings', () => {
         await page.evaluate((i) => window.sportsDashcamApp.cameraManager.updateCamera(i, { rotation: 90, mirrored: true }), id);
         await page.locator(`#camera-${id} [data-action="settings"]`).click();
         await page.locator('#cameraFieldBtn').click();
-        await type(page, 'soccer').click();
+        await size(page, '105x68').click();
         const sizes = await page.evaluate(() => {
             const d = window.sportsDashcamApp.editorUI.fieldDialog;
             return { frame: [d.frame.width, d.frame.height], video: [d.video.w, d.video.h] };
@@ -130,7 +131,8 @@ test.describe('Field settings', () => {
                 },
                 live: true
             });
-            d.setType('soccer');
+            d.none = false;
+            d.onSize();
             const before = d.aspect;
             picture = true;
             await new Promise(r => setTimeout(r, 200));
@@ -147,10 +149,8 @@ test.describe('Field settings', () => {
         await page.locator('#cameraFieldBtn').click();
         await expect(page.locator('#fieldUndo')).toBeDisabled();
         await expect(page.locator('#fieldRedo')).toBeDisabled();
-        await type(page, 'custom').click();
-        await type(page, 'custom').click(); // the same again: no step
-        await expect(page.locator('#fieldReset')).toBeVisible();
-        await expect(page.locator('#fieldSetup')).toBeVisible();
+        await size(page, '40x20').click();
+        await size(page, '40x20').click(); // the same again: no step
         const start = await corners(page);
 
         // Drag corner 1
@@ -179,21 +179,20 @@ test.describe('Field settings', () => {
         await page.locator('#fieldWidth').focus();
         await page.locator('#fieldWidth').blur();
 
-        // Reset: corners back, type and size stay
+        // Reset: corners back, the size stays
         await page.locator('#fieldReset').click();
         expect(await corners(page)).toEqual(start);
-        await expect(type(page, 'custom')).toHaveClass(/active/);
         await expect(page.locator('#fieldLength')).toHaveValue('50');
 
-        // Undo: the reset, the size, the drag, the type
+        // Undo: the reset, the size, the drag, the picked size
         await page.locator('#fieldUndo').click();
         expect(await corners(page)).toEqual(dragged);
         await page.locator('#fieldUndo').click();
-        await expect(page.locator('#fieldLength')).toHaveValue('105');
+        await expect(page.locator('#fieldLength')).toHaveValue('40');
         await page.locator('#fieldUndo').click();
         expect(await corners(page)).toEqual(start);
         await page.locator('#fieldUndo').click();
-        await expect(type(page, 'none')).toHaveClass(/active/);
+        await expect(size(page, 'none')).toHaveClass(/active/);
         await expect(page.locator('#fieldUndo')).toBeDisabled();
         await page.evaluate(() => window.sportsDashcamApp.editorUI.fieldDialog.undo()); // nothing left: nothing
 
@@ -206,7 +205,7 @@ test.describe('Field settings', () => {
 
         // A new step after Undo: no Redo
         await page.locator('#fieldUndo').click();
-        await type(page, 'soccer').click();
+        await size(page, '105x68').click();
         await expect(page.locator('#fieldRedo')).toBeDisabled();
 
         // Zoom + Move tool: disabled at 100%, enabled when zoomed, drags pan offset, Reset clears pan
@@ -235,25 +234,54 @@ test.describe('Field settings', () => {
         await page.locator('#cancelEditorField').click();
     });
 
-    test('Custom: a grid of square cells, no center circle', async ({ page }) => {
-        const steps = await page.evaluate(() => [[105, 68], [40, 20], [12, 8], [500, 300], [3, 2]].map(([l, w]) => EditorFieldDialog.gridStep(l, w)));
-        expect(steps).toEqual([10, 5, 1, 50, 1]);
+    test('each size button sets its size, and shows it', async ({ page }) => {
         await page.locator(`#camera-${id} [data-action="settings"]`).click();
         await page.locator('#cameraFieldBtn').click();
-        await type(page, 'custom').click();
-        const lines = await page.evaluate(() => {
+        const buttons = page.locator('#editorFieldDialog [data-size]');
+        await expect(buttons.first()).toHaveText('None');
+        await expect(buttons.nth(1)).toHaveText('105m x 68m');
+        for (const button of (await buttons.all()).slice(1, -1)) {
+            await button.click();
+            await expect(button).toHaveClass(/active/);
+            const [length, width] = await page.evaluate(() => Object.values(window.sportsDashcamApp.editorUI.fieldDialog.size()));
+            await expect(button).toHaveText(`${length}m x ${width}m`);
+        }
+        // Custom: the size stays, and can be typed at once
+        const custom = size(page, 'custom');
+        await expect(custom).toHaveText('Custom');
+        await custom.click();
+        await expect(custom).toHaveClass(/active/);
+        await expect(page.locator('#fieldLength')).toHaveValue('28');
+        await page.keyboard.type('30');
+        await expect(page.locator('#fieldLength')).toHaveValue('30');
+        await expect(custom).toHaveClass(/active/);
+        // Typed: always Custom, also the size of a button
+        await size(page, '40x20').click();
+        await page.locator('#fieldWidth').fill('21');
+        await expect(custom).toHaveClass(/active/);
+        await page.locator('#fieldWidth').fill('20');
+        await expect(custom).toHaveClass(/active/);
+        await page.locator('#cancelEditorField').click();
+    });
+
+    test('always a grid of 10 × 10 cells, for each size', async ({ page }) => {
+        await page.locator(`#camera-${id} [data-action="settings"]`).click();
+        await page.locator('#cameraFieldBtn').click();
+        const lines = () => page.evaluate(() => {
             const d = window.sportsDashcamApp.editorUI.fieldDialog;
-            const count = { moveTo: 0, arcs: 0 };
-            const ctx = d.ctx;
-            const moveTo = ctx.moveTo;
-            ctx.moveTo = function (...a) { count.moveTo++; return moveTo.apply(this, a); };
-            d.render();
-            ctx.moveTo = moveTo;
-            return count.moveTo;
+            const drawn = [];
+            const line = d.groundLine;
+            d.groundLine = (field, a, b) => { drawn.push([a, b]); return line.call(d, field, a, b); };
+            d.drawField(d.ctx);
+            delete d.groundLine;
+            const inside = drawn.slice(4); // after the 4 sides
+            return { count: inside.length, first: inside.slice(0, 2) };
         });
-        // 105 × 68 m, 10 m cells: 10 lines across, 6 along
-        expect(lines).toBe(16);
-        expect(await page.evaluate(() => EditorFieldDialog.describe({ length: 50, width: 30 }))).toBe('Custom (50 × 30 m)');
+        // 9 lines each way
+        await size(page, '105x68').click();
+        expect(await lines()).toEqual({ count: 18, first: [[[10.5, 0], [10.5, 68]], [[0, 6.8], [105, 6.8]]] });
+        await size(page, '40x20').click();
+        expect(await lines()).toEqual({ count: 18, first: [[[4, 0], [4, 20]], [[0, 2], [40, 2]]] });
         await page.locator('#cancelEditorField').click();
     });
 
@@ -280,12 +308,12 @@ test.describe('Field settings', () => {
         await page.locator(`#tag-${ids.tag.id} .tag-settings`).click();
         await expect(page.locator('#itemSettingsDialog')).toHaveClass(/active/);
         await expect(page.locator('#itemSettingsName')).toHaveValue(ids.tag.filename);
-        await expect(page.locator('#itemFieldSummary')).toHaveText('Soccer (105 × 68 m)');
+        await expect(page.locator('#itemFieldSummary')).toHaveText('105m x 68m');
         await expect(page.locator('#itemSettingsCategoryGroup')).toBeVisible();
         // Place the field on a still of the video (MJPEG: its first frame)
         await page.locator('#itemFieldBtn').click();
         await expect(dialog(page)).toHaveClass(/active/);
-        await type(page, 'none').click();
+        await size(page, 'none').click();
         await page.locator('#saveEditorField').click();
         await expect(page.locator('#itemFieldSummary')).toHaveText('None');
         await page.locator('#itemSettingsName').fill('Goal');

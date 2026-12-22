@@ -98,7 +98,7 @@ test.describe('Tablet mode', () => {
             window.sportsDashcamApp.switchSettingsTab('app');
         });
     };
-    const save = (page) => page.locator('#saveSettings').click();
+    const save = (page) => page.locator('#closeSettings').click();
     const on = (page) => page.evaluate(() => document.documentElement.classList.contains('tablet-mode'));
 
     test('a switch in the settings; like the device: back to automatic', async ({ page }) => {

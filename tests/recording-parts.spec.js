@@ -100,9 +100,10 @@ test('rewind limit: 15 minutes by default, set in Settings, 0 is the whole recor
     expect(await oldest()).toBe(30);
     await setMinutes(0);
     expect(await oldest()).toBe(40);
-    // Not a whole number: not saved
+    // Not a whole number: rounded
     await setMinutes(2.5);
-    expect(await page.evaluate(() => window.sportsDashcamApp.settings.timeshiftMinutes)).toBe(0);
+    expect(await page.evaluate(() => window.sportsDashcamApp.settings.timeshiftMinutes)).toBe(3);
+    await setMinutes(0);
     // Kept after a reload
     await page.reload();
     await page.waitForFunction(() => window.sportsDashcamApp);

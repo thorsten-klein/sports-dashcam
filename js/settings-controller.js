@@ -5,64 +5,27 @@
  * videoRecorders, updateTagButtonVisibility).
  */
 
-const DEFAULT_HOTKEYS = [
-    // Tag A - 1, KeyA
-    { type: 'keyboard', label: '1', tagLabel: 'A', key: '1', code: 'Digit1', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-    { type: 'keyboard', label: 'a', tagLabel: 'A', key: 'a', code: 'KeyA', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-
-    // Tag B - 2, KeyB
-    { type: 'keyboard', label: '2', tagLabel: 'B', key: '2', code: 'Digit2', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-    { type: 'keyboard', label: 'b', tagLabel: 'B', key: 'b', code: 'KeyB', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-
-    // Tag C - 3, KeyC
-    { type: 'keyboard', label: '3', tagLabel: 'C', key: '3', code: 'Digit3', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-    { type: 'keyboard', label: 'c', tagLabel: 'C', key: 'c', code: 'KeyC', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-
-    // Tag D - 4, KeyD
-    { type: 'keyboard', label: '4', tagLabel: 'D', key: '4', code: 'Digit4', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-    { type: 'keyboard', label: 'd', tagLabel: 'D', key: 'd', code: 'KeyD', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-
-    // Tag E - 5, KeyE
-    { type: 'keyboard', label: '5', tagLabel: 'E', key: '5', code: 'Digit5', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-    { type: 'keyboard', label: 'e', tagLabel: 'E', key: 'e', code: 'KeyE', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-
-    // Tag F - 6, KeyF
-    { type: 'keyboard', label: '6', tagLabel: 'F', key: '6', code: 'Digit6', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-    { type: 'keyboard', label: 'f', tagLabel: 'F', key: 'f', code: 'KeyF', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-
-    // Tag G - 7, KeyG
-    { type: 'keyboard', label: '7', tagLabel: 'G', key: '7', code: 'Digit7', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-    { type: 'keyboard', label: 'g', tagLabel: 'G', key: 'g', code: 'KeyG', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-
-    // Tag H - 8, KeyH
-    { type: 'keyboard', label: '8', tagLabel: 'H', key: '8', code: 'Digit8', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-    { type: 'keyboard', label: 'h', tagLabel: 'H', key: 'h', code: 'KeyH', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-
-    // Tag I - 9, KeyI
-    { type: 'keyboard', label: '9', tagLabel: 'I', key: '9', code: 'Digit9', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-    { type: 'keyboard', label: 'i', tagLabel: 'I', key: 'i', code: 'KeyI', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-
-    // Tag J - 0, KeyJ
-    { type: 'keyboard', label: '0', tagLabel: 'J', key: '0', code: 'Digit0', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
-    { type: 'keyboard', label: 'j', tagLabel: 'J', key: 'j', code: 'KeyJ', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false }
-];
+// Shift + the letter of the tag. The numbers and plain letters are keys of the Studio.
+const DEFAULT_HOTKEYS = [...'ABCDEFGHIJ'].map(letter => ({
+    type: 'keyboard', label: `Shift+${letter}`, tagLabel: letter, key: letter, code: `Key${letter}`, ctrlKey: false, altKey: false, shiftKey: true, metaKey: false
+}));
 
 class SettingsController {
     constructor(app) {
         this.app = app;
         this.dialog = document.getElementById('settingsDialog');
         this.teams = new TeamSettings(document.getElementById('teamLibList'), document.getElementById('teamLibAdd'), this.app);
+        this.presets = new PresetSettings(this.app);
         this.preTagInput = document.getElementById('preTagDuration');
         this.timeshiftInput = document.getElementById('timeshiftMinutes');
         this.fullVideoInput = document.getElementById('fullVideoMinutes');
-        this.joinEveryInput = document.getElementById('joinEveryMinutes');
         // − and + next to a number: one step, within its min and max
         this.stepButtons = [...document.querySelectorAll('[data-step-for]')];
         this.stepButtons.forEach(button => {
             const input = document.getElementById(button.dataset.stepFor);
             button.addEventListener('click', () => {
                 SettingsController.step(input, Number(button.dataset.step));
-                input.dispatchEvent(new Event('input')); // e.g. the tag button preview
+                input.dispatchEvent(new Event('change', { bubbles: true })); // saved
             });
             input.addEventListener('input', () => this.updateStepButtons());
         });
@@ -78,11 +41,12 @@ class SettingsController {
                 if (e.deltaY === 0) return;
                 e.preventDefault();
                 SettingsController.step(input, e.deltaY < 0 ? 1 : -1);
-                input.dispatchEvent(new Event('input'));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
             }, { passive: false });
         });
         this.postTagInput = document.getElementById('postTagDuration');
         this.tagToggles = document.getElementById('tagToggles');
+        this.tagNames = document.getElementById('tagNames');
         this.selectedTags = null; // the letters switched on in the open dialog; null: closed
         this.viewAngleInput = document.getElementById('editorViewAngle');
         this.freezeInput = document.getElementById('editorFreezeSeconds');
@@ -112,7 +76,24 @@ class SettingsController {
         document.getElementById('clearAllData').addEventListener('click', () => this.clearAllData());
         this.viewAngleInput.addEventListener('input', () => this.renderAnglePreview());
         this.angleModeButtons = document.querySelectorAll('[data-angle-mode]');
-        this.angleModeButtons.forEach(button => button.addEventListener('click', () => this.setAngleMode(button.dataset.angleMode)));
+        this.angleModeButtons.forEach(button => button.addEventListener('click', () => {
+            this.setAngleMode(button.dataset.angleMode);
+            this.save();
+        }));
+        this.hotkeyParts = [...document.querySelectorAll('[data-hotkey-part]')];
+        this.hotkeyParts.forEach(button => button.addEventListener('click', () => this.showHotkeys(button.dataset.hotkeyPart)));
+        document.getElementById('showDeveloperSettings').addEventListener('click', () => this.switchTab('developer'));
+        // Each change is saved at once
+        this.dialog.addEventListener('change', (e) => {
+            if (e.target.closest('.remote-row')) this.saveRemotes();
+            else this.save();
+        });
+    }
+
+    /** Remote control: the names and cameras of the remotes. */
+    saveRemotes() {
+        this.app.remoteControl.save();
+        this.saveToStorage();
     }
 
     /** View angle: 'basic' (17°, same shape everywhere), 'none' (from above, 90°) or 'custom' (slider and preview). */
@@ -161,9 +142,9 @@ class SettingsController {
             postTagDuration: 2,
             timeshiftMinutes: 15, // how far back rewinding goes; 0: to the start of the recording
             fullVideoMinutes: 60, // full videos are saved in parts this long; 0: one for the whole recording
-            joinEveryMinutes: 0, // join the full video so far this often while recording; 0: only at Stop
             hotkeys: DEFAULT_HOTKEYS,
             enabledTags: ['A', 'B', 'C', 'D'], // the tag letters with a button (A to J)
+            tagNames: {}, // letter → name, e.g. { A: 'Goal' }
             // Editor drawing
             editorViewAngleMode: 'basic', // 'basic': 17°, same shape everywhere; 'none': from above (90°); 'custom'
             editorViewAngle: 17, // default camera on the middle line, looking down 17°
@@ -200,6 +181,7 @@ class SettingsController {
             settings.hotkeys = settings.hotkeys
                 .filter(hotkey => hotkey.type === 'keyboard')
                 .map(hotkey => (hotkey.tagLabel ? hotkey : { ...hotkey, tagLabel: 'A' }));
+            settings.hotkeys = SettingsController.newDefaultKeys(settings.hotkeys);
         }
 
         // Older settings had a number of tag buttons: the first letters
@@ -214,6 +196,20 @@ class SettingsController {
         return settings;
     }
 
+    /**
+     * The default keys were 1 and A for tag A, 2 and B for tag B, ... Now they
+     * are Shift+A, Shift+B, ... Keys set by hand stay (they have a keyCode).
+     */
+    static newDefaultKeys(hotkeys) {
+        const old = (h) => {
+            const n = SportsDashcamApp.TAG_LETTERS.indexOf(h.tagLabel);
+            return !h.keyCode && !h.ctrlKey && !h.altKey && !h.shiftKey && !h.metaKey
+                && [String((n + 1) % 10), h.tagLabel.toLowerCase()].includes(h.key) && /^(Digit\d|Key[A-J])$/.test(h.code || '');
+        };
+        const letters = new Set(hotkeys.filter(old).map(h => h.tagLabel));
+        return [...hotkeys.filter(h => !old(h)), ...DEFAULT_HOTKEYS.filter(h => letters.has(h.tagLabel))];
+    }
+
     saveToStorage() {
         localStorage.setItem('sportsDashcam_settings', JSON.stringify(this.app.settings));
     }
@@ -224,7 +220,6 @@ class SettingsController {
         this.preTagInput.value = this.app.settings.preTagDuration;
         this.timeshiftInput.value = this.app.settings.timeshiftMinutes;
         this.fullVideoInput.value = this.app.settings.fullVideoMinutes;
-        this.joinEveryInput.value = this.app.settings.joinEveryMinutes;
         this.postTagInput.value = this.app.settings.postTagDuration;
         this.selectedTags = [...this.app.settings.enabledTags];
         this.renderTagToggles();
@@ -248,11 +243,14 @@ class SettingsController {
         this.renderLog();
         this.renderAnglePreview();
         this.app.hotkeyController.renderHotkeysList();
+        // Developer: only for those who ask for it, or use it
+        document.getElementById('developerSettingsTab').classList.toggle('hidden', !s.debug && !s.errorLogOnScreen);
         this.switchTab('app');
         this.dialog.classList.add('active');
     }
 
     close() {
+        document.activeElement.blur(); // a number still being typed: saved now
         this.dialog.classList.remove('active');
         this.selectedTags = null;
         this.app.itemSettings.teamsChanged(); // Video Settings below: the new teams
@@ -308,6 +306,19 @@ class SettingsController {
             button.addEventListener('click', () => this.toggleTag(label));
             this.tagToggles.appendChild(button);
         });
+        // A name for each letter that is on
+        this.tagNames.replaceChildren(...this.selectedTags.map(label => {
+            const row = document.createElement('label');
+            row.className = 'tag-name-row';
+            row.innerHTML = '<span class="tag-name-letter" data-no-i18n></span><input type="text" maxlength="20">';
+            row.firstElementChild.textContent = label;
+            SportsDashcamApp.paintTag(row, label);
+            const input = row.lastElementChild;
+            input.dataset.nameOf = label;
+            input.setAttribute('aria-label', `Name of tag ${label}`);
+            input.value = this.app.tagName(label);
+            return row;
+        }));
     }
 
     toggleTag(label) {
@@ -321,56 +332,51 @@ class SettingsController {
             this.selectedTags = SettingsController.sortTags([...this.selectedTags, label]);
         }
         this.renderTagToggles();
+        this.save();
     }
 
+    /** A number of the dialog into the settings. Not allowed: the field shows the saved one again. */
+    saveNumber(input, key, max, { min = 0, round = Math.round } = {}) {
+        const value = round(Number(input.value));
+        if (input.value !== '' && value >= min && value <= max) this.app.settings[key] = value;
+        input.value = this.app.settings[key];
+    }
+
+    /** Take over all fields of the dialog. Called after each change: there is no Save button. */
     save() {
-        const preTagDuration = parseInt(this.preTagInput.value);
-        const postTagDuration = parseInt(this.postTagInput.value);
-
-        if (preTagDuration < 0 || preTagDuration > 120 || postTagDuration < 0 || postTagDuration > 120) return;
-        const timeshiftMinutes = Number(this.timeshiftInput.value);
-        const fullVideoMinutes = Number(this.fullVideoInput.value);
-        const joinEveryMinutes = Number(this.joinEveryInput.value);
-        const minutesOk = (value) => Number.isInteger(value) && value >= 0 && value <= 600;
-        if (!minutesOk(timeshiftMinutes) || !minutesOk(fullVideoMinutes) || !minutesOk(joinEveryMinutes)) return;
-        const viewAngle = Number(this.viewAngleInput.value);
-        const freeze = Math.round(Number(this.freezeInput.value) * 2) / 2; // 0.5 s steps
-        const lineWidth = Number(this.lineWidthInput.value);
-        if (!(viewAngle >= 5 && viewAngle <= 90) || !(freeze >= 0.5 && freeze <= 60) || !(lineWidth >= 1 && lineWidth <= 20)) return;
-        const analysisSeconds = this.analysisInputs.map(input => Number(input.value));
-        if (!analysisSeconds.every(v => Number.isFinite(v) && v >= 0 && v <= 300)) return;
-
-        this.app.settings.preTagDuration = preTagDuration;
-        this.app.settings.postTagDuration = postTagDuration;
-        this.app.settings.timeshiftMinutes = timeshiftMinutes;
-        this.app.settings.fullVideoMinutes = fullVideoMinutes;
-        this.app.settings.joinEveryMinutes = joinEveryMinutes;
-        this.app.remoteControl.save();
-        this.app.settings.enabledTags = [...this.currentTags()];
-        this.app.settings.editorViewAngleMode = this.angleMode;
-        this.app.settings.editorViewAngle = viewAngle;
-        this.app.settings.editorFreezeSeconds = freeze;
-        this.app.settings.editorLineWidth = lineWidth;
-        this.analysisInputs.forEach((input, i) => { this.app.settings[input.id] = analysisSeconds[i]; });
-        this.app.settings.debug = this.debugInput.checked;
+        const s = this.app.settings;
+        this.saveNumber(this.preTagInput, 'preTagDuration', 120);
+        this.saveNumber(this.postTagInput, 'postTagDuration', 120);
+        this.saveNumber(this.timeshiftInput, 'timeshiftMinutes', 600);
+        this.saveNumber(this.fullVideoInput, 'fullVideoMinutes', 600);
+        this.saveNumber(this.viewAngleInput, 'editorViewAngle', 90, { min: 5 });
+        this.saveNumber(this.freezeInput, 'editorFreezeSeconds', 60, { min: 0.5, round: v => Math.round(v * 2) / 2 }); // 0.5 s steps
+        this.saveNumber(this.lineWidthInput, 'editorLineWidth', 20, { min: 1, round: v => v });
+        this.analysisInputs.forEach(input => this.saveNumber(input, input.id, 300, { round: v => v }));
+        this.updateStepButtons();
+        s.enabledTags = [...this.currentTags()];
+        s.tagNames = { ...s.tagNames };
+        this.tagNames.querySelectorAll('input').forEach(input => { s.tagNames[input.dataset.nameOf] = input.value.trim(); });
+        s.editorViewAngleMode = this.angleMode;
+        s.debug = this.debugInput.checked;
         // Like the device: back to automatic
-        this.app.settings.tabletMode = this.tabletInput.checked === SettingsController.isTablet() ? null : this.tabletInput.checked;
-        SettingsController.applyTabletMode(this.app.settings);
-        this.app.settings.debugHiddenEvents = this.eventInputs().filter(input => !input.checked).map(input => input.dataset.event);
-        this.app.settings.keepScreenFast = this.keepScreenFastInput.checked;
-        this.app.settings.liveBufferMs = Number(this.liveBufferInput.value);
-        this.app.settings.keyFrameEvery = Number(this.keyFrameInput.value);
-        this.app.settings.errorLogOnScreen = this.errorLogInput.checked;
+        s.tabletMode = this.tabletInput.checked === SettingsController.isTablet() ? null : this.tabletInput.checked;
+        SettingsController.applyTabletMode(s);
+        s.debugHiddenEvents = this.eventInputs().filter(input => !input.checked).map(input => input.dataset.event);
+        s.keepScreenFast = this.keepScreenFastInput.checked;
+        s.liveBufferMs = Number(this.liveBufferInput.value);
+        s.keyFrameEvery = Number(this.keyFrameInput.value);
+        s.errorLogOnScreen = this.errorLogInput.checked;
         this.saveToStorage();
         this.app.editorUI.detection.follow(); // a longer default duration: follow the players further
-        DevLog.show(this.app.settings.errorLogOnScreen);
-        this.app.cameraController.setLiveBuffer(this.app.settings.liveBufferMs);
+        DevLog.show(s.errorLogOnScreen);
+        this.app.cameraController.setLiveBuffer(s.liveBufferMs);
         this.app.editorUI.board.render();
         this.app.editorUI.renderDrawings(); // the ones with the default time
 
-        this.app.videoRecorders.forEach(recorder => recorder.updateSettings(this.app.settings));
+        this.app.videoRecorders.forEach(recorder => recorder.updateSettings(s));
         this.app.updateTagButtonVisibility();
-        this.close();
+        this.app.remoteHub.sendTags(); // the phones: letters and names
     }
 
     /**
@@ -387,8 +393,9 @@ class SettingsController {
         return typeof settings.tabletMode === 'boolean' ? settings.tabletMode : SettingsController.isTablet();
     }
 
-    /** The class "tablet-mode" on <html>: CSS and code can ask for it. */
+    /** The classes "tablet-mode" and "debug-mode" on <html>: CSS and code can ask for them. */
     static applyTabletMode(settings) {
+        document.documentElement.classList.toggle('debug-mode', Boolean(settings.debug));
         document.documentElement.classList.toggle('tablet-mode', SettingsController.tabletMode(settings));
     }
 
@@ -566,6 +573,18 @@ class SettingsController {
         }
     }
 
+    /** The tabs of Hotkeys: 'recording' (the tags), 'quickdraw' or 'studio'. */
+    showHotkeys(part) {
+        this.hotkeyParts.forEach(button => {
+            const on = button.dataset.hotkeyPart === part;
+            button.classList.toggle('active', on);
+            button.setAttribute('aria-selected', String(on));
+            document.querySelector(`[data-hotkey-content="${button.dataset.hotkeyPart}"]`).classList.toggle('hidden', !on);
+        });
+        document.getElementById('hotkeyControlsBar').classList.toggle('hidden', part !== 'recording');
+        if (part !== 'recording') this.app.editorUI.analysis.renderKeySettings();
+    }
+
     switchTab(tab) {
         document.getElementById('generalSettingsTab').classList.toggle('active', tab === 'general');
         document.getElementById('appSettingsTab').classList.toggle('active', tab === 'app');
@@ -573,18 +592,27 @@ class SettingsController {
         document.getElementById('teamsSettingsTab').classList.toggle('active', tab === 'teams');
         document.getElementById('teamsSettingsContent').classList.toggle('hidden', tab !== 'teams');
         if (tab === 'teams') this.teams.render();
+        document.getElementById('presetsSettingsTab').classList.toggle('active', tab === 'presets');
+        document.getElementById('presetsSettingsContent').classList.toggle('hidden', tab !== 'presets');
+        if (tab === 'presets') this.presets.renderSetup();
         document.getElementById('hotkeySettingsTab').classList.toggle('active', tab === 'hotkey');
         document.getElementById('remoteSettingsTab').classList.toggle('active', tab === 'remote');
         document.getElementById('remoteSettingsContent').classList.toggle('hidden', tab !== 'remote');
         document.getElementById('projectSettingsTab').classList.toggle('active', tab === 'project');
         document.getElementById('editorSettingsTab').classList.toggle('active', tab === 'editor');
-        document.getElementById('developerSettingsTab').classList.toggle('active', tab === 'developer');
+        document.getElementById('studioSettingsTab').classList.toggle('active', tab === 'studio');
+        document.getElementById('studioSettingsContent').classList.toggle('hidden', tab !== 'studio');
+        const developer = document.getElementById('developerSettingsTab');
+        developer.classList.toggle('active', tab === 'developer');
+        if (tab === 'developer') developer.classList.remove('hidden');
         document.getElementById('editorSettingsContent').classList.toggle('hidden', tab !== 'editor');
         document.getElementById('developerSettingsContent').classList.toggle('hidden', tab !== 'developer');
         document.getElementById('generalSettingsContent').classList.toggle('hidden', tab !== 'general');
         document.getElementById('hotkeySettingsContent').classList.toggle('hidden', tab !== 'hotkey');
         document.getElementById('projectSettingsContent').classList.toggle('hidden', tab !== 'project');
-        document.getElementById('hotkeyControlsBar').classList.toggle('hidden', tab !== 'hotkey');
+        document.getElementById('hotkeyParts').classList.toggle('hidden', tab !== 'hotkey');
+        document.getElementById('hotkeyControlsBar').classList.add('hidden');
+        if (tab === 'hotkey') this.showHotkeys('recording');
 
         // On narrow screens the tab row scrolls: show the picked tab in full
         Utils.showInScrollRow(document.querySelector('.settings-tab.active'));

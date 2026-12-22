@@ -18,7 +18,7 @@ test.describe('Reload app', () => {
             SettingsController.reload = () => { window.__reloads++; };
         });
         await page.locator('#settingsBtn').click();
-        await page.locator('#developerSettingsTab').click();
+        await page.locator('#showDeveloperSettings').click();
     });
 
     test('gets each script and style new, then reloads; shows when it was loaded', async ({ page }) => {

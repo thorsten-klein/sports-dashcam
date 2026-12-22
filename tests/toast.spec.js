@@ -67,7 +67,7 @@ test.describe('Toast Notifications', () => {
     await expect(page.locator('#hotkeyDetector')).not.toBeVisible();
 
     // Save settings
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
     await page.waitForTimeout(500);

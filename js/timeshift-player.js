@@ -86,7 +86,10 @@ class TimeshiftPlayer {
                     <span class="fsc-time timeshift-time"><span class="timeshift-place">LIVE</span><small class="timeshift-behind"></small></span>
                 </div>
                 ${FullscreenControls.transport('timeshift-play', [1, 5, 15])}
-            </div>`;
+            </div>
+            <button class="fsc-studio-tag timeshift-event hidden" title="Events: the Events sidebar over the video. The recording goes on." aria-label="Tag">
+                <span class="material-icons">local_offer</span>
+            </button>`;
         this.container.appendChild(this.layer);
         this.video = this.layer.querySelector('.timeshift-video');
         this.frame = this.layer.querySelector('.timeshift-frame');
@@ -108,6 +111,8 @@ class TimeshiftPlayer {
         // Like the Record button of the top bar (hidden in fullscreen): all cameras
         this.recordBtn.addEventListener('click', () => this.app.recordingController.toggleRecordingAll());
         this.clockBtn.addEventListener('click', () => this.setTimeOfDay(!this.clockOn));
+        this.eventBtn = this.layer.querySelector('.timeshift-event');
+        this.eventBtn.addEventListener('click', () => this.tagEvent());
         this.pinned = TimeshiftPlayer.storedPin();
 
         // No click here may reach the video box (it shows error details)
@@ -149,6 +154,7 @@ class TimeshiftPlayer {
 
     /** Remove the controls and free the memory. */
     close() {
+        this.app.liveEvents.close();
         clearInterval(this.ticker);
         cancelAnimationFrame(this.frameRequest);
         this.frameRequest = null;
@@ -874,20 +880,16 @@ class TimeshiftPlayer {
                 this.momentId = null;
                 this.render();
             },
-            openIn: (t, view, fullscreen) => this.openTagIn(t, view, fullscreen) // "Open in ..." of the Adjust dialog
+            openIn: (t, view) => this.openTagIn(t, view) // "Open in ..." of the Adjust dialog
         };
         this.app.editorUI.analysis.adjust.open({ tag: { tag, time: (tag.tagTimestamp - from) / 1000 } }, host);
     }
 
     /**
-     * Open a tag in QuickDraw or the Studio (`view`). Fullscreen: closing it comes
-     * back here. Else the camera fullscreen ends.
+     * Open a tag in QuickDraw or the Studio (`view`). Closing it comes back here.
      */
-    async openTagIn(tag, view, fullscreen) {
-        const saved = this.app.tagManager.getTag(tag.id);
-        if (fullscreen) return this.app.recordingController.openTagInEditor(saved, null, view);
-        this.app.cameraController.leaveVideoFullscreen();
-        return this.app.editorUI.open(saved, { tab: view });
+    async openTagIn(tag, view) {
+        return this.app.recordingController.openTagInEditor(this.app.tagManager.getTag(tag.id), null, view);
     }
 
     /** Where a tag's scene starts (ms): the time before the tag, before its moment. */
@@ -926,7 +928,7 @@ class TimeshiftPlayer {
                         this.momentId = tag.id; // its time shows below the bar
                         this.adjustTag();
                     } },
-                    { icon: 'open_in_new', text: 'Open in ...', run: () => this.app.openInMenu(tag, null, { at: { x, y }, open: (view, fullscreen) => this.openTagIn(tag, view, fullscreen) }) }
+                    { icon: 'open_in_new', text: 'Open in ...', run: () => this.app.openInMenu(tag, null, { at: { x, y }, open: (view) => this.openTagIn(tag, view) }) }
                 ], x, y));
                 this.markersEl.appendChild(marker);
             });
@@ -974,9 +976,11 @@ class TimeshiftPlayer {
      */
     renderTags(recording) {
         this.tagsEl.classList.toggle('hidden', !recording);
+        this.eventBtn.classList.toggle('hidden', this.oldest === null); // this camera records
         const labels = this.app.settings.enabledTags;
-        if (this.tagsEl.dataset.labels === labels.join('')) return;
-        this.tagsEl.dataset.labels = labels.join('');
+        const shown = labels.map(label => label + this.app.tagName(label)).join('');
+        if (this.tagsEl.dataset.labels === shown) return;
+        this.tagsEl.dataset.labels = shown;
         this.tagsEl.innerHTML = '';
         labels.forEach(label => {
             const color = SportsDashcamApp.TAG_COLORS[label];
@@ -984,7 +988,7 @@ class TimeshiftPlayer {
             button.className = 'timeshift-tag';
             button.textContent = label;
             button.style.backgroundColor = color;
-            button.title = `Tag ${label}`;
+            button.title = this.app.tagTitle(label);
             button.addEventListener('click', () => {
                 // Rewound: tag the moment shown, not the live one
                 if (this.live) {
@@ -1001,6 +1005,19 @@ class TimeshiftPlayer {
                 this.flash(`Tagged ${label}`);
             }, () => (this.live ? Date.now() : this.position));
             this.tagsEl.appendChild(button);
+        });
+    }
+
+    /**
+     * The Events tab of the Studio over the video, for the moment shown now.
+     * Live goes on meanwhile. Rewound: it waits, and plays on after a tag.
+     */
+    tagEvent() {
+        const { live, playing } = this;
+        const at = live ? Date.now() : this.position;
+        if (!live && playing) this.togglePlay();
+        this.app.liveEvents.open(this.layer, this.cameraId, at, playing, (play) => {
+            if (play && !this.playing) this.togglePlay();
         });
     }
 

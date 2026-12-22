@@ -17,7 +17,7 @@ test.describe('Sports-Dashcam App - Basic UI', () => {
     const emptyState = page.locator('#emptyState');
     await expect(emptyState).toBeVisible();
     await expect(emptyState).toContainText('No Cameras Added');
-    await expect(emptyState).toContainText('Add your first IP camera to start monitoring');
+    await expect(emptyState).toContainText('Add a camera to record your game');
   });
 
   test('should have main navigation tabs', async ({ page }) => {

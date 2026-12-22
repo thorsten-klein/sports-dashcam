@@ -116,7 +116,8 @@ test.describe('Layout editor of the sidebar tabs', () => {
                 expect(Math.abs(after[name][0] - x), `${name} left`).toBeLessThanOrEqual(10);
                 // Not lower (a long name above may get a line less: then it is higher)
                 expect(after[name][1], `${name} top`).toBeLessThanOrEqual(y);
-                expect(Math.abs(after[name][2] - w), `${name} width`).toBeLessThanOrEqual(10);
+                // One column of the grid at most: 12 px (twice the gap) and a bit
+                expect(Math.abs(after[name][2] - w), `${name} width`).toBeLessThanOrEqual(13);
                 // Not higher (the bug). The widths snap to the grid by a few px: with other fonts a long text can get a line less
                 expect(after[name][3], `${name} height`).toBeLessThanOrEqual(h);
             }

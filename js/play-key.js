@@ -22,6 +22,7 @@ class PlayKey {
 
     down(e) {
         if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (this.app.editorUI.analysis.createEvent.isOpen) return; // Space adds the event
         // Settings: waiting for the key of a tag
         if (!document.getElementById('hotkeyDetector').classList.contains('hidden')) return;
         // (a field in a closed dialog may keep the focus: that is not typing)

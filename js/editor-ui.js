@@ -27,6 +27,7 @@ class EditorUI {
         this.emptyText = document.getElementById('editorEmptyText');
         this.main = document.getElementById('editorMain');
         this.title = document.getElementById('editorTitle');
+        document.getElementById('editorClose').addEventListener('click', () => this.closeVideo());
         this.video = document.getElementById('editorVideo');
         this.image = document.getElementById('editorImage');
         this.seekBar = document.getElementById('editorSeek');
@@ -110,6 +111,7 @@ class EditorUI {
         // Studio: events on a timeline (shown only in the Studio tab)
         this.analysis = new AnalysisUI(this);
         this.analysis.init();
+        this.app.liveEvents = new LiveEvents(this.analysis);
         this.initGestures();
 
         // Reopen the video that was open before the reload
@@ -145,6 +147,7 @@ class EditorUI {
         this.main.classList.toggle('studio', studio);
         this.placeButtons(studio);
         this.fillSpeeds(studio);
+        EditorDrawing.showToolKeys(studio);
         this.analysis.refresh();
         requestAnimationFrame(() => { // the tab is not visible yet
             this.analysis.updateRateOverflow();
@@ -326,6 +329,7 @@ class EditorUI {
     }
 
     close() {
+        this.analysis.autoSave();
         cancelAnimationFrame(this.tickFrame);
         this.tickFrame = null;
         if (this.runner) this.runner.stop();
@@ -359,6 +363,14 @@ class EditorUI {
         return this.player instanceof MjpegEditorPlayer ? this.image : this.video;
     }
 
+    /** The X next to the name: no video is open then. All changes are saved already. */
+    closeVideo() {
+        this.close();
+        this.saveItem(null);
+        this.showEmpty('Pick a video here, or record one first.');
+        this.app.renderRecent(this.app.activeTab);
+    }
+
     showEmpty(text) {
         this.board.load(null);
         this.voices.load(null);
@@ -380,13 +392,20 @@ class EditorUI {
         const typing = 'textarea, select, input:not([type="range"]):not([type="checkbox"]):not([type="button"])';
         // (a field in a closed dialog may keep the focus: that is not typing)
         if (e.target.matches && e.target.matches(typing) && !e.target.closest('.dialog-overlay:not(.active)')) return;
+        if (!e.repeat && this.app.hotkeyController.tagInEditor(e)) {
+            e.preventDefault();
+            return;
+        }
         if (this.board.polygonKey(e)) {
             e.preventDefault();
             return;
         }
         // Studio: its own keys (play, jump, speed, events, players, undo, ...)
         if (this.main.classList.contains('studio')) {
-            if (this.analysis.handleKey(e)) e.preventDefault();
+            // The Draw tab is open: the keys of its tools go first
+            const letter = e.key.toLowerCase() !== e.key.toUpperCase();
+            const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !(e.shiftKey && letter);
+            if ((plain && !this.drawingOff && this.board.toolKey(e.key)) || this.analysis.handleKey(e)) e.preventDefault();
             return;
         }
         const key = e.key.toLowerCase();
@@ -402,11 +421,6 @@ class EditorUI {
             return;
         }
         if (e.altKey) return;
-        if (key === 'f') {
-            e.preventDefault();
-            this.board.addDrawing(this.player.time);
-            return;
-        }
         if (this.board.handleKey(e)) e.preventDefault();
     }
 
@@ -417,12 +431,18 @@ class EditorUI {
      * the video loads (e.g. its clip is still cut).
      */
     async openFrom(item, tab, then = null, view = 'editor', ready = null) {
+        // Opened from the big view itself: it still goes back to the first list
+        const first = !this.maximized || !this.returnTab;
+        const places = first ? EditorUI.scrollPlaces(tab) : null;
         this.app.switchTab(view);
         this.empty.classList.add('hidden');
         this.main.classList.remove('hidden');
         this.setMaximized(true);
-        this.returnTab = tab;
-        this.returnThen = then; // after going back, e.g. into the camera view
+        if (first) {
+            this.returnTab = tab;
+            this.returnThen = then; // after going back, e.g. into the camera view
+            this.returnPlaces = places;
+        }
         await ready;
         // Its tab is shown already: made small while it loads, it goes back to the list, and stays there
         await this.open(item, { tab: view, show: false });
@@ -432,6 +452,11 @@ class EditorUI {
             this.returnThen = null;
             this.setMaximized(false);
         }
+    }
+
+    /** How far a tab is scrolled: its list, and the page (on small screens). [{ el, top }] */
+    static scrollPlaces(tab) {
+        return [document.scrollingElement, ...document.querySelectorAll(`#${tab}TabContent .tags-content-scrollable`)].map(el => ({ el, top: el.scrollTop }));
     }
 
     /** True: the Editor fills the whole window (not the browser's fullscreen). */
@@ -451,6 +476,12 @@ class EditorUI {
     /** The Editor over the window below the top bar (it does not start playing). Again (or Escape): back. */
     toggleFullscreen() {
         this.setMaximized(!this.maximized);
+    }
+
+    /** Something that Escape ends first: a drawing tool; in the Studio also the selection or the playlist. */
+    get inUse() {
+        const { analysis, board } = this;
+        return board.tool !== 'select' || (analysis.studio && Boolean(analysis.selected || analysis.playlist));
     }
 
     setMaximized(on) {
@@ -490,11 +521,12 @@ class EditorUI {
             this.returnTab = null;
             this.returnThen = null;
             this.app.switchTab(tab);
+            this.returnPlaces.forEach(({ el, top }) => { el.scrollTop = top; });
             if (then) then();
         }
         // Big: an X makes it small again
         this.fullscreenBtn.querySelector('.material-icons').textContent = on ? 'close' : 'open_in_full';
-        this.fullscreenBtn.title = on ? 'Close fullscreen' : 'Play in fullscreen';
+        this.fullscreenBtn.title = on ? 'Close the big view' : 'Big view: the video with its tools';
         this.turnScreen(on);
         this.board.render(); // new picture size
     }
@@ -1011,13 +1043,13 @@ class EditorUI {
         this.analysis.update(tick);
     }
 
-    /** QuickDraw: "Disable" is for the drawing where the video stands. */
+    /** QuickDraw: "Hide drawing" is for the drawing where the video stands. */
     renderDrawingOff() {
         const drawing = this.board.drawingAt(this.player.time);
         this.drawingOffBtn.disabled = !drawing;
-        const text = drawing?.off ? 'Enable' : 'Disable';
+        const text = drawing?.off ? 'Show drawing' : 'Hide drawing';
         if (this.drawingOffBtn.textContent !== text) this.drawingOffBtn.textContent = text; // on every frame: no change, no new layout
-        this.drawingOffBtn.classList.toggle('enable', Boolean(drawing?.off)); // "Disable" is red
+        this.drawingOffBtn.classList.toggle('enable', Boolean(drawing?.off)); // "Hide drawing" is red
         this.drawingOffBtn.title = drawing ? 'This drawing off or on' : 'No drawing here: go to one first';
         this.renderQuickMore(drawing);
     }
@@ -1197,6 +1229,19 @@ class EditorUI {
             const source = await this.app.cacheManager.getClip(this.item.clipId);
             await this.app.recutTagClip(saved, source, change.begin, change.end);
         }
+    }
+
+    /** Tag the scene here with a letter, like in the player of a full video. */
+    async tagScene(label) {
+        const { item, player } = this;
+        if (this.videoStart === null) {
+            this.app.showToast('Only a full video can be tagged');
+            return;
+        }
+        const { time } = player;
+        const clip = await this.app.cacheManager.getPlayableClip(item.clipId);
+        await this.app.tagFullVideoScene(item, clip, label, { time });
+        if (this.player === player) this.updateControls(); // its mark on the bars
     }
 
     /** Delete a tag with its clip. Its own clip is open here: nothing left to show. */

@@ -167,29 +167,24 @@ test.describe('"Open in ..."', () => {
     });
 
     for (const [tab, list, full] of LISTS) {
-        test(`${list}: QuickDraw and Studio, each also in fullscreen`, async ({ page }) => {
+        test(`${list}: QuickDraw and Studio`, async ({ page }) => {
             await addTag(page, 'mjpeg', { full });
             const id = full ? 'full_p' : 'clip_p';
-            const entries = [['QuickDraw', false, false], ['QuickDraw (Fullscreen)', false, true], ['Studio', true, false], ['Studio (Fullscreen)', true, true]];
-            for (const [name, studio, fullscreen] of entries) {
+            const entries = [['QuickDraw', false], ['Studio', true]];
+            for (const [name, studio] of entries) {
                 await page.locator(tab).click();
                 await page.locator(`${list} .tag-item .tag-open-in`).click();
-                await expect(page.locator('.context-menu-item')).toContainText(entries.map(e => e[0]));
+                await expect(page.locator('.context-menu-item')).toHaveText(entries.map(e => new RegExp(`${e[0]}$`)));
                 await expect(player(page)).toBeHidden(); // the click plays nothing
-                await page.getByRole('menuitem', { name: new RegExp(`${name.replace(/[()]/g, '\\$&')}$`) }).click();
+                await page.getByRole('menuitem', { name: new RegExp(`${name}$`) }).click();
                 await expect.poll(() => editor(page)).toEqual([id, studio]);
-                if (fullscreen) {
-                    // It fills the window, without the browser's fullscreen
-                    await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
-                    expect(await fullscreenId(page)).toBeNull();
-                    // Closing it: back at the list
-                    await page.keyboard.press('Escape');
-                    await expect(page.locator(tab)).toHaveClass(/active/);
-                    await expect(page.locator('#editorMain')).not.toHaveClass(/maximized/);
-                } else {
-                    await expect(page.locator(studio ? '#studioTab' : '#editorTab')).toHaveClass(/active/);
-                    expect(await fullscreenId(page)).toBeNull();
-                }
+                // It fills the window (no tabs), without the browser's fullscreen
+                await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
+                expect(await fullscreenId(page)).toBeNull();
+                // Closing it: back at the list
+                await page.keyboard.press('Escape');
+                await expect(page.locator(tab)).toHaveClass(/active/);
+                await expect(page.locator('#editorMain')).not.toHaveClass(/maximized/);
             }
         });
     }
@@ -213,7 +208,7 @@ test.describe('"Open in ..."', () => {
         await expect(page.locator('#editorTitle')).toHaveText('Scene');
     });
 
-    test('Studio (Fullscreen) fills the window at once, before the video loads', async ({ page }) => {
+    test('the Studio from the live picture fills the window at once, before the video loads', async ({ page }) => {
         await addTag(page, 'mjpeg', { full: true });
         await page.evaluate(() => {
             const cache = window.sportsDashcamApp.cacheManager;
@@ -226,8 +221,11 @@ test.describe('"Open in ..."', () => {
             };
         });
         await page.locator('#fullVideosTab').click();
-        await page.locator('#fullVideosList .tag-item .tag-open-in').click();
-        await page.getByRole('menuitem', { name: /Studio \(Fullscreen\)$/ }).click();
+        await page.evaluate(() => {
+            const app = window.sportsDashcamApp;
+            const item = app.fullVideoUI.playerItem(app.fullVideoManager.getAllFullVideos()[0]);
+            app.recordingController.openTagInEditor(item, null, 'studio');
+        });
         await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
         await expect(page.locator('#editorMain')).toHaveClass(/studio/);
         await expect.poll(() => page.evaluate(() => window.__order[0])).toBe('load true');

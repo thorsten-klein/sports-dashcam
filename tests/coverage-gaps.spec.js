@@ -426,10 +426,10 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
     test('field dialog: typed size, an invalid field is drawn red and not saved', async ({ page }) => {
         await openInEditor(page);
         await menu(page, 'Court setting');
-        await page.locator('.choice-btn[data-type="soccer"]').click();
+        await page.locator('#editorFieldDialog [data-size="105x68"]').click();
         await page.locator('#fieldLength').fill('40');
         await page.locator('#fieldWidth').fill('20');
-        await expect(page.locator('.choice-btn[data-type="indoor"]')).toHaveClass(/active/);
+        await expect(page.locator('#editorFieldDialog [data-size="custom"]')).toHaveClass(/active/);
         await page.locator('#fieldLength').fill('0');
         await expect(page.locator('#fieldInfo')).toContainText('do not make a field');
         await page.locator('#saveEditorField').click();

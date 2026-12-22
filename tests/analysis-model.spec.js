@@ -37,9 +37,9 @@ test.describe('Analysis model', () => {
             localStorage.removeItem(Analysis.HIGHLIGHT_KEY);
             return { again, first, used: run(['8']) };
         });
-        expect(r.again).toEqual([[], [], [], ['8'], [], []]);
-        expect(r.first).toEqual([['8'], [null], [], ['8'], [], ['8']]);
-        expect(r.used).toEqual([[null], [null], [], ['8'], [], [null]]);
+        expect(r.again).toEqual([[], [], [], [null], [], []]);
+        expect(r.first).toEqual([[null], [null], [], [null], [], [null]]);
+        expect(r.used).toEqual([[null], [null], [], [null], [], [null]]);
     });
 
     test('Paused: included in Futsal phases and migrated once into saved setups', async ({ page }) => {
@@ -96,18 +96,52 @@ test.describe('Analysis model', () => {
             localStorage.removeItem(Analysis.STANDARDS_KEY);
             return { again, first, keys: run(['5']) };
         });
-        const all = 'kick-in:5 free-kick:9 corner-kick: throw-in: kick-off: penalty:';
+        const all = 'kick-in: free-kick: corner-kick: throw-in: kick-off: penalty:';
         expect(r.again).toMatchObject({ unused: 'standard:5', setup: 'standard:5' });
         expect(r.first).toEqual({
             unused: all,
-            used: 'standard:5 kick-in: free-kick:9 corner-kick: throw-in: kick-off: penalty:', // the key 5 is taken
+            used: 'standard:5 kick-in: free-kick: corner-kick: throw-in: kick-off: penalty:',
             penalty: all, // the one that is there is kept
             without: all,
             noBar: 'standard:5',
             noTypes: '',
             setup: all
         });
-        expect(r.keys.unused).toBe('kick-in: free-kick:9 corner-kick: throw-in: kick-off: penalty:');
+        expect(r.keys.unused).toBe('kick-in: free-kick: corner-kick: throw-in: kick-off: penalty:');
+    });
+
+    test('new default keys in what is saved: phases get letters, events none; once, own keys stay', async ({ page }) => {
+        const r = await page.evaluate(() => {
+            const before = { offense: '1', defense: '2', 'transition-offense': '3', 'transition-defense': '4', paused: null, 'kick-in': '5', foul: '6', goal: '7' };
+            const old = (own = {}, endKey = '0') => {
+                const setup = Analysis.futsal();
+                setup.groups[0].endKey = endKey;
+                setup.types.forEach(t => { t.key = { ...before, ...own }[t.id] ?? null; });
+                return setup;
+            };
+            const run = () => {
+                const less = old();
+                less.types = less.types.filter(t => t.id !== 'paused');
+                localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify({
+                    plain: old(),
+                    own: old({ offense: 'h', goal: 'w' }),
+                    between: old({ paused: 'q', 'corner-kick': 'v', 'throw-in': 'w' }, null),
+                    less,
+                    noBar: { ...old(), groups: [] },
+                    broken: {}
+                }));
+                localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(old()));
+                Analysis.newKeys(['e']); // a key of the Studio
+                const { broken, ...all } = Analysis.readAll();
+                return [...Object.values(all), Analysis.loadSetup()].map(data =>
+                    [...data.types.filter(t => t.key).map(t => `${t.id[0]}${t.key}`), data.groups[0]?.endKey].join(' '));
+            };
+            const again = run(); // done at the start of the page
+            localStorage.removeItem(Analysis.NEW_KEYS_KEY);
+            return { again, first: run() };
+        });
+        expect(r.again[0]).toBe('o1 d2 t3 t4 k5 f6 g7 0');
+        expect(r.first).toEqual(['oa dd tq t4 ps w', 'oh dd tq t4 ps gw 0', 'oa dd tq t4 ps ', 'oa dd tq t4 w', 'oa dd tq t4 ps ', 'oa dd tq t4 ps w']);
     });
 
     test('a new analysis: the last setup, else Futsal; old data is read', async ({ page }) => {
@@ -151,7 +185,7 @@ test.describe('Analysis model', () => {
                 noFilter: new Analysis({ ...Analysis.futsal(), filter: { op: 'all' } }).filter.items
             };
         });
-        expect(r.futsal).toBe('123459678');
+        expect(r.futsal).toBe('adqes');
         expect(r.broken).toBe(2);
         expect(r.half).toBe(2);
         expect(r.last).toEqual({ endKey: null, players: [{ number: '4', name: '' }, { number: '5', name: '' }], color: '#94a3b8' });
@@ -182,7 +216,7 @@ test.describe('Analysis model', () => {
         expect(r).toEqual([null, null, null, null, 0, 300, 7, 'a', 'x', null, null, null]);
     });
 
-    test('events, phases, keys, the events around a time', async ({ page }) => {
+    test('events, phases, keys', async ({ page }) => {
         const r = await page.evaluate(() => {
             const a = new Analysis(Analysis.futsal());
             const out = {};
@@ -195,8 +229,7 @@ test.describe('Analysis model', () => {
             const end = a.endPhase('phases', 8);
             out.phaseAt = [a.phaseAt('phases', 1), a.phaseAt('phases', 3)?.typeId, a.phaseAt('phases', 9)];
             out.groupOf = [a.groupOf(end).id, a.groupOf(replaced).id];
-            out.keys = [a.keyAction('1').type.id, a.keyAction('0').endGroup.id, a.keyAction('z'), a.keyAction('Enter'), a.keyAction('')];
-            out.near = [a.previousEvent(2).typeId, a.previousEvent(0), a.nextEvent(2.02).id === end.id, a.nextEvent(8)];
+            out.keys = [a.keyAction('a').type.id, a.keyAction('w').endGroup.id, a.keyAction('z'), a.keyAction('Enter'), a.keyAction('')];
             out.event = [a.event(end.id) === end, a.event('nope')];
             a.updateEvent(replaced.id, { typeId: 'goal' }); // another bar: not changed
             a.updateEvent(replaced.id, { typeId: 'nope' });
@@ -219,7 +252,6 @@ test.describe('Analysis model', () => {
         expect(r.phaseAt).toEqual([null, 'defense', null]);
         expect(r.groupOf).toEqual(['phases', 'phases']);
         expect(r.keys).toEqual(['offense', 'phases', null, null, null]);
-        expect(r.near).toEqual(['goal', null, true, null]);
         expect(r.event).toEqual([true, null]);
         expect(r.updated).toMatchObject({ typeId: 'offense', teamId: null, time: 0, players: ['team-a:1'], note: 'go' });
         expect(r.team).toBe('team-b');

@@ -1,4 +1,4 @@
-const { test, expect, setTagCount } = require('./test-config');
+const { test, expect, setTagCount, addScene } = require('./test-config');
 
 test.describe('Tag Category Filters', () => {
   test.beforeEach(async ({ page }) => {
@@ -22,9 +22,10 @@ test.describe('Tag Category Filters', () => {
     // Set tag label count to 5
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 5);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Open Video Tags tab
+    await addScene(page);
     await page.locator('#tagsTab').click();
 
     // Only 5 filters should be visible
@@ -40,6 +41,7 @@ test.describe('Tag Category Filters', () => {
   });
 
   test('should toggle filter when clicked', async ({ page }) => {
+    await addScene(page);
     await page.locator('#tagsTab').click();
 
     const filterA = page.locator('.tag-filter[data-category="A"]');
@@ -144,7 +146,7 @@ test.describe('Tag Button Colors', () => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 10);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Add a camera
     await page.locator('#addFirstCamera').click();
@@ -176,7 +178,7 @@ test.describe('Tag Button Colors', () => {
     // Set tag label count to 10
     await page.locator('#settingsBtn').click();
     await setTagCount(page, 10);
-    await page.locator('#saveSettings').click();
+    await page.locator('#closeSettings').click();
 
     // Add a camera and start recording
     await page.locator('#addFirstCamera').click();

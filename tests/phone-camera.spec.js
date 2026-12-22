@@ -227,6 +227,7 @@ test.describe('Phone camera (PC side)', () => {
         expect(await saved()).toEqual([720, 25, 0, false, 'auto', 'auto']);
 
         // The codec chosen here goes to the phone
+        await page.locator('.advanced-settings summary').click();
         await page.locator('#editCameraCodec').selectOption('vp9');
         await page.locator('#saveCameraSettings').click();
         expect(await page.evaluate(() => window.__phoneConn.sent.slice(-1)[0])).toEqual(

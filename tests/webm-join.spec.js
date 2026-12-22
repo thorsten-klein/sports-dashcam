@@ -164,6 +164,52 @@ test.describe('WebM join', () => {
         expect(result.tail).toEqual({ durations: [83], scale: null, clusterTimes: [0] });
     });
 
+    test('the joined file has an index: each entry is the place of a key frame; a jump while it plays lands there', async ({ page }) => {
+        const result = await page.evaluate(async () => {
+            const W = WebmJoin;
+            // Raw WebM of the browser: Firefox makes only the first frame a key frame
+            const canvas = document.createElement('canvas');
+            canvas.width = 160;
+            canvas.height = 90;
+            const ctx = canvas.getContext('2d');
+            let n = 0;
+            const timer = setInterval(() => { ctx.fillStyle = `hsl(${n++ * 9}, 80%, 50%)`; ctx.fillRect(0, 0, 160, 90); }, 33);
+            const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/webm' });
+            const raw = [];
+            recorder.ondataavailable = e => raw.push(e.data);
+            recorder.start(1000);
+            await new Promise(r => setTimeout(r, 4000));
+            await new Promise(r => { recorder.onstop = r; recorder.stop(); });
+            clearInterval(timer);
+            const blob = await W.join([new Blob(raw)], 'video/webm');
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            const [, segment] = W.elements(bytes, 0, bytes.length);
+            const parts = W.elements(bytes, segment.dataStart, segment.dataEnd);
+            const inside = (e) => W.elements(bytes, e.dataStart, e.dataEnd);
+            const number = (e) => W.readUint(bytes, e.dataStart, e.dataEnd);
+            const clusters = parts.filter(e => e.id === W.ID.CLUSTER);
+            const index = inside(parts.find(e => e.id === W.ID.CUES)).map(point => {
+                const [time, positions] = inside(point);
+                const place = segment.dataStart + number(inside(positions)[1]);
+                const cluster = clusters.find(c => c.start === place);
+                return { time: number(time), clusterTime: cluster && number(inside(cluster)[0]) };
+            });
+            const video = document.createElement('video');
+            video.muted = true;
+            video.src = URL.createObjectURL(blob);
+            await video.play();
+            await new Promise(r => { video.onseeked = r; video.currentTime = 1.5; });
+            await new Promise(r => setTimeout(r, 300));
+            return { index, ended: video.ended, at: video.currentTime };
+        });
+        expect(result.index.length).toBeGreaterThan(0);
+        result.index.forEach(({ time, clusterTime }) => expect(clusterTime).toBe(time));
+        expect(result.index[0].time).toBe(0);
+        expect(result.ended).toBe(false);
+        expect(result.at).toBeGreaterThanOrEqual(1.5);
+        expect(result.at).toBeLessThan(2.5);
+    });
+
     test('falls back to plain joining for MP4 and broken files', async ({ page }) => {
         const result = await page.evaluate(async () => {
             const mp4 = await MediaJobs.join({ blobs: [new Blob(['ab'], { type: 'video/mp4' }), new Blob(['cd'], { type: 'video/mp4' })], type: 'video/mp4' });

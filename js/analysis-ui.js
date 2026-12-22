@@ -5,7 +5,7 @@
  * - One bar per group (e.g. Phases, Events) under the seek bar.
  * - A button and a key for each event type, for the picked team.
  *   Types with "ask who" open the player picker at once (scorer, fouler).
- * - Who is on the court, per team: substitution (S) and lineup (C) in a
+ * - Who is on the court, per team: substitution and lineup in a
  *   small picker. The time is taken when the key is pressed.
  * - Undo / redo, notes, involved players, move, delete.
  * - Filter & Export: scenes by events and players (AND / OR / XOR / NOT),
@@ -14,7 +14,7 @@
  *
  * The data: Analysis (js/analysis.js), one per video (clip ID).
  */
-class AnalysisUI {
+class AnalysisUI extends SetupRows {
     static EXPORT_KEY = 'sportsDashcam_analysisExport';
     static MAX_RESULTS = 200; // rows in the result list
     static MAX_UNDO = 200;
@@ -33,37 +33,33 @@ class AnalysisUI {
     static PANEL_TAB_KEY = 'sportsDashcam_analysisPanelTab';
     static PANEL_MIN = 240; // px: the panel at least this wide
     static VIDEO_MIN = 400; // px: the video side keeps at least this // dragging the playhead this near the edge: the bars scroll
-    /** Keys with a fixed meaning in the Studio: not for event types. */
-    // A key that stays as it is: "=" is "+" too (no Shift needed)
-    static FIXED = ['='];
     // The Studio's own keys: [id, default key, what it does]. Changed in the keys dialog.
     static COMMANDS = [
         ['play', ' ', 'Play / pause'],
         ['frameBack', ',', 'One frame back'],
         ['frameForward', '.', 'One frame forward'],
-        ['faster', '+', 'Speed 0.1× faster (up to 3×)'],
-        ['slower', '-', 'Speed 0.1× slower (down to 0.5×)'],
-        ['help', '?', 'All keys (this list)'],
-        ['substitution', 's', 'Substitution: players out and in'],
+        ['faster', 'shift++', 'Speed 0.1× faster (up to 3×)'],
+        ['slower', 'shift+-', 'Speed 0.1× slower (down to 0.5×)'],
+        ['help', '?', 'Show Hotkey Overview'],
+        ['substitution', 'c', 'Substitution: players out and in'],
         ['involved', 'p', 'Players involved in the selected event'],
         ['note', 'n', 'Note on the selected event'],
         ['move', 'm', 'Move the selected event or drawing to the current time'],
         ['jump', 'j', 'Jump to: events, phases, drawings'],
-        ['zoom', 'z', 'Zoom the bars in (with Shift: out). Also Ctrl + mouse wheel.'],
-        ['filter', 'e', 'Filter & Export'],
-        ['playlist', 'l', 'Play the scenes of the filter'],
-        ['setup', 'g', 'Sidebar: Options (teams, bars, event types)']
+        ['zoomIn', 'ctrl++', 'Zoom the bars in. Also Ctrl + mouse wheel.'],
+        ['zoomOut', 'ctrl+-', 'Zoom the bars out. Also Ctrl + mouse wheel.']
     ];
     static KEYS_KEY = 'sportsDashcam_analysisKeys';
-    // Buttons that show a Studio key in their title, e.g. "Play scenes (L)"
+    // Buttons that show a Studio key in their title, e.g. "Bars: zoom in (Ctrl + +)"
     static DOUBLE_MS = 500; // a double click: at most this long, and this far apart
     static DOUBLE_PX = 10;
     // The kinds of items in the List, for its filter "Type:"
     static LIST_KINDS = [['phase', 'Phases'], ['event', 'Events'], ['substitution', 'Substitutions'], ['label', 'Labels'], ['drawing', 'Drawings'], ['voice', 'Voice']];
 
-    static KEY_TITLES = { analysisFilterBtn: 'filter', analysisSettingsOpener: 'setup', analysisZoomIn: 'zoom' };
+    static KEY_TITLES = { analysisZoomIn: 'zoomIn', analysisZoomOut: 'zoomOut' };
 
     constructor(editor) {
+        super();
         this.editor = editor;
         this.app = editor.app;
         this.analysis = null;
@@ -90,10 +86,12 @@ class AnalysisUI {
     }
 
     init() {
+        AnalysisUI.newKeys();
         const commandKeyValues = Object.values(AnalysisUI.commandKeys());
         Analysis.addHighlight(commandKeyValues);
         Analysis.replaceStandard(commandKeyValues);
         Analysis.addPaused(commandKeyValues);
+        Analysis.newKeys(commandKeyValues);
         const $ = (id) => document.getElementById(id);
         this.lanes = $('analysisLanesContent');
         this.lanesScroll = $('analysisLanesScroll');
@@ -124,13 +122,13 @@ class AnalysisUI {
         // Not pinned: a click outside hides it. The click still does its own work,
         // but not on the video: that press only closes it, it does not play (closingPress).
         // Not in the Draw tab: there you draw on the video and pick the next tool.
-        // Dialogs do not count, and the buttons that show or hide it do that themselves.
+        // Undo, redo and dialogs do not count, and the buttons that show or hide it do that themselves.
         // The pin is only there while the sidebar is open and can lie over the video.
         document.addEventListener('pointerdown', (e) => {
             if (!this.editor.main.classList.contains('panel-unpinned') || !$('analysisPanelPin').offsetWidth) return;
             const draw = $('analysisPanelDraw');
             if (this.panel.contains(draw) && !draw.classList.contains('hidden')) return;
-            const inside = '#analysisPanel, #analysisPanelResizer, #analysisOpeners, .analysis-float, .dialog-overlay, .toast, .context-menu';
+            const inside = '#analysisPanel, #analysisPanelResizer, #analysisOpeners, #editorUndo, #editorRedo, .analysis-float, .dialog-overlay, .toast, .context-menu';
             if (e.target.closest(inside)) return;
             this.closingPress = e;
             setPanel(false);
@@ -182,7 +180,7 @@ class AnalysisUI {
         });
         // The same for the List
         this.watchDoubleClick(this.listRows, '.analysis-result, .analysis-drawing-item', () => openTab('info', true));
-        // Zoom: buttons, Z / Shift+Z, Ctrl + wheel (also a pinch on a trackpad)
+        // Zoom: buttons, Ctrl with + or -, Ctrl + wheel (also a pinch on a trackpad)
         $('analysisZoomIn').addEventListener('click', () => this.setZoom(this.zoom * 2));
         $('analysisZoomOut').addEventListener('click', () => this.setZoom(this.zoom / 2));
         this.lanesScroll.addEventListener('wheel', (e) => {
@@ -281,6 +279,11 @@ class AnalysisUI {
             }
         });
         $('analysisFilterFold').addEventListener('click', toggleFold);
+        this.listMore = false; // "More": the other filters and lists show
+        $('analysisListMoreBtn').addEventListener('click', () => {
+            this.listMore = !this.listMore;
+            this.showListTools();
+        });
         $('analysisFilterBtn').addEventListener('click', () => this.openFilter());
         $('analysisListToCurrent').addEventListener('click', () => this.scrollListToCurrent());
         $('analysisCollectionToCurrent').addEventListener('click', () => this.scrollListToCurrent(this.collectionsList));
@@ -325,6 +328,8 @@ class AnalysisUI {
         const ids = (scenes) => scenes.map(s => s.event.id);
         $('analysisCollectionExport').addEventListener('click', () => this.openFilter({ name: this.currentCollection().name, ids: ids(this.collected()) }));
         $('analysisSaveBtn').addEventListener('click', () => this.saveFile());
+        this.autoSaving = Promise.resolve();
+        setInterval(() => this.autoSave(), AnalysisUI.AUTO_SAVE_MS);
         this.joinBtn.addEventListener('click', () => this.joinParts());
         this.loadInput = $('analysisLoadInput');
         $('analysisLoadBtn').addEventListener('click', () => this.loadInput.click());
@@ -337,18 +342,24 @@ class AnalysisUI {
         // Settings tab: the setup
         this.teamRows = $('analysisSetupTeams');
         this.groupRows = $('analysisSetupGroups');
-        this.openTypes = new Set(); // event types with all their fields shown
-        this.setupFields = []; // { input, prop, get }: see bind()
         $('analysisAddTeam').addEventListener('click', () => this.addSetup(s => {
             s.teams.push({ id: Analysis.newId('team'), name: TeamLibrary.freeName(s.teams.map(t => t.name)), color: '#94a3b8', players: Analysis.numbered(1, 14) });
         }, () => this.teamRows, '.analysis-setup-team'));
         $('analysisAddGroup').addEventListener('click', () => this.addSetup(s => {
             s.groups.push({ id: Analysis.newId('group'), name: 'New bar', kind: 'moment', endKey: null });
         }, () => this.groupRows, '.analysis-setup-group'));
-        $('analysisSetupFutsal').addEventListener('click', () => this.editSetup(s => {
-            const { groups, types } = Analysis.futsal();
+        this.presetSelect = $('analysisPreset');
+        $('analysisPresetManage').addEventListener('click', () => {
+            this.app.openSettingsDialog();
+            this.app.switchSettingsTab('presets');
+        });
+        // '': Custom, as it was before. Used events that it does not have: asked first
+        this.presetSelect.addEventListener('change', () => this.editSetup(s => {
+            const id = this.presetSelect.value;
+            const { groups, types } = id ? PresetLibrary.load().find(p => p.id === id) : PresetLibrary.loadCustom();
+            if (id && !PresetLibrary.match(s)) PresetLibrary.saveCustom(s);
             Object.assign(s, { groups, types });
-        }));
+        }, this.presetWarning(this.presetSelect.selectedOptions[0].textContent)));
 
         // Filter dialog
         this.filterDialog = $('analysisFilterDialog');
@@ -382,6 +393,11 @@ class AnalysisUI {
         });
 
         // Help
+        $('studioDrawKeysSame').addEventListener('change', (e) => {
+            localStorage.setItem(EditorDrawing.KEYS_KEY, JSON.stringify({ ...EditorDrawing.savedKeys(), own: !e.target.checked }));
+            this.toolKeysChanged();
+        });
+        this.createEvent = new CreateEvent(this);
         this.helpDialog = $('analysisHelpDialog');
         $('analysisHelpClose').addEventListener('click', () => this.closeDialog(this.helpDialog));
 
@@ -493,6 +509,8 @@ class AnalysisUI {
         this.clipId = clipId;
         this.analysis = clipId ? Analysis.load(clipId) : null;
         if (clipId) this.importTagged();
+        this.fileState = JSON.stringify(this.analysis); // only changes from now on are auto-saved
+        this.autoSaveTold = false;
         this.jumpTypes.clear();
         this.jumpTeams.clear();
         this.jumpWho = null;
@@ -1529,7 +1547,10 @@ class AnalysisUI {
         foldBtn.setAttribute('aria-expanded', String(!this.listFiltersFolded));
         foldBtn.title = this.listFiltersFolded ? 'Expand basic filters' : 'Fold basic filters';
         foldBtn.querySelector('.material-icons').textContent = this.listFiltersFolded ? 'expand_more' : 'expand_less';
-        const showBasic = !extended && !this.listFiltersFolded;
+        // Nothing marked yet: no filters, only how to begin
+        this.listEmpty = ![this.analysis.events, this.analysis.lineups, tags, drawings, voiceItems].some(items => items.length);
+        this.showListTools();
+        const showBasic = !extended && !this.listFiltersFolded && !this.listEmpty;
         this.listFilters.classList.toggle('hidden', !showBasic);
         const item = (scene) => this.listItem(scene, this.jumpRow(scene, tab));
         // One flat list in time order: scenes, substitutions, tags, drawings, voices
@@ -1567,6 +1588,17 @@ class AnalysisUI {
         document.getElementById('analysisListCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
         this.updateFullTitle();
         document.getElementById('analysisListToCurrent').disabled = count === 0;
+    }
+
+    /** The List: "More" shows the other filters. They stay while one is used. An empty List has no tools. */
+    showListTools() {
+        const more = this.listMore || this.listFilterMode === 'extended';
+        const button = document.getElementById('analysisListMoreBtn');
+        button.classList.toggle('active', more);
+        button.setAttribute('aria-expanded', String(more));
+        document.getElementById('analysisListMore').classList.toggle('hidden', !more || this.listEmpty);
+        document.getElementById('analysisListFilterMode').classList.toggle('hidden', this.listEmpty);
+        document.getElementById('analysisListMeta').classList.toggle('hidden', this.listEmpty);
     }
 
     /** The List: mark the selected item (its row gets "current"). */
@@ -1773,7 +1805,7 @@ class AnalysisUI {
 
     /** A tag's title: its name, else "Tag A". */
     static tagTitle(tag) {
-        return tag.name || `Tag ${tag.label || 'A'}`;
+        return tag.name || window.sportsDashcamApp.tagTitle(tag.label || 'A');
     }
 
     /** Where the scene of a tag starts (s): its time before. */
@@ -1797,7 +1829,7 @@ class AnalysisUI {
 
     /** Give a tag a name for the Studio. Empty: "Tag A" again. */
     async renameTag(tag) {
-        const standard = `Tag ${tag.label || 'A'}`;
+        const standard = AnalysisUI.tagTitle({ label: tag.label });
         const name = await Modal.prompt(`Empty: "${standard}" again.`, { title: 'Rename', value: AnalysisUI.tagTitle(tag) });
         if (name === null) return;
         const next = name.trim();
@@ -2700,6 +2732,19 @@ class AnalysisUI {
         const playing = player.playing;
         player.pause();
         this.editor.seek(player.time); // the tag goes where the video is
+        this.playerSheet = this.openTagSheet(this.app.playerLayer, playing, (play) => {
+            this.playerSheet = null;
+            if (play && this.app.playerControls === controls) controls.player.play();
+        });
+        this.app.playerEnd.signal.addEventListener('abort', () => this.playerSheet?.end(false));
+    }
+
+    /**
+     * Put the Events tab over a video, at the right of `layer`. Returns
+     * { done, end }: done() closes it after a tag, end(play) without one.
+     * `closed(play)`: it is gone; `play`: the video shall play. Its X: as before (`playing`).
+     */
+    openTagSheet(layer, playing, closed) {
         const tab = PanelFloat.tabElement('tag');
         const home = { parent: tab.parentNode, next: tab.nextSibling, hidden: tab.classList.contains('hidden') };
         const sheet = document.createElement('div');
@@ -2708,34 +2753,31 @@ class AnalysisUI {
             <button type="button" class="icon-button" title="Close: the video goes on as before"><span class="material-icons">close</span></button></div>`;
         tab.classList.remove('hidden');
         sheet.append(tab);
-        this.app.playerLayer.append(sheet);
-        const state = {};
+        layer.append(sheet);
+        let open = true;
         // A click on the video beside it closes it, and does nothing else (no play)
-        const layer = this.app.playerLayer;
         const beside = (e) => !e.target.closest('.player-tag-sheet, .dialog-overlay, .context-menu');
         // Closed when the finger or mouse goes up: on touch, no click may follow
         const swallow = (e) => {
             if (!beside(e)) return;
             if (!e.type.startsWith('touch')) e.preventDefault(); // else touch makes no click
             e.stopPropagation();
-            if (e.type === 'pointerup' || e.type === 'click') end(false);
+            if (e.type === 'pointerup' || e.type === 'click') end(false, 500);
         };
         const kinds = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click', 'dblclick'];
         kinds.forEach(kind => layer.addEventListener(kind, swallow, true));
-        const end = (play) => {
-            if (this.playerSheet !== state) return;
-            this.playerSheet = null;
-            // Still swallow the rest of this tap (its click), then let the video have them again
-            setTimeout(() => kinds.forEach(kind => layer.removeEventListener(kind, swallow, true)), 500);
+        const end = (play, wait = 0) => {
+            if (!open) return;
+            open = false;
+            // A tap on the video: still swallow the rest of it (its click), then let the video have them again
+            setTimeout(() => kinds.forEach(kind => layer.removeEventListener(kind, swallow, true)), wait);
             home.parent.insertBefore(tab, home.next);
             tab.classList.toggle('hidden', home.hidden);
             sheet.remove();
-            if (play && this.app.playerControls === controls) controls.player.play();
+            closed(play);
         };
-        state.done = () => end(true);
-        this.playerSheet = state;
         sheet.querySelector('button').addEventListener('click', () => end(playing));
-        this.app.playerEnd.signal.addEventListener('abort', () => end(false));
+        return { done: () => end(true), end };
     }
 
     /** A substitution for a team (default: the picked one), at the time the key was pressed. */
@@ -2874,23 +2916,29 @@ class AnalysisUI {
     handleKey(e) {
         const key = e.key;
         const lower = key.toLowerCase();
-        if (e.ctrlKey || e.metaKey) {
-            const actions = { z: e.shiftKey ? () => this.redo() : () => this.undo(), y: () => this.redo(), s: () => this.saveFile(), o: () => this.loadInput.click() };
-            if (!actions[lower]) return false;
-            actions[lower]();
+        // ← →: 1 s (also with Ctrl), with Shift one frame, with Alt 5 s
+        if (key === 'ArrowLeft' || key === 'ArrowRight') {
+            const way = key === 'ArrowLeft' ? -1 : 1;
+            if (e.shiftKey) this.editor.step(way);
+            else this.jump(way * (e.altKey ? 5 : 1));
             return true;
         }
+        const ctrl = e.ctrlKey || e.metaKey;
+        if (ctrl) {
+            const actions = { z: e.shiftKey ? () => this.redo() : () => this.undo(), y: () => this.redo(), s: () => this.saveFile(e.shiftKey), o: () => this.loadInput.click(), e: () => this.createEvent.open('moment'), d: () => this.createEvent.open('phase') };
+            if (actions[lower]) {
+                actions[lower]();
+                return true;
+            }
+        }
         if (e.altKey) return false;
-        const step = e.shiftKey ? 5 : 1;
         const commands = {
-            ArrowLeft: () => this.jump(-step),
-            ArrowRight: () => this.jump(step),
-            ArrowUp: () => this.selectNear(-1),
-            ArrowDown: () => this.selectNear(1),
-            '=': () => this.changeSpeed(0.1),
+            ArrowUp: () => this.selectNear(-1, e.shiftKey),
+            ArrowDown: () => this.selectNear(1, e.shiftKey),
             Delete: () => this.deleteKey(),
             Backspace: () => this.deleteKey(),
-            Escape: () => this.escape()
+            Escape: () => this.escape(),
+            Tab: () => this.nextTab(e.shiftKey ? -1 : 1)
         };
         // The Studio keys (can be changed in the keys dialog)
         const run = {
@@ -2905,19 +2953,25 @@ class AnalysisUI {
             note: () => this.editNote(),
             move: () => this.moveSelected(),
             jump: () => this.editor.openJump(),
-            zoom: () => this.setZoom(e.shiftKey ? this.zoom / 2 : this.zoom * 2),
-            filter: () => this.openFilter(),
-            playlist: () => this.togglePlaylist(),
-            setup: () => document.getElementById('analysisSettingsOpener').click()
+            zoomIn: () => this.setZoom(this.zoom * 2),
+            zoomOut: () => this.setZoom(this.zoom / 2)
         };
         Object.entries(AnalysisUI.commandKeys()).forEach(([id, k]) => {
             if (k) commands[k] = run[id];
         });
-        const command = commands[key] || commands[lower];
+        const command = commands[KeyNames.plusMinus(e)] || (!ctrl && (commands[key] || commands[lower]));
         if (command) {
             command();
             return true;
         }
+        if (ctrl) return false;
+        return this.eventKey(e);
+    }
+
+    /** The key of an event or phase: sets it. True if the key was used. */
+    eventKey(e) {
+        const { key } = e;
+        const lower = key.toLowerCase();
         // Shift + the key of an event: the same event for the other team
         // (e.g. a goal against). Shift turns "7" into "/" or "&": for digits
         // the key on the keyboard (e.code). Letters: just lower case.
@@ -2934,8 +2988,19 @@ class AnalysisUI {
         return true;
     }
 
+    /** Tab: opens the sidebar; open already: its next tab (`way` -1: the one before). Not those in their own window. */
+    nextTab(way) {
+        const tabs = AnalysisUI.PANEL_TABS.filter(tab => !this.float.isFloating(tab));
+        if (!tabs.length) return;
+        const closed = this.editor.main.classList.contains('panel-closed');
+        const at = tabs.indexOf(this.panelTab) + (closed ? 0 : way);
+        this.openTab(tabs[(at + tabs.length) % tabs.length], true);
+    }
+
     escape() {
+        const { board } = this.editor;
         if (this.playlist) this.stopPlaylist();
+        else if (board.tool !== 'select') board.setTool(null);
         else this.select(null);
     }
 
@@ -2988,10 +3053,32 @@ class AnalysisUI {
         this.refresh();
     }
 
-    /** ↑ / ↓: the event before or after the current time. */
-    selectNear(direction) {
-        const event = direction < 0 ? this.analysis.previousEvent(this.time) : this.analysis.nextEvent(this.time);
-        if (event) this.select({ eventId: event.id }, true);
+    /** All in the bars in time order, or only the phases (with their ends): [{ time, selected, open() }]. */
+    barItems(phases) {
+        const { analysis: a, editor } = this;
+        const events = a.events.filter(e => (a.groupOf(e).kind === 'phase') === phases)
+            .map(e => ({ time: e.time, selected: this.selectedId() === e.id, open: () => this.select({ eventId: e.id }, true) }));
+        if (phases) return events;
+        return [
+            ...editor.videoTags().map(({ tag, time }) => ({ time, selected: this.selected?.tagId === tag.id, open: () => this.openTag(tag.id, time) })),
+            ...events,
+            ...a.lineups.map(l => ({ time: l.time, selected: this.selectedLineup() === l, open: () => this.select({ teamId: l.teamId, time: l.time }, true) })),
+            ...editor.board.drawings.map(d => ({ time: d.time, selected: this.selectedDrawing() === d, open: () => editor.openDrawing(d) })),
+            ...editor.voices.items.map(v => ({ time: v.time, selected: this.selectedVoice() === v, open: () => this.openVoice(v) }))
+        ].sort((x, y) => x.time - y.time);
+    }
+
+    /** ↑ / ↓: select what is before or after in the bars, and go there. `phases` (Shift): only the phases. */
+    selectNear(direction, phases) {
+        const items = this.barItems(phases);
+        const near = Math.max(Analysis.SAME_TIME, this.editor.player.frame / 2 + 0.001);
+        // Still at the selected one: the next in the list, also at the same moment. Else by the time
+        const at = items.findIndex(i => i.selected && Math.abs(i.time - this.time) <= near);
+        let item;
+        if (at >= 0) item = items[at + direction];
+        else if (direction < 0) item = items.filter(i => i.time < this.time - near).pop();
+        else item = items.find(i => i.time > this.time + near);
+        item?.open();
     }
 
     /** A line of a substitution: "Out" or "In" (or "Before:" / "After:": all on the court), and its players. Each one: the number in the team color, the name, and a line around it. CSS: out red, in green. */
@@ -3089,7 +3176,8 @@ class AnalysisUI {
         const { tag, time } = place;
         const row = this.selectedRow;
         row.innerHTML = `<span class="analysis-selected-time">${EditorUI.clock(this.editor.shownAt(time))}</span>
-            <span>Tag ${tag.label}</span>`;
+            <span></span>`;
+        row.lastElementChild.textContent = AnalysisUI.tagTitle({ label: tag.label });
         row.append(
             this.smallButton('compress', 'Adjust…', 'analysis-adjust-btn', () => this.editor.adjustTag(place)),
             this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del')
@@ -3727,7 +3815,7 @@ class AnalysisUI {
     /** The text of a tab without rows. */
     jumpEmpty(tab) {
         if (this.jumpTypesIn(tab).length || this.isSubstitutionPicked(tab) || this.jumpTeams.size || this.jumpWho) return this.hint('None of these yet.');
-        if (tab === 'all') return this.hint('No events or phases yet.');
+        if (tab === 'all') return this.hint('No events or phases yet. Go to the Events tab and press a button, like Goal, while the video plays.');
         return this.hint(this.analysis.group(tab).kind === 'phase' ? 'No phases yet.' : 'No events yet.');
     }
 
@@ -3742,98 +3830,187 @@ class AnalysisUI {
     // ── Help ───────────────────────────────────────────────────────────────
 
     openHelp() {
-        this.editingKeys = false;
         this.renderHelp();
         this.helpDialog.classList.add('active');
     }
 
-    /**
-     * All keys. "Edit keys": the keys of the events and the Studio keys
-     * become fields: click one and press a key (Delete: no key). It
-     * counts at once.
-     */
+    /** All keys of the Studio. "Edit keys" opens them in the settings. */
     renderHelp() {
         const a = this.analysis;
         const keys = AnalysisUI.commandKeys();
-        const editing = this.editingKeys;
-        // A key that can be changed: a field while editing
-        const field = (value, set) => (editing ? { value, set } : AnalysisUI.keyName(value) || '—');
-        const rows = [
-            ...AnalysisUI.COMMANDS.slice(0, 6).map(([id, , text]) => [field(keys[id], v => this.setKeys(null, k => { k[id] = v; })), text]),
-            ['← →', 'Jump 1 s (with Shift: 5 s)'],
-            ['↑ ↓', 'The event before / after: select it and go there'],
-            // Events: all while editing (to give one a key), else those with a key
-            ...a.types.filter(t => editing || t.key).map(t => [field(t.key, v => this.setKeys(s => { s.types.find(x => x.id === t.id).key = v; })),
-                `${t.name} (${a.group(t.groupId).name})${t.ask ? ', then who' : ''}`]),
-            ...a.groups.filter(g => g.kind === 'phase' && (editing || g.endKey)).map(g => [field(g.endKey, v => this.setKeys(s => { s.groups.find(x => x.id === g.id).endKey = v; })),
-                `End the ${g.name} phase`]),
-            ['Event key', 'The event now, for the first team (your own, first in Settings)'],
-            ['Shift + event key', 'The same event for the other team (e.g. a goal against). Touch: hold the button.'],
-            ...AnalysisUI.COMMANDS.slice(6).map(([id, , text]) => [field(keys[id], v => this.setKeys(null, k => { k[id] = v; })), text]),
-            ['Delete', 'Delete the selected event, substitution or drawing'],
-            ['Esc', 'Stop playing scenes / unselect'],
-            ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
-            ['Ctrl+S / Ctrl+O', 'Save to a file / load a file'],
-            ['In a player picker', 'Type a number + Enter. Enter alone: done. T: other team.']
+        const name = key => AnalysisUI.keyName(key) || '—';
+        const command = (...ids) => ids.map(id => [name(keys[id]), AnalysisUI.COMMANDS.find(c => c[0] === id)[2]]);
+        const bars = (kind) => a.groups.filter(g => g.kind === kind).map(g => [g.name,
+            ...a.types.filter(t => t.groupId === g.id && t.key).map(t => [name(t.key), `${t.name}${t.ask ? ', then who' : ''}`]),
+            ...(g.kind === 'phase' && g.endKey ? [[name(g.endKey), `End the ${g.name} phase`]] : [])]).filter(bar => bar.length > 1);
+        // [title, ...[key, what it does]]
+        const groups = [
+            ['Playing',
+                ...command('play', 'frameBack', 'frameForward'),
+                ['Shift + ← →', 'One frame back / forward'],
+                ['Ctrl + ← →', 'Jump 1 s (also without Ctrl)'],
+                ['Alt + ← →', 'Jump 5 s'],
+                ...command('faster', 'slower', 'jump')],
+            ...bars('phase'),
+            ['Selected event',
+                ['↑ ↓', 'Before / after in the bars: events, labels, drawings, voice …'],
+                ['Shift + ↑ ↓', 'The phase before / after'],
+                ...command('involved', 'note', 'move'),
+                ['Delete', 'Delete the selected event, substitution or drawing']],
+            ['Tagging',
+                ['Ctrl+E', 'Create event or substitution: pick it from a list'],
+                ['Ctrl+D', 'Create phase: pick it from a list'],
+                ['Shift + A … J', 'Tag the scene with this letter (Settings → Hotkeys)'],
+                ...command('substitution')],
+            ...bars('moment'),
+            ['General',
+                ...command('zoomIn', 'zoomOut'),
+                ['Tab', 'Open the sidebar, then its next tab (with Shift: the one before)'],
+                ...command('help'),
+                ['Esc', 'Stop playing scenes / unselect'],
+                ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+                ['Ctrl+S', 'Save to the file. With Shift: to another file'],
+                ['Ctrl+O', 'Load a file']]
         ];
-        const table = document.createElement('table');
-        table.className = 'analysis-table analysis-keys';
-        rows.forEach(([k, text]) => {
-            const tr = table.insertRow();
-            const cell = tr.insertCell();
-            if (typeof k === 'string') {
+        const list = document.createElement('div');
+        list.className = 'analysis-keys';
+        groups.forEach(([title, ...rows]) => {
+            const section = document.createElement('section');
+            section.innerHTML = '<h3></h3><table class="analysis-table"></table>';
+            section.firstChild.textContent = title;
+            rows.forEach(([key, text]) => {
+                const tr = section.lastChild.insertRow();
+                const cell = tr.insertCell();
                 cell.innerHTML = '<kbd></kbd>';
-                cell.firstChild.textContent = k;
-            } else {
-                const input = document.createElement('input');
-                input.type = 'text';
-                input.className = 'analysis-key';
-                input.title = 'Click and press a key. Delete: no key.';
-                this.bindKey(input, k.value, k.set);
-                cell.appendChild(input);
-            }
-            tr.insertCell().textContent = text;
+                cell.firstChild.textContent = key;
+                tr.insertCell().textContent = text;
+            });
+            list.appendChild(section);
         });
         const box = document.getElementById('analysisHelpContent');
         box.innerHTML = '';
         const bar = document.createElement('div');
         bar.className = 'analysis-keys-bar';
-        const hint = document.createElement('small');
-        hint.className = 'form-hint';
-        hint.textContent = editing ? 'Click a field and press the new key. Delete: no key. The keys of the events are for this video, the others for all.' : '';
-        bar.appendChild(hint);
-        bar.appendChild(this.smallButton(editing ? 'check' : 'edit', editing ? 'Done' : 'Edit keys', 'analysis-edit-keys', () => {
-            this.editingKeys = !editing;
-            this.renderHelp();
+        bar.appendChild(this.smallButton('edit', 'Edit keys', 'analysis-edit-keys', () => {
+            this.closeDialog(this.helpDialog);
+            this.app.openSettingsDialog();
+            this.app.settingsController.switchTab('hotkey');
+            this.app.settingsController.showHotkeys('studio');
         }));
         box.appendChild(bar);
-        box.appendChild(table);
+        box.appendChild(list);
     }
 
     /**
-     * Change keys from the keys dialog: `changeSetup(setup)` for the keys of
-     * the events (this video, can be undone), `changeKeys(keys)` for the
-     * Studio keys (all videos). A key used twice: a message, nothing changes.
+     * Change keys: `changeSetup(setup)` for the keys of the events (the open
+     * video, can be undone; none open: the next ones), `changeKeys(keys)` for
+     * the Studio keys (all videos).
      */
     setKeys(changeSetup, changeKeys = null) {
-        const setup = JSON.parse(JSON.stringify(this.analysis.setup()));
-        const keys = AnalysisUI.commandKeys();
-        if (changeSetup) changeSetup(setup);
-        else changeKeys(keys);
-        const problem = AnalysisUI.keyProblem(setup, keys);
-        if (problem) {
-            this.app.showToast(problem);
-        } else if (changeSetup) {
-            this.change(a => {
-                setup.types.forEach(t => { a.type(t.id).key = t.key; });
-                setup.groups.forEach(g => { a.group(g.id).endKey = g.endKey; });
-            });
-        } else {
+        if (!changeSetup) {
+            const keys = AnalysisUI.commandKeys();
+            changeKeys(keys);
             localStorage.setItem(AnalysisUI.KEYS_KEY, JSON.stringify(keys));
             AnalysisUI.showKeys();
             this.refresh();
+        } else {
+            const setup = this.keySetup();
+            changeSetup(setup);
+            if (this.analysis) {
+                this.change(a => {
+                    setup.types.forEach(t => { a.type(t.id).key = t.key; });
+                    setup.groups.forEach(g => { a.group(g.id).endKey = g.endKey; });
+                });
+            } else if (!PresetLibrary.updateActive(setup)) {
+                localStorage.setItem(Analysis.SETUP_KEY, JSON.stringify(setup));
+            }
         }
-        this.renderHelp();
+        this.renderKeySettings();
+    }
+
+    /** A copy of the bars and event types: of the open video, or for the next one. */
+    keySetup() {
+        return JSON.parse(JSON.stringify(this.analysis ? this.analysis.setup() : Analysis.nextSetup()));
+    }
+
+    /** Settings → Hotkeys: the keys of QuickDraw and the Studio. A click on one opens the dialog to change it. */
+    renderKeySettings() {
+        const { types, groups } = this.keySetup();
+        const keys = AnalysisUI.commandKeys();
+        const barName = (id) => groups.find(g => g.id === id).name;
+        // `put(setup or keys, key)` sets the key: in a copy to look for problems, then for real
+        const ofSetup = (key, text, put) => ({ key, text, set: v => this.setKeys(s => put(s, v)), problem: v => {
+            const setup = this.keySetup();
+            put(setup, v);
+            return AnalysisUI.keyProblem(setup);
+        } });
+        const events = [
+            ...types.map(t => ofSetup(t.key, `${t.name} (${barName(t.groupId)})`, (s, v) => { s.types.find(x => x.id === t.id).key = v; })),
+            ...groups.filter(g => g.kind === 'phase').map(g => ofSetup(g.endKey, `End the ${g.name} phase`, (s, v) => { s.groups.find(x => x.id === g.id).endKey = v; }))
+        ];
+        const commands = AnalysisUI.COMMANDS.map(([id, , text]) => ({ key: keys[id], text, command: true,
+            set: v => this.setKeys(null, k => { k[id] = v; }),
+            problem: v => AnalysisUI.keyProblem(this.keySetup(), { ...AnalysisUI.commandKeys(), [id]: v }) }));
+        const tools = (studio) => {
+            const now = EditorDrawing.toolKeys(studio);
+            return EditorDrawing.TOOLS.map(([tool, , text]) => ({ key: now[tool], text,
+                set: v => {
+                    EditorDrawing.setToolKey(studio, tool, v);
+                    this.toolKeysChanged();
+                },
+                problem: v => EditorDrawing.toolKeyProblem(studio, tool, v) }));
+        };
+        const fill = (id, rows) => document.getElementById(id).replaceChildren(...rows.map(row => this.keyRow(row)));
+        // The tools in groups, each with its title
+        const fillTools = (id, studio) => {
+            const rows = tools(studio).map(row => this.keyRow(row));
+            document.getElementById(id).replaceChildren(...EditorDrawing.TOOL_GROUPS.flatMap(([title, ...ids]) => {
+                const head = document.createElement('h4');
+                head.className = 'key-group';
+                head.textContent = title;
+                return [head, ...ids.map(tool => rows[EditorDrawing.TOOLS.findIndex(([t]) => t === tool)])];
+            }));
+        };
+        fill('eventKeys', events);
+        fill('studioKeys', commands);
+        fillTools('quickdrawKeys', false);
+        fillTools('studioDrawKeys', true);
+        const own = Boolean(EditorDrawing.savedKeys().own);
+        document.getElementById('studioDrawKeysSame').checked = !own;
+        document.getElementById('studioDrawKeys').classList.toggle('hidden', !own);
+    }
+
+    /** A key and what it does. */
+    keyRow({ key, text, set, problem, command }) {
+        const row = document.createElement('div');
+        row.className = 'key-row';
+        row.innerHTML = '<button type="button" class="key-btn" title="Change the key"></button><span></span>';
+        const button = row.firstElementChild;
+        button.textContent = AnalysisUI.keyName(key) || '—';
+        row.lastElementChild.textContent = text;
+        button.addEventListener('click', async () => {
+            const picked = await this.app.keyRecorder.open({
+                name: text,
+                current: AnalysisUI.keyName(key),
+                read: e => {
+                    const sign = command && !e.altKey && KeyNames.plusMinus(e);
+                    if (sign) return sign;
+                    if (e.ctrlKey || e.metaKey || e.altKey) return null;
+                    KeyNames.keep(e);
+                    return e.key === ' ' ? ' ' : Analysis.key(e.key);
+                },
+                show: AnalysisUI.keyName,
+                problem
+            });
+            if (picked) set(picked.key);
+        });
+        return row;
+    }
+
+    /** Settings: a key of a drawing tool, or "Same as QuickDraw", changed. */
+    toolKeysChanged() {
+        EditorDrawing.showToolKeys(this.studio);
+        this.renderKeySettings();
     }
 
     // ── Setup (Settings tab) ───────────────────────────────────────────────
@@ -3855,13 +4032,15 @@ class AnalysisUI {
             scrollers.forEach((el, i) => { el.scrollTop = tops[i]; });
         }
         this.setupFields.forEach(({ input, prop, get }) => { input[prop] = get(s); });
+        this.renderPresets(s);
     }
 
     /**
      * Change a copy of the setup, check it and use it (one undo step). A key
      * used twice, or events use what is removed and the answer is No: nothing changes.
+     * `warning(events)`: another question for the events that go: { text, title, ok }.
      */
-    async editSetup(edit) {
+    async editSetup(edit, warning = null) {
         const a = this.analysis;
         const setup = JSON.parse(JSON.stringify(a.setup()));
         edit(setup);
@@ -3875,7 +4054,9 @@ class AnalysisUI {
         // Events that go, or have no team any more
         const changed = a.events.filter(e => next.event(e.id)?.teamId !== e.teamId);
         const lost = changed.length + (a.lineups.length - next.lineups.length);
-        if (lost > 0 && !(await Modal.confirm(`${lost} event${lost === 1 ? '' : 's'} or court change${lost === 1 ? '' : 's'} ${lost === 1 ? 'uses' : 'use'} it. Remove it anyway?`, { ok: 'Remove', danger: true }))) {
+        const { text, ...options } = warning ? warning(changed)
+            : { text: `${lost} event${lost === 1 ? '' : 's'} or court change${lost === 1 ? '' : 's'} ${lost === 1 ? 'uses' : 'use'} it. Remove it anyway?`, ok: 'Remove' };
+        if (lost > 0 && !(await Modal.confirm(text, { ...options, danger: true }))) {
             this.renderSetup();
             return;
         }
@@ -3887,16 +4068,30 @@ class AnalysisUI {
         this.change(() => { this.analysis = next; });
     }
 
-    /** Add something to the setup, and scroll to its new row: the last one of `selector` in `box`. */
-    async addSetup(edit, box, selector) {
-        await this.editSetup(edit);
-        [...box().querySelectorAll(selector)].pop().scrollIntoView({ block: 'nearest' });
+    /** The presets to pick (made in Settings, Presets), and the one with the bars and types of now, else Custom. */
+    renderPresets(setup) {
+        const presets = PresetLibrary.load();
+        const key = JSON.stringify(presets.map(p => [p.id, p.name]));
+        const custom = this.presetSelect.options[0]; // to pick when there is one
+        if (key !== this.presetsKey) {
+            this.presetsKey = key;
+            this.presetSelect.replaceChildren(custom, ...presets.map(p => new Option(p.name, p.id)));
+        }
+        this.presetSelect.value = PresetLibrary.match(setup);
+        custom.hidden = custom.disabled = this.presetSelect.value !== '' && !PresetLibrary.loadCustom();
     }
 
-    /** A field of the setup. `get(setup)`: its value, `set(setup, value)`: change it. */
-    bind(input, get, set, prop = 'value') {
-        this.setupFields.push({ input, prop, get });
-        if (set) input.addEventListener('change', () => this.editSetup(s => set(s, input[prop])));
+    /** The question before a preset (`name`) that does not have all used events: which ones go, and how many. */
+    presetWarning(name) {
+        return (events) => {
+            const counts = new Map();
+            events.forEach(e => {
+                const type = e.typeId === Analysis.END ? 'End' : this.analysis.type(e.typeId).name;
+                counts.set(type, (counts.get(type) || 0) + 1);
+            });
+            const list = [...counts].map(([type, count]) => `${count}× ${type}`).join(', ');
+            return { text: `"${name}" does not have these events of this video: ${list}. They will be deleted.`, title: 'Events get lost', ok: 'Delete and switch' };
+        };
     }
 
     /** A team: color, name, how many players, the button for the lineup. */
@@ -3961,101 +4156,6 @@ class AnalysisUI {
         if (library && this.analysis.team(id)?.library === library.id) this.openSquad(id);
     }
 
-    /** A bar and its event types (the end key: in the Keys dialog). */
-    groupRow({ id, kind }, types) {
-        const group = (s) => s.groups.find(g => g.id === id);
-        const card = document.createElement('div');
-        card.className = 'analysis-setup-card analysis-setup-group';
-        card.dataset.group = id;
-        card.innerHTML = `
-            <div class="analysis-setup-row">
-                <input type="text" class="analysis-name" placeholder="Bar name" title="Bar name">
-                <button type="button" class="analysis-list-menu analysis-remove" title="Remove this bar and its types"><span class="material-icons">delete</span></button>
-            </div>
-            <div class="analysis-setup-row">
-                <select class="analysis-kind" title="Kind">
-                    <option value="phase">Phases: one at a time</option>
-                    <option value="moment">Events: single moments</option>
-                </select>
-            </div>
-            <div class="analysis-setup-types"></div>
-            <button type="button" class="analysis-tool analysis-add-type"><span class="material-icons">add</span>Event type</button>`;
-        const $ = (selector) => card.querySelector(selector);
-        this.bind($('.analysis-name'), s => group(s).name, (s, v) => { group(s).name = v; });
-        this.bind($('.analysis-kind'), s => group(s).kind, (s, v) => { group(s).kind = v; });
-        $('.analysis-remove').addEventListener('click', () => this.editSetup(s => {
-            s.groups = s.groups.filter(g => g.id !== id);
-            s.types = s.types.filter(t => t.groupId !== id);
-        }));
-        $('.analysis-setup-types').append(...types.map(t => this.typeRow(t.id, kind, types.filter(other => other !== t))));
-        $('.analysis-add-type').addEventListener('click', () => this.addSetup(s => {
-            const type = { id: Analysis.newId('type'), groupId: id, name: 'New event', color: '#94a3b8', key: null, pre: null, post: null, goal: false, ask: false, opposite: null };
-            this.openTypes.add(type.id);
-            s.types.push(type);
-        }, () => this.groupRows.querySelector(`[data-group="${id}"]`), '.analysis-setup-type'));
-        return card;
-    }
-
-    /** An event type: color and name (its key: in the Keys dialog); a click on the arrow shows the rest. `others`: the types of the same bar. */
-    typeRow(id, kind, others) {
-        const type = (s) => s.types.find(t => t.id === id);
-        const open = this.openTypes.has(id);
-        const box = document.createElement('div');
-        box.className = 'analysis-setup-type';
-        box.innerHTML = `
-            <div class="analysis-setup-row">
-                <input type="color" title="Color">
-                <input type="text" class="analysis-name" placeholder="Name" title="Name">
-                <button type="button" class="analysis-list-menu analysis-more" title="More settings" aria-expanded="${open}"><span class="material-icons">${open ? 'expand_less' : 'expand_more'}</span></button>
-            </div>
-            <div class="analysis-setup-row analysis-type-more">
-                <label title="Seconds of the scene before. Empty: the default from Settings → QuickDraw">Before <input type="number" class="analysis-pre" min="0" max="300" step="1" placeholder="Default"></label>
-                <label title="Seconds of the scene after. Empty: the default from Settings → QuickDraw">After <input type="number" class="analysis-post" min="0" max="300" step="1" placeholder="Default"></label>
-                <label title="After the key, pick the players (scorer, fouler)"><input type="checkbox" class="analysis-ask"> Ask who</label>
-                <label class="analysis-opposite-label" title="The same phase seen by the other team (Offense ↔ Defense), for the filter">Opposite <select class="analysis-opposite"></select></label>
-                <button type="button" class="analysis-tool analysis-remove"><span class="material-icons">delete</span>Remove</button>
-            </div>`;
-        const $ = (selector) => box.querySelector(selector);
-        $('.analysis-type-more').classList.toggle('hidden', !open);
-        $('.analysis-more').addEventListener('click', () => {
-            if (open) this.openTypes.delete(id);
-            else this.openTypes.add(id);
-            this.renderSetup();
-        });
-        this.bind($('[type=color]'), s => type(s).color, (s, v) => { type(s).color = v; });
-        this.bind($('.analysis-name'), s => type(s).name, (s, v) => { type(s).name = v; });
-        this.bind($('.analysis-pre'), s => type(s).pre ?? '', (s, v) => { type(s).pre = Analysis.seconds(v); });
-        this.bind($('.analysis-post'), s => type(s).post ?? '', (s, v) => { type(s).post = Analysis.seconds(v); });
-        this.bind($('.analysis-ask'), s => type(s).ask, (s, v) => { type(s).ask = v; }, 'checked');
-        const opposite = $('.analysis-opposite');
-        opposite.add(new Option('—', ''));
-        others.forEach(({ id: other }) => {
-            const option = new Option('', other);
-            opposite.add(option);
-            this.bind(option, s => s.types.find(t => t.id === other).name, null, 'text');
-        });
-        this.bind(opposite, s => type(s).opposite || '', (s, v) => { type(s).opposite = v || null; });
-        $('.analysis-opposite-label').classList.toggle('hidden', kind !== 'phase');
-        $('.analysis-remove').addEventListener('click', () => this.editSetup(s => { s.types = s.types.filter(t => t.id !== id); }));
-        return box;
-    }
-
-    /** A key field: the next key pressed in it is the key; Delete / Backspace: none. */
-    bindKey(input, value, set) {
-        input.value = AnalysisUI.keyName(value);
-        input.readOnly = true;
-        input.placeholder = '—';
-        input.addEventListener('keydown', (e) => {
-            if (e.key === 'Tab' || e.key === 'Escape') return;
-            e.preventDefault();
-            const clear = e.key === 'Delete' || e.key === 'Backspace';
-            const key = e.key === ' ' ? ' ' : Analysis.key(e.key);
-            if (!clear && !key) return;
-            input.value = clear ? '' : AnalysisUI.keyName(key);
-            set(clear ? null : key);
-        });
-    }
-
     /** The Studio keys now: { id: key or null }. Changed ones, else the default. */
     static commandKeys() {
         const saved = JSON.parse(localStorage.getItem(AnalysisUI.KEYS_KEY) || '{}');
@@ -4065,7 +4165,30 @@ class AnalysisUI {
     /** A key as shown: "E", "Space"; '' for none. */
     static keyName(key) {
         if (!key) return '';
-        return key === ' ' ? 'Space' : key.toUpperCase();
+        return key === ' ' ? 'Space' : KeyNames.show(key);
+    }
+
+    /**
+     * Once: the old default keys of the Studio become the new ones. A new key
+     * that an event or another command has already: the next one. Own keys stay.
+     */
+    static newKeys() {
+        const done = 'sportsDashcam_studioKeysMoved';
+        if (localStorage.getItem(done)) return;
+        localStorage.setItem(done, '1');
+        const saved = JSON.parse(localStorage.getItem(AnalysisUI.KEYS_KEY) || '{}');
+        const setups = [...Object.values(Analysis.readAll()), Analysis.loadSetup()];
+        const events = setups.flatMap(({ types = [], groups = [] }) => [...types.map(t => t.key), ...groups.map(g => g.endKey)]);
+        if (saved.zoom && saved.zoom !== 'z') saved.zoomIn = saved.zoom; // it was one key, with Shift: out
+        // [old keys, new keys: the first free one]
+        const moves = { faster: ['+', ['shift++']], slower: ['-', ['shift+-']], substitution: ['swr', ['c', 'r', 'u', 'k']] };
+        Object.entries(moves).forEach(([id, [old, next]]) => {
+            if (id in saved && !(saved[id] && old.includes(saved[id]))) return;
+            const { [id]: now, ...others } = { ...AnalysisUI.commandKeys(), ...saved };
+            const used = [...events, ...Object.values(others)];
+            saved[id] = next.find(key => !used.includes(key)) || null;
+        });
+        localStorage.setItem(AnalysisUI.KEYS_KEY, JSON.stringify(saved));
     }
 
     /** Key of a Studio command, as shown ("E"), or '' when it has none. */
@@ -4073,7 +4196,7 @@ class AnalysisUI {
         return AnalysisUI.keyName(AnalysisUI.commandKeys()[id]);
     }
 
-    /** Button titles with the Studio keys now, e.g. "Play scenes (L)". */
+    /** Button titles with the Studio keys now, e.g. "Bars: zoom in (Ctrl + +)". */
     static showKeys() {
         Object.entries(AnalysisUI.KEY_TITLES).forEach(([buttonId, id]) => {
             const button = document.getElementById(buttonId);
@@ -4094,8 +4217,8 @@ class AnalysisUI {
             ...setup.groups.filter(g => g.kind === 'phase' && g.endKey).map(g => [g.endKey, `End of ${g.name}`])
         ];
         const seen = new Map();
-        for (const [key, name] of keys) {
-            if (AnalysisUI.FIXED.includes(key)) return `The key ${AnalysisUI.keyName(key)} (${name}) is used by the Studio. Please pick another one.`;
+        for (const [stored, name] of keys) {
+            const key = KeyNames.same(stored);
             if (seen.has(key)) return `The key ${AnalysisUI.keyName(key)} is used twice: ${seen.get(key)} and ${name}.`;
             seen.set(key, name);
         }
@@ -4169,7 +4292,7 @@ class AnalysisUI {
         const op = document.createElement('select');
         op.className = 'analysis-op';
         op.title = 'How the rows combine';
-        [['all', 'ALL of these (AND)'], ['any', 'ANY of these (OR)'], ['one', 'EXACTLY ONE of these (XOR)']]
+        [['all', 'All of these'], ['any', 'Any of these'], ['one', 'Exactly one of these']]
             .forEach(([value, text]) => op.add(new Option(text, value, false, node.op === value)));
         op.addEventListener('change', () => {
             node.op = op.value;
@@ -4307,7 +4430,7 @@ class AnalysisUI {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'analysis-not';
-        button.textContent = 'NOT';
+        button.textContent = 'Not';
         button.title = 'Turn this around: true becomes false';
         button.classList.toggle('active', Boolean(node.not));
         button.addEventListener('click', () => {
@@ -4520,13 +4643,8 @@ class AnalysisUI {
         button.title = playing ? 'Pause the scenes of this collection' : 'Play the scenes of this collection';
     }
 
-    togglePlaylist(scenes = this.listScenes()) {
-        if (this.playlist) this.stopPlaylist();
-        else this.startPlaylist(scenes);
-    }
-
-    /** Play scenes one after another: those of the filter, or of a collection. */
-    startPlaylist(scenes = this.matching()) {
+    /** Play these scenes one after another. */
+    startPlaylist(scenes) {
         const ranges = Analysis.ranges(scenes);
         if (ranges.length === 0) {
             this.app.showToast('No scene matches the filter');
@@ -4607,12 +4725,101 @@ class AnalysisUI {
         setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     }
 
-    saveFile() {
-        const item = this.editor.item;
-        const data = this.analysis.toFile({ filename: item.filename, duration: this.editor.player.duration });
-        const name = `${item.filename}.analysis.json`;
-        AnalysisUI.download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), name);
-        this.app.showToast(`Saved ${name}`);
+    /**
+     * Save the analysis to a file. The first time the user picks the file. Then
+     * the same file is written again, also after a reload. `other`: pick another one.
+     * A browser that cannot write files (Firefox, Safari, no HTTPS): a download.
+     */
+    async saveFile(other = false) {
+        if (this.savingFile) return; // the file dialog is still open
+        const name = `${this.editor.item.filename}.analysis.json`;
+        const blob = this.fileBlob();
+        if (!window.showSaveFilePicker) {
+            AnalysisUI.download(blob, name);
+            this.app.showToast(`Saved ${name}`);
+            return;
+        }
+        this.savingFile = true;
+        const { clipId } = this;
+        const state = JSON.stringify(this.analysis);
+        try {
+            await this.autoSaving; // not two writes at once
+            const saved = await this.writeFile(CacheManager.analysisFileKey(clipId), blob, name, other);
+            if (saved) this.fileSaved(clipId, state);
+            this.app.showToast(saved ? `Saved ${saved}` : 'Not saved: the browser may not write the file.');
+        } catch (error) {
+            if (error.name !== 'AbortError') this.app.showToast(`Not saved: ${error.message}`); // else: cancelled
+        } finally {
+            this.savingFile = false;
+        }
+    }
+
+    /** Write into the file kept under `key`, else into a picked one. Its name, or null: not allowed. */
+    async writeFile(key, blob, name, other) {
+        const cache = this.app.cacheManager;
+        const kept = other ? null : await cache.getHandle(key);
+        if (kept) {
+            // After a reload the browser may ask once
+            if ((await kept.requestPermission({ mode: 'readwrite' })) !== 'granted') return null;
+            try {
+                return await AnalysisUI.writeTo(kept, blob);
+            } catch (error) {
+                if (error.name !== 'NotFoundError') throw error; // else: moved or deleted, pick again
+            }
+        }
+        const picked = await window.showSaveFilePicker({
+            id: 'sportsDashcamFile', suggestedName: name, types: [{ accept: { 'application/json': ['.json'] } }]
+        });
+        await cache.putHandle(key, picked);
+        return AnalysisUI.writeTo(picked, blob);
+    }
+
+    static async writeTo(handle, blob) {
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        return handle.name;
+    }
+
+    /** The content of the analysis file now. */
+    fileBlob() {
+        const { item, player } = this.editor;
+        const data = this.analysis.toFile({ filename: item.filename, duration: player.duration });
+        return new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    }
+
+    /** The file of `clipId` has this `state` now. */
+    fileSaved(clipId, state) {
+        if (clipId !== this.clipId) return; // another video is open now
+        this.fileState = state;
+        this.autoSaveTold = false;
+    }
+
+    static AUTO_SAVE_MS = 15000;
+
+    /**
+     * Every 15 s, and when the video closes: write the changes into the file
+     * picked with Ctrl+S. No file or no change: nothing. It never asks. When it
+     * cannot write, a message tells it once.
+     */
+    autoSave() {
+        // An open filter dialog: its filter is not saved yet
+        if (!this.editor.item || !this.clipId || this.savingFile || this.filterSnapshot) return;
+        const state = JSON.stringify(this.analysis);
+        if (state === this.fileState) return;
+        const { clipId } = this;
+        const blob = this.fileBlob();
+        this.autoSaving = this.autoSaving.then(async () => {
+            const handle = await this.app.cacheManager.getHandle(CacheManager.analysisFileKey(clipId));
+            if (!handle) return;
+            if ((await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('no access');
+            await AnalysisUI.writeTo(handle, blob);
+            this.fileSaved(clipId, state);
+        }).catch(error => {
+            console.warn('Auto-save:', error);
+            if (!this.autoSaveTold) this.app.showToast('Auto-save to the file does not work now. Press Ctrl+S.');
+            this.autoSaveTold = true;
+        });
     }
 
     async loadFile(file) {

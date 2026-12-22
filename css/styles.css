@@ -966,6 +966,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     display: flex;
     flex-direction: column;
     width: 400px;
+    max-width: 100%; /* a phone is narrower */
     flex-shrink: 0;
 }
 
@@ -983,8 +984,10 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     transition: var(--transition);
     display: flex;
     align-items: center;
+    flex-direction: column;
     justify-content: center;
     width: 400px;
+    max-width: 100%; /* a phone is narrower */
     flex-shrink: 0;
     min-height: 200px; /* the real size comes from the camera cards (matchAddCardSize) */
     box-sizing: border-box;
@@ -1549,12 +1552,12 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 /* The bar is hidden: the button goes down to the corner */
-.fsc-wrapper.fsc-hidden .fsc-studio-tag {
+:is(.fsc-wrapper.fsc-hidden, .timeshift-controls-hidden) .fsc-studio-tag {
     bottom: max(20px, env(safe-area-inset-bottom));
 }
 
-/* The Tag tab of the Studio over the video, at the right */
-.fsc-wrapper > .analysis-panel.player-tag-sheet {
+/* The Events tab of the Studio over the video, at the right */
+:is(.fsc-wrapper, .timeshift) > .analysis-panel.player-tag-sheet {
     position: absolute;
     top: 0;
     right: 0;
@@ -1855,6 +1858,33 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
+}
+
+.toast-action-second {
+    border: 1px solid var(--primary-color);
+    background: none;
+}
+
+/* Two buttons on a phone: below the text */
+@media (max-width: 600px) {
+    .toast.has-action {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        width: max-content;
+        max-width: calc(100vw - 24px);
+    }
+
+    /* Above the tag buttons (not in a fullscreen player: there it is at the top) */
+    body > .toast.has-action {
+        bottom: max(100px, calc(var(--tag-bar-height, 0px) + 40px));
+    }
+
+    .toast.has-action .toast-message {
+        width: 100%;
+        text-align: center;
+        white-space: normal;
+    }
 }
 
 .toast-action.hidden {
@@ -2308,14 +2338,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 .header-actions {
     display: flex;
     gap: 8px;
-}
-
-#backupSettings,
-#restoreSettings {
-    width: auto;
-    border-radius: 20px;
-    padding: 0 12px;
-    gap: 6px;
 }
 
 .dialog-content {
@@ -3756,11 +3778,39 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 .editor-title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     margin-bottom: 6px;
     font-size: 13px;
     font-weight: 500;
     color: var(--on-surface-variant);
     word-break: break-all;
+}
+
+/* Next to the name: close the video */
+.editor-close {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.editor-close:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--on-surface);
+}
+
+.editor-close .material-icons {
+    font-size: 18px;
 }
 
 .editor-stage {
@@ -4046,7 +4096,7 @@ body.editor-maximized {
 
 .editor-drawing-off {
     justify-content: center;
-    min-width: 66px; /* "Enable" is as wide as "Disable" */
+    min-width: 100px; /* "Show drawing" is as wide as "Hide drawing" */
 }
 
 .editor-drawing-off:not(.enable) {
@@ -4764,7 +4814,8 @@ body.editor-maximized {
     gap: 8px;
 }
 
-.field-size.hidden {
+.field-size.hidden,
+.field-reset.hidden {
     display: none;
 }
 
@@ -4776,10 +4827,6 @@ body.editor-maximized {
 
 .field-reset {
     padding: 6px 12px;
-}
-
-.field-reset.hidden {
-    display: none;
 }
 
 .field-history .icon-button:disabled {
@@ -4806,8 +4853,17 @@ body.editor-maximized {
 
 .field-size {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid rgba(148, 163, 184, 0.4);
+    border-radius: 8px;
+}
+
+.field-size-title {
+    font-size: 13px;
+    font-weight: 600;
 }
 
 .field-size label {
@@ -4817,7 +4873,7 @@ body.editor-maximized {
 }
 
 .field-size input {
-    width: 80px;
+    width: 60px;
 }
 
 .form-group textarea {
@@ -4825,7 +4881,7 @@ body.editor-maximized {
     font-family: inherit;
 }
 
-/* "Soccer (105 × 68 m)  [Place field]" in the settings dialogs */
+/* "105m x 68m  [Place field]" in the settings dialogs */
 .field-summary {
     display: flex;
     align-items: center;
@@ -5295,7 +5351,7 @@ body.editor-maximized {
 
 /* The Voice bar: a microphone button at its start, a bar per voice overlay.
    Freeze on (the video stands still): stripes. */
-.analysis-voices .analysis-lane-label {
+.analysis-lanes-content .analysis-voices .analysis-lane-label {
     left: calc(28px + var(--scroll, 0px));
 }
 
@@ -5335,7 +5391,7 @@ body.editor-maximized {
     display: none;
 }
 
-.analysis-voices:has(.recording) .analysis-lane-label {
+.analysis-lanes-content .analysis-voices:has(.recording) .analysis-lane-label {
     left: calc(60px + var(--scroll, 0px));
 }
 
@@ -6348,19 +6404,7 @@ span.analysis-player {
     font-size: 13px;
 }
 
-/* Setup: key fields and players */
-.analysis-setup-row .analysis-key {
-    width: 42px;
-    text-align: center;
-    text-transform: uppercase;
-    cursor: pointer;
-}
-
-.analysis-setup-row .analysis-key:focus {
-    border-color: var(--primary-color);
-    outline: none;
-}
-
+/* Setup */
 .analysis-setup-row label.hidden {
     display: none;
 }
@@ -6526,7 +6570,7 @@ span.analysis-player {
         gap: 4px;
     }
 
-    .editor-main.studio > .editor-title {
+    .editor-main.studio > .editor-title > #editorTitle {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -6661,7 +6705,7 @@ span.analysis-player {
 
     .editor-main.studio > .analysis-panel-resizer:hover,
     .editor-main.studio > .analysis-panel-resizer.dragging {
-        background: linear-gradient(90deg, transparent 4px, var(--primary) 4px, var(--primary) 8px, transparent 8px);
+        background: linear-gradient(90deg, transparent 4px, var(--primary-color) 4px, var(--primary-color) 8px, transparent 8px);
     }
 
     .editor-main.studio > .analysis-panel-resizer:hover .analysis-resizer-icon,
@@ -8566,7 +8610,7 @@ span.analysis-player {
 
 /* The player picker opens above the Jump to dialog */
 #analysisPickerDialog {
-    z-index: 1001;
+    z-index: 3005; /* above the videos in fullscreen and Adjust */
 }
 
 /* Neutral tag pills for phases, event types, teams, and substitutions */
@@ -8768,17 +8812,109 @@ span.analysis-player {
     display: none;
 }
 
-/* The keys dialog: the keys that can be changed are small fields */
-.analysis-keys .analysis-key {
-    width: 52px;
+/* Studio keys: a big dialog, the keys in 2 columns if there is room.
+   With the standard keys it fits in 1000 px height without scrolling. */
+#analysisHelpDialog .dialog {
+    width: 95vw;
+    max-width: 1300px;
+    max-height: 95dvh;
+}
+
+.analysis-keys {
+    columns: 2 380px;
+    column-gap: 40px;
+}
+
+.analysis-keys section {
+    padding-bottom: 8px;
+    break-inside: avoid; /* a group stays in one column */
+}
+
+.analysis-keys h3 {
+    margin: 0;
+    padding: 4px 0;
+    border-bottom: 2px solid var(--primary-color);
+    color: var(--primary-color);
+    font-size: 16px;
+}
+
+.analysis-keys table,
+.analysis-keys tbody {
+    display: block;
+}
+
+.analysis-keys tr {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 2px 0;
+    border-bottom: 1px solid var(--outline);
+    break-inside: avoid;
+}
+
+.analysis-keys td {
+    padding: 0;
+    border: 0;
+    font-size: 15px;
+    line-height: 1.3;
+    text-align: left;
+}
+
+.analysis-keys td:first-child {
+    flex: 0 0 155px;
+}
+
+.analysis-keys kbd {
+    display: inline-block;
+    min-width: 34px;
+    padding: 2px 8px;
+    font-size: 15px;
+    line-height: 1.2;
     text-align: center;
+    white-space: nowrap;
+    opacity: 1;
+}
+
+@media (max-width: 600px) {
+    .analysis-keys td:first-child {
+        flex-basis: 110px;
+    }
+
+    .analysis-keys kbd {
+        white-space: normal;
+    }
+}
+
+/* Create event (Ctrl+E) */
+#createEventList section {
+    margin-bottom: 18px;
+}
+
+#createEventList .analysis-type-btn {
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 15px;
+}
+
+#createEventTeams {
+    margin: 8px 0 16px;
+}
+
+#createEventTeams .analysis-team-btn {
+    min-height: 44px;
+    padding: 8px 18px;
+    font-size: 15px;
+}
+
+#createEventDialog .analysis-team-btn:focus,
+#createEventList .analysis-type-btn:focus {
+    outline: 3px solid var(--primary-color);
+    outline-offset: 2px;
 }
 
 .analysis-keys-bar {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    justify-content: flex-end;
     margin-bottom: 8px;
 }
 
@@ -9297,8 +9433,8 @@ span.analysis-player {
         margin-top: 6px;
     }
 
-    /* Plain blocks (Options: the teams, the bars) beside the title too, not under it */
-    .editor-main.studio .analysis-panel .analysis-section > :is(#analysisSetupTeams, #analysisSetupGroups) {
+    /* Plain blocks (Options: the teams, the bars, the help text) beside the title too, not under it */
+    .editor-main.studio .analysis-panel .analysis-section > :is(#analysisSetupTeams, #analysisSetupGroups, #analysisPresetHint) {
         display: flow-root;
     }
 }
@@ -9355,6 +9491,38 @@ span.analysis-player {
 
 .team-lib-add {
     align-self: flex-start;
+}
+
+/* ── Settings: the presets ── */
+#analysisPresetHint {
+    margin: 0 0 8px;
+}
+
+.preset-name {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--outline-solid);
+    border-radius: var(--border-radius-sm);
+    background: var(--surface-variant);
+    color: var(--on-surface);
+    font: inherit;
+    font-weight: 600;
+}
+
+.preset-add-bar {
+    align-self: flex-start;
+}
+
+.preset-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.preset-actions .btn {
+    flex: 0 0 auto;
+    width: auto;
 }
 
 /* ── Studio: players for this game ── */
@@ -10017,4 +10185,238 @@ span.analysis-player {
     min-width: 44px;
     text-align: center;
     font-variant-numeric: tabular-nums;
+}
+
+/* The codec on a camera card: only with Settings → Developer → Debug */
+html:not(.debug-mode) .camera-codec {
+    display: none;
+}
+
+.add-camera-card .add-text {
+    color: var(--on-surface-variant);
+    font-size: 14px;
+}
+
+/* No scenes yet: nothing to filter */
+.tag-filters.no-scenes .tag-filter,
+.tag-filters.no-scenes .filter-label-text {
+    display: none !important;
+}
+
+/* QuickDraw and Studio without a video: the newest videos */
+.recent-videos {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(420px, 100%);
+}
+
+.recent-video {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px;
+    border: 1px solid var(--outline);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--on-surface);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.recent-video:hover {
+    border-color: var(--primary-color);
+}
+
+.recent-video img {
+    width: 80px;
+    height: 45px;
+    border-radius: 4px;
+    object-fit: contain;
+}
+
+.recent-video-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.recent-video-kind {
+    color: var(--on-surface-variant);
+    font-size: 12px;
+}
+
+/* Settings */
+.settings-tab.hidden {
+    display: none;
+}
+
+.settings-saved-hint {
+    margin-right: auto;
+    align-self: center;
+    color: var(--on-surface-variant);
+    font-size: 12px;
+}
+
+.link-button {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--primary-light);
+    font: inherit;
+    font-size: 13px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.tag-names-title {
+    display: block;
+    margin-top: 16px;
+}
+
+.tag-names {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 8px;
+}
+
+.form-group .tag-name-row {
+    display: flex;
+    margin: 0;
+    align-items: center;
+    gap: 8px;
+}
+
+.tag-name-row input {
+    min-width: 0;
+}
+
+.tag-name-letter {
+    display: grid;
+    flex: 0 0 28px;
+    place-items: center;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--tag-color);
+    color: var(--tag-text);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.advanced-settings summary {
+    margin-bottom: 12px;
+    color: var(--on-surface-variant);
+    cursor: pointer;
+}
+
+/* Studio list: "More" */
+.analysis-panel-jump .analysis-list-more {
+    flex: 0 0 auto;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.analysis-list-more .analysis-jump-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.analysis-list-more .material-icons {
+    font-size: 14px;
+}
+
+.analysis-list-more.hidden,
+.analysis-filter-mode.hidden,
+.analysis-list-meta.hidden {
+    display: none;
+}
+
+/* Settings → Hotkeys: the keys of the events and the Studio */
+.key-rows {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 8px 16px;
+    margin-top: 8px;
+}
+
+.key-group {
+    grid-column: 1 / -1;
+    margin: 12px 0 0;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--outline);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.form-group .key-rows > .key-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 400;
+}
+
+.key-btn {
+    flex: none;
+    min-width: 72px;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--outline);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--on-surface);
+    font: inherit;
+    cursor: pointer;
+}
+
+.key-btn:hover,
+.hotkey-info:hover .hotkey-label-text {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+}
+
+.hotkey-info {
+    cursor: pointer;
+}
+
+/* The dialog to set one key, above the settings */
+#keyDialog {
+    z-index: 2000;
+    text-align: center;
+}
+
+#keyDialog .dialog-actions .btn {
+    padding-inline: 16px;
+    white-space: nowrap;
+}
+
+.key-dialog-key {
+    display: inline-block;
+    min-width: 96px;
+    margin: 12px 0;
+    padding: 12px 20px;
+    border: 1px solid var(--outline);
+    border-radius: 10px;
+    font: 600 24px monospace;
+}
+
+.key-dialog-error {
+    min-height: 1.5em;
+    color: #f87171;
+    font-size: 14px;
+}
+
+.hotkey-parts {
+    padding: 12px 24px 0;
+}
+
+.hotkey-parts.hidden,
+#hotkeySettingsContent .hidden {
+    display: none;
 }
