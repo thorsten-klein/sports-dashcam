@@ -80,6 +80,13 @@ test.describe('Phone: a copy on the phone', () => {
         await expect(page.locator('#phoneStoreInfo')).toHaveText('No copies on this phone');
     });
 
+    test('Settings → Reload app: the page loads again', async ({ page }) => {
+        await page.evaluate(() => { PhoneSenderPage.reload = () => { window.__reloaded = true; }; });
+        await page.locator('#settingsBtn').click();
+        await page.locator('#phoneReload').click();
+        expect(await page.evaluate(() => window.__reloaded)).toBe(true);
+    });
+
     test('the database fails: an error, not a hang', async ({ page }) => {
         const errors = await page.evaluate(async () => {
             const store = new PhoneStore();

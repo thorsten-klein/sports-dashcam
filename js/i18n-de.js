@@ -1083,5 +1083,5 @@ I18n.add('de', {
     "No internet connection? Show QR Code for manual scan": "Keine Internetverbindung? QR-Code zum manuellen Scannen zeigen",
     "Hide": "Ausblenden",
     "On the PC: tap \"Scan\" and hold this code in front of its camera.": "Am PC: \"Scannen\" tippen und diesen Code vor seine Kamera halten.",
-
+    "Loads the app again, e.g. when the picture stays bad. A recording on the PC goes on; the phone connects again.": "Lädt die App neu, z. B. wenn das Bild schlecht bleibt. Eine Aufnahme am PC läuft weiter; das Handy verbindet sich wieder."
 });

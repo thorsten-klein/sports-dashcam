@@ -1089,6 +1089,15 @@ class PhoneSender {
  * PhoneSenderPage - the page the phone sees after scanning the QR code.
  */
 class PhoneSenderPage {
+    /**
+     * Settings → "Reload app": load the page again. Tests replace it: a real
+     * reload would throw away the coverage measured in the page.
+     */
+    /* c8 ignore next 3 */
+    static reload() {
+        location.reload();
+    }
+
     static SETTINGS_KEY = 'sportsDashcam_phoneSettings';
     static LANDSCAPE_KEY = 'sportsDashcam_phoneLandscape';
 
@@ -1133,6 +1142,7 @@ class PhoneSenderPage {
             this.updateOffline();
         };
         document.getElementById('phoneOfflineShow').addEventListener('click', () => this.showOfflineCode());
+        document.getElementById('phoneReload').addEventListener('click', () => PhoneSenderPage.reload());
         document.getElementById('phoneOfflineHide').addEventListener('click', () => this.offlineBox(false));
         // A tap on the code: as big as the screen; X closes it
         document.getElementById('phoneOfflineQr').addEventListener('click', () => PhoneCamera.bigQr(document.getElementById('phoneOfflineQr')));

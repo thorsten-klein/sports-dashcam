@@ -9592,3 +9592,12 @@ span.analysis-player {
 .phone-sender-hint {
     font-size: 16px;
 }
+
+/* Phone settings: Reload app */
+.phone-reload-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 12px;
+}
