@@ -6916,6 +6916,7 @@ span.analysis-player {
 
     .editor-main.studio > .analysis-panel > [role="tabpanel"]:not(.hidden) {
         display: flex;
+        flex: 0 1 auto; /* also Collections: it shrinks to the sidebar and scrolls */
         flex-direction: column;
         gap: 8px;
         min-height: 0;

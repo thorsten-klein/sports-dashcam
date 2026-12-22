@@ -140,7 +140,8 @@ test.describe('Layout editor of the sidebar tabs', () => {
         const paused = await box(page, 'Paused');
         await drag(page, 'Paused', 0, paused.height + 12);
         now = await places(page);
-        expect(now.Paused[1]).toBeGreaterThan(start.Paused[1] + paused.height / 2);
+        // Portrait: the sidebar is docked at the bottom and grows up, so compare with Offense
+        expect(now.Paused[1] - now.Offense[1]).toBeGreaterThan(start.Paused[1] - start.Offense[1] + paused.height / 2);
         await page.locator(`${tab} .layout-edit-done`).click();
         expect(await page.evaluate((KEY) => Boolean(JSON.parse(localStorage.getItem(KEY)).analysisPanelTag.cell), KEY)).toBe(true);
 
@@ -253,10 +254,14 @@ test.describe('Layout editor of the sidebar tabs', () => {
         expect(now.Goal[1]).toBe(now.End[1]);
         expect(now.Goal[0]).toBeGreaterThan(now.End[0]);
         // Substitution can move too: it is in the same grid
-        const sub = await box(page, 'Substitution');
-        const k = await box(page, 'Kick-in');
-        await drag(page, 'Substitution', 0, k.y - sub.y - 30);
-        expect((await places(page)).Substitution[1]).toBeLessThan(sub.y);
+        // Substitution can move too: it is in the same grid. Small, then into the free cell next to Foul.
+        let sub = await box(page, 'Substitution');
+        await drag(page, 'Substitution', -sub.width * 0.75, 0, { corner: true });
+        sub = await box(page, 'Substitution');
+        const foul = await box(page, 'Foul');
+        await drag(page, 'Substitution', foul.x + foul.width + 12 - sub.x, foul.y - sub.y);
+        const after = await places(page);
+        expect(after.Substitution[1]).toBe(after.Foul[1]);
         await group.click();
         await expect(group).toHaveText('Ungroup');
         await expect(page.locator('.analysis-marking .analysis-section-title:visible')).toHaveCount(3);
@@ -372,13 +377,15 @@ test.describe('Layout editor of the sidebar tabs', () => {
             if (max) await page.evaluate(() => window.sportsDashcamApp.editorUI.setMaximized(true));
             await page.locator('#analysisLanesToggle').click();
             await expect(page.locator('#analysisLanes')).toHaveClass(/closed/);
-            const room = await page.evaluate(() => {
+            // The docked sidebar reaches up to them
+            const room = () => page.evaluate(() => {
                 const head = document.querySelector('#analysisLanes .analysis-lanes-head').getBoundingClientRect();
                 const panel = document.getElementById('analysisPanel').getBoundingClientRect();
                 return Math.round(panel.top - head.bottom);
             });
             // Bug: 18 px fixed, and in fullscreen the free room of the screen went there too
-            expect(room).toBeLessThanOrEqual(8);
+            await expect.poll(room).toBeLessThanOrEqual(8);
+            expect(await room()).toBeGreaterThanOrEqual(0);
         });
     }
 

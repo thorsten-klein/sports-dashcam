@@ -140,7 +140,9 @@ test.describe('Studio', () => {
                         .map(b => `${b.offsetWidth}x${b.offsetHeight}`),
                     timelineBelow: box('#editorSeek').top >= controls.bottom - 1,
                     lanesBelow: box('#analysisLanes').top > box('#editorSeek').top, // they overlap a little
-                    panelBelow: box('#analysisPanel').top >= box('#analysisLanes').bottom - 1
+                    panelBelow: box('#analysisPanel').top >= box('#analysisLanes').bottom - 1,
+                    // Portrait: docked above the openers, over the page
+                    panelDocked: Math.abs(box('#analysisPanel').bottom - box('#analysisOpeners').top) <= 1
                 };
             });
             await expect.poll(async () => (await layout()).gap).toBeLessThanOrEqual(8);
@@ -179,7 +181,8 @@ test.describe('Studio', () => {
             expect(l.sizes).toEqual(Array(6).fill('36x36'));
             expect(l.timelineBelow).toBe(true);
             expect(l.lanesBelow).toBe(true);
-            expect(l.panelBelow).toBe(name === 'phone'); // wide: the panel is at the right
+            expect(l.panelDocked).toBe(name === 'phone'); // wide: the panel is at the right
+            if (name !== 'phone') expect(l.panelBelow).toBe(false);
             // −5s −1s −frame play +frame +1s +5s, then Jump to
             expect(await page.locator('.editor-controls button').evaluateAll(list => list.slice(0, 8).map(b => b.dataset.jump || b.id)))
                 .toEqual(['-5', '-1', 'editorBack', 'editorPlay', 'editorForward', '1', '5', 'editorJumpTo']);
