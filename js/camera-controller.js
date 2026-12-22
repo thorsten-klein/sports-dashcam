@@ -1765,28 +1765,19 @@ class CameraController {
             <div>
                 <div class="phone-qr phone-qr-small"></div>
                 <div class="phone-waiting">Scan with your phone</div>
-                <div class="phone-scan-row hidden">
-                    <span>Offline? Pair the phone manually by scanning the QR-code from your phone.</span>
-                    <button type="button" class="btn btn-secondary btn-small phone-scan-btn">
-                        <span class="material-icons">qr_code_scanner</span>
-                        Scan
-                    </button>
-                </div>
             </div>`;
-        overlay.querySelector('.phone-scan-btn').addEventListener('click', (e) => {
-            e.stopPropagation(); // the video box shows error details on click
-            this.scanPhoneCode(this.phoneReceivers.get(camera.id));
-        });
         this.showPhoneCode(camera);
     }
 
-    /** The QR code of a waiting phone camera: with the offer for pairing without internet, once there is one. */
+    /**
+     * The QR code of a waiting phone camera: with the offer for pairing
+     * without internet, once there is one. (Scan is in Add Camera only.)
+     */
     showPhoneCode(camera) {
         const overlay = document.getElementById(`overlay-${camera.id}`);
         const qr = overlay && overlay.querySelector('.phone-qr');
         if (!qr) return; // not waiting (connected)
         const code = this.phoneReceivers.get(camera.id)?.offlineCode || '';
-        overlay.querySelector('.phone-scan-row').classList.toggle('hidden', !code);
         this.renderQr(qr, PhoneCamera.offlineUrl(camera.url, code));
     }
 

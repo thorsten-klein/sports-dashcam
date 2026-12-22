@@ -9549,9 +9549,9 @@ span.analysis-player {
     cursor: zoom-in;
 }
 
-/* The overlay lets clicks through to the video; its Scan button takes them */
-.video-overlay .phone-scan-row {
-    pointer-events: auto;
+/* A waiting phone camera in fullscreen: a big QR code, easy to scan */
+.camera-fullscreen .phone-qr-small {
+    width: min(60vh, 60vw);
 }
 
 /* Add Camera: the hint above the QR code */

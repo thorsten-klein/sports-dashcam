@@ -1795,7 +1795,8 @@ test.describe('Phone camera (phone side)', () => {
         expect(info.guess).toBe('VP9');
         expect(info.line).toMatch(/Codec: H\.264$/);
         expect(info.turned).toContain('180×320');
-        expect([info.older, info.fromSender, info.unknown, info.noSender]).toEqual(['VP9', 'VP8', '', '']);
+        // Not the chosen one (Auto: H.264), and this phone did not offer it: it says so
+        expect([info.older, info.fromSender, info.unknown, info.noSender]).toEqual(['VP9 (this phone cannot send H.264)', 'VP8 (this phone cannot send H.264)', '', '']);
     });
 
     test('saved settings are loaded on the next visit', async ({ page }) => {
@@ -1957,7 +1958,7 @@ test.describe('Phone camera (phone side)', () => {
         });
         expect(infos).toEqual(['1920×1080 @ 30 fps', '1280×720', '']);
         // The line: the size of the shown picture, the frame rate, the codec
-        await expect(page.locator('#phoneSenderCamera')).toHaveText(/^\d+×\d+ @ 30 fps · Codec: (H\.264|VP8)$/);
+        await expect(page.locator('#phoneSenderCamera')).toHaveText(/^\d+×\d+ @ 30 fps · Codec: (H\.264|VP8)( \(.+\))?$/);
     });
 
     test('shows an error without camera access', async ({ page }) => {

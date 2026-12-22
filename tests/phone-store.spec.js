@@ -87,6 +87,22 @@ test.describe('Phone: a copy on the phone', () => {
         expect(await page.evaluate(() => window.__reloaded)).toBe(true);
     });
 
+    test('another codec than chosen: the phone says why', async ({ page }) => {
+        const reasons = await page.evaluate(() => {
+            const sender = window.phoneSenderPage.sender;
+            const sdp = (codecs) => ({ sdp: codecs.map((c, i) => `a=rtpmap:${96 + i} ${c}/90000`).join('\r\n') });
+            const pc = (local, remote) => ({ localDescription: sdp(local), remoteDescription: remote && sdp(remote) });
+            return [
+                sender.codecReason(pc(['VP8', 'H264'], ['VP8']), 'VP8'),
+                sender.codecReason(pc(['VP8'], ['VP8']), 'VP8'),
+                sender.codecReason(pc(['VP8', 'H264'], ['VP8', 'H264']), 'VP8'),
+                sender.codecReason(pc(['H264'], ['H264']), 'H.264'),
+                sender.codecReason({ localDescription: null, remoteDescription: null }, 'VP8')
+            ];
+        });
+        expect(reasons).toEqual(['the PC cannot take H.264', 'this phone cannot send H.264', '', '', 'this phone cannot send H.264']);
+    });
+
     test('the database fails: an error, not a hang', async ({ page }) => {
         const errors = await page.evaluate(async () => {
             const store = new PhoneStore();

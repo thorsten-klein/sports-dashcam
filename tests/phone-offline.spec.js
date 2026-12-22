@@ -421,36 +421,46 @@ test.describe('Offline pairing: the PC', () => {
         await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.cameraReady.get(id), camera.id), { timeout: 15000 }).toBe(true);
     });
 
-    test('a camera card: Scan below the QR code; a new code after the link is lost', async ({ page }) => {
+    test('a camera card: only the QR code, with the offer; bigger in fullscreen; a new code after the link is lost', async ({ page }) => {
         await addPhone(page);
         const camera = await confirm(page);
         const overlay = page.locator(`#overlay-${camera.id}`);
-        await expect(overlay.locator('.phone-scan-row')).toBeVisible();
+        await expect(overlay.locator('.phone-scan-row')).toHaveCount(0);
         const code = () => page.evaluate((id) => window.sportsDashcamApp.cameraController.phoneReceivers.get(id).offlineCode, camera.id);
         const first = await code();
+        await expect(overlay.locator('.phone-qr svg')).toHaveAttribute('data-text', new RegExp(`#o=${first}$`));
+        // Fullscreen: the code grows
+        const small = (await overlay.locator('.phone-qr').boundingBox()).width;
+        await page.evaluate((id) => window.sportsDashcamApp.cameraController.toggleVideoFullscreen(id), camera.id);
+        await expect.poll(async () => (await overlay.locator('.phone-qr').boundingBox()).width).toBeGreaterThan(small * 1.5);
+        await page.evaluate((id) => window.sportsDashcamApp.cameraController.toggleVideoFullscreen(id), camera.id);
+        // Linked (scanned in Add Camera, or by hand here): then lost: a new code
         const answer = await phoneAnswers(page, `https://x/?send=1#o=${first}`);
-        await page.evaluate((text) => { window.__qr = text; }, answer);
-        await overlay.locator('.phone-scan-btn').click();
-        await expect(page.locator('#toast')).toHaveText('Linked to the phone without internet');
-        await expect(overlay.locator('.phone-scan-row')).toBeHidden();
-        // The link is lost: a new code, Scan is back
+        await page.evaluate(async ([id, text]) => {
+            await window.sportsDashcamApp.cameraController.phoneReceivers.get(id).acceptOffline(text);
+        }, [camera.id, answer]);
         await page.evaluate(() => window.__phone.close());
         await expect.poll(code, { timeout: 15000 }).not.toBe('');
         expect(await code()).not.toBe(first);
-        await expect(overlay.locator('.phone-scan-row')).toBeVisible();
-        // The scan is closed without a code: nothing
-        await page.evaluate(() => { window.__qr = null; });
-        await overlay.locator('.phone-scan-btn').click();
-        await page.locator('#cancelQrScan').click();
-        await expect(page.locator('#qrScanDialog')).not.toHaveClass(/active/);
+        await expect(overlay.locator('.phone-qr svg')).toHaveAttribute('data-text', new RegExp(`#o=${await code()}$`));
     });
 
     test('a wrong code, or no link: it says so', async ({ page }) => {
         await addPhone(page);
         const camera = await confirm(page);
-        await page.evaluate(() => { window.__qr = 'https://example.com'; });
-        await page.locator(`#overlay-${camera.id} .phone-scan-btn`).click();
+        await page.evaluate((id) => {
+            window.__qr = 'https://example.com';
+            const controller = window.sportsDashcamApp.cameraController;
+            controller.scanPhoneCode(controller.phoneReceivers.get(id));
+        }, camera.id);
         await expect(page.locator('#toast')).toHaveText('This is not the code of a phone camera.');
+        // Closed without a code: nothing
+        await page.evaluate(() => {
+            window.__qr = null;
+            window.sportsDashcamApp.cameraController.scanPhoneCode(null);
+        });
+        await page.locator('#cancelQrScan').click();
+        await expect(page.locator('#qrScanDialog')).not.toHaveClass(/active/);
         const errors = await page.evaluate(async (id) => {
             const receiver = window.sportsDashcamApp.cameraController.phoneReceivers.get(id);
             PhoneReceiver.OFFLINE_MS = 50;

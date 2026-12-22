@@ -687,7 +687,25 @@ class PhoneSender {
             const codecs = (sender && sender.getParameters().codecs) || [];
             codec = codecs.length ? codecs[0].mimeType : '';
         }
-        return codec ? VideoRecorder.codecName(codec) : '';
+        if (!codec) return '';
+        const name = VideoRecorder.codecName(codec);
+        const reason = this.codecReason(pc, name);
+        return reason ? `${name} (${reason})` : name;
+    }
+
+    /**
+     * Why the call does not use the chosen codec: this phone did not offer
+     * it, or the PC left it out of its answer (it cannot decode it). '' if
+     * the call uses it, or the reason is not known.
+     */
+    codecReason(pc, used) {
+        const want = PhoneCamera.CODECS[this.settings.codec] || 'H264';
+        const name = VideoRecorder.codecName(`video/${want}`);
+        if (used === name) return '';
+        const has = (description) => new RegExp(`a=rtpmap:\\d+ ${want}/`, 'i').test((description && description.sdp) || '');
+        if (!has(pc.localDescription)) return `this phone cannot send ${name}`;
+        if (!has(pc.remoteDescription)) return `the PC cannot take ${name}`;
+        return '';
     }
 
     /** Tell the PC what this phone turns: it turns the rest. */
