@@ -26,7 +26,7 @@ test.describe('Camera video fullscreen', () => {
             window.sportsDashcamApp.cameraReady.get(i), id)).toBe(true);
     });
 
-    test('button in the bottom right corner toggles fullscreen', async ({ page }) => {
+    test('button in the bottom right corner: the video fills the window (no browser fullscreen); again: back', async ({ page }) => {
         const container = page.locator(`#video-container-${id}`);
         const button = page.locator(`#fullscreen-${id}`);
         await expect(button).toBeVisible();
@@ -37,14 +37,16 @@ test.describe('Camera video fullscreen', () => {
         expect(box.x + box.width - (btn.x + btn.width)).toBeLessThan(20);
         expect(box.y + box.height - (btn.y + btn.height)).toBeLessThan(20);
 
-        // Click: the page goes fullscreen, the video covers it
+        await page.evaluate(() => {
+            window.__requests = 0;
+            Element.prototype.requestFullscreen = function () { window.__requests++; return Promise.resolve(); };
+        });
         await button.click();
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement === document.documentElement)).toBe(true);
         await expect(container).toHaveClass(/camera-fullscreen/);
+        expect(await page.evaluate(() => [document.fullscreenElement, window.__requests])).toEqual([null, 0]);
         // No reload button over the picture: it could look like a turn button
         await expect(page.locator(`#reload-${id}`)).toBeHidden();
-        // The whole window (in fullscreen it can differ from the set viewport).
-        // Wait for the layout: the window grows to the screen a moment later.
+        // The whole window
         await expect.poll(async () => {
             const full = await container.boundingBox();
             const view = await page.evaluate(() => [innerWidth, innerHeight]);
@@ -55,84 +57,39 @@ test.describe('Camera video fullscreen', () => {
         // The click does not open the error details
         await expect(page.locator('.modal-overlay.active, dialog[open]')).toHaveCount(0);
 
-        // Click again: back, and the page leaves fullscreen
+        // Click again: back
         await button.click();
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBe(null);
         await expect(container).not.toHaveClass(/camera-fullscreen/);
         await expect(button.locator('.material-icons')).toHaveText('fullscreen');
         await expect(button).toHaveAttribute('title', 'Fullscreen');
         await expect(page.locator(`#reload-${id}`)).toBeVisible();
+        // Escape leaves it too
+        await button.click();
+        await expect(container).toHaveClass(/camera-fullscreen/);
+        await page.keyboard.press('Escape');
+        await expect(container).not.toHaveClass(/camera-fullscreen/);
     });
 
-    test('page already fullscreen: no new fullscreen, and it stays', async ({ page }) => {
+    test('page already fullscreen: it stays so, with the video and after it', async ({ page }) => {
         await page.locator('#fullscreenBtn').click();
         await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
-        await page.evaluate(() => {
-            window.__requests = 0;
-            const original = Element.prototype.requestFullscreen;
-            Element.prototype.requestFullscreen = function (options) { window.__requests++; return original.call(this, options); };
-        });
         const container = page.locator(`#video-container-${id}`);
         await page.locator(`#fullscreen-${id}`).click();
         await expect(container).toHaveClass(/camera-fullscreen/);
         await page.locator(`#fullscreen-${id}`).click();
         await expect(container).not.toHaveClass(/camera-fullscreen/);
-        expect(await page.evaluate(() => window.__requests)).toBe(0);
         expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(true);
-
-        // Leaving the page's fullscreen (Back, Escape) also leaves the video view
-        await page.locator(`#fullscreen-${id}`).click();
-        await expect(container).toHaveClass(/camera-fullscreen/);
         await page.evaluate(() => document.exitFullscreen());
-        await expect(container).not.toHaveClass(/camera-fullscreen/);
-        await expect(page.locator('.timeshift')).toHaveCount(0);
     });
 
-    test('a failed fullscreen request only warns; the video still fills the window', async ({ page }) => {
-        await page.evaluate(() => {
-            window.__warnings = [];
-            console.warn = (...args) => window.__warnings.push(String(args[0]));
-            Element.prototype.requestFullscreen = () => Promise.reject(new Error('not allowed'));
-        });
-        await page.locator(`#fullscreen-${id}`).click();
-        await expect.poll(() => page.evaluate(() => window.__warnings)).toContain('Fullscreen failed:');
-        expect(await page.evaluate(() => document.fullscreenElement)).toBe(null);
-        await expect(page.locator(`#video-container-${id}`)).toHaveClass(/camera-fullscreen/);
-        await page.locator(`#fullscreen-${id}`).click();
-        await expect(page.locator(`#video-container-${id}`)).not.toHaveClass(/camera-fullscreen/);
-    });
-
-    test('a failed exit from fullscreen is ignored', async ({ page }) => {
-        await page.locator(`#fullscreen-${id}`).click();
-        await expect(page.locator(`#video-container-${id}`)).toHaveClass(/camera-fullscreen/);
-        await page.evaluate(() => {
-            document.exitFullscreen = () => { window.__exitTried = true; return Promise.reject(new Error('no')); };
-        });
-        await page.locator(`#fullscreen-${id}`).click();
-        await expect.poll(() => page.evaluate(() => window.__exitTried)).toBe(true);
-    });
-
-    test('the page left fullscreen already: leaving the video does not exit again', async ({ page }) => {
-        await page.locator(`#fullscreen-${id}`).click();
-        await expect(page.locator(`#video-container-${id}`)).toHaveClass(/camera-fullscreen/);
-        await page.evaluate(() => {
-            window.__exits = 0;
-            Object.defineProperty(document, 'fullscreenElement', { get: () => null, configurable: true });
-            document.exitFullscreen = () => { window.__exits++; return Promise.resolve(); };
-        });
-        await page.locator(`#fullscreen-${id}`).click();
-        await expect(page.locator(`#video-container-${id}`)).not.toHaveClass(/camera-fullscreen/);
-        expect(await page.evaluate(() => window.__exits)).toBe(0);
-    });
-
-    test('a turned video fills the screen in fullscreen', async ({ page }) => {
+    test('a turned video fills the window', async ({ page }) => {
         const video = page.locator(`#video-${id}`);
         await page.evaluate((i) => window.sportsDashcamApp.cameraController.applyRotation(i, 90), id);
         await expect(video).toHaveClass(/turned/);
 
         await page.locator(`#fullscreen-${id}`).click();
-        await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
-        // Before turning, the element has the swapped size of the screen
+        await expect(page.locator(`#video-container-${id}`)).toHaveClass(/camera-fullscreen/);
+        // Before turning, the element has the swapped size of the window
         const size = await video.evaluate(el => ({
             width: el.offsetWidth, height: el.offsetHeight,
             screenWidth: window.innerWidth, screenHeight: window.innerHeight
@@ -1006,6 +963,7 @@ test.describe('Camera video fullscreen', () => {
             document.dispatchEvent(new Event('fullscreenchange'));
         });
         await expect.poll(() => page.evaluate(() => window.persistCalls)).toBe(1);
+        await page.keyboard.press('Escape'); // out of the camera view
         await page.locator('#startRecordingBtn').click();
     });
 
@@ -1417,7 +1375,8 @@ test.describe('Camera video fullscreen', () => {
         });
         const toggle = async () => {
             await page.locator(`#fullscreen-${id}`).click();
-            await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+            await expect(page.locator(`#video-container-${id}`)).toHaveClass(/camera-fullscreen/);
+            await expect.poll(() => page.evaluate(() => window.__locks.length % 2)).toBe(1);
             const count = await page.evaluate(() => window.__locks.length);
             await page.locator(`#fullscreen-${id}`).click();
             // Wait for the unlock: the change event comes after the element is gone
@@ -1483,7 +1442,7 @@ test.describe('Camera video fullscreen', () => {
         // The view back in time goes on
         const state = await player(page);
         expect(state.live).toBe(false);
-        await page.evaluate(() => document.exitFullscreen());
+        await page.keyboard.press('Escape');
         await page.locator('#startRecordingBtn').click();
     });
 
@@ -1562,10 +1521,7 @@ test.describe('Open a new tag in the Editor from the toast', () => {
         const back = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const tag = app.tagManager.getAllTags()[0];
-            const done = new Promise(resolve => document.addEventListener('fullscreenchange', resolve, { once: true }));
-            if (document.fullscreenElement) await document.exitFullscreen();
-            else app.editorUI.updateFullscreenButton(); // no real fullscreen here: same path
-            await done.catch(() => {});
+            app.editorUI.setMaximized(false);
             await new Promise(r => setTimeout(r, 300));
             const player = app.cameraController.timeshift;
             return { camera: app.cameraController.videoFullscreenId, position: player && player.position, start: tag.tagTimestamp - tag.preTagDuration * 1000 };

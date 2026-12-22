@@ -427,7 +427,7 @@ class ItemSettingsDialog {
         if (tags) this.app.showToast(`Cutting ${tags} live tag${tags === 1 ? '' : 's'} ...`, 60000);
         const live = await VideoMetadata.restoreTags(this.app, data, this.clipId, (i, n) => {
             this.app.showToast(`Cutting live tag ${i + 1} of ${n} ...`, 60000);
-        }, offset);
+        }, offset, this.record);
         const label = !this.isFullVideo && data.video?.label ? { label: data.video.label } : {};
         this.saveRecord({ filename: data.video?.filename || name, notes: data.video?.notes || '', ...label, ...live.video });
         // Open in QuickDraw or the Studio: show it again with the new data

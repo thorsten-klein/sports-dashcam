@@ -65,7 +65,7 @@ test.describe('Main tabs', () => {
     });
 
     test('still too wide when stacked: the row scrolls, with arrows', async ({ page }) => {
-        await page.setViewportSize({ width: 280, height: 700 });
+        await page.setViewportSize({ width: 220, height: 700 });
         await page.goto('/');
         const tabs = page.locator('.main-tabs');
         const right = page.locator('.main-tabs-wrap .scroll-row-arrow.right');

@@ -3188,7 +3188,7 @@ test.describe('Studio', () => {
         await expect(teams.first().locator('.analysis-remove')).toBeFocused();
         await page.locator('#analysisAddTeam').click();
         await expect(teams).toHaveCount(3);
-        expect((await setup()).teams.map(t => [t.name, t.color, t.players.length])).toEqual([['Lions', '#ff0000', 14], ['Team B', '#f43f5e', 14], ['Team 3', '#94a3b8', 14]]);
+        expect((await setup()).teams.map(t => [t.name, t.color, t.players.length])).toEqual([['Lions', '#ff0000', 14], ['Team B', '#f43f5e', 14], ['Team A', '#94a3b8', 14]]);
         // The foul and the player of Team B would be lost: asks
         await teams.nth(1).locator('.analysis-remove').click();
         await expect(page.locator('#modalMessage')).toHaveText('2 events or court changes use it. Remove it anyway?');

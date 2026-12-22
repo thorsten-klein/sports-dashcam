@@ -316,7 +316,7 @@ class SportsDashcamApp {
         // Escape, with no dialog or menu open: close the view on top (player, camera, big Editor)
         let busy = false;
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') busy = Boolean(document.querySelector('.dialog-overlay.active, .context-menu, .player-tag-sheet'));
+            if (e.key === 'Escape') busy = Boolean(document.querySelector('.dialog-overlay.active, .context-menu:not(.hidden), .player-tag-sheet'));
         }, true);
         document.addEventListener('keydown', (e) => {
             if (e.key !== 'Escape' || busy || e.defaultPrevented) return;

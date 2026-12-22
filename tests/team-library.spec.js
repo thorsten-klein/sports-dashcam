@@ -79,7 +79,7 @@ test.describe('Teams in the settings', () => {
         await page.locator('.team-lib-player-remove').first().click();
         await expect(page.locator('.team-lib-number')).toHaveCount(2);
         await page.locator('.team-lib-remove').click();
-        await expect(page.locator('#modalMessage')).toHaveText('Delete the team Eagles?');
+        await expect(page.locator('#modalMessage')).toHaveText('Delete the team Eagles? No video uses it.');
         await page.locator('#modalOk').click();
         await expect(page.locator('#teamLibList')).toContainText('No teams yet.');
         expect(await saved(page)).toEqual([]);

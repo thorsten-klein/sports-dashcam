@@ -54,18 +54,18 @@ test.describe('Editor: the fullscreen player', () => {
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.player.playing)).toBe(false);
     });
 
-    test('opened from a list in fullscreen: the player over it does not go back to the list', async ({ page }) => {
+    test('opened big from a list: the player over it does not go back to the list', async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             await app.editorUI.openFrom(app.fullVideoUI.playerItem(window.__video), 'fullVideos');
         });
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id)).toBe('editorMain');
+        await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
         await page.locator('#editorStageFullscreen').click();
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement === window.sportsDashcamApp.playerLayer)).toBe(true);
+        await expect(page.locator('#videoPlayerFullscreen')).toBeVisible();
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.returnTab)).toBe('fullVideos');
-        // Closed: back in the editor's fullscreen, not in the list
+        // Closed: back in the big editor, not in the list
         await page.evaluate(() => window.sportsDashcamApp.closeVideoPlayer());
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement?.id)).toBe('editorMain');
+        await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.returnTab)).toBe('fullVideos');
     });
 

@@ -1227,7 +1227,7 @@ test.describe('Editor tools and keys', () => {
         expect(after[1][0]).toBeGreaterThan(before[1][0] + 0.02);
     });
 
-    test('fullscreen button: the Editor fills the screen, not playing yet; again: back', async ({ page }) => {
+    test('fullscreen button: the Editor fills the window (not the browser fullscreen), not playing yet; again: back', async ({ page }) => {
         // In the toolbar, right of Redo
         const redo = await page.locator('#editorRedo').boundingBox();
         const button = await page.locator('#editorFullscreen').boundingBox();
@@ -1235,7 +1235,8 @@ test.describe('Editor tools and keys', () => {
         expect(Math.abs(button.y - redo.y)).toBeLessThan(2);
         const stageBefore = await page.locator('.editor-stage').boundingBox();
         await page.locator('#editorFullscreen').click();
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement && document.fullscreenElement.id)).toBe('editorMain');
+        await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
+        expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active)).toBe(false); // does not start playing
         // An X closes the fullscreen
         await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('close');
@@ -1255,37 +1256,14 @@ test.describe('Editor tools and keys', () => {
         expect(stage.height).toBeGreaterThan(stageBefore.height);
 
         await page.locator('#editorFullscreen').click();
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+        await expect(page.locator('#editorMain')).not.toHaveClass(/maximized/);
         await expect(page.locator('#editorFullscreen .material-icons')).toHaveText('open_in_full'); // maximize
     });
 
-    test('openFrom clears returnTab and returnThen if fullscreen is not allowed', async ({ page }) => {
-        const result = await page.evaluate(async () => {
-            const app = window.sportsDashcamApp;
-            const ed = app.editorUI;
-            const orig = ed.main.requestFullscreen;
-            ed.main.requestFullscreen = () => Promise.reject(new Error('not allowed'));
-            try {
-                await ed.openFrom(ed.item, 'tags', () => {});
-                return { returnTab: ed.returnTab, returnThen: ed.returnThen };
-            } finally {
-                ed.main.requestFullscreen = orig;
-            }
-        });
-        expect(result).toEqual({ returnTab: null, returnThen: null });
-    });
-
-    test('openFrom a video that is gone: out of fullscreen, its message stays, no way back', async ({ page }) => {
-        const exits = await page.evaluate(async () => {
-            let count = 0;
-            const exit = document.exitFullscreen.bind(document);
-            document.exitFullscreen = () => { count++; return exit(); };
-            await window.sportsDashcamApp.editorUI.openFrom({ clipId: 'gone', filename: 'Gone' }, 'tags', () => {});
-            document.exitFullscreen = exit;
-            return count;
-        });
-        expect(exits).toBe(1); // it was fullscreen, and left it
-        await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+    test('openFrom a video that is gone: not big any more, its message stays, no way back', async ({ page }) => {
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.openFrom({ clipId: 'gone', filename: 'Gone' }, 'tags', () => {}));
+        await expect(page.locator('#editorMain')).not.toHaveClass(/maximized/);
+        expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
         await expect(page.locator('#editorEmptyText')).toContainText('not found');
         expect(await page.evaluate(() => [window.sportsDashcamApp.editorUI.returnTab, window.sportsDashcamApp.activeTab])).toEqual([null, 'editor']);
     });

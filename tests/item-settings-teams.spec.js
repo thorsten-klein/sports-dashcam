@@ -24,12 +24,15 @@ const setup = async (page, teams) => {
         window.__video = app.fullVideoManager.addFullVideo('cam1', 'Cam', { sessionId: 'fv_t', type: 'mjpeg-full-video', duration: 1, frameCount: 10 }, Date.now());
         window.__video.filename = 'Match';
         app.fullVideoManager.saveToStorage();
-        new Analysis({ teams: [] }).save('fv_t');
+        // A video without teams yet
+        const a = Analysis.load('fv_t');
+        a.teams = [];
+        a.save('fv_t');
     }, teams);
 };
 
-const EAGLES = { id: 'lib_eagles', name: 'Eagles', color: '#1e88e5', players: [{ number: 7, name: 'Ann' }] };
-const HAWKS = { id: 'lib_hawks', name: 'Hawks', color: '#e53935', players: [] };
+const EAGLES = { id: 'lib_eagles', name: 'Eagles', color: '#1e88e5', squad: [{ number: '7', name: 'Ann' }] };
+const HAWKS = { id: 'lib_hawks', name: 'Hawks', color: '#e53935', squad: [] };
 
 const savedTeams = (page) => page.evaluate(() => Analysis.load('fv_t').teams.map(t => ({ name: t.name, library: t.library, color: t.color, players: t.players.length })));
 

@@ -189,10 +189,10 @@ test.describe('Studio: floating tabs of the sidebar', () => {
         expect(await rows(380)).toEqual([false, false]); // narrow: above
     });
 
-    test('fullscreen: a window may use all the screen; the rail is near the edge', async ({ page }) => {
+    test('over the window: a window may use all of it; the rail is near the edge', async ({ page }) => {
         await page.locator('#analysisPanelDetach').click();
         await page.locator('#editorFullscreen').click();
-        await page.waitForFunction(() => document.fullscreenElement);
+        await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
         const rail = await box(page, opener('settings'));
         expect(1280 - (rail.x + rail.width)).toBeLessThan(12);
         await page.evaluate(() => {
