@@ -586,6 +586,55 @@ test.describe('Studio', () => {
         expect(await selected()).toEqual({ eventId: id });
     });
 
+    test('the bars: a right click or long press on an item: Info, Adjust or Delete', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI;
+            const a = ui.analysis.analysis;
+            a.addEvent('offense', 'team-a', 2);
+            a.endPhase('phases', 6);
+            a.addEvent('goal', 'team-a', 8);
+            a.setOnCourt('team-a', 12, ['4', '5', '7'], true);
+            ui.analysis.changed();
+            ui.board.addDrawing(16);
+            ui.voices.setItems([{ id: 'v1', time: 20, duration: 2, freeze: false, blob: new Blob(['x'], { type: 'audio/webm' }) }]);
+            ui.updateControls();
+        });
+        const items = page.locator('.context-menu .context-menu-item');
+        const menu = async (selector) => {
+            await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(39)); // the playhead: not over the item
+            await page.locator(`#analysisLanesScroll ${selector}`).first().click({ button: 'right', force: true }); // a substitution is a thin line
+            await expect(items).toHaveText(['Info', 'Adjust', 'Delete'].map(t => new RegExp(t)));
+            await expect(items.first(), selector).toBeVisible();
+        };
+        // Info: the item selected, its Info tab open
+        for (const selector of ['.analysis-phase', '.analysis-end', '.analysis-moment', '.analysis-substitution', '.analysis-drawing', '.analysis-voice']) {
+            await menu(selector);
+            await items.filter({ hasText: 'Info' }).click();
+            await expect(page.locator('#analysisPanelInfo')).toBeVisible();
+            expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.selected), selector).not.toBeNull();
+        }
+        // Adjust: its dialog
+        await menu('.analysis-moment');
+        await items.filter({ hasText: 'Adjust' }).click();
+        await expect(page.locator('#analysisAdjustDialog')).toHaveClass(/active/);
+        await page.locator('#analysisAdjustCancel').click();
+        await expect(page.locator('#analysisAdjustDialog')).toBeHidden(); // it fades out: not under the next click
+        // Delete: gone
+        await menu('.analysis-moment');
+        await items.filter({ hasText: 'Delete' }).click();
+        await expect(page.locator('#analysisLanesScroll .analysis-moment')).toHaveCount(0);
+        // A long press does the same (touch)
+        const drawing = await page.locator('#analysisLanesScroll .analysis-drawing').boundingBox();
+        await page.mouse.move(drawing.x + 3, drawing.y + drawing.height / 2);
+        await page.mouse.down();
+        await expect(items.first()).toBeVisible({ timeout: 3000 });
+        await page.mouse.up();
+        await items.filter({ hasText: 'Delete' }).click();
+        await expect(page.locator('#analysisLanesScroll .analysis-drawing')).toHaveCount(0);
+    });
+
     test('List: "Jump to current position" scrolls to the item there', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');

@@ -1941,6 +1941,21 @@ class AnalysisUI {
         return mark;
     }
 
+    /**
+     * An item of the bars: a right click or a long press selects it and opens
+     * a menu: Info, Adjust (`item`, see AnalysisAdjust.open) or Delete.
+     */
+    barMenu(mark, select, item) {
+        ContextMenu.attach(mark, (x, y) => {
+            select();
+            ContextMenu.open([
+                { icon: 'info', text: 'Info', run: () => this.openTab('info', true) },
+                { icon: 'tune', text: 'Adjust', run: () => this.adjust.open(item) },
+                { icon: 'delete', text: 'Delete', run: () => this.deleteSelected() }
+            ], x, y);
+        });
+    }
+
     /** Clickable yellow "!" button at the left of a lane: opens Info for the faulty element (cycling if multiple). */
     laneWarnButton(items, toSelected) {
         const btn = document.createElement('button');
@@ -1977,6 +1992,7 @@ class AnalysisUI {
                 [`${this.label(scene).title}: ${when}`, event.note, duplicate ? 'Same phase as the previous one — can be dropped.' : ''].filter(Boolean).join('\n'),
                 this.selectedId() === event.id, () => this.select({ eventId: event.id }, true));
             mark.dataset.event = event.id;
+            this.barMenu(mark, () => this.select({ eventId: event.id }, true), { eventId: event.id });
             mark.style.setProperty('--type-color', scene.type.color);
             mark.style.setProperty('--team-color', scene.team ? scene.team.color : 'transparent');
             mark.classList.toggle('has-note', event.note !== '');
@@ -1993,6 +2009,7 @@ class AnalysisUI {
             const mark = this.mark('analysis-end', event.time, `End of ${group.name} at ${EditorUI.clock(event.time)}`,
                 this.selectedId() === event.id, () => this.select({ eventId: event.id }, true));
             mark.dataset.event = event.id;
+            this.barMenu(mark, () => this.select({ eventId: event.id }, true), { eventId: event.id });
             track.appendChild(mark);
         });
         return lane;
@@ -2016,6 +2033,8 @@ class AnalysisUI {
                 isSelected, () => this.select({ teamId: lineup.teamId, time: lineup.time }, true));
             mark.style.setProperty('--team-color', team.color);
             mark.classList.toggle('wrong', Boolean(lineup.wrong));
+            const place = { teamId: lineup.teamId, time: lineup.time };
+            this.barMenu(mark, () => this.select(place, true), place);
             track.appendChild(mark);
         });
         return lane;
@@ -2044,6 +2063,7 @@ class AnalysisUI {
                 e.stopPropagation();
                 this.editor.openDrawing(drawing);
             });
+            this.barMenu(mark, () => this.editor.openDrawing(drawing), { drawing: drawing.time });
             track.appendChild(mark);
         });
         return lane;
@@ -2123,6 +2143,7 @@ class AnalysisUI {
                 e.stopPropagation();
                 this.openVoice(voice);
             });
+            this.barMenu(mark, () => this.openVoice(voice), { voiceId: voice.id });
             track.appendChild(mark);
         });
         return lane;
