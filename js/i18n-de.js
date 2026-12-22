@@ -524,7 +524,7 @@ I18n.add('de', {
     "More controls": "Weitere Steuerung",
     "More settings": "Weitere Einstellungen",
     "More tabs": "Weitere Tabs",
-    "More: freeze, duration, adjust": "Mehr: Standbild, Dauer, Anpassen",
+    "More: freeze, duration": "Mehr: Standbild, Dauer",
     "Move": "Verschieben",
     "Move and remove": "Verschieben und entfernen",
     "Move drawing": "Zeichnung verschieben",
@@ -1087,5 +1087,6 @@ I18n.add('de', {
     "Auto: H.264 when this device can record it (phones and tablets with the GPU), else VP8. A phone camera sends in this codec too. H.264 only (experiment): the phone may not switch to VP8; if its H.264 encoder fails, there is no picture.": "Auto: H.264, wenn dieses Gerät es aufnehmen kann (Handys und Tablets mit der GPU), sonst VP8. Eine Handy-Kamera sendet auch in diesem Codec. Nur H.264 (Experiment): das Handy darf nicht zu VP8 wechseln; fällt sein H.264-Encoder aus, gibt es kein Bild.",
     "Show videos": "Videos zeigen",
     "Videos on this phone": "Videos auf diesem Handy",
-    "Show the QR code": "QR-Code zeigen"
+    "Show the QR code": "QR-Code zeigen",
+    "Delete this drawing and its shapes?": "Diese Zeichnung und ihre Formen löschen?"
 });

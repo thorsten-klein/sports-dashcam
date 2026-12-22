@@ -3917,7 +3917,7 @@ body.editor-maximized {
 }
 
 /* Only in QuickDraw */
-.editor-main.studio :is(#editorDrawingMore, #quickMore) {
+.editor-main.studio :is(#editorDrawingMore, #quickMore, #quickAdjust) {
     display: none;
 }
 
@@ -9789,4 +9789,35 @@ span.analysis-player {
     right: max(8px, env(safe-area-inset-right));
     z-index: 1;
     background: rgba(0, 0, 0, 0.5);
+}
+
+/* Adjust dialog, a drawing: Freeze and Duration in one line */
+.analysis-adjust-drawing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+}
+
+.analysis-adjust-drawing.hidden {
+    display: none;
+}
+
+.analysis-adjust-freeze,
+.analysis-adjust-duration {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* As wide as their word (the other names of the dialog are 44 px) */
+.analysis-adjust-drawing .analysis-adjust-name {
+    width: auto;
+    white-space: nowrap;
+}
+
+.analysis-adjust-duration output {
+    min-width: 44px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
 }

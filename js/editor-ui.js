@@ -1048,8 +1048,8 @@ class EditorUI {
         players.append(follow);
         document.getElementById('quickDetection').before(progress);
         document.getElementById('quickDetectionBox').append(info);
-        // What goes into the menu of "…", step by step: 1 freeze, duration and
-        // adjust; 2 also the player tools; 3 also Player Detection
+        // What goes into the menu of "…", step by step: 1 freeze and duration;
+        // 2 also the player tools; 3 also Player Detection. Adjust stays.
         const fold = (level) => {
             this.quickMore.classList.toggle('hidden', level >= 1);
             players.classList.toggle('quick-players-folded', level >= 2);
@@ -1081,7 +1081,7 @@ class EditorUI {
 
     /**
      * QuickDraw, no room for the buttons (see fitDrawingMore): the menu of the
-     * "…" button: freeze, duration and adjust of the drawing here; on a small
+     * "…" button: freeze and duration of the drawing here; on a small
      * screen also the player tools and Player Detection.
      */
     openDrawingMenu() {
@@ -1105,7 +1105,7 @@ class EditorUI {
             items.push(tools);
         }
         if (drawing) {
-            items.push(this.freezeRow(drawing), this.durationRow(drawing), { icon: 'tune', text: 'Adjust drawing ...', run: () => this.adjustDrawing(drawing) });
+            items.push(this.freezeRow(drawing), this.durationRow(drawing)); // Adjust is always in the row
         }
         // Not empty: without a drawing and the player tools the button is off
         const { left, bottom } = this.drawingMoreBtn.getBoundingClientRect();

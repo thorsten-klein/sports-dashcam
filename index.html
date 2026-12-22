@@ -360,8 +360,8 @@
                                         <button type="button" class="editor-pill" id="editorColorBtn" title="Choose the color" aria-haspopup="menu">
                                             Color: <span id="editorColorNow"></span>
                                         </button>
-                                        <!-- QuickDraw: a menu with the freeze, duration and adjust of the drawing here -->
-                                        <button type="button" class="icon-button" id="editorDrawingMore" title="More: freeze, duration, adjust" aria-haspopup="menu">
+                                        <!-- QuickDraw: a menu with the freeze and duration of the drawing here -->
+                                        <button type="button" class="icon-button" id="editorDrawingMore" title="More: freeze, duration" aria-haspopup="menu">
                                             <span class="material-icons">more_horiz</span>
                                         </button>
                                         <!-- The same without the menu, when all fits in the row (EditorUI.fitDrawingMore) -->
@@ -378,11 +378,12 @@
                                                     <button type="button" data-step="0.2" title="0.2 s longer">+</button>
                                                 </span>
                                             </div>
-                                            <button type="button" class="quick-field" id="quickAdjust" title="Adjust the drawing or tag here">
-                                                <small>Adjust</small>
-                                                <span class="material-icons">compress</span>
-                                            </button>
                                         </div>
+                                        <!-- Always in the row, left of Disable -->
+                                        <button type="button" class="quick-field" id="quickAdjust" title="Adjust the drawing or tag here">
+                                            <small>Adjust</small>
+                                            <span class="material-icons">compress</span>
+                                        </button>
                                         <!-- QuickDraw: the drawing here off or on (the Studio has it in Info) -->
                                         <button type="button" class="editor-pill editor-drawing-off" id="editorDrawingOff" disabled>Disable</button>
                                         <!-- QuickDraw: Player Detection first, then the player tools (EditorUI.placeButtons). Detection off: the tools are grey. -->
@@ -1045,6 +1046,19 @@
                         <button type="button" class="analysis-tool" data-step="1" title="End: 1 s later">+1s</button>
                         <button type="button" class="analysis-tool" data-reset title="End: back to where it was when this window opened">Reset</button>
                     </div>
+                </div>
+                <!-- A drawing: stop the video there, and how long its shapes show. Saved with Save. -->
+                <div class="analysis-adjust-row analysis-adjust-drawing hidden" id="analysisAdjustDrawingRow">
+                    <label class="analysis-adjust-freeze" title="On: the video stops here. Off: it plays on, and the shapes show for the duration.">
+                        <span class="analysis-adjust-name">Freeze</span>
+                        <input type="checkbox" role="switch" class="toggle-switch toggle-switch-small" id="analysisAdjustFreeze">
+                    </label>
+                    <span class="analysis-adjust-duration">
+                        <span class="analysis-adjust-name">Duration</span>
+                        <button type="button" class="analysis-tool" data-duration="-0.2" title="0.2 s shorter">−</button>
+                        <output id="analysisAdjustDuration"></output>
+                        <button type="button" class="analysis-tool" data-duration="0.2" title="0.2 s longer">+</button>
+                    </span>
                 </div>
                 <div class="analysis-adjust-row analysis-adjust-event hidden" id="analysisAdjustEventRow">
                     <span class="analysis-adjust-name">Event</span>
