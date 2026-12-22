@@ -4638,7 +4638,7 @@ class AnalysisUI extends SetupRows {
         if (playing === this.collectionPlaying) return;
         this.collectionPlaying = playing;
         const button = document.getElementById('analysisCollectionPlay');
-        button.querySelector('.material-icons').textContent = playing ? 'pause' : 'playlist_play';
+        Utils.setText(button.querySelector('.material-icons'), playing ? 'pause' : 'playlist_play');
         button.lastChild.textContent = playing ? 'Pause Collection' : 'Play Collection';
         button.title = playing ? 'Pause the scenes of this collection' : 'Play the scenes of this collection';
     }

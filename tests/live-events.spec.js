@@ -200,7 +200,7 @@ test('the events are circles on the live bar, like the tags; a tap jumps to the 
     await expect(page.locator('.timeshift-tag-moment')).toBeHidden();
 });
 
-test('the menu of an event on the live bar: Adjust moves it in the videos of all cameras; Cancel keeps it', async ({ page }) => {
+test('the menu of an event on the live bar: Adjust moves it in the videos of all cameras; Cancel keeps it', { tag: '@records' }, async ({ page }) => {
     await record(page, 2);
     await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos().length)).toBe(2);
     await page.waitForTimeout(5000);
@@ -251,7 +251,7 @@ test('the menu of an event on the live bar: Adjust moves it in the videos of all
     expect(await page.evaluate(() => [...window.sportsDashcamApp.videoRecorders.values()].every(r => r.isRecording))).toBe(true);
 });
 
-test('rewound: the shown moment; the video waits and plays on after the event', async ({ page }) => {
+test('rewound: the shown moment; the video waits and plays on after the event', { tag: '@records' }, async ({ page }) => {
     await record(page);
     await page.waitForTimeout(5000);
     const live = () => page.evaluate(() => { const t = window.sportsDashcamApp.cameraController.timeshift; return { live: t.live, playing: t.playing, at: t.position }; });
@@ -337,7 +337,15 @@ for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) 
         const place = async () => Math.round((await button.boundingBox()).y);
         const scrolled = () => page.evaluate(() => Math.max(...EditorUI.scrollPlaces('fullVideos').map(p => p.top)));
         for (const name of [/Studio$/, /QuickDraw$/]) {
-            await button.click(); // it can scroll a bit
+            // In the middle and at rest: else the click scrolls, rows above get their real
+            // height, and in WebKit the button jumps away under the click
+            await expect.poll(async () => {
+                await button.evaluate(el => el.scrollIntoView({ block: 'center' }));
+                const y = await place();
+                await page.waitForTimeout(300);
+                return await place() - y;
+            }).toBe(0);
+            await button.click();
             const before = await place();
             expect(await scrolled()).toBeGreaterThan(100);
             await page.getByRole('menuitem', { name }).click();

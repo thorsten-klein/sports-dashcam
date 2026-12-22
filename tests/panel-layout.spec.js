@@ -80,7 +80,7 @@ test.describe('Layout editor of the sidebar tabs', () => {
         await expect(page.locator(`${tab} .layout-edit-start`)).toBeVisible();
     });
 
-    test('a first press on a button changes no place and no size', async ({ page }) => {
+    test('a first press on a button changes no place and no size', async ({ page, browserName }) => {
         await studio(page);
         await edit(page);
         const before = await places(page);
@@ -90,9 +90,10 @@ test.describe('Layout editor of the sidebar tabs', () => {
         await page.mouse.down();
         await page.mouse.up();
         const after = await places(page);
+        const near = browserName === 'webkit' ? 12 : 5; // px, to the next grid line; the WebKit image in CI has other fonts
         for (const name of Object.keys(before)) {
-            expect(after[name][0], name).toBeCloseTo(before[name][0], -1);
-            expect(after[name][2], name).toBeCloseTo(before[name][2], -1);
+            expect(Math.abs(after[name][0] - before[name][0]), name).toBeLessThanOrEqual(near);
+            expect(Math.abs(after[name][2] - before[name][2]), name).toBeLessThanOrEqual(near);
         }
     });
 
@@ -421,7 +422,7 @@ test.describe('Layout editor of the sidebar tabs', () => {
         expect(await rebound.evaluate(b => b.style.gridColumn)).toBe(`span ${sub[0]}`);
         const now = await places(page);
         expect(now.Rebound[1]).toBeGreaterThanOrEqual(now.Highlight[1]);
-        expect(now.Goal[0]).toBe(start.Goal[0]);
+        expect(Math.abs(now.Goal[0] - start.Goal[0])).toBeLessThanOrEqual(1); // rounded
     });
 
     test('Ungroup keeps a button 2 lines high where the line below is free', async ({ page }) => {

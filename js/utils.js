@@ -38,6 +38,14 @@ const Utils = {
     },
 
     /**
+     * Set a text only if it is another one. A new text between press and
+     * release makes Safari lose the click (e.g. an icon set on each frame).
+     */
+    setText(element, text) {
+        if (element.textContent !== text) element.textContent = text;
+    },
+
+    /**
      * In fullscreen: turn the screen like a picture of this size, as a video
      * in fullscreen does (tablets and phones). Wide: landscape, tall: portrait.
      * Size not known (0): landscape. Desktop browsers cannot lock: nothing happens.

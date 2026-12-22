@@ -39,10 +39,16 @@ jobs:
         if: matrix.browser != 'webkit'
         run: pip install Pillow
 
-      # The image has no pip. These are small (under 1 MB).
-      - name: Install Pillow and lsof in the image
+      # The image has no pip. These are small (under 2 MB).
+      # avahi: WebKit hides its address behind a .local name; phone links need to find it.
+      - name: Install the rest in the image
         if: matrix.browser == 'webkit'
-        run: apt-get update && apt-get install -y --no-install-recommends python3-pil lsof
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-pil lsof avahi-daemon libnss-mdns dbus
+          mkdir -p /run/dbus
+          dbus-daemon --system --fork
+          avahi-daemon -D
 
       # Only this job's browser: far fewer system packages.
       # A slow Ubuntu mirror once took 29 min for all of them.

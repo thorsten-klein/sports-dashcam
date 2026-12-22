@@ -91,7 +91,7 @@ test.describe('Editor: jump while playing', () => {
         await page.locator('#editorSeek').fill('0');
         await page.locator('#editorPlay').click();
         // Holds at 0 first, then plays on
-        await expect.poll(holding).toBe(true);
+        await expect.poll(holding, { intervals: [50] }).toBe(true); // it lasts only 1 s
         expect((await state(page)).time).toBe(0);
         await page.waitForTimeout(500);
         expect((await state(page)).time).toBe(0);
@@ -101,7 +101,7 @@ test.describe('Editor: jump while playing', () => {
         // At the end: Play starts over, with the freeze at the start
         await page.locator('#editorSeek').fill(String(await page.evaluate(() => window.sportsDashcamApp.editorUI.totalTime())));
         await page.locator('#editorPlay').click();
-        await expect.poll(holding).toBe(true);
+        await expect.poll(holding, { intervals: [50] }).toBe(true);
         expect((await state(page)).time).toBe(0);
         await page.locator('#editorPlay').click();
     });

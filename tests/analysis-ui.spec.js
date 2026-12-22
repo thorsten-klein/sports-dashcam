@@ -3247,10 +3247,12 @@ test.describe('Studio', () => {
             a.collect(a.addCollection('One'), ids.slice(0, 1));
         }));
         await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
-        const select = await page.locator('#analysisCollectionSelect').boundingBox();
-        const manage = await page.locator('#analysisCollectionManage').boundingBox();
-        expect(Math.abs(select.y + select.height / 2 - (manage.y + manage.height / 2))).toBeLessThanOrEqual(2);
-        expect(manage.x).toBeGreaterThan(select.x + select.width - 1);
+        // Both read at the same moment: the panel can still move after the click
+        await expect.poll(() => page.evaluate(() => {
+            const [select, manage] = ['analysisCollectionSelect', 'analysisCollectionManage'].map(id => document.getElementById(id).getBoundingClientRect());
+            const sameLine = select.width > 0 && Math.abs(select.y + select.height / 2 - (manage.y + manage.height / 2)) <= 2;
+            return sameLine && manage.x > select.right - 1;
+        })).toBe(true);
         await expect(page.locator('#analysisCollectionCount')).toHaveText('5 items');
         const list = page.locator('#analysisCollectionsList');
         const height = () => list.evaluate(r => r.clientHeight);

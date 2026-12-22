@@ -613,9 +613,15 @@ test.describe('Editor', () => {
         await expect(page.locator('#editorFreezeBadge')).toBeHidden({ timeout: 3000 });
         await expect.poll(() => editorTime(page)).toBeGreaterThan(0.6);
 
-        // Pause during a freeze ends it. (Back to 0 while playing: it plays on.)
+        // Pause during a freeze ends it. Paused before, so the next click is Play.
+        // A long freeze: also a slow computer clicks in it
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI;
+            ui.pause();
+            ui.board.setDrawingDuration(ui.board.drawings[0], 10);
+        });
         await page.locator('#editorSeek').fill('0');
-        if (await page.evaluate(() => !window.sportsDashcamApp.editorUI.runner.active)) await page.locator('#editorPlay').click();
+        await page.locator('#editorPlay').click();
         await expect(page.locator('#editorFreezeBadge')).toBeVisible({ timeout: 3000 });
         await page.locator('#editorPlay').click();
         await expect(page.locator('#editorFreezeBadge')).toBeHidden();

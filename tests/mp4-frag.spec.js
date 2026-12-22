@@ -263,16 +263,13 @@ test.describe('Fragmented MP4', () => {
             await cache.clearCache();
             const afterClear = await cache.getIndex('old');
             const rebuilt = (await cache.getPlayableClip('old')).data;
-            // Deleting the clip removes its sidecar too
-            await cache.deleteClip('old');
-            const afterDelete = await cache.getIndex('old');
             // Already indexed MP4: returned as-is without creating a sidecar
             await store('indexed', opened);
             const already = (await cache.getPlayableClip('indexed')).data;
             const alreadySidecar = await cache.getIndex('indexed');
             // The others: as they are
             const same = async (id) => (await cache.getPlayableClip(id)).data.size === (await cache.getClip(id)).data.size;
-            return {
+            const result = {
                 opened: await Mp4Frag.hasIndex(opened),
                 pieces: (await Mp4Frag.read(opened)).pieces.length,
                 savedOnClip: await Mp4Frag.hasIndex((await cache.getClip('indexed')).data),
@@ -283,12 +280,14 @@ test.describe('Fragmented MP4', () => {
                 entryCount: entries.length,
                 afterClear: Boolean(afterClear),
                 rebuilt: await Mp4Frag.hasIndex(rebuilt),
-                afterDelete: Boolean(afterDelete),
                 alreadySame: already.size === opened.size,
                 alreadySidecar: Boolean(alreadySidecar),
                 others: await Promise.all(['broken', 'webm', 'mjpeg', 'empty', 'plain'].map(same)),
                 missing: await cache.getPlayableClip('nothing')
             };
+            // Deleting the clip removes its sidecar too (last: in WebKit the videos above are gone with it)
+            await cache.deleteClip('old');
+            return { ...result, afterDelete: Boolean(await cache.getIndex('old')) };
         });
         expect(result).toEqual({
             opened: true, pieces: 4, savedOnClip: true, hasSidecar: true,

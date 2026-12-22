@@ -313,7 +313,7 @@ test.describe('Field settings', () => {
         await expect(page.locator('#itemSettingsCategoryGroup')).toBeVisible();
         // Place the field on a still of the video (MJPEG: its first frame)
         await page.locator('#itemFieldBtn').click();
-        await expect(dialog(page)).toHaveClass(/active/);
+        await expect(dialog(page)).toHaveClass(/active/, { timeout: 15000 }); // it loads the still first
         await size(page, 'none').click();
         await page.locator('#saveEditorField').click();
         await expect(page.locator('#itemFieldSummary')).toHaveText('None');

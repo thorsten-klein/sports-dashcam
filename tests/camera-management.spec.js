@@ -179,6 +179,7 @@ test.describe('Add Camera on a touch screen', () => {
     });
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.locator('#addFirstCamera').click();
     await expect(page.locator('#addCameraDialog')).toHaveClass(/active/);
     // The focus in the page (not if the browser window is active: that varies in CI)
