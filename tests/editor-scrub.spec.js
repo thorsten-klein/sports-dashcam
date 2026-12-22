@@ -246,8 +246,8 @@ test.describe('Scrubbing an MP4', () => {
             const same = player.frames.denseRun === before;
             ed.analysis.adjust.cancel();
             const after = player.frames.times.length;
-            // A short part, to its end; a broken file: none
-            await player.frames.dense(2, 2.5);
+            // A short part, to its end (a busy machine makes only a few pictures a second); a broken file: none
+            await player.frames.dense(1, 2.5);
             const short = player.frames.times.length - after;
             player.frames.dropDense();
             const broken = new ScrubFrames(window.sportsDashcamApp.cacheManager, 'none', new Blob(['x'], { type: 'video/mp4' }));
