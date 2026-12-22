@@ -9514,20 +9514,25 @@ span.analysis-player {
 
 .phone-qr-full-panel {
     position: relative;
-    width: 95vw;
-    height: 95vh;
+    /* % of the overlay, not vh: on tablets vh is taller than the visible page */
+    width: 95%;
+    height: 95%;
+    box-sizing: border-box;
+    padding: 56px 16px 16px; /* the top keeps room for X */
     display: flex;
     align-items: center;
     justify-content: center;
     border-radius: 16px;
     background: #fff;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    container-type: size;
 }
 
 .phone-qr-full-code {
-    /* Square, with room around it in the panel (95% of the screen) and for X */
-    width: min(85vw, 85vh);
-    height: min(85vw, 85vh);
+    /* A square as big as the panel's free space; older browsers: a safe guess */
+    width: min(80vw, 60vh);
+    width: min(100cqw, 100cqh);
+    aspect-ratio: 1;
 }
 
 .phone-qr-full-code svg {
