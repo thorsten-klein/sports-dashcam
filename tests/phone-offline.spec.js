@@ -329,6 +329,10 @@ test.describe('Offline pairing: the phone', () => {
         await page.evaluate(() => window.phoneSenderPage.sender.onLinked(new window.__FakeCall('pc-peer', null, {})));
         await expect(page.locator('#phoneOfflineBox')).toBeHidden();
         expect(await page.evaluate(() => [window.phoneSenderPage.offline, window.__tablet.closed])).toEqual([null, false]);
+        // Paired: no "No internet connection?"; the call is lost: it is back
+        await expect(page.locator('#phoneOfflineRow')).toBeHidden();
+        await page.evaluate(() => window.phoneSenderPage.sender.onLinked(null));
+        await expect(page.locator('#phoneOfflineRow')).toBeVisible();
     });
 
     test('a broken code of the PC; the QR code fails; closed before linked', async ({ page }) => {

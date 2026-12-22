@@ -548,7 +548,7 @@ class PhoneSender {
 
     constructor(targetId, { onStatus, onSettings = () => {}, onRestart = () => {}, onServer = () => {} }) {
         this.onServer = onServer; // true: the PeerJS server answered; false: it cannot be reached
-        this.onLinked = () => {}; // a call works now (PeerJS or offline)
+        this.onLinked = () => {}; // a call works now (PeerJS or offline); null: not any more
         this.offlineLink = null; // OfflineLink: calls go over it instead of PeerJS (no internet)
         this.onRestart = onRestart; // the camera was opened again: its new stream
         this.store = null; // copies kept on this phone (PhoneStore), to send to the PC
@@ -806,6 +806,7 @@ class PhoneSender {
         clearTimeout(this.peerTimer);
         clearTimeout(this.serverTimer);
         clearInterval(this.healTimer);
+        this.onLinked(null);
         const { call, control, peer } = this;
         this.call = null; // first, so their events are ignored
         this.control = null;
@@ -887,6 +888,7 @@ class PhoneSender {
         let linked = false;
         const lost = () => {
             if (this.call !== call) return;
+            if (linked) this.onLinked(null);
             this.onStatus(this.networkError ? PhoneCamera.PHONE_NETWORK_ERROR : 'Connection lost. Retrying...');
             this._callLater(PhoneCamera.RETRY_MS);
         };
@@ -1124,7 +1126,12 @@ class PhoneSenderPage {
         this.offline = null; // OfflineLink
         this.offlineCode = ''; // the answer, for the QR code
         this.sender.onServer = (ok) => { if (!ok && !this.autoShown) this.showOfflineCode(true); };
-        this.sender.onLinked = (call) => { if (!(call instanceof OfflineCall)) this.closeOffline(); };
+        this.sender.onLinked = (call) => {
+            this.paired = Boolean(call);
+            // PeerJS won: the offline pairing is not needed
+            if (call && !(call instanceof OfflineCall)) this.closeOffline();
+            this.updateOffline();
+        };
         document.getElementById('phoneOfflineShow').addEventListener('click', () => this.showOfflineCode());
         document.getElementById('phoneOfflineHide').addEventListener('click', () => this.offlineBox(false));
         // A tap on the code: as big as the screen; X closes it
@@ -1183,10 +1190,10 @@ class PhoneSenderPage {
         this.refreshCodec();
     }
 
-    /** "No internet connection? ... Show": only with an offer of the tablet, and while not linked offline. */
+    /** "No internet connection? ... Show": only with an offer of the PC, and while not paired. */
     updateOffline() {
         const linked = Boolean(this.offline && this.offline.open);
-        document.getElementById('phoneOfflineRow').classList.toggle('hidden', !this.offer || linked);
+        document.getElementById('phoneOfflineRow').classList.toggle('hidden', !this.offer || linked || Boolean(this.paired));
     }
 
     offlineBox(on) {
