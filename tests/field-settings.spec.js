@@ -287,7 +287,7 @@ test.describe('Field settings', () => {
     });
 
     test('new tags and full videos get the camera field; Video Settings change it, the name, category and notes', async ({ page, browserName }) => {
-        test.skip(browserName === 'firefox', 'Firefox records too few frames of the test MJPEG stream');
+        test.skip(browserName !== 'chromium', 'Firefox and WebKit record too few frames of the test MJPEG stream');
         await page.evaluate(({ i, field }) => window.sportsDashcamApp.cameraManager.updateCamera(i, { field }), { i: id, field: SOCCER });
         await page.locator('#startRecordingBtn').click();
         await page.waitForTimeout(2500);
@@ -313,7 +313,7 @@ test.describe('Field settings', () => {
         await expect(page.locator('#itemSettingsCategoryGroup')).toBeVisible();
         // Place the field on a still of the video (MJPEG: its first frame)
         await page.locator('#itemFieldBtn').click();
-        await expect(dialog(page)).toHaveClass(/active/, { timeout: 15000 }); // it loads the still first
+        await expect(dialog(page)).toHaveClass(/active/);
         await size(page, 'none').click();
         await page.locator('#saveEditorField').click();
         await expect(page.locator('#itemFieldSummary')).toHaveText('None');
@@ -413,7 +413,7 @@ test.describe('Field settings', () => {
             const c = document.createElement('canvas');
             c.width = 160; c.height = 90;
             const frames = [];
-            for (let i = 0; i < 30; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            for (let i = 0; i < 30; i++) frames.push(window.__jpeg(c));
             await app.cacheManager.storeClip('fullvideo_x', 'cam1', frames, { type: 'mjpeg-full-video', frameCount: 30, duration: 3 });
             EditorDrawing.storeCalibration('fullvideo_x', soccer);
             const clip = await app.cacheManager.getClip('fullvideo_x');

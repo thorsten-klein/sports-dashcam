@@ -23,7 +23,7 @@ test.describe('Download from the settings', () => {
             for (let i = 0; i < o.frames; i++) {
                 c.getContext('2d').fillStyle = `hsl(${i * 40}, 80%, 50%)`;
                 c.getContext('2d').fillRect(0, 0, 32, 18);
-                clipData.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+                clipData.push(window.__jpeg(c));
             }
         }
         if (o.isMjpeg && !o.frames) clipData = [];

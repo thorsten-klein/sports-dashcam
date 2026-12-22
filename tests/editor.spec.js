@@ -32,7 +32,7 @@ async function addMjpegTag(page, { frames = 20, duration = 2 } = {}) {
         for (let i = 0; i < frames; i++) {
             x.fillStyle = `hsl(${i * 17}, 80%, 50%)`;
             x.fillRect(0, 0, 160, 90);
-            list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            list.push(window.__jpeg(c));
         }
         await app.cacheManager.storeClip('clip_ed_m', 'cam1', list, { type: 'mjpeg-sequence', frameCount: frames, duration });
         const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Mjpeg-tag', clipId: 'clip_ed_m', label: 'A', isMjpeg: true, frameCount: frames, duration });
@@ -1702,7 +1702,7 @@ test.describe('Editor: tag markers on a full video', () => {
             for (let i = 0; i < 100; i++) {
                 x.fillStyle = `hsl(${i * 7}, 80%, 50%)`;
                 x.fillRect(0, 0, 160, 90);
-                list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+                list.push(window.__jpeg(c));
             }
             // A 10 s full video; tags at 4 s (live, 2 s before) and at 8 s (scene, 3 s before)
             const start = Date.now() - 60000;

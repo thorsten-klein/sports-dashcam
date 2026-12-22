@@ -35,7 +35,7 @@ async function openVideo(page) {
         for (let i = 0; i < 20; i++) {
             x.fillStyle = `hsl(${i * 17}, 80%, 50%)`;
             x.fillRect(0, 0, 160, 90);
-            list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            list.push(window.__jpeg(c));
         }
         await app.cacheManager.storeClip('fv_v', 'cam1', list, { type: 'mjpeg-sequence', frameCount: 20, duration: 10 });
         const video = app.fullVideoManager.addFullVideo('cam1', 'Cam', { sessionId: 'fv_v', duration: 10, type: 'mjpeg-full-video', frameCount: 20, size: 1 }, Date.now());

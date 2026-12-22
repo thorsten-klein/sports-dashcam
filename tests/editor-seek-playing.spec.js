@@ -32,7 +32,7 @@ test.describe('Editor: jump while playing', () => {
             for (let i = 0; i < 40; i++) {
                 x.fillStyle = `hsl(${i * 9}, 80%, 50%)`;
                 x.fillRect(0, 0, 160, 90);
-                frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+                frames.push(window.__jpeg(c));
             }
             await app.cacheManager.storeClip('clip_sk', 'cam1', frames, { type: 'mjpeg-sequence', frameCount: 40, duration: 8 });
             const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Seek', clipId: 'clip_sk', label: 'A', isMjpeg: true, frameCount: 40, duration: 8 });

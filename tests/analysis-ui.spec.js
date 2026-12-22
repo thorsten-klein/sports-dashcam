@@ -23,7 +23,7 @@ function addMjpegVideo(page, { id = 'fv_m', frames = 40, duration = 40, start = 
         for (let i = 0; i < frames; i++) {
             x.fillStyle = `hsl(${i * 17}, 80%, 50%)`;
             x.fillRect(0, 0, 160, 90);
-            list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            list.push(window.__jpeg(c));
         }
         await app.cacheManager.storeClip(id, camera, list, { type: 'mjpeg-sequence', frameCount: frames, duration });
         const video = app.fullVideoManager.addFullVideo(camera, 'Cam', { sessionId: id, duration, type: 'mjpeg-full-video', frameCount: frames, size: 1 }, start);

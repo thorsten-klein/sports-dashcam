@@ -19,7 +19,7 @@ async function studioWithTags(page) {
         for (let i = 0; i < 100; i++) {
             x.fillStyle = `hsl(${i * 7}, 80%, 50%)`;
             x.fillRect(0, 0, 160, 90);
-            list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            list.push(window.__jpeg(c));
         }
         const start = Date.now() - 60000;
         await app.cacheManager.storeClip('fullvideo_cam1_x', 'cam1', list,

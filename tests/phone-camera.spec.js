@@ -1828,7 +1828,7 @@ test.describe('Phone camera (phone side)', () => {
         await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
         const result = await page.evaluate(async () => {
             const sender = window.phoneSenderPage.sender;
-            const track = sender.stream.getVideoTracks()[0];
+            const track = window.__track = sender.stream.getVideoTracks()[0]; // held: WebKit drops it else, with the fake below
             window.__constraints = [];
             track.applyConstraints = async (c) => { window.__constraints.push(c); };
             // Connected: the phone opens its data connection to the PC

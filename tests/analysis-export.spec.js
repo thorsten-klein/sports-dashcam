@@ -35,7 +35,7 @@ test.describe('Studio export', () => {
                 for (let i = 0; i < 10; i++) {
                     x.fillStyle = `hsl(${i * 30}, 80%, 50%)`;
                     x.fillRect(0, 0, 64, 36);
-                    list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+                    list.push(window.__jpeg(c));
                 }
                 return { data: list, metadata: { duration: 1 } };
             };

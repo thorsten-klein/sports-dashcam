@@ -388,7 +388,7 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
         for (let i = 0; i < n; i++) {
             c.getContext('2d').fillStyle = `hsl(${i * 40}, 80%, 50%)`;
             c.getContext('2d').fillRect(0, 0, 32, 18);
-            data.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            data.push(window.__jpeg(c));
         }
         await app.cacheManager.storeClip('ed', 'cam1', data, { type: 'mjpeg-sequence', frameCount: n, duration: n / 10 });
         const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Ed', clipId: 'ed', label: 'A', isMjpeg: true, frameCount: n, duration: n / 10 });
