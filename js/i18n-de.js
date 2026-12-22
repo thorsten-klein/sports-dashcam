@@ -791,7 +791,7 @@ I18n.add('de', {
     "Saved filters…": "Gespeicherte Filter …",
     "Saving... {0}%": "Speichert ... {0} %",
     "Scan the code with the phone. It stays a remote of this device: it comes back by itself after a reload.": "Scanne den Code mit dem Handy. Es bleibt eine Fernbedienung dieses Geräts: nach einem Neuladen kommt es von selbst wieder.",
-    "Scan the code with your phone and tap Start. Video and audio go directly from the phone to this device. Keep the phone screen on.": "Scanne den Code mit deinem Handy und tippe auf Start. Bild und Ton gehen direkt vom Handy zu diesem Gerät. Lass den Handy-Bildschirm an.",
+    "Scan the code with your phone (click on the QR code to show it bigger). Tap Start on the phone to start streaming its video and audio directly from the phone to this device.": "Den Code mit dem Handy scannen (ein Klick auf den QR-Code zeigt ihn größer). Am Handy Start tippen: Video und Ton gehen dann direkt vom Handy zu diesem Gerät.",
     "Scene export failed:": "Szenen-Export fehlgeschlagen:",
     "Scene export failed: {0}": "Szenen-Export fehlgeschlagen: {0}",
     "Scenes where the player is": "Szenen, in denen der Spieler",
