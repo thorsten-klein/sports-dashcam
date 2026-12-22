@@ -89,6 +89,11 @@ const clickSetting = async (page, button) => {
     await ensurePanelTab(page, 'tag');
 };
 // Filter and Play scenes are in the List tab. The Tag tab is open again after it.
+// The export of the scenes of the List (it has no button of its own)
+const exportList = (page) => page.evaluate(() => {
+    const ui = window.sportsDashcamApp.editorUI.analysis;
+    ui.openFilter({ name: 'List', ids: ui.listScenes().map(s => s.event.id) });
+});
 const clickScenes = async (page, button) => {
     await ensurePanelTab(page, 'list');
     await page.locator(button).click();
@@ -2241,9 +2246,8 @@ test.describe('Studio', () => {
         const filter = page.locator('#analysisFilterTree');
         const jobs = () => page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.jobs().map(j => [j.name.split('-').pop(), j.ranges.length]));
         const close = () => page.locator('#analysisFilterCancel').click();
-        const button = page.locator('#analysisListExport');
-        // The list: with its tab and filters
-        await button.click();
+        // The list: with its filters
+        await exportList(page);
         await expect(dialog).toHaveClass(/active/);
         await expect(title).toHaveText('Export: List');
         await expect(filter).toBeHidden();
@@ -3502,7 +3506,7 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisListRows .analysis-result')).toHaveCount(1);
 
         // Export modal (opened from List footer): Per player options & modes
-        await page.locator('#analysisListExport').click();
+        await exportList(page);
         await page.locator('#analysisExportFor [data-for="players"]').click();
         await expect(page.locator('#analysisPerPlayer')).toBeVisible();
         await expect(page.locator('#analysisResultsSummary')).toHaveText('1 event · 1 scene · 1 player · 0:12.00 in all');
@@ -3566,7 +3570,7 @@ test.describe('Studio', () => {
             ui.analysis.addEvent('kick-in', null, 10);
             ui.changed();
         });
-        await clickScenes(page, '#analysisPlayBtn');
+        await page.keyboard.press('l');
         await expect(page.locator('#analysisPlaylistBadge')).toHaveText('1/2 · Foul · Team A');
         await expect(page.locator('#analysisPlaylistBadge')).toHaveText('2/2 · Kick-in', { timeout: 5000 });
         await toast(page, 'All scenes played');
@@ -3617,7 +3621,7 @@ test.describe('Studio', () => {
             ui.changed();
         });
         const exportAs = async (mode, perPlayer = false) => {
-            await clickScenes(page, '#analysisListExport');
+            await exportList(page);
             await page.locator(`#analysisExportFor [data-for="${perPlayer ? 'players' : 'all'}"]`).click();
             await page.locator(`#analysisExportMode [data-mode="${mode}"]`).click();
             const download = page.waitForEvent('download', { timeout: 60000 });
@@ -3655,7 +3659,7 @@ test.describe('Studio', () => {
         expect(drawn).toEqual(['Goal · Team A · #7, #3 (Team B)', '“Nice <b>”']);
 
         // Cancel: no file
-        await clickScenes(page, '#analysisListExport');
+        await exportList(page);
         await page.locator('#analysisExportFor [data-for="all"]').click();
         await page.locator('#analysisExportMode [data-mode="recorded"]').click();
         await page.locator('#analysisExportBtn').click();
@@ -3664,7 +3668,7 @@ test.describe('Studio', () => {
         await expect(page.locator('#editorExportOverlay')).toBeHidden({ timeout: 20000 });
         // An error: a toast
         await page.evaluate(() => { window.sportsDashcamApp.cacheManager.getClip = async () => { throw new Error('gone'); }; });
-        await clickScenes(page, '#analysisListExport');
+        await exportList(page);
         await page.locator('#analysisExportBtn').click();
         await toast(page, 'Export failed: gone');
     });

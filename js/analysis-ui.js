@@ -57,7 +57,7 @@ class AnalysisUI {
     // Buttons that show a Studio key in their title, e.g. "Play scenes (L)"
     static DOUBLE_MS = 500; // a double click: at most this long, and this far apart
     static DOUBLE_PX = 10;
-    static KEY_TITLES = { analysisFilterBtn: 'filter', analysisPlayBtn: 'playlist', analysisSettingsOpener: 'setup', analysisZoomIn: 'zoom' };
+    static KEY_TITLES = { analysisFilterBtn: 'filter', analysisSettingsOpener: 'setup', analysisZoomIn: 'zoom' };
 
     constructor(editor) {
         this.editor = editor;
@@ -291,9 +291,7 @@ class AnalysisUI {
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && full.classList.contains('active')) closeFull(); });
         this.exportFrom = null; // Filter / Export dialog: null: Extended Filter; else export only these: { name, ids }
         const ids = (scenes) => scenes.map(s => s.event.id);
-        $('analysisListExport').addEventListener('click', () => this.openFilter({ name: 'List', ids: ids(this.listScenes()) }));
         $('analysisCollectionExport').addEventListener('click', () => this.openFilter({ name: this.currentCollection().name, ids: ids(this.collected()) }));
-        $('analysisPlayBtn').addEventListener('click', () => this.togglePlaylist(this.listScenes()));
         $('analysisSaveBtn').addEventListener('click', () => this.saveFile());
         this.joinBtn.addEventListener('click', () => this.joinParts());
         this.loadInput = $('analysisLoadInput');
@@ -1434,9 +1432,6 @@ class AnalysisUI {
         const scroll = this.listRows.scrollTop;
         this.listRows.replaceChildren(...rows);
         this.listRows.scrollTop = scroll;
-        const noScenes = this.listScenes(tab).length === 0; // e.g. only drawings
-        document.getElementById('analysisListExport').disabled = noScenes;
-        document.getElementById('analysisPlayBtn').disabled = noScenes;
         // Without titles and hints
         const count = this.listRows.querySelectorAll('.analysis-list-item').length;
         document.getElementById('analysisListCount').textContent = `${count} item${count === 1 ? '' : 's'}`;
