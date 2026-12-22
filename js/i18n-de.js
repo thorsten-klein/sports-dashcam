@@ -746,7 +746,7 @@ I18n.add('de', {
     "Remote control": "Fernbedienung",
     "Remove": "Entfernen",
     "Remove camera \"{0}\"?": "Kamera \"{0}\" entfernen?",
-    "Remove from Collection": "Aus der Sammlung entfernen",
+    "Drop from collection": "Aus der Sammlung nehmen",
     "Remove this bar and its types": "Diese Leiste und ihre Typen entfernen",
     "Remove this condition": "Diese Bedingung entfernen",
     "Remove this drawing and its shapes": "Diese Zeichnung und ihre Formen entfernen",

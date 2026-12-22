@@ -1732,7 +1732,7 @@ class AnalysisUI {
         const inside = this.collected();
         ['analysisCollectionPlay', 'analysisCollectionExport'].forEach(id => { document.getElementById(id).disabled = inside.length === 0; });
         const rows = inside.map(scene => {
-            const remove = { icon: 'playlist_remove', text: 'Remove from Collection', run: () => this.change(a => a.uncollect(current.id, scene.event.id)) };
+            const remove = { icon: 'playlist_remove', text: 'Drop from collection', run: () => this.change(a => a.uncollect(current.id, scene.event.id)) };
             if (scene.place) return this.tagItem(scene.place, [remove]);
             const row = this.sceneRow(scene);
             row.classList.toggle('current', scene.event.id === this.selectedId());

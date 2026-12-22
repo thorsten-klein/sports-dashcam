@@ -2328,7 +2328,7 @@ test.describe('Studio', () => {
         await expect(items).toHaveCount(1);
         // Its last item removed: it stays until another one is picked
         await items.first().locator('.analysis-list-menu').click();
-        await menu('Remove from Collection');
+        await menu('Drop from collection');
         await expect(collections).toContainText('Empty.');
         expect(await picked()).toBe('#7 (Team A) · 0');
         await expect(page.locator('#analysisCollectionPlay')).toBeDisabled();
@@ -2343,7 +2343,7 @@ test.describe('Studio', () => {
         expect(await time(page)).toBe(20);
         // Out of it; the event stays
         await items.first().locator('.analysis-list-menu').click();
-        await menu('Remove from Collection');
+        await menu('Drop from collection');
         await expect(items).toHaveCount(1);
         expect((await scenes(page)).length).toBe(3);
         // Play
