@@ -4246,6 +4246,41 @@ test.describe('Studio bars: press and slide', () => {
         return Number(ui.seekBar.value) / ui.totalTime();
     });
 
+    test('zoomed in: below the bars the start and end time of the part in view; not at 1×', async ({ page }) => {
+        await setup(page);
+        const box = page.locator('#analysisLanesWindow');
+        await expect(box).toBeHidden();
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(0));
+        await page.locator('#analysisZoomIn').click();
+        await expect(box).toBeVisible();
+        const duration = await page.evaluate(() => window.sportsDashcamApp.editorUI.player.duration);
+        const secs = async (id) => {
+            const [m, s] = (await page.locator(id).textContent()).split(':').map(Number);
+            return m * 60 + s;
+        };
+        await page.evaluate(() => { document.getElementById('analysisLanesScroll').scrollLeft = 0; });
+        await expect.poll(() => secs('#analysisLanesFrom')).toBe(0);
+        expect(await secs('#analysisLanesTo')).toBeCloseTo(duration / 2, 0);
+        // Scrolled to the end: the second half
+        await page.evaluate(() => { const v = document.getElementById('analysisLanesScroll'); v.scrollLeft = v.scrollWidth; });
+        await expect.poll(() => secs('#analysisLanesTo')).toBeCloseTo(duration, 0);
+        expect(await secs('#analysisLanesFrom')).toBeCloseTo(duration / 2, 0);
+        // Below the bars, and on the screen (wide, the page ends there: a line of its own)
+        const lanes = await page.locator('#analysisLanesScroll').boundingBox();
+        const times = await box.boundingBox();
+        expect(times.y).toBeGreaterThanOrEqual(lanes.y + lanes.height - 5);
+        // Not cut off by a box that hides its overflow
+        const cut = await box.evaluate(el => {
+            const r = el.getBoundingClientRect();
+            const boxes = [];
+            for (let p = el.parentElement; p; p = p.parentElement) if (getComputedStyle(p).overflowY !== 'visible') boxes.push(p);
+            return boxes.filter(p => r.bottom > p.getBoundingClientRect().bottom + 0.5).map(p => p.id || p.className);
+        });
+        expect(cut).toEqual([]);
+        await page.locator('#analysisZoomOut').click();
+        await expect(box).toBeHidden();
+    });
+
     test('mouse: a long press and a move: the playhead moves live, and stays there', async ({ page }) => {
         const at = await setup(page);
         await page.mouse.move(at(0.3).x, at(0.3).y);

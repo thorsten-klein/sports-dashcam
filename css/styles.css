@@ -6610,6 +6610,9 @@ span.analysis-player {
     .editor-main.studio > .editor-timeline { grid-area: timeline; min-width: 0; }
     /* All bars, also when they need more room than the screen: then the page scrolls */
     .editor-main.studio > .analysis-lanes { grid-area: lanes; min-width: 0; min-height: max-content; overflow: hidden; }
+    /* Zoomed in: the page ends below the bars, so the times of the part in view get a line of their own */
+    .editor-main.studio > .analysis-lanes.zoomed { padding-bottom: 14px; }
+    .editor-main.studio > .analysis-lanes .analysis-lanes-window { top: auto; bottom: 0; margin-top: 0; }
     .editor-main.studio > .editor-controls { grid-area: controls; min-width: 0; }
 
     .editor-main.studio .editor-stage-area {
@@ -8561,6 +8564,27 @@ span.analysis-player {
 }
 
 /* Studio bars: zoomed in, they scroll sideways */
+/* Zoomed in: the times at the ends of the part in view, floating below the bars (no room of its own) */
+.analysis-lanes-window {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    margin-top: -4px;
+    font-size: 11px;
+    line-height: 14px;
+    font-variant-numeric: tabular-nums;
+    color: var(--on-surface-variant);
+    pointer-events: none;
+}
+
+.analysis-lanes-window.hidden,
+.analysis-lanes.closed .analysis-lanes-window {
+    display: none;
+}
+
 .analysis-lanes-scroll {
     overflow-x: auto;
     overflow-y: hidden;

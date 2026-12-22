@@ -2128,6 +2128,23 @@ class AnalysisUI {
     /** The bar names stay at the left of the view. */
     keepLabels() {
         this.lanes.style.setProperty('--scroll', `${this.lanesScroll.scrollLeft}px`);
+        this.showLanesWindow();
+    }
+
+    /** Zoomed in: below the bars, the video times at the start and the end of the part in view. */
+    showLanesWindow() {
+        const box = document.getElementById('analysisLanesWindow');
+        box.classList.toggle('hidden', this.zoom === 1);
+        document.getElementById('analysisLanes').classList.toggle('zoomed', this.zoom > 1);
+        if (this.zoom === 1) return;
+        const view = this.lanesScroll.getBoundingClientRect();
+        const all = this.lanes.getBoundingClientRect();
+        const at = (x) => {
+            const shown = Math.min(1, Math.max(0, (x - all.left) / all.width)) * this.editor.totalTime();
+            return EditorUI.clock(this.editor.videoTimeAt(shown).time);
+        };
+        document.getElementById('analysisLanesFrom').textContent = at(view.left);
+        document.getElementById('analysisLanesTo').textContent = at(view.right);
     }
 
     /** Zoomed in: the playhead (at pixel x) stays in the middle, and the bars move. */
