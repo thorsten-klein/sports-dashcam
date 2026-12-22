@@ -9228,6 +9228,11 @@ span.analysis-player {
     .editor-main.studio .analysis-panel .analysis-section > :not(.analysis-section-title) + :not(.analysis-section-title) {
         margin-top: 6px;
     }
+
+    /* Plain blocks (Options: the teams, the bars) beside the title too, not under it */
+    .editor-main.studio .analysis-panel .analysis-section > :is(#analysisSetupTeams, #analysisSetupGroups) {
+        display: flow-root;
+    }
 }
 
 /* ── Settings, Teams: each team with its squad ── */

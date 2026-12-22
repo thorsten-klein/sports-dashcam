@@ -389,6 +389,18 @@ test.describe('Layout editor of the sidebar tabs', () => {
         });
     }
 
+    test('portrait, Options: the turned titles are left of their boxes, nothing under them', async ({ page }) => {
+        await studio(page, { width: 400, height: 860 });
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('settings', true));
+        const overlaps = await page.evaluate(() => [...document.querySelectorAll('#analysisPanelSettings .analysis-section')].filter(s => s.offsetParent).flatMap(section => {
+            const title = section.querySelector(':scope > .analysis-section-title').getBoundingClientRect();
+            return [...section.children].filter(c => !c.classList.contains('analysis-section-title') && c.offsetParent)
+                .filter(c => { const r = c.getBoundingClientRect(); return r.left < title.right - 1 && r.top < title.bottom && r.bottom > title.top; })
+                .map(c => `${section.querySelector('.analysis-section-title').textContent}: ${c.id || c.className}`);
+        }));
+        expect(overlaps).toEqual([]);
+    });
+
     test('a new event type: its button gets a place in the grid of its row', async ({ page }) => {
         await studio(page);
         await edit(page);
