@@ -2027,4 +2027,27 @@ test.describe('Phone camera helpers', () => {
         });
         expect(lines).toEqual(['m=video 9 X 98 96 97', 'm=video 9 X 96 97 98', 'm=video 9 X 97 96 98', 'm=video 9 X 97 96 98']);
     });
+
+    test('H.264 only (experiment): the other video codecs are gone, its rtx stays', async ({ page }) => {
+        await page.goto('/');
+        const result = await page.evaluate(() => {
+            const sdp = ['v=0', 'm=video 9 X 96 97 98 99 100', 'a=rtpmap:96 VP8/90000', 'a=rtcp-fb:96 nack',
+                'a=rtpmap:97 rtx/90000', 'a=fmtp:97 apt=96', 'a=rtpmap:98 H264/90000', 'a=fmtp:98 profile-level-id=42e01f',
+                'a=rtcp-fb:98 nack', 'a=rtpmap:99 rtx/90000', 'a=fmtp:99 apt=98', 'a=rtpmap:100 VP9/90000', 'a=mid:1',
+                'm=audio 9 X 111', 'a=rtpmap:111 opus/48000/2'].join('\r\n');
+            return {
+                only: PhoneCamera.codecTransform('h264only')(sdp).split('\r\n'),
+                noH264: PhoneCamera.onlyCodec('m=video 9 X 96\r\na=rtpmap:96 VP8/90000', 'H264'),
+                noVideo: PhoneCamera.onlyCodec('v=0\r\nm=audio 9 X 111', 'H264'),
+                last: PhoneCamera.onlyCodec('m=video 9 X 96 98\r\na=rtpmap:96 VP8/90000\r\na=rtpmap:98 H264/90000', 'H264'),
+                expected: PhoneCamera.expectedCodec('h264only')
+            };
+        });
+        expect(result.only).toEqual(['v=0', 'm=video 9 X 98 99', 'a=rtpmap:98 H264/90000', 'a=fmtp:98 profile-level-id=42e01f',
+            'a=rtcp-fb:98 nack', 'a=rtpmap:99 rtx/90000', 'a=fmtp:99 apt=98', 'a=mid:1', 'm=audio 9 X 111', 'a=rtpmap:111 opus/48000/2']);
+        expect(result.noH264).toBe('m=video 9 X 96\r\na=rtpmap:96 VP8/90000');
+        expect(result.noVideo).toBe('v=0\r\nm=audio 9 X 111');
+        expect(result.last).toBe('m=video 9 X 98\r\na=rtpmap:98 H264/90000');
+        expect(result.expected).toMatch(/^(H\.264|VP8)$/);
+    });
 });

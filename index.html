@@ -1212,6 +1212,7 @@
                         <select id="phoneCodec">
                             <option value="auto">Auto</option>
                             <option value="h264">H.264</option>
+                            <option value="h264only">H.264 only (experiment)</option>
                             <option value="vp8">VP8</option>
                             <option value="vp9">VP9</option>
                         </select>
@@ -1616,10 +1617,11 @@
                     <select id="editCameraCodec">
                         <option value="auto">Auto</option>
                         <option value="h264">H.264</option>
+                        <option value="h264only">H.264 only (experiment)</option>
                         <option value="vp8">VP8</option>
                         <option value="vp9">VP9</option>
                     </select>
-                    <small class="form-hint">Auto: H.264 when this device can record it (phones and tablets with the GPU), else VP8. A phone camera sends in this codec too.</small>
+                    <small class="form-hint">Auto: H.264 when this device can record it (phones and tablets with the GPU), else VP8. A phone camera sends in this codec too. H.264 only (experiment): the phone may not switch to VP8; if its H.264 encoder fails, there is no picture.</small>
                 </div>
                 <div class="form-group">
                     <label>Rotation</label>

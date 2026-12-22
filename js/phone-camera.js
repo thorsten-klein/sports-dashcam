@@ -141,7 +141,7 @@ const PhoneCamera = {
     },
 
     /** The video codecs to pick in Camera Settings. 'auto': H.264 (most phones encode it with the GPU). */
-    CODECS: { auto: 'H264', h264: 'H264', vp8: 'VP8', vp9: 'VP9' },
+    CODECS: { auto: 'H264', h264: 'H264', h264only: 'H264', vp8: 'VP8', vp9: 'VP9' },
 
     /**
      * The codec a call will use, e.g. "H.264": the chosen one (Auto: H.264)
@@ -155,10 +155,36 @@ const PhoneCamera = {
         return VideoRecorder.codecName(`video/${name}`);
     },
 
-    /** An SDP transform that puts this codec (a CODECS key) first. */
+    /**
+     * An SDP transform that puts this codec (a CODECS key) first.
+     * "h264only" (an experiment): H.264 and nothing else, so the browser
+     * cannot switch to VP8 when its H.264 encoder fails.
+     */
     codecTransform(codec) {
         const name = PhoneCamera.CODECS[codec] || 'H264';
+        if (codec === 'h264only') return (sdp) => PhoneCamera.onlyCodec(sdp, name);
         return (sdp) => PhoneCamera.preferCodec(sdp, name);
+    },
+
+    /** Keep only the video codec `name` in the SDP (and its repair stream "rtx"). Not in it: unchanged. */
+    onlyCodec(sdp, name) {
+        const lines = sdp.split('\r\n');
+        const start = lines.findIndex(line => line.startsWith('m=video'));
+        if (start === -1) return sdp;
+        let end = lines.findIndex((line, i) => i > start && line.startsWith('m='));
+        if (end === -1) end = lines.length;
+        const section = lines.slice(start, end);
+        const matches = (re) => section.map(line => line.match(re)).filter(Boolean);
+        const keep = new Set(matches(new RegExp(`^a=rtpmap:(\\d+) ${name}/90000`, 'i')).map(m => m[1]));
+        if (keep.size === 0) return sdp;
+        matches(/^a=fmtp:(\d+) apt=(\d+)/).forEach(([, rtx, apt]) => { if (keep.has(apt)) keep.add(rtx); });
+        const dropped = (line) => {
+            const m = /^a=(rtpmap|fmtp|rtcp-fb):(\d+)/.exec(line);
+            return Boolean(m) && !keep.has(m[2]);
+        };
+        const parts = section[0].split(' ');
+        const head = [...parts.slice(0, 3), ...parts.slice(3).filter(p => keep.has(p))].join(' ');
+        return [...lines.slice(0, start), head, ...section.slice(1).filter(line => !dropped(line)), ...lines.slice(end)].join('\r\n');
     },
 
     /** Put the codec `name` (e.g. "VP8") first in the video line of the SDP. */
