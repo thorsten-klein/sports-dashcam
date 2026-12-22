@@ -2732,10 +2732,9 @@ test.describe('Studio', () => {
         await expect(dialog).toHaveClass(/active/);
         await expect(dialog.locator('#analysisListRows .analysis-list-item')).toHaveCount(count);
         // 90% of the screen
-        const box = await dialog.locator('.dialog').boundingBox();
         const { width, height } = page.viewportSize();
-        expect(box.width).toBeCloseTo(width * 0.9, -1);
-        expect(box.height).toBeCloseTo(height * 0.9, -1);
+        const size = async () => { const box = await dialog.locator('.dialog').boundingBox(); return [Math.round(box.width / 10), Math.round(box.height / 10)]; };
+        await expect.poll(size).toEqual([Math.round(width * 0.09), Math.round(height * 0.09)]); // after it grew in
         // Its menu: it stays open
         await dialog.locator('.analysis-list-menu').first().click();
         await expect(page.locator('.context-menu')).toBeVisible();
@@ -2760,6 +2759,35 @@ test.describe('Studio', () => {
         await page.keyboard.press('Escape');
         await expect(dialog).not.toHaveClass(/active/);
         await expect(page.locator('#analysisPanelList #analysisListRows')).toHaveCount(1);
+    });
+
+    test('list in portrait: room for 3 items, it scrolls; the Full list shows all', async ({ page }) => {
+        await withList(page);
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => { a.addEvent('foul', 'team-a', 25); a.addEvent('goal', 'team-a', 30); }));
+        await page.setViewportSize({ width: 400, height: 860 });
+        const rows = page.locator('#analysisListRows');
+        const items = rows.locator('.analysis-list-item');
+        await expect(items).toHaveCount(5);
+        // The 3rd ends at its bottom, the 4th is below
+        const fits = () => rows.evaluate(r => {
+            const box = r.getBoundingClientRect();
+            const [, , third, fourth] = r.children;
+            return [third.getBoundingClientRect().bottom <= box.bottom + 1, fourth.getBoundingClientRect().top >= box.bottom - 8, r.scrollHeight > r.clientHeight];
+        });
+        await expect.poll(fits).toEqual([true, true, true]);
+        // The Full list: all of them, no cap
+        await page.locator('#analysisListFull').click();
+        await expect.poll(() => rows.evaluate(r => r.style.maxHeight)).toBe('');
+        await page.locator('#analysisFullListClose').click();
+        await expect.poll(fits).toEqual([true, true, true]);
+        // Another tab and back (the list is not drawn again): still 3, also on a tablet
+        await page.setViewportSize({ width: 800, height: 1280 });
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('tag', true));
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('list', true));
+        await expect.poll(fits).toEqual([true, true, true]);
+        // Wide again: no cap
+        await page.setViewportSize({ width: 1400, height: 900 });
+        await expect.poll(() => rows.evaluate(r => r.style.maxHeight)).toBe('');
     });
 
     test('list: Rename gives an entry its own name; kept; empty: the name of its type', async ({ page }) => {

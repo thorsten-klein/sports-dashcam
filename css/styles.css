@@ -6926,6 +6926,11 @@ span.analysis-player {
         bottom: 0;
     }
 
+    /* The List keeps its room for 3 items (fitListRows); else the tab scrolls */
+    .editor-main.studio #analysisListRows {
+        flex-shrink: 0;
+    }
+
     .editor-main.studio > .analysis-panel [role="tabpanel"]:not(.layout-editing) > .layout-edit-bar {
         top: -16px;
     }

@@ -277,12 +277,16 @@ class AnalysisUI {
         const full = $('analysisFullListDialog');
         $('analysisListFull').addEventListener('click', () => {
             $('analysisFullListBody').append(this.listRows);
+            this.fitListRows();
             full.classList.add('active');
         });
         const closeFull = () => {
             full.classList.remove('active');
             $('analysisListMeta').after(this.listRows);
+            this.fitListRows();
         };
+        // Another width: other heights of its items (the cap itself does not change them)
+        new ResizeObserver(() => this.fitListRows()).observe(this.listRows);
         $('analysisFullListClose').addEventListener('click', closeFull);
         // A click on an item: it goes there (its own click), then the window closes. Not its menu.
         $('analysisFullListBody').addEventListener('click', (e) => {
@@ -1286,6 +1290,7 @@ class AnalysisUI {
         });
         this.markOpeners();
         this.update(); // the list is only drawn while it is shown
+        this.fitListRows(); // shown again, not drawn again: its room for 3
     }
 
     /** Active: the tab open in the sidebar. Floating: its window is shown. */
@@ -1431,6 +1436,7 @@ class AnalysisUI {
         if (!rows.length) rows.push(extended ? this.hint('No scene matches the filter.') : this.jumpEmpty(tab));
         const scroll = this.listRows.scrollTop;
         this.listRows.replaceChildren(...rows);
+        this.fitListRows();
         this.listRows.scrollTop = scroll;
         // Without titles and hints
         const count = this.listRows.querySelectorAll('.analysis-list-item').length;
@@ -1451,6 +1457,15 @@ class AnalysisUI {
         void target.offsetWidth;
         target.classList.add('analysis-list-flash');
         target.addEventListener('animationend', () => target.classList.remove('analysis-list-flash'), { once: true });
+    }
+
+    /** Portrait: the List has room for 3 items, it scrolls for the others. Not in the Full list. */
+    fitListRows() {
+        const rows = this.listRows;
+        if (!rows.offsetParent) return; // hidden: nothing to measure
+        const third = rows.children[2];
+        const small = matchMedia('(orientation: portrait)').matches && !rows.closest('#analysisFullListBody');
+        rows.style.maxHeight = small && third ? `${third.getBoundingClientRect().bottom - rows.getBoundingClientRect().top + rows.scrollTop + 2}px` : '';
     }
 
     /** A row for a scene with its menu; a click: go there, playing pauses at its end. `more`: more entries for the menu. */
