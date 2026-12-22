@@ -866,7 +866,7 @@ class SportsDashcamApp {
         layer.classList.remove('hidden');
         layer.classList.add('opening');
         setTimeout(() => layer.classList.remove('opening'), SportsDashcamApp.OPENING_MS);
-        // Over the player: the messages and the footer
+        // Over the player: the messages
         layer.appendChild(document.getElementById('toast'));
 
         try {
