@@ -218,7 +218,7 @@ I18n.add('de', {
     "Current rotation: {0}°": "Aktuelle Drehung: {0}°",
     "Custom": "Eigene",
     "Cut without encoding again: quick, full quality. For WebM and the app's own MP4 recordings. Other videos are recorded (takes as long as the scenes).": "Schneiden ohne neues Kodieren: schnell, volle Qualität. Für WebM und die eigenen MP4-Aufnahmen der App. Andere Videos werden aufgenommen (dauert so lange wie die Szenen).",
-    "Dashcam": "Dashcam",
+    "Camera Tags": "Kamera-Tags",
     "Debug": "Debug",
     "Default": "Standard",
     "Default duration of a drawing (seconds)": "Standarddauer einer Zeichnung (Sekunden)",
