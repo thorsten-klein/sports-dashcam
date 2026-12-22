@@ -517,11 +517,23 @@ class CameraController {
         hintEl.textContent = hint;
         hintEl.classList.toggle('hidden', !hint);
 
-        this.renderQr(document.getElementById('phoneQr'), link);
+        const qr = document.getElementById('phoneQr');
+        this.renderQr(qr, link);
+        qr.onclick = () => PhoneCamera.bigQr(qr); // as big as the screen
+        const scanRow = document.getElementById('phoneScanRow');
+        scanRow.classList.add('hidden');
+        scanRow.querySelector('button').onclick = () => this.scanPhoneCode(receiver);
 
         // Listen already now, so the dialog can show a live preview.
         this.setPhoneStatus('');
         const receiver = new PhoneReceiver(this.pendingPeerId, {
+            onOfflineCode: (code) => {
+                // The QR code also holds the offer for pairing without internet
+                const full = PhoneCamera.offlineUrl(link, code);
+                linkEl.href = full;
+                scanRow.classList.toggle('hidden', !code);
+                if (code) this.renderQr(document.getElementById('phoneQr'), full);
+            },
             onStream: (stream) => {
                 this.pendingStream = stream;
                 this.showPhonePreview(stream);
@@ -556,6 +568,7 @@ class CameraController {
         preview.srcObject = stream;
         preview.classList.toggle('hidden', !stream);
         document.getElementById('phoneQr').classList.toggle('hidden', Boolean(stream));
+        if (stream) PhoneCamera.bigQr(null); // connected: the big code goes away
         document.getElementById('phoneLink').classList.toggle('hidden', Boolean(stream));
         if (stream) this.setPhoneStatus('Phone connected. Click "Add Camera" to keep it.');
     }
@@ -1482,6 +1495,12 @@ class CameraController {
         const overlay = document.getElementById(`overlay-${camera.id}`);
 
         if (this.isPhoneCamera(camera)) {
+            // The phone opens its camera again and calls again, as a reload of
+            // its page would: a picture that stayed bad after weak Wi-Fi gets good again
+            if (this.phoneReceivers.get(cameraId)?.restartPhone()) {
+                streamStatus.textContent = 'Starting the phone camera again...';
+                return;
+            }
             this.initializePhoneCamera(camera);
             return;
         }
@@ -1700,7 +1719,8 @@ class CameraController {
             onCapabilities: (caps) => this.setPhoneCapabilities(camera.id, caps),
             onTurned: (turned, before) => this.onPhoneTurned(camera.id, turned, before),
             onPhoneSettings: (values) => this.onPhoneSettings(camera.id, values),
-            onStopped: () => this.onPhoneStopped(camera.id)
+            onStopped: () => this.onPhoneStopped(camera.id),
+            onOfflineCode: () => { if (!this.app.cameraReady.get(camera.id)) this.showPhoneCode(camera); }
         };
 
         const handover = this.handover.get(camera.peerId);
@@ -1710,6 +1730,7 @@ class CameraController {
             const receiver = Object.assign(handover.receiver, callbacks);
             receiver.setVideo(this.phoneVideo(camera));
             this.phoneReceivers.set(camera.id, receiver);
+            this.showPhoneCode(camera);
             if (receiver.lastStatus) callbacks.onStatus(receiver.lastStatus);
             if (receiver.capabilities) callbacks.onCapabilities(receiver.capabilities);
             if (handover.stream) this.attachPhoneStream(camera.id, handover.stream);
@@ -1744,8 +1765,41 @@ class CameraController {
             <div>
                 <div class="phone-qr phone-qr-small"></div>
                 <div class="phone-waiting">Scan with your phone</div>
+                <div class="phone-scan-row hidden">
+                    <span>Offline? Pair the phone manually by scanning the QR-code from your phone.</span>
+                    <button type="button" class="btn btn-secondary btn-small phone-scan-btn">
+                        <span class="material-icons">qr_code_scanner</span>
+                        Scan
+                    </button>
+                </div>
             </div>`;
-        this.renderQr(overlay.querySelector('.phone-qr'), camera.url);
+        overlay.querySelector('.phone-scan-btn').addEventListener('click', (e) => {
+            e.stopPropagation(); // the video box shows error details on click
+            this.scanPhoneCode(this.phoneReceivers.get(camera.id));
+        });
+        this.showPhoneCode(camera);
+    }
+
+    /** The QR code of a waiting phone camera: with the offer for pairing without internet, once there is one. */
+    showPhoneCode(camera) {
+        const overlay = document.getElementById(`overlay-${camera.id}`);
+        const qr = overlay && overlay.querySelector('.phone-qr');
+        if (!qr) return; // not waiting (connected)
+        const code = this.phoneReceivers.get(camera.id)?.offlineCode || '';
+        overlay.querySelector('.phone-scan-row').classList.toggle('hidden', !code);
+        this.renderQr(qr, PhoneCamera.offlineUrl(camera.url, code));
+    }
+
+    /** "Scan": read the phone's QR code with the camera of this device; that links them without internet. */
+    async scanPhoneCode(receiver) {
+        const text = await this.app.qrScanner.scan();
+        if (!text || !receiver) return;
+        try {
+            await receiver.acceptOffline(text);
+            this.app.showToast('Linked to the phone without internet');
+        } catch (error) {
+            this.app.showToast(error.message);
+        }
     }
 
     /** The phone is connected (or a device or demo camera started). Show its stream and record from it. */

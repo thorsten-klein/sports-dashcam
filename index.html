@@ -36,6 +36,14 @@
     <script defer src="js/video-recorder.js"></script>
     <script defer src="js/stream-mux.js"></script>
     <script defer src="js/phone-tap.js"></script>
+    <!-- Works without internet after one visit (sw.js). Only on HTTPS: not in the tests. -->
+    <script>
+        if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+    </script>
+    <script defer src="js/phone-store.js"></script>
+    <script defer src="js/phone-offline.js"></script>
+    <script defer src="js/qr-scanner.js"></script>
+    <script defer src="js/phone-import.js"></script>
     <script defer src="js/phone-camera.js"></script>
     <script defer src="js/local-camera.js"></script>
     <script defer src="js/phone-remote.js"></script>
@@ -118,6 +126,19 @@
                     Click Start button below
                     <span class="material-icons">arrow_downward</span>
                 </div>
+                <!-- Pairing without internet: the PC scans this code (js/phone-offline.js) -->
+                <div class="phone-offline-box hidden" id="phoneOfflineBox">
+                    <div class="phone-qr" id="phoneOfflineQr"></div>
+                    <p>On the PC: tap "Scan" and hold this code in front of its camera.</p>
+                    <button class="btn btn-secondary btn-small" id="phoneOfflineHide">Hide</button>
+                </div>
+            </div>
+            <div class="phone-offline-row hidden" id="phoneOfflineRow">
+                <span>No internet connection? Show QR Code for manual scan</span>
+                <button class="btn btn-secondary btn-small" id="phoneOfflineShow">
+                    <span class="material-icons">qr_code</span>
+                    Show
+                </button>
             </div>
             <div class="phone-sender-bar">
                 <div class="phone-sender-status" id="phoneSenderStatus">Tap Start to send this camera to the PC.</div>
@@ -1087,6 +1108,54 @@
     </div>
 
     <!-- Phone sender settings (phone page only) -->
+    <!-- A QR code as big as the screen (a tap on the phone's code or the Add Camera code) -->
+    <div class="phone-qr-full hidden" id="phoneQrFull">
+        <div class="phone-qr-full-panel">
+            <button class="icon-button phone-qr-full-close" id="phoneQrFullClose" title="Close">
+                <span class="material-icons">close</span>
+            </button>
+            <div class="phone-qr-full-code" id="phoneQrFullCode"></div>
+        </div>
+    </div>
+
+    <!-- Scan a QR code with the camera of this device (js/qr-scanner.js) -->
+    <div class="dialog-overlay" id="qrScanDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Scan Phone QR-code</h2>
+                <button class="icon-button" id="closeQrScan">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <video class="qr-scan-video" id="qrScanVideo" muted autoplay playsinline></video>
+                <small class="form-hint" id="qrScanStatus"></small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelQrScan">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import ... → From connected camera: the copies kept on the phones -->
+    <div class="dialog-overlay" id="phoneImportDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>From connected camera</h2>
+                <button class="icon-button" id="closePhoneImport">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div id="phoneImportList" class="phone-import-list"></div>
+                <small class="form-hint">The phone keeps a copy when "Keep a copy on this phone" is on in its settings. The download goes over Wi-Fi.</small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelPhoneImport">Close</button>
+            </div>
+        </div>
+    </div>
+
     <div class="dialog-overlay" id="phoneSettingsDialog">
         <div class="dialog dialog-small">
             <div class="dialog-header">
@@ -1157,6 +1226,21 @@
                         <input type="checkbox" id="phoneAudio">
                         Send microphone audio
                     </label>
+                </div>
+                <!-- PhoneStore: a copy of the video on this phone, for the tablet to download later -->
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="phoneKeepCopy">
+                        Keep a copy on this phone
+                    </label>
+                    <small class="form-hint">The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → From connected camera.</small>
+                    <div class="phone-store-row">
+                        <span id="phoneStoreInfo"></span>
+                        <button type="button" class="btn btn-secondary btn-small" id="phoneStoreClear">
+                            <span class="material-icons">delete</span>
+                            Delete copies
+                        </button>
+                    </div>
                 </div>
                 <small class="form-hint">The same settings as in the Camera Settings on the PC. A change here goes to the PC, and the other way.</small>
             </div>
@@ -1427,11 +1511,18 @@
                     <small class="form-hint">Supported formats: MJPEG, MP4, HLS (HTTP/HTTPS)</small>
                 </div>
                 <div class="form-group" id="phoneSourceGroup">
+                    <small class="form-hint">Scan the code with your phone (click on the QR code to show it bigger). Tap Start on the phone to start streaming its video and audio directly from the phone to this device.</small>
                     <div class="phone-qr" id="phoneQr"></div>
                     <video class="phone-preview hidden" id="phonePreview" muted autoplay playsinline></video>
                     <div class="phone-status" id="phoneStatus"></div>
+                    <div class="phone-scan-row hidden" id="phoneScanRow">
+                        <span>Offline? Pair the phone manually by scanning the QR-code from your phone.</span>
+                        <button type="button" class="btn btn-secondary btn-small phone-scan-btn">
+                            <span class="material-icons">qr_code_scanner</span>
+                            Scan
+                        </button>
+                    </div>
                     <a class="phone-link" id="phoneLink" target="_blank" rel="noopener"></a>
-                    <small class="form-hint">Scan the code with your phone and tap Start. Video and audio go directly from the phone to this device. Keep the phone screen on.</small>
                     <small class="form-hint form-warning hidden" id="phoneHint"></small>
                 </div>
                 <div class="form-group hidden" id="deviceSourceGroup">

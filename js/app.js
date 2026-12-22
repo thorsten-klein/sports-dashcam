@@ -241,7 +241,7 @@ class SportsDashcamApp {
         });
 
         // Import videos as tags or full videos
-        const bindImport = (buttonId, inputId, ui) => {
+        const bindImport = (buttonId, inputId, ui, fromCamera = false) => {
             const input = document.getElementById(inputId);
             // A copy in the app, or a link: the video stays where it is (e.g. an external drive)
             const button = document.getElementById(buttonId);
@@ -260,7 +260,8 @@ class SportsDashcamApp {
                 const r = button.getBoundingClientRect();
                 ContextMenu.open([
                     { icon: 'content_copy', text: 'Import as copy', run: () => input.click() },
-                    { icon: 'link', text: 'Import as link', run: asLink }
+                    { icon: 'link', text: 'Import as link', run: asLink },
+                    ...(fromCamera ? [{ icon: 'phone_android', text: 'From connected camera', run: () => this.phoneImport.open() }] : [])
                 ], r.left, r.bottom);
             });
             input.addEventListener('change', async () => {
@@ -269,7 +270,9 @@ class SportsDashcamApp {
             });
         };
         bindImport('importTagsBtn', 'importTagsInput', this.tagUI);
-        bindImport('importFullVideosBtn', 'importFullVideosInput', this.fullVideoUI);
+        bindImport('importFullVideosBtn', 'importFullVideosInput', this.fullVideoUI, true);
+        this.phoneImport = new PhoneImport(this);
+        this.qrScanner = new QrScanner();
 
         // Clear all tags
         document.getElementById('clearAllTags').addEventListener('click', async () => {

@@ -113,7 +113,17 @@ On the phone, **Switch camera** goes through all cameras (front, back, wide angl
 **Stop** ends streaming. Rotate or mirror the camera later in its **Camera Settings**.
 
 The video goes directly from the phone to the PC. A free PeerJS server only does
-the first handshake, so both devices need internet. After that the video stays in your network.
+the first handshake. After that the video stays in your network.
+
+No internet? Pair by QR code:
+
+1. Open the app once with internet on both devices. Then it also opens without internet.
+2. Scan the PC's QR code with the phone, as usual.
+3. The phone shows its own QR code. It does this by itself when it cannot reach the
+   PeerJS server, or tap **Show**.
+4. On the PC, tap **Scan** below its QR code. Hold the phone's code in front of the PC's camera.
+
+Both ways start at once. The first one that works wins.
 
 Good to know:
 
