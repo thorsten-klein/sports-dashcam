@@ -133,13 +133,6 @@
                     <button class="btn btn-secondary btn-small" id="phoneOfflineHide">Hide</button>
                 </div>
             </div>
-            <!-- A tap on the code: as big as the screen -->
-            <div class="phone-qr-full hidden" id="phoneQrFull">
-                <button class="icon-button phone-qr-full-close" id="phoneQrFullClose" title="Close">
-                    <span class="material-icons">close</span>
-                </button>
-                <div class="phone-qr-full-code" id="phoneQrFullCode"></div>
-            </div>
             <div class="phone-offline-row hidden" id="phoneOfflineRow">
                 <span>No internet connection? Show QR Code for manual scan</span>
                 <button class="btn btn-secondary btn-small" id="phoneOfflineShow">
@@ -1115,6 +1108,14 @@
     </div>
 
     <!-- Phone sender settings (phone page only) -->
+    <!-- A QR code as big as the screen (a tap on the phone's code or the Add Camera code) -->
+    <div class="phone-qr-full hidden" id="phoneQrFull">
+        <button class="icon-button phone-qr-full-close" id="phoneQrFullClose" title="Close">
+            <span class="material-icons">close</span>
+        </button>
+        <div class="phone-qr-full-code" id="phoneQrFullCode"></div>
+    </div>
+
     <!-- Scan a QR code with the camera of this device (js/qr-scanner.js) -->
     <div class="dialog-overlay" id="qrScanDialog">
         <div class="dialog dialog-small">

@@ -390,13 +390,21 @@ test.describe('Offline pairing: the PC', () => {
 
     test('Add Camera: the QR code has the offer; Scan reads the phone: linked, its video comes', async ({ page }) => {
         const link = await addPhone(page);
+        // A click on the code: as big as the screen; X closes it
+        await page.locator('#phoneQr').click();
+        await expect(page.locator('#phoneQrFull')).toBeVisible();
+        await expect(page.locator('#phoneQrFullCode svg')).toHaveAttribute('data-text', /#o=/);
+        await page.locator('#phoneQrFullClose').click();
+        await expect(page.locator('#phoneQrFull')).toBeHidden();
         const answer = await phoneAnswers(page, link);
         await page.evaluate((text) => { window.__qr = text; }, answer);
         await page.locator('#phoneScanRow button').click();
         await expect(page.locator('#toast')).toHaveText('Linked to the phone without internet');
         await expect(page.locator('#phoneScanRow')).toBeHidden();
         await expect(page.locator('#qrScanDialog')).not.toHaveClass(/active/);
-        // The phone calls over the link: the preview shows it
+        // Big again; the phone calls over the link: the preview shows it
+        await page.locator('#phoneQr').click();
+        await expect(page.locator('#phoneQrFull')).toBeVisible();
         await page.evaluate(() => {
             const sender = new PhoneSender('x', { onStatus() {} });
             window.__sender = sender;
@@ -404,6 +412,7 @@ test.describe('Offline pairing: the PC', () => {
             sender.useOffline(window.__phone);
         });
         await expect(page.locator('#phonePreview')).toBeVisible({ timeout: 15000 });
+        await expect(page.locator('#phoneQrFull')).toBeHidden(); // connected: it closes by itself
         const camera = await confirm(page);
         await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.cameraReady.get(id), camera.id), { timeout: 15000 }).toBe(true);
     });

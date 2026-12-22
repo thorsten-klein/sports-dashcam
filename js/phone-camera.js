@@ -99,6 +99,17 @@ const PhoneCamera = {
         return `${location.origin}${location.pathname}?send=${encodeURIComponent(peerId)}`;
     },
 
+    /**
+     * The QR code in `container` as big as the screen; null: close it.
+     * X closes it too.
+     */
+    bigQr(container) {
+        const full = document.getElementById('phoneQrFull');
+        full.classList.toggle('hidden', !container);
+        document.getElementById('phoneQrFullCode').innerHTML = container ? container.innerHTML : '';
+        document.getElementById('phoneQrFullClose').onclick = () => this.bigQr(null);
+    },
+
     /** The phone's link with the offer for pairing without internet (OfflineLink), if there is one. */
     offlineUrl(url, code) {
         return code ? `${url}#o=${code}` : url;
@@ -1113,8 +1124,7 @@ class PhoneSenderPage {
         document.getElementById('phoneOfflineShow').addEventListener('click', () => this.showOfflineCode());
         document.getElementById('phoneOfflineHide').addEventListener('click', () => this.offlineBox(false));
         // A tap on the code: as big as the screen; X closes it
-        document.getElementById('phoneOfflineQr').addEventListener('click', () => this.bigCode(true));
-        document.getElementById('phoneQrFullClose').addEventListener('click', () => this.bigCode(false));
+        document.getElementById('phoneOfflineQr').addEventListener('click', () => PhoneCamera.bigQr(document.getElementById('phoneOfflineQr')));
         window.addEventListener('hashchange', () => {
             // A new QR code of the tablet scanned
             this.closeOffline();
@@ -1177,14 +1187,7 @@ class PhoneSenderPage {
 
     offlineBox(on) {
         document.getElementById('phoneOfflineBox').classList.toggle('hidden', !on);
-        if (!on) this.bigCode(false);
-    }
-
-    /** The code as big as the screen, or not. */
-    bigCode(on) {
-        const full = document.getElementById('phoneQrFull');
-        full.classList.toggle('hidden', !on);
-        document.getElementById('phoneQrFullCode').innerHTML = on ? document.getElementById('phoneOfflineQr').innerHTML : '';
+        if (!on) PhoneCamera.bigQr(null);
     }
 
     /**

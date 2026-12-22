@@ -517,7 +517,9 @@ class CameraController {
         hintEl.textContent = hint;
         hintEl.classList.toggle('hidden', !hint);
 
-        this.renderQr(document.getElementById('phoneQr'), link);
+        const qr = document.getElementById('phoneQr');
+        this.renderQr(qr, link);
+        qr.onclick = () => PhoneCamera.bigQr(qr); // as big as the screen
         const scanRow = document.getElementById('phoneScanRow');
         scanRow.classList.add('hidden');
         scanRow.querySelector('button').onclick = () => this.scanPhoneCode(receiver);
@@ -566,6 +568,7 @@ class CameraController {
         preview.srcObject = stream;
         preview.classList.toggle('hidden', !stream);
         document.getElementById('phoneQr').classList.toggle('hidden', Boolean(stream));
+        if (stream) PhoneCamera.bigQr(null); // connected: the big code goes away
         document.getElementById('phoneLink').classList.toggle('hidden', Boolean(stream));
         if (stream) this.setPhoneStatus('Phone connected. Click "Add Camera" to keep it.');
     }

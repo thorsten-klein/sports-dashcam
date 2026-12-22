@@ -9497,7 +9497,7 @@ span.analysis-player {
 .phone-qr-full {
     position: fixed;
     inset: 0;
-    z-index: 3000;
+    z-index: 9000; /* above all dialogs */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -9527,6 +9527,7 @@ span.analysis-player {
     color: #000;
 }
 
+#phoneQr,
 .phone-offline-box .phone-qr {
     cursor: zoom-in;
 }
