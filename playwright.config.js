@@ -31,7 +31,12 @@ module.exports = defineConfig({
     },
     {
       name: 'webkit', // Safari
-      use: { ...devices['Desktop Safari'] },
+      use: {
+        ...devices['Desktop Safari'],
+        // Both make the tests about twice as fast:
+        deviceScaleFactor: 1, // the preset has 2: 4 times the pixels
+        launchOptions: { env: { ...process.env, WEBKIT_SKIA_ENABLE_CPU_RENDERING: '1' } }, // no slow emulated GPU
+      },
     },
   ],
 

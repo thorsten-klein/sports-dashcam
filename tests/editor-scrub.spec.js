@@ -194,9 +194,10 @@ test.describe('Scrubbing an MP4', () => {
             const slider = document.getElementById('analysisAdjustMark');
             slider.value = '3';
             slider.dispatchEvent(new Event('input'));
-            await new Promise(r => setTimeout(r, 50));
+            // Soon, but not always in 50 ms on a busy computer
+            for (let i = 0; i < 100 && !(player.overlay && !player.overlay.hidden); i++) await new Promise(r => setTimeout(r, 10));
             const during = {
-                overlayShown: !player.overlay.hidden,
+                overlayShown: Boolean(player.overlay && !player.overlay.hidden),
                 lastDrawn: ed.analysis.adjust.lastDrawn,
                 videoTime: document.getElementById('editorVideo').currentTime,
                 rgb: pixel()

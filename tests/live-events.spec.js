@@ -161,8 +161,11 @@ test('the events are circles on the live bar, like the tags; a tap jumps to the 
     });
     const tag = page.locator('.timeshift-marker', { hasText: /^B$/ });
     await expect(tag).toHaveCount(1);
-    const [a, b] = await Promise.all([marks.evaluate(el => el.style.left), tag.evaluate(el => el.style.left)]);
-    expect(a).toBe(b);
+    // Both read at the same moment: the live bar moves on
+    await expect.poll(() => page.evaluate(() => {
+        const left = (selector, text) => [...document.querySelectorAll(selector)].find(el => el.textContent.trim() === text)?.style.left;
+        return left('.timeshift-event-marker', 'H') === left('.timeshift-marker', 'B');
+    })).toBe(true);
     // A phase and its end: not shown. A substitution and a goal: shown
     await page.evaluate(() => {
         const { liveEvents, cameraController } = window.sportsDashcamApp;
