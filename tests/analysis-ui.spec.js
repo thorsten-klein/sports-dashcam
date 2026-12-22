@@ -1547,6 +1547,32 @@ test.describe('Studio', () => {
         await docked();
     });
 
+    test('not pinned, open: a tap on the video only closes the sidebar, it does not play (each opener)', async ({ page }) => {
+        await page.setViewportSize({ width: 1400, height: 900 });
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        await page.locator('#analysisPanelPin').click();
+        await expect(page.locator('#analysisPanelPin')).toHaveAttribute('aria-pressed', 'false');
+        const panel = page.locator('#analysisPanel');
+        const playing = () => page.evaluate(() => window.sportsDashcamApp.editorUI.runner.active);
+        const canvas = await page.locator('#editorCanvas').boundingBox();
+        // Left of the middle (not a side quarter, not under the sidebar): a tap plays at once
+        const tap = () => page.mouse.click(canvas.x + canvas.width * 0.35, canvas.y + canvas.height / 2);
+        for (const tab of ['info', 'tag', 'list', 'collections', 'settings']) {
+            await page.locator(`#analysisOpeners [data-panel-tab="${tab}"]`).click();
+            await expect(panel, tab).toBeVisible();
+            await page.waitForTimeout(350); // not a double tap with the last one
+            await tap();
+            await expect(panel, tab).toBeHidden();
+            await page.waitForTimeout(350);
+            expect(await playing(), tab).toBe(false);
+            // Closed: the next tap plays, as always
+            await tap();
+            await expect.poll(playing, { message: tab }).toBe(true);
+            await page.evaluate(() => window.sportsDashcamApp.editorUI.pause());
+        }
+    });
+
     test('the sidebar: not pinned it lies over the video, which keeps its size; kept after a reload', async ({ page }) => {
         await page.setViewportSize({ width: 1400, height: 900 });
         await addMjpegVideo(page);

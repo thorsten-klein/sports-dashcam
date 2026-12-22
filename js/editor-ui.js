@@ -720,7 +720,7 @@ class EditorUI {
      */
     gesturesOn(e = null) {
         if (!this.main.classList.contains('studio') || !this.player) return false;
-        if (e && this.board.wants(e)) return false;
+        if (e && (this.board.wants(e) || e === this.analysis.closingPress)) return false; // it closed the sidebar
         // The Draw tab is on the screen: in the sidebar or in its own window.
         // It has no box of its own (display: contents): the box it is in counts.
         const draw = document.getElementById('analysisPanelDraw');

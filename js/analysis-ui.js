@@ -117,7 +117,8 @@ class AnalysisUI {
             localStorage.setItem(AnalysisUI.PANEL_UNPINNED_KEY, pin ? '0' : '1');
             this.pinPanel(pin);
         });
-        // Not pinned: a click outside hides it. The click still does its own work.
+        // Not pinned: a click outside hides it. The click still does its own work,
+        // but not on the video: that press only closes it, it does not play (closingPress).
         // Not in the Draw tab: there you draw on the video and pick the next tool.
         // Dialogs do not count, and the buttons that show or hide it do that themselves.
         // The pin is only there while the sidebar is open and can lie over the video.
@@ -126,7 +127,9 @@ class AnalysisUI {
             const draw = $('analysisPanelDraw');
             if (this.panel.contains(draw) && !draw.classList.contains('hidden')) return;
             const inside = '#analysisPanel, #analysisPanelResizer, #analysisOpeners, .analysis-float, .dialog-overlay, .toast, .context-menu';
-            if (!e.target.closest(inside)) setPanel(false);
+            if (e.target.closest(inside)) return;
+            this.closingPress = e;
+            setPanel(false);
         }, true);
         // The tabs of the sidebar, and the buttons on the video that open it
         this.panelList = $('analysisPanelList');
