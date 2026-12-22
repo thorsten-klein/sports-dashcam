@@ -1482,6 +1482,12 @@ class CameraController {
         const overlay = document.getElementById(`overlay-${camera.id}`);
 
         if (this.isPhoneCamera(camera)) {
+            // The phone opens its camera again and calls again, as a reload of
+            // its page would: a picture that stayed bad after weak Wi-Fi gets good again
+            if (this.phoneReceivers.get(cameraId)?.restartPhone()) {
+                streamStatus.textContent = 'Starting the phone camera again...';
+                return;
+            }
             this.initializePhoneCamera(camera);
             return;
         }

@@ -9400,3 +9400,45 @@ span.analysis-player {
     font-weight: 400;
     opacity: 0.5;
 }
+
+/* Phone settings: the copies kept on the phone */
+.phone-store-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--on-surface-variant);
+}
+
+/* Import ... → From connected camera */
+.phone-import-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 50vh;
+    overflow-y: auto;
+    margin-bottom: 8px;
+}
+
+.phone-import-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--surface-variant);
+}
+
+.phone-import-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.phone-import-info small,
+.phone-import-note {
+    color: var(--on-surface-variant);
+}

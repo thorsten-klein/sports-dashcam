@@ -1,0 +1,230 @@
+const { test, expect } = require('./test-config');
+
+// Fake PeerJS and QR code libraries: tests/fake-peerjs.js
+const { mockLibraries } = require('./fake-peerjs');
+
+// A live video stream from a canvas
+async function addCamera(page) {
+    await page.addInitScript(() => {
+        window.__makeStream = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 160;
+            canvas.height = 90;
+            const ctx = canvas.getContext('2d');
+            let n = 0;
+            setInterval(() => {
+                ctx.fillStyle = n++ % 2 ? '#0af' : '#fa0';
+                ctx.fillRect(0, 0, 160, 90);
+            }, 50);
+            return canvas.captureStream(20);
+        };
+        window.__gumCalls = 0;
+        navigator.mediaDevices.getUserMedia = async () => {
+            window.__gumCalls++;
+            const stream = window.__makeStream();
+            stream.getVideoTracks()[0].getSettings = () => ({ deviceId: 'cam-back' });
+            return stream;
+        };
+        navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput', deviceId: 'cam-back', label: 'Back' }];
+    });
+}
+
+test.describe('Phone: a copy on the phone', () => {
+    test.beforeEach(async ({ page }) => {
+        await mockLibraries(page);
+        await addCamera(page);
+        await page.goto('/?send=pc-peer');
+        await page.waitForFunction(() => window.phoneSenderPage);
+        await page.evaluate(() => indexedDB.deleteDatabase(PhoneStore.DB_NAME));
+    });
+
+    test('off by default; on: it records what is sent; the PC can list and download it', async ({ page }) => {
+        await page.locator('#settingsBtn').click();
+        await expect(page.locator('#phoneKeepCopy')).not.toBeChecked();
+        await expect(page.locator('#phoneStoreInfo')).toHaveText('No copies on this phone');
+        await expect(page.locator('#phoneStoreClear')).toBeDisabled();
+        await page.locator('#phoneKeepCopy').check();
+        await page.locator('#savePhoneSettings').click();
+        expect(await page.evaluate(() => JSON.parse(localStorage.getItem(PhoneSenderPage.SETTINGS_KEY)).keepCopy)).toBe(true);
+
+        await page.locator('#phoneSenderStart').click();
+        await expect.poll(() => page.evaluate(() => window.phoneSenderPage.store.recording)).toBe(true);
+        await page.waitForTimeout(2500); // two pieces of 1 s
+        await page.locator('#phoneSenderStop').click();
+        await expect.poll(() => page.evaluate(() => window.phoneSenderPage.store.recording)).toBe(false);
+
+        // The PC asks: the list, then the video in pieces
+        const answers = await page.evaluate(async () => {
+            const sender = window.phoneSenderPage.sender;
+            const sent = [];
+            sender.control = { open: true, send: m => sent.push(m), close() {} };
+            const ask = async (m) => {
+                await sender._onControl(m);
+                return sent.pop();
+            };
+            const list = await ask({ type: 'videos', req: 1 });
+            const id = list.videos[0].id;
+            const first = await ask({ type: 'piece', req: 2, id, offset: 0, size: 100 });
+            const gone = await ask({ type: 'piece', req: 3, id: 'nope', offset: 0, size: 100 });
+            return { count: list.videos.length, size: list.videos[0].size, req: first.req, bytes: first.data.byteLength, total: first.size, gone: gone.error };
+        });
+        expect(answers.count).toBe(1);
+        expect(answers.req).toBe(2);
+        expect(answers.bytes).toBe(100);
+        expect(answers.total).toBe(answers.size);
+        expect(answers.gone).toBe('This video is not on the phone any more.');
+
+        await page.locator('#settingsBtn').click();
+        await expect(page.locator('#phoneStoreInfo')).toContainText('1 copy on this phone');
+        await page.locator('#phoneStoreClear').click();
+        await expect(page.locator('#phoneStoreInfo')).toHaveText('No copies on this phone');
+    });
+
+    test('off: nothing is recorded; the PC is told there are no copies', async ({ page }) => {
+        await page.locator('#phoneSenderStart').click();
+        await page.waitForTimeout(300);
+        expect(await page.evaluate(() => window.phoneSenderPage.store.recording)).toBe(false);
+        const answer = await page.evaluate(async () => {
+            const sender = window.phoneSenderPage.sender;
+            sender.store = null;
+            let reply = null;
+            sender.control = { open: true, send: m => { reply = m; }, close() {} };
+            await sender._onControl({ type: 'videos', req: 9 });
+            return reply;
+        });
+        expect(answer).toEqual({ type: 'videos', req: 9, error: 'This phone keeps no copies.' });
+    });
+
+    test('the PC says "restart": the camera opens again and it calls again', async ({ page }) => {
+        await page.locator('#phoneSenderStart').click();
+        await expect.poll(() => page.evaluate(() => window.__gumCalls)).toBe(1);
+        const peers = await page.evaluate(() => window.__peers.length);
+        await page.evaluate(() => window.phoneSenderPage.sender._onControl({ type: 'restart' }));
+        await expect.poll(() => page.evaluate(() => window.__gumCalls)).toBe(2);
+        await expect.poll(() => page.evaluate(() => window.__peers.length)).toBe(peers + 1);
+        expect(await page.evaluate(() => window.phoneSenderPage.preview.srcObject === window.phoneSenderPage.sender.stream)).toBe(true);
+    });
+});
+
+test.describe('Tablet: the phone camera', () => {
+    test.beforeEach(async ({ page }) => {
+        await mockLibraries(page);
+        await addCamera(page);
+        await page.goto('/');
+        await page.evaluate(() => localStorage.clear());
+        await page.reload();
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+    });
+
+    // A phone camera; its data connection goes to a PhoneSender in this page, with a recorded copy.
+    async function linkedPhone(page) {
+        await page.locator('#addFirstCamera').click();
+        await page.locator('#confirmAddCamera').click();
+        return page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const camera = app.cameraManager.getAllCameras()[0];
+            const receiver = () => app.cameraController.phoneReceivers.get(camera.id);
+            while (!receiver()?.peer) await new Promise(r => setTimeout(r, 20));
+            const store = new PhoneStore();
+            await store.start(window.__makeStream(), 'Back');
+            await new Promise(r => setTimeout(r, 1500));
+            await store.stop();
+            const sender = new PhoneSender(camera.peerId, { onStatus() {} });
+            sender.store = store;
+            window.__toPhone = [];
+            const conn = new window.__FakeConn(camera.peerId);
+            conn.open = true;
+            conn.send = (m) => {
+                window.__toPhone.push(m);
+                setTimeout(() => sender._onControl(m), 0);
+            };
+            sender.control = { open: true, send: m => setTimeout(() => conn.emit('data', m), 0), close() {} };
+            receiver().peer.emit('connection', conn);
+            return camera;
+        });
+    }
+
+    async function openFromCamera(page) {
+        await page.locator('#fullVideosTab').click();
+        await page.locator('#importFullVideosBtn').click();
+        await page.locator('.context-menu-item', { hasText: 'From connected camera' }).click();
+        await expect(page.locator('#phoneImportDialog')).toHaveClass(/active/);
+    }
+
+    test('no phone connected: it says so', async ({ page }) => {
+        await openFromCamera(page);
+        await expect(page.locator('#phoneImportList')).toContainText('No phone camera is connected');
+        await page.locator('#cancelPhoneImport').click();
+        await expect(page.locator('#phoneImportDialog')).not.toHaveClass(/active/);
+        // Only the full videos have it
+        await page.locator('#tagsTab').click();
+        await page.locator('#importTagsBtn').click();
+        await expect(page.locator('.context-menu-item', { hasText: 'Import as link' })).toBeVisible();
+        await expect(page.locator('.context-menu-item', { hasText: 'From connected camera' })).toHaveCount(0);
+    });
+
+    test('a copy on the phone: listed, downloaded, then a full video here', async ({ page }) => {
+        await linkedPhone(page);
+        await page.evaluate(() => { PhoneReceiver.PIECE_BYTES = 4096; }); // many pieces
+        await openFromCamera(page);
+        const row = page.locator('.phone-import-row');
+        await expect(row).toHaveCount(1);
+        await expect(row).toContainText('Cam1 · ');
+        await row.locator('button').click();
+        await expect(row.locator('button')).toHaveText(/Done/, { timeout: 20000 });
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos().length)).toBe(1);
+        const pieces = await page.evaluate(() => window.__toPhone.filter(m => m.type === 'piece').length);
+        expect(pieces).toBeGreaterThan(1);
+        await page.locator('#closePhoneImport').click();
+    });
+
+    test('the phone fails or has none: told per camera; a failed download can be tried again', async ({ page }) => {
+        await linkedPhone(page);
+        await page.evaluate(() => {
+            const receiver = [...window.sportsDashcamApp.cameraController.phoneReceivers.values()][0];
+            receiver.phoneVideos = async () => { throw new Error('The phone did not answer.'); };
+        });
+        await openFromCamera(page);
+        await expect(page.locator('#phoneImportList')).toContainText('The phone did not answer.');
+        await page.locator('#cancelPhoneImport').click();
+
+        await page.evaluate(() => {
+            const receiver = [...window.sportsDashcamApp.cameraController.phoneReceivers.values()][0];
+            receiver.phoneVideos = async () => [];
+        });
+        await openFromCamera(page);
+        await expect(page.locator('#phoneImportList')).toContainText('no copies');
+        await page.locator('#cancelPhoneImport').click();
+
+        await page.evaluate(() => {
+            const receiver = [...window.sportsDashcamApp.cameraController.phoneReceivers.values()][0];
+            receiver.phoneVideos = async () => [{ id: 'x', start: Date.now() - 65000, end: Date.now(), type: 'video/webm', size: 2048 }];
+            receiver.download = async () => { throw new Error('lost'); };
+        });
+        await openFromCamera(page);
+        await expect(page.locator('.phone-import-row')).toContainText('1 min 5 s');
+        await page.locator('.phone-import-row button').click();
+        await expect(page.locator('#toast')).toContainText('Download failed: lost');
+        await expect(page.locator('.phone-import-row button')).toBeEnabled();
+    });
+
+    test('reload of a connected phone: the phone starts its camera again', async ({ page }) => {
+        const camera = await linkedPhone(page);
+        await page.locator(`#reload-${camera.id}`).click({ force: true });
+        await expect.poll(() => page.evaluate(() => window.__toPhone.some(m => m.type === 'restart'))).toBe(true);
+        await expect(page.locator(`#stream-status-${camera.id}`)).toHaveText('Starting the phone camera again...');
+    });
+
+    test('asking a phone that is gone or silent: an error', async ({ page }) => {
+        const errors = await page.evaluate(async () => {
+            const receiver = new PhoneReceiver('x', { onStream() {}, onEnd() {}, onStatus() {} });
+            const out = [receiver.restartPhone()];
+            out.push(await receiver.ask({ type: 'videos' }).catch(e => e.message));
+            receiver.control = { open: true, send() {} };
+            out.push(await receiver.ask({ type: 'videos' }, 10).catch(e => e.message));
+            return out;
+        });
+        expect(errors).toEqual([false, 'The phone is not connected.', 'The phone did not answer.']);
+    });
+});

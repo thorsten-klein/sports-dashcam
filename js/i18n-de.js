@@ -1059,5 +1059,11 @@ I18n.add('de', {
     "{0}s ({1} frames)": "{0}s ({1} Bilder)",
     "© by Thorsten Klein": "© by Thorsten Klein",
     "© by Thorsten Klein ·": "© by Thorsten Klein ·",
-    "· Disabled": "· Ausgeschaltet"
+    "· Disabled": "· Ausgeschaltet",
+    "From connected camera": "Von verbundener Kamera",
+    "The phone keeps a copy when \"Keep a copy on this phone\" is on in its settings. The download goes over Wi-Fi.": "Das Handy behält eine Kopie, wenn in seinen Einstellungen \"Kopie auf diesem Handy behalten\" an ist. Der Download geht über WLAN.",
+    "No phone camera is connected. Connect it first, then try again.": "Keine Handy-Kamera ist verbunden. Erst verbinden, dann noch einmal versuchen.",
+    "Asking the phones ...": "Die Handys werden gefragt ...",
+    "Starting the phone camera again...": "Die Handy-Kamera startet neu ...",
+    "Download failed: {0}": "Download fehlgeschlagen: {0}"
 });

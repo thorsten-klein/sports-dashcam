@@ -171,6 +171,7 @@ const PhoneCamera = {
  * destroyed peer are ignored. PeerJS even fires "disconnected" inside destroy().
  */
 class PhoneReceiver {
+    static PIECE_BYTES = 256 * 1024; // a download from the phone, piece by piece
     constructor(peerId, { onStream, onEnd, onStatus, onCapabilities = () => {}, onTurned = () => {}, onPhoneSettings = () => {}, onStopped = () => {} }) {
         this.peerId = peerId;
         this.onStream = onStream;
@@ -191,6 +192,68 @@ class PhoneReceiver {
         this.bufferMs = 0; // hold live video this long (Settings → Developer)
         this.stopped = false;
         this.retryTimer = null;
+        this.requests = new Map(); // req -> resolve: the phone's answers
+        this.nextRequest = 1;
+    }
+
+    /** The phone is there to talk to (it can answer requests). */
+    get linked() {
+        return Boolean(this.control && this.control.open);
+    }
+
+    /**
+     * Let the phone open its camera again and call again, as a reload of
+     * its page would. E.g. the picture stayed bad after a weak Wi-Fi.
+     * false: no phone to tell.
+     */
+    restartPhone() {
+        if (!this.linked) return false;
+        this.control.send({ type: 'restart' });
+        return true;
+    }
+
+    /** Ask the phone, e.g. { type: 'videos' }. Its answer, or an error after `timeoutMs`. */
+    ask(message, timeoutMs = 20000) {
+        if (!this.linked) return Promise.reject(new Error('The phone is not connected.'));
+        const req = this.nextRequest++;
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+                this.requests.delete(req);
+                reject(new Error('The phone did not answer.'));
+            }, timeoutMs);
+            this.requests.set(req, (answer) => {
+                clearTimeout(timer);
+                if (answer.error) reject(new Error(answer.error));
+                else resolve(answer);
+            });
+            this.control.send({ ...message, req });
+        });
+    }
+
+    /** The copies kept on the phone (PhoneStore), with their times on this device's clock. */
+    async phoneVideos() {
+        const sent = Date.now();
+        const answer = await this.ask({ type: 'videos' });
+        // The phone's clock may be off: move its times by the difference
+        const shift = Math.round((sent + Date.now()) / 2) - answer.now;
+        return answer.videos.map(v => ({ ...v, start: v.start + shift, end: v.end + shift }));
+    }
+
+    /** Download a copy from the phone, in pieces. onProgress(done, total) in bytes. */
+    async download(video, onProgress = () => {}) {
+        const parts = [];
+        let offset = 0;
+        let size = Infinity;
+        while (offset < size) {
+            const answer = await this.ask({ type: 'piece', id: video.id, offset, size: PhoneReceiver.PIECE_BYTES });
+            size = answer.size;
+            const data = answer.data;
+            if (!data || !data.byteLength) break;
+            parts.push(data);
+            offset += data.byteLength;
+            onProgress(offset, size);
+        }
+        return new Blob(parts, { type: video.type });
     }
 
     async start() {
@@ -295,7 +358,11 @@ class PhoneReceiver {
         // A new connection: what the phone does is not known until it says so
         this.turned = null;
         conn.on('data', (message) => {
-            if (message && message.type === 'capabilities') {
+            const waiting = message && this.requests.get(message.req);
+            if (waiting) {
+                this.requests.delete(message.req);
+                waiting(message);
+            } else if (message && message.type === 'capabilities') {
                 this.capabilities = { height: message.height || null, frameRate: message.frameRate || null };
                 this.onCapabilities(this.capabilities);
             } else if (message && message.type === 'phoneSettings') {
@@ -400,7 +467,9 @@ class PhoneReceiver {
 class PhoneSender {
     static HANG_UP_MS = 300; // after "stopped", before hanging up
 
-    constructor(targetId, { onStatus, onSettings = () => {} }) {
+    constructor(targetId, { onStatus, onSettings = () => {}, onRestart = () => {} }) {
+        this.onRestart = onRestart; // the camera was opened again: its new stream
+        this.store = null; // copies kept on this phone (PhoneStore), to send to the PC
         this.targetId = targetId;
         this.onStatus = onStatus;
         this.onSettings = onSettings; // the PC changed a setting
@@ -790,14 +859,61 @@ class PhoneSender {
         };
     }
 
+    /**
+     * The PC asks for something:
+     * - settings: what to send;
+     * - restart: open the camera again and call again (like a new page);
+     * - videos: the copies kept on this phone (PhoneStore), with the phone's time;
+     * - piece: `size` bytes of a copy from `offset`.
+     */
     _onControl(message) {
-        if (!message || message.type !== 'settings') return;
+        if (!message) return;
+        if (message.type === 'restart') {
+            this.restartAll();
+            return;
+        }
+        if (message.type === 'videos' || message.type === 'piece') return this._answerStore(message);
+        if (message.type !== 'settings') return;
         const video = {};
         if (message.height > 0) video.height = message.height;
         if (message.frameRate > 0) video.frameRate = message.frameRate;
         this.setVideo(video);
         this.setTurn({ rotation: message.rotation || 0, mirrored: Boolean(message.mirrored) });
         this.setCodec(message.codec || 'auto');
+    }
+
+    async _answerStore(message) {
+        const reply = (data) => { if (this.control && this.control.open) this.control.send({ type: message.type, req: message.req, ...data }); };
+        if (!this.store) {
+            reply({ error: 'This phone keeps no copies.' });
+            return;
+        }
+        try {
+            if (message.type === 'videos') {
+                reply({ now: Date.now(), videos: await this.store.list() });
+                return;
+            }
+            const file = await this.store.file(message.id);
+            if (!file) throw new Error('This video is not on the phone any more.');
+            const end = Math.min(file.size, message.offset + message.size);
+            reply({ size: file.size, offset: message.offset, data: await file.slice(message.offset, end).arrayBuffer() });
+        } catch (error) {
+            reply({ error: error.message });
+        }
+    }
+
+    /** Open the camera again and start sending again from scratch, as a reload of the page would. */
+    async restartAll() {
+        if (!this.stream) return;
+        this.onStatus('Starting again...');
+        try {
+            await this.getStream(this.deviceId);
+        } catch (error) {
+            this.onStatus(`No camera access: ${error.message}`);
+            return;
+        }
+        this.onRestart(this.stream);
+        this._restart();
     }
 
     /** Another codec: it is chosen when the call starts, so call again. */
@@ -875,9 +991,20 @@ class PhoneSenderPage {
 
         this.sender = new PhoneSender(targetId, {
             onStatus: (text) => this.setStatus(text),
-            onSettings: (settings) => this.onRemoteSettings(settings)
+            onSettings: (settings) => this.onRemoteSettings(settings),
+            onRestart: (stream) => {
+                this.preview.srcObject = stream;
+                this.keepCopy();
+            }
         });
         this.sender.settings = { ...this.sender.settings, ...this.loadSettings() };
+        // A copy of the video on this phone (off by default)
+        this.store = new PhoneStore();
+        this.sender.store = this.store;
+        document.getElementById('phoneStoreClear').addEventListener('click', async () => {
+            await this.store.clear();
+            this.showStore();
+        });
         this.startBtn.addEventListener('click', () => this.start());
         // The phone turned (or the size changed): show the new size
         this.preview.addEventListener('resize', () => this.updateCameraInfo());
@@ -904,7 +1031,7 @@ class PhoneSenderPage {
         document.getElementById('cancelPhoneSettings').addEventListener('click', () => this.cancelSettings());
         document.getElementById('savePhoneSettings').addEventListener('click', () => this.saveSettings());
         // Each change is used at once: the preview shows it, the PC gets it
-        for (const id of ['phoneResolution', 'phoneFrameRate', 'phoneRotation', 'phoneCodec', 'phoneMirrored', 'phoneAudio']) {
+        for (const id of ['phoneResolution', 'phoneFrameRate', 'phoneRotation', 'phoneCodec', 'phoneMirrored', 'phoneAudio', 'phoneKeepCopy']) {
             document.getElementById(id).addEventListener('change', () => this.applyDialog());
         }
         document.addEventListener('visibilitychange', () => {
@@ -961,6 +1088,30 @@ class PhoneSenderPage {
         this.storeSettings(settings);
         if (this.sender.stream && this.preview.srcObject !== this.sender.stream) this.preview.srcObject = this.sender.stream;
         this.updateCameraInfo();
+        this.keepCopy();
+    }
+
+    /**
+     * "Keep a copy on this phone": record what is sent. A new stream (other
+     * camera, turned, opened again): a new copy. Off, or stopped: no copy.
+     */
+    async keepCopy() {
+        const stream = this.sender.stream;
+        if (!stream || !this.sender.settings.keepCopy) {
+            this.copyOf = null;
+            await this.store.stop();
+            return;
+        }
+        if (this.store.recording && this.copyOf === stream) return;
+        this.copyOf = stream;
+        await this.store.start(stream, this.cameraLabel || 'Phone camera');
+    }
+
+    /** How many copies are on the phone, and their size. */
+    async showStore() {
+        const { count, bytes } = await this.store.usage().catch(() => ({ count: 0, bytes: 0 }));
+        document.getElementById('phoneStoreInfo').textContent = count ? `${count} cop${count === 1 ? 'y' : 'ies'} on this phone, ${Utils.formatBytes(bytes)}` : 'No copies on this phone';
+        document.getElementById('phoneStoreClear').disabled = !count;
     }
 
     storeSettings(settings) {
@@ -988,6 +1139,8 @@ class PhoneSenderPage {
         field('phoneMirrored').checked = turn.mirrored;
         field('phoneCodec').value = settings.codec || 'auto';
         field('phoneAudio').checked = settings.audio;
+        field('phoneKeepCopy').checked = Boolean(settings.keepCopy);
+        this.showStore();
         this.atOpen = this.dialogValues(); // Cancel goes back to these
         this.showSent();
         this.settingsDialog.classList.add('active');
@@ -1001,20 +1154,25 @@ class PhoneSenderPage {
             rotation: Number(field('phoneRotation').value),
             mirrored: field('phoneMirrored').checked,
             codec: field('phoneCodec').value,
-            audio: field('phoneAudio').checked
+            audio: field('phoneAudio').checked,
+            keepCopy: field('phoneKeepCopy').checked
         };
     }
 
     /** Use the values of the dialog now, and show the new picture. */
     async applyDialog(values = this.dialogValues()) {
+        const { keepCopy, ...video } = values;
         try {
-            await this.sender.applyLocal(values);
+            await this.sender.applyLocal(video);
         } catch (error) {
             this.setStatus(`Could not apply settings: ${error.message}`);
             return;
         }
+        this.sender.settings = { ...this.sender.settings, keepCopy: Boolean(keepCopy) };
         this.storeSettings(this.sender.settings);
         if (this.sender.stream) this.preview.srcObject = this.sender.stream;
+        await this.keepCopy();
+        this.showStore();
         this.updateCameraInfo();
         if (this.settingsDialog.classList.contains('active')) this.showSent();
     }
@@ -1072,11 +1230,13 @@ class PhoneSenderPage {
         // The codec comes a moment after the call starts: look again now and then
         clearInterval(this.codecTimer);
         this.codecTimer = setInterval(() => this.refreshCodec(), 3000);
+        this.keepCopy();
         await this.sender.start();
     }
 
     stop() {
         this.sender.stop();
+        this.keepCopy(); // no stream: the copy ends
         clearInterval(this.codecTimer);
         this.preview.srcObject = null;
         this.updateCameraInfo();
@@ -1092,6 +1252,7 @@ class PhoneSenderPage {
             this.preview.srcObject = this.sender.stream;
             this.cameraLabel = `Camera ${camera.number} of ${camera.count}: ${camera.label || 'unnamed'}`;
             this.updateCameraInfo();
+            this.keepCopy();
         } catch (error) {
             this.setStatus(`Could not switch camera: ${error.message}`);
         }
