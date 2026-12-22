@@ -6885,11 +6885,54 @@ span.analysis-player {
     transform: rotate(45deg);
 }
 
-/* Portrait, not pinned: the sidebar is docked at the bottom, above the
-   openers, over the page. The page gets that much room below (--panel-cover). */
+/* Portrait: the sidebar has a bold line at its top, with the pin and Edit on it.
+   Pinned or not, it looks the same: at most half the screen, its tab scrolls.
+   Not pinned: it is docked at the bottom, above the openers, over the page.
+   The page gets that much room below (--panel-cover), to scroll to what it hides.
+   Pinned: it scrolls with the page. --pin-space: room below, so it stays where it was. */
 @media (orientation: portrait) {
     #analysisPanelPin {
         display: flex;
+    }
+
+    .editor-main.studio > .analysis-panel {
+        box-sizing: border-box;
+        max-height: 50dvh;
+        margin: 8px calc(-1 * var(--side-pad, 0px)) 0;
+        padding: 6px 12px 8px;
+        overflow: visible; /* the pin and Edit lie on its line; the tab scrolls */
+        border-top: 3px solid var(--primary-color);
+        background: var(--background);
+        box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
+    }
+
+    .editor-main.studio > .analysis-panel > [role="tabpanel"]:not(.hidden) {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    .editor-main.studio > .analysis-panel :is(.analysis-marking, .analysis-panel-foot) {
+        bottom: 0;
+    }
+
+    .editor-main.studio #analysisPanelPin {
+        top: -15px;
+    }
+
+    .editor-main.studio > .analysis-panel [role="tabpanel"]:not(.layout-editing) > .layout-edit-bar {
+        top: -16px;
+    }
+
+    .editor-main.studio :is(#analysisPanelPin, .layout-edit-start) {
+        border: 1px solid var(--primary-color);
+        background: var(--background);
+    }
+
+    .editor-main.studio:not(.panel-unpinned) {
+        padding-bottom: calc(var(--openers-bar) + var(--pin-space, 0px));
     }
 
     .editor-main.studio.panel-unpinned {
@@ -6902,44 +6945,11 @@ span.analysis-player {
         right: 0;
         bottom: calc(var(--footer-height) + var(--openers-bar));
         z-index: 7;
-        box-sizing: border-box;
-        max-height: 50%;
         margin: 0;
-        padding: 6px 12px 8px;
-        overflow: visible; /* the pin and Edit lie on its line; the tab scrolls */
-        border-top: 3px solid var(--primary-color); /* where it ends: easy to see */
-        background: var(--background);
-        box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
     }
 
     .editor-main.studio.maximized.panel-unpinned > .analysis-panel {
         bottom: var(--openers-bar);
-    }
-
-    .editor-main.studio.panel-unpinned > .analysis-panel > [role="tabpanel"]:not(.hidden) {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        min-height: 0;
-        overflow-y: auto;
-    }
-
-    /* On the bold line, in its middle */
-    .editor-main.studio.panel-unpinned #analysisPanelPin {
-        top: -15px;
-    }
-
-    .editor-main.studio.panel-unpinned > .analysis-panel [role="tabpanel"]:not(.layout-editing) > .layout-edit-bar {
-        top: -16px;
-    }
-
-    .editor-main.studio.panel-unpinned :is(#analysisPanelPin, .layout-edit-start) {
-        border: 1px solid var(--primary-color);
-        background: var(--background);
-    }
-
-    .editor-main.studio.panel-unpinned > .analysis-panel :is(.analysis-marking, .analysis-panel-foot) {
-        bottom: 0;
     }
 }
 

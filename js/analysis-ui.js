@@ -114,7 +114,7 @@ class AnalysisUI {
             // Pinned: it stays where it is on the screen, the page scrolls to it
             const before = this.panel.getBoundingClientRect().top;
             this.pinPanel(pin);
-            $('studioHost').scrollTop += this.panel.getBoundingClientRect().top - before;
+            if (pin && matchMedia('(orientation: portrait)').matches) this.keepPanelAt(before);
         });
         // Not pinned: a click outside hides it. The click still does its own work.
         // Not in the Draw tab: there you draw on the video and pick the next tool.
@@ -1247,10 +1247,24 @@ class AnalysisUI {
     /** Pinned: the sidebar is next to the video. Not pinned: it lies over the video. */
     pinPanel(pin) {
         this.editor.main.classList.toggle('panel-unpinned', !pin);
+        this.editor.main.style.setProperty('--pin-space', '0px');
         const button = document.getElementById('analysisPanelPin');
         button.setAttribute('aria-pressed', String(pin));
         button.title = pin ? 'Unpin: show the sidebar over the video' : 'Pin: show the sidebar next to the video';
         this.updatePanelCover?.();
+    }
+
+    /**
+     * Scroll the Studio so the sidebar's top is at `top` on the screen.
+     * The page is too short for it: room below (--pin-space), until it is unpinned.
+     */
+    keepPanelAt(top) {
+        const host = document.getElementById('studioHost');
+        const { main } = this.editor;
+        const away = this.panel.getBoundingClientRect().top - top;
+        const room = host.scrollHeight - host.clientHeight - host.scrollTop;
+        if (away > room) main.style.setProperty('--pin-space', `${away - room}px`);
+        host.scrollTop += away;
     }
 
     /**

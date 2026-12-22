@@ -1518,7 +1518,15 @@ test.describe('Studio', () => {
         // Pinned again: its own place, no more room. It stays where it is on the screen.
         await pin.click();
         expect(Math.abs((await page.locator('#analysisPanel').boundingBox()).y - panel.y)).toBeLessThanOrEqual(2);
-        await expect.poll(room).toBeCloseTo(pinned, 0);
+        // Looks the same: only the pin changes
+        expect((await page.locator('#analysisPanel').boundingBox()).height).toBeCloseTo(panel.height, 0);
+        await expect.poll(room).toBeLessThan(pinned + panel.height - 1);
+        // The short Info tab: also no jump (the page gets room below for it)
+        await pin.click();
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.openTab('info', true));
+        const info = await page.locator('#analysisPanel').boundingBox();
+        await pin.click();
+        expect(Math.abs((await page.locator('#analysisPanel').boundingBox()).y - info.y)).toBeLessThanOrEqual(2);
     });
 
     test('the sidebar: not pinned it lies over the video, which keeps its size; kept after a reload', async ({ page }) => {
