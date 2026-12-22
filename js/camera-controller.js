@@ -42,6 +42,7 @@ class CameraController {
         const link = document.getElementById('editCameraLink');
         link.textContent = fixed ? camera.url : '';
         link.classList.toggle('hidden', !fixed);
+        document.getElementById('editCameraQr').classList.toggle('hidden', !phone);
         // Phone cameras: the size the phone sends
         document.getElementById('editCameraResolutionGroup').classList.toggle('hidden', !this.isPhoneCamera(camera));
         document.getElementById('editCameraResolution').value = String(camera.resolution || PhoneSender.DEFAULT_SETTINGS.height);
@@ -575,6 +576,18 @@ class CameraController {
 
     setPhoneStatus(text) {
         document.getElementById('phoneStatus').textContent = text;
+    }
+
+    /**
+     * Camera Settings → QR button: the phone camera's code, as big as the
+     * screen. With the offer for pairing without internet while it waits.
+     */
+    async showBigPhoneQr() {
+        const camera = this.app.cameraManager.getCamera(this.currentCameraId);
+        const code = this.phoneReceivers.get(camera.id)?.offlineCode || '';
+        const qr = document.createElement('div');
+        await this.renderQr(qr, PhoneCamera.offlineUrl(camera.url, code));
+        PhoneCamera.bigQr(qr);
     }
 
     async renderQr(container, link) {

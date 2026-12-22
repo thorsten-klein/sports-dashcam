@@ -218,6 +218,7 @@ class SportsDashcamApp {
         document.getElementById('closeCameraSettingsDialog').addEventListener('click', () => this.cameraController.closeCameraSettingsDialog());
         document.getElementById('cancelCameraSettings').addEventListener('click', () => this.cameraController.closeCameraSettingsDialog());
         document.getElementById('saveCameraSettings').addEventListener('click', () => this.cameraController.saveCameraSettings());
+        document.getElementById('editCameraQr').addEventListener('click', () => this.cameraController.showBigPhoneQr());
         document.getElementById('cameraFieldBtn').addEventListener('click', () => this.cameraController.placeCameraField());
         document.getElementById('rotateLeft').addEventListener('click', () => this.cameraController.rotateCamera(-90));
         document.getElementById('rotateRight').addEventListener('click', () => this.cameraController.rotateCamera(90));

@@ -1621,7 +1621,12 @@
                     <label for="editCameraUrl" id="editCameraUrlLabel">Stream URL</label>
                     <input type="url" id="editCameraUrl" placeholder="http://192.168.1.100:8080/video" data-no-i18n required>
                     <small class="form-hint" id="editCameraUrlHint">Supported formats: MJPEG, MP4, HLS (HTTP/HTTPS)</small>
-                    <div class="camera-link hidden" id="editCameraLink"></div>
+                    <div class="camera-link-row">
+                        <div class="camera-link hidden" id="editCameraLink"></div>
+                        <button type="button" class="icon-button hidden" id="editCameraQr" title="Show the QR code" aria-label="Show the QR code">
+                            <span class="material-icons">qr_code_2</span>
+                        </button>
+                    </div>
                 </div>
                 <div class="hidden" id="editCameraResolutionGroup">
                 <div class="form-row">

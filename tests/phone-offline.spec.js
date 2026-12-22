@@ -421,6 +421,27 @@ test.describe('Offline pairing: the PC', () => {
         await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.cameraReady.get(id), camera.id), { timeout: 15000 }).toBe(true);
     });
 
+    test('Camera Settings: a QR button next to the phone link shows the big code, with the offer', async ({ page }) => {
+        await addPhone(page);
+        const camera = await confirm(page);
+        const receiver = (expr) => page.evaluate(([id, e]) => {
+            const r = window.sportsDashcamApp.cameraController.phoneReceivers.get(id);
+            return e === 'clear' ? (r.offlineCode = '') : r.offlineCode;
+        }, [camera.id, expr]);
+        const code = await receiver('code');
+        await page.evaluate((id) => window.sportsDashcamApp.cameraController.openCameraSettingsDialog(id), camera.id);
+        await expect(page.locator('#editCameraLink')).toHaveText(camera.url);
+        await page.locator('#editCameraQr').click();
+        await expect(page.locator('#phoneQrFull')).toBeVisible();
+        await expect(page.locator('#phoneQrFullCode svg')).toHaveAttribute('data-text', `${camera.url}#o=${code}`);
+        await page.locator('#phoneQrFullClose').click();
+        await expect(page.locator('#phoneQrFull')).toBeHidden();
+        // No offer (e.g. linked): the plain link
+        await receiver('clear');
+        await page.locator('#editCameraQr').click();
+        await expect(page.locator('#phoneQrFullCode svg')).toHaveAttribute('data-text', camera.url);
+    });
+
     test('a camera card: only the QR code, with the offer; bigger in fullscreen; a new code after the link is lost', async ({ page }) => {
         await addPhone(page);
         const camera = await confirm(page);

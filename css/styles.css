@@ -3580,6 +3580,18 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 /* Full phone link in Camera Settings: wraps, can be selected */
+/* Camera Settings: the phone link and its QR button */
+.camera-link-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.camera-link-row .camera-link {
+    flex: 1;
+    min-width: 0;
+}
+
 .camera-link {
     padding: 10px 12px;
     border-radius: 8px;
