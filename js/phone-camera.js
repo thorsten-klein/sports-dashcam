@@ -1727,7 +1727,7 @@ class PhoneSenderPage {
      */
     async toggleLandscape() {
         if (this.landscape) {
-            screen.orientation.unlock();
+            screen.orientation.unlock?.();
             this.setLandscape(false);
             return;
         }

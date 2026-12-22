@@ -25,6 +25,8 @@ const test = base.extend({
         const { launchOptions } = testInfo.project.use;
         const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'webkit-profile-'));
         const context = await playwright.webkit.launchPersistentContext(folder, launchOptions);
+        // WebKit drops these objects when nobody holds them, and with them the fakes a test put there
+        await context.addInitScript(() => { window.__kept = [navigator.mediaDevices, screen.orientation, navigator.storage, navigator.wakeLock]; });
         await use(context);
         await context.close();
         fs.rmSync(folder, { recursive: true, force: true });

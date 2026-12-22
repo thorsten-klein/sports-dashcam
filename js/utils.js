@@ -44,11 +44,11 @@ const Utils = {
      */
     lockOrientation(width, height) {
         const wide = !width || !height || width >= height;
-        screen.orientation.lock(wide ? 'landscape' : 'portrait').catch(() => {});
+        screen.orientation.lock?.(wide ? 'landscape' : 'portrait').catch(() => {}); // Safari has no lock()
     },
 
     unlockOrientation() {
-        screen.orientation.unlock();
+        screen.orientation.unlock?.();
     },
 
     /**

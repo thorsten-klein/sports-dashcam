@@ -345,7 +345,7 @@ for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) 
             await page.locator('#editorFullscreen').click();
             await expect(page.locator('#fullVideosTab')).toHaveClass(/active/);
             expect(await scrolled()).toBeGreaterThan(100);
-            expect(await place()).toBe(before);
+            expect(Math.abs(await place() - before)).toBeLessThanOrEqual(1); // rounded
         }
     });
 }

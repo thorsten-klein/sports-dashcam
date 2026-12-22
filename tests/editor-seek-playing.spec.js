@@ -369,7 +369,7 @@ test.describe('Editor: jump while playing', () => {
     test('a long press marks no text anywhere (the bar opens no menu); text fields still can', async ({ page }) => {
         const look = await page.evaluate(() => {
             const area = document.getElementById('editorSeek').parentElement;
-            const style = (el) => getComputedStyle(el).userSelect;
+            const style = (el) => getComputedStyle(el).userSelect ?? getComputedStyle(el).webkitUserSelect;
             const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
             const select = new Event('selectstart', { bubbles: true, cancelable: true });
             area.dispatchEvent(menu);
@@ -385,7 +385,7 @@ test.describe('Editor: jump while playing', () => {
 
         // Nowhere in the app; text fields and the phone link still can
         const app = await page.evaluate(() => {
-            const style = (el) => getComputedStyle(el).userSelect;
+            const style = (el) => getComputedStyle(el).userSelect ?? getComputedStyle(el).webkitUserSelect;
             const field = document.createElement('input');
             document.body.appendChild(field);
             const link = document.createElement('div');

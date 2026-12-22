@@ -667,6 +667,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     padding: 12px;
     transition: var(--transition);
     cursor: pointer;
+    -webkit-user-select: none;
     user-select: none;
 }
 
@@ -1363,6 +1364,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     width: 100%;
     height: 100%;
     object-fit: contain;
+    -webkit-user-select: none;
     user-select: none;
 }
 
@@ -3504,6 +3506,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font: 11px/1.4 monospace;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    -webkit-user-select: text;
     user-select: text;
 }
 
@@ -3634,6 +3637,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-family: monospace;
     font-size: 13px;
     overflow-wrap: anywhere;
+    -webkit-user-select: text;
     user-select: text;
 }
 
@@ -9364,6 +9368,7 @@ span.analysis-player {
     font-weight: 600;
     cursor: move;
     touch-action: none;
+    -webkit-user-select: none;
     user-select: none;
 }
 
@@ -9619,6 +9624,7 @@ span.analysis-player {
     outline: 1px dashed var(--primary-color);
     outline-offset: -1px;
     touch-action: none;
+    -webkit-user-select: none;
     user-select: none;
     cursor: grab;
 }

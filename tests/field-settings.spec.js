@@ -61,7 +61,8 @@ test.describe('Field settings', () => {
             let n = 0;
             const draw = d.draw;
             d.draw = (c) => { n++; draw(c); };
-            await new Promise(r => setTimeout(r, 300));
+            const end = Date.now() + 5000; // a slow computer draws fewer pictures
+            while (n <= 3 && Date.now() < end) await new Promise(r => setTimeout(r, 50));
             return n;
         });
         expect(frames).toBeGreaterThan(3);
@@ -101,7 +102,7 @@ test.describe('Field settings', () => {
     });
 
     test('the picture keeps its shape in the screen; a turned camera is placed turned', async ({ page, browserName }) => {
-        test.skip(browserName === 'firefox', 'Firefox takes almost no frames of the test MJPEG stream');
+        test.skip(browserName !== 'chromium', 'Firefox and WebKit take almost no frames of the test MJPEG stream');
         await page.evaluate((i) => window.sportsDashcamApp.cameraManager.updateCamera(i, { rotation: 90, mirrored: true }), id);
         await page.locator(`#camera-${id} [data-action="settings"]`).click();
         await page.locator('#cameraFieldBtn').click();

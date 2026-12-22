@@ -1725,7 +1725,7 @@ test.describe('Studio', () => {
         await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
         await page.locator('#analysisOpeners [data-panel-tab="tag"]').click();
         await page.keyboard.press('?');
-        await page.locator('#analysisHelpContent').click();
+        await page.locator('#analysisHelpContent').click({ position: { x: 5, y: 5 } }); // its middle is a gap: no element there in WebKit
         await page.keyboard.press('Escape');
         await expect(panel).toBeVisible();
         // In the Draw tab a click outside keeps it too

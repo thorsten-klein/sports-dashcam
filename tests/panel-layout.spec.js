@@ -149,8 +149,8 @@ test.describe('Layout editor of the sidebar tabs', () => {
         expect(await page.evaluate((KEY) => Boolean(JSON.parse(localStorage.getItem(KEY)).analysisPanelTag.cell), KEY)).toBe(true);
 
         await studio(page, { clear: false });
+        await expect.poll(async () => (await places(page)).Defense[0]).toBe(now.Defense[0]);
         const kept = await places(page);
-        expect(kept.Defense[0]).toBe(now.Defense[0]);
         expect(kept.Paused[1] - kept.Offense[1]).toBe(now.Paused[1] - now.Offense[1]);
         await edit(page);
         await page.locator(`${tab} .layout-edit-reset`).click();
@@ -302,6 +302,7 @@ test.describe('Layout editor of the sidebar tabs', () => {
             layout.apply = apply;
             return n;
         }, { ms, during });
+        await expect.poll(() => runs(300)).toBe(0); // all is loaded (WebKit: later)
         expect(await runs(1000)).toBe(0); // idle
         expect(await runs(1000, 'play')).toBeLessThanOrEqual(2); // playing: the time moves, the boxes do not
         expect(await runs(500, 'events')).toBeLessThanOrEqual(8); // 10 events at once: one round for each tab
