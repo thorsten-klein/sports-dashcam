@@ -155,11 +155,15 @@ test.describe('Phone: a copy on the phone', () => {
         }
         // Delete: asks first; Cancel keeps it, OK deletes it. Not the one being recorded.
         await expect(rows.nth(1).locator('.phone-video-delete')).toHaveCount(0);
-        page.once('dialog', d => d.dismiss());
+        // The app's own dialog, not the browser's: it fails the test if one comes
+        page.on('dialog', d => { throw new Error(`a browser dialog: ${d.message()}`); });
         await rows.nth(0).locator('.phone-video-delete').click();
+        await expect(page.locator('#modalDialog')).toHaveClass(/active/);
+        await expect(page.locator('#modalMessage')).toContainText('Delete "Phone camera" from');
+        await page.locator('#modalCancel').click();
         await expect(rows).toHaveCount(2);
-        page.once('dialog', d => d.accept());
         await rows.nth(0).locator('.phone-video-delete').click();
+        await page.locator('#modalOk').click();
         await expect(rows).toHaveCount(1);
         expect(await page.evaluate(() => window.__removed)).toEqual(['a']);
         await expect(page.locator('#phoneStoreInfo')).toHaveText(/^1 copy on this phone/);
@@ -168,7 +172,7 @@ test.describe('Phone: a copy on the phone', () => {
         await page.evaluate(() => {
             const page = window.phoneSenderPage;
             const row = document.querySelector('#phoneVideoList .phone-video-row');
-            window.confirm = () => true;
+            Modal.confirm = async () => true;
             return page.deleteVideo({ id: 'b', name: 'Left/goal', start: 0 }, row);
         });
         await expect(page.locator('#phoneVideoList')).toHaveText('No copies on this phone');

@@ -1594,7 +1594,8 @@ class PhoneSenderPage {
 
     /** Delete one copy, after asking. */
     async deleteVideo(video, row) {
-        if (!confirm(`Delete this video? ${video.name}, ${Utils.formatDate(new Date(video.start))} ${Utils.formatTime(new Date(video.start))}`)) return;
+        const when = `${Utils.formatDate(new Date(video.start))} ${Utils.formatTime(new Date(video.start))}`;
+        if (!(await Modal.confirm(`Delete "${video.name}" from ${when}?`, { ok: 'Delete', danger: true }))) return;
         await this.store.remove(video.id);
         row.remove();
         const list = document.getElementById('phoneVideoList');
