@@ -102,7 +102,7 @@ jobs:
           merge-multiple: true    # the files of all parts in one directory
 
       - name: Merge the parts
-        run: node scripts/merge-coverage.js coverage-parts .nyc_output/coverage.json
+        run: node scripts/merge-coverage.js coverage-parts .nyc_output/coverage.json --list
 
       # One call for all three: each call reads all the data again.
       # - the files below 100%, with their uncovered lines, then the totals

@@ -1,5 +1,6 @@
 // Merge all coverage files of a folder into one file:
-//   node scripts/merge-coverage.js <folder> <file>
+//   node scripts/merge-coverage.js <folder> <file> [--list]
+// --list: also print the functions that never ran (the nyc report shows only a percentage).
 //
 // Like "nyc merge", but functions are counted exactly. nyc gives a function
 // that a file does not list the count of the code around it. Then a function
@@ -9,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { createCoverageMap } = require('istanbul-lib-coverage');
 
-const [folder, target] = process.argv.slice(2);
+const [folder, target, list] = process.argv.slice(2);
 const files = fs.readdirSync(folder).filter(name => name.endsWith('.json')).sort();
 if (files.length === 0) throw new Error(`No coverage files in ${folder}`);
 
@@ -33,11 +34,13 @@ for (const name of files) {
 
 const merged = map.toJSON();
 for (const [source, known] of Object.entries(functions)) {
-    const list = Object.values(known);
+    const all = Object.values(known);
     const file = merged[source].toJSON();
-    file.fnMap = Object.fromEntries(list.map(({ fn }, i) => [i, fn]));
-    file.f = Object.fromEntries(list.map(({ hits }, i) => [i, hits]));
+    file.fnMap = Object.fromEntries(all.map(({ fn }, i) => [i, fn]));
+    file.f = Object.fromEntries(all.map(({ hits }, i) => [i, hits]));
     merged[source] = file;
+    if (list !== '--list') continue;
+    for (const { fn, hits } of all) if (!hits) console.log(`Never ran: ${path.relative('.', source)}:${fn.loc.start.line} ${fn.name}`);
 }
 fs.mkdirSync(path.dirname(target), { recursive: true });
 fs.writeFileSync(target, JSON.stringify(merged));
