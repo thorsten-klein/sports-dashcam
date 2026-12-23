@@ -54,6 +54,7 @@ class DeviceUI {
             this.closeCode();
             this.app.showToast(`Linked with "${this.links.name(id)}"`);
         };
+        this.links.onRemoved = (name) => Modal.alert(`"${name}" removed the link with this device. No data is lost. But from now on, changes are not synced between the two devices any more.`, { title: 'Device unlinked' });
         this.sync.onChange = () => this.renderStates();
     }
 
@@ -120,6 +121,16 @@ class DeviceUI {
             await Modal.alert('This is not the code of a device. Open Settings → Linked devices → Show QR code on the other device.', { title: 'Link device' });
             return;
         }
+        await this.askName(target);
+    }
+
+    /** Before the link: the name of this device. The other one shows it when it asks its user. */
+    async askName(target) {
+        const name = await Modal.prompt('Link this device with the one that shows the code? Then they can share videos. The name of this device, shown on the other one:',
+            { title: 'Link device', value: this.links.state.name, ok: 'Link', maxLength: 40, check: () => '' }); // no empty name
+        if (name === null) return;
+        this.links.rename(name);
+        this.nameInput.value = this.links.state.name;
         await this.link(target);
     }
 
@@ -135,11 +146,10 @@ class DeviceUI {
         }
     }
 
-    /** The page was opened with the link of a QR code: ask, then link. */
+    /** The page was opened with the link of a QR code. */
     async openLink(target) {
         history.replaceState(null, '', location.pathname);
-        if (!target) return;
-        if (await Modal.confirm('Link this device with the one that shows the code? Then they can share videos.', { title: 'Link device', ok: 'Link' })) await this.link(target);
+        if (target) await this.askName(target);
     }
 
     // ── Import ... → From linked device ────────────────────────────────────

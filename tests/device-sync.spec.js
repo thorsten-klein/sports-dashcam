@@ -62,6 +62,8 @@ const link = async (shows, scans) => {
     await openDevices(scans);
     await scans.evaluate((text) => { window.sportsDashcamApp.qrScanner.scan = async (options) => { window.__scanOptions = options; return text; }; }, code);
     await scans.locator('#scanLinkCode').click();
+    await expect(scans.locator('#modalMessage')).toContainText('Link this device');
+    await scans.locator('#modalOk').click();
     await expect(shows.locator('#modalMessage')).toContainText('Link with');
     await shows.locator('#modalOk').click();
     for (const page of [shows, scans]) {
@@ -364,8 +366,14 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         await tablet.goto(await page.locator('#deviceLink').getAttribute('href'));
         await expect(tablet.locator('#modalMessage')).toContainText('Link this device');
         expect(new URL(tablet.url()).search).toBe('');
+        await expect(tablet.locator('#modalInput')).toHaveValue('Tablet');
+        await tablet.locator('#modalInput').fill(' ');
+        await expect(tablet.locator('#modalOk')).toBeDisabled();
+        await tablet.locator('#modalInput').fill('My tablet');
         await tablet.locator('#modalOk').click();
+        await expect(page.locator('#modalMessage')).toContainText('Link with "My tablet"?');
         await page.locator('#modalOk').click();
+        await expect(page.locator('.device-row .remote-model')).toHaveText('My tablet');
         await expect(tablet.locator('#toast')).toContainText('Linked with "PC"');
         await expect(page.locator('#linkDeviceDialog')).not.toHaveClass(/active/);
     });
@@ -380,6 +388,10 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         const scan = async (text, message) => {
             await tablet.evaluate((t) => { window.sportsDashcamApp.qrScanner.scan = async () => t; }, text);
             await tablet.locator('#scanLinkCode').click();
+            if (/link=sdc/.test(text)) {
+                await expect(tablet.locator('#modalMessage')).toContainText('Link this device');
+                await tablet.locator('#modalOk').click();
+            }
             if (!message) return;
             await expect(tablet.locator('#modalMessage')).toContainText(message);
             await tablet.locator('#modalOk').click();
@@ -409,12 +421,54 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         await expect.poll(() => tablet.evaluate(() => window.sportsDashcamApp.deviceSync.links.list()[0].name)).toBe('Office');
         await page.locator('.device-row button').click();
         await page.locator('#modalOk').click();
+        await expect(tablet.locator('#modalMessage')).toContainText('"Office" removed the link with this device');
+        await tablet.locator('#modalOk').click();
+        await expect(page.locator('#modalDialog')).not.toHaveClass(/active/); // the one who removes needs no message
         for (const p of [page, tablet]) {
             await expect.poll(() => p.evaluate(() => window.sportsDashcamApp.deviceSync.links.list().length)).toBe(0);
             await expect(p.locator('.sync-state')).toHaveCount(0);
             expect(await p.evaluate(() => window.sportsDashcamApp.fullVideoManager.getCount())).toBe(1);
         }
         await expect(page.locator('#deviceEmpty')).toBeVisible();
+    });
+
+    // Either device may be the one that calls
+    for (const remover of ['PC', 'tablet']) {
+        test(`Remove on the ${remover} while the other device is away: it says so when it is back`, async ({ page, tablet }) => {
+            await linked(page, tablet);
+            const [here, away] = remover === 'PC' ? [page, tablet] : [tablet, page];
+            await away.goto('about:blank'); // it does not say so: it still looks connected
+            await openDevices(here);
+            await here.locator('.device-row button').click();
+            await here.locator('#modalOk').click();
+            await expect(here.locator('.device-row')).toHaveCount(0);
+            await here.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { DeviceLinks.ANSWER_MS = 1500; })); // the next try comes soon
+            await here.reload(); // it does not forget to tell it
+            await ready(here);
+            await away.goto('/');
+            await ready(away);
+            await expect(away.locator('#modalMessage')).toContainText('removed the link with this device', { timeout: 15000 });
+            await away.locator('#modalOk').click();
+            const left = (p) => p.evaluate(() => { const { devices, removed } = window.sportsDashcamApp.deviceSync.links.state; return [devices, removed]; });
+            for (const p of [here, away]) await expect.poll(() => left(p)).toEqual([{}, {}]);
+            expect(await away.evaluate(() => window.sportsDashcamApp.fullVideoManager.getCount())).toBe(1);
+        });
+    }
+
+    test('a "bye" from a device that is not linked, or with a wrong secret, does nothing', async ({ page, tablet }) => {
+        await linked(page, tablet);
+        const left = await page.evaluate(async () => {
+            const { links } = window.sportsDashcamApp.deviceSync;
+            const [id] = Object.keys(links.state.devices);
+            const handlers = {};
+            links.accept({ on: (name, run) => { handlers[name] = run; }, send() {}, close() {} });
+            await handlers.data({ t: 'bye', id, secret: 'wrong' });
+            await handlers.data({ t: 'bye', id: 'sdc-0000000000000000' });
+            links.removedThere('sdc-0000000000000000');
+            return links.list().length;
+        });
+        expect(left).toBe(1);
+        await expect(page.locator('#modalDialog')).not.toHaveClass(/active/);
     });
 
     test('a video deleted on one device stays on the other; it can be copied again', async ({ page, tablet }) => {

@@ -109,7 +109,7 @@ Then:
 
 ### Edit on two devices (e.g. tablet and PC)
 
-1. Link them once: **Settings → Linked devices**. One device shows a QR code, the other one scans it. Both ways work.
+1. Link them once: **Settings → Linked devices**. One device shows a QR code, the other one scans it and asks for its name. Both ways work.
 2. Copy a video: **Full Videos → Import ... → From linked device**. All its data comes along.
 3. Edit on both, also at the same time. A change shows on the other device after about a second.
 

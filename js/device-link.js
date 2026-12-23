@@ -14,9 +14,10 @@
  * Messages: { t: 'pair', code, id, name, secret } → { t: 'paired', name, secret } or { t: 'refused' }
  *           { t: 'hello', id, name, secret } → { t: 'welcome', name } or { t: 'refused' }
  *           { t: 'ask', n, type, ... } → { t: 'answer', n, data } or { t: 'answer', n, error }
- *           { t: 'bye' }               unlinked
+ *           { t: 'bye', id, secret }   unlinked → { t: 'gone' }. Without that answer: said again later
  *
- * Kept in localStorage: { id, name, devices: { [id]: { name, secret } } }.
+ * Kept in localStorage: { id, name, devices: { [id]: { name, secret } }, removed: { [id]: secret } }.
+ * removed: unlinked here, but the other device does not know it yet.
  */
 class DeviceLinks {
     static KEY = 'sportsDashcam_devices';
@@ -35,6 +36,7 @@ class DeviceLinks {
         this.onConnected = null;
         this.onPaired = null;
         this.onUnlinked = null; // here or on the other device
+        this.onRemoved = null; // on the other device: its name
         this.nr = 0;
         this.code = null; // for the QR code that is shown now
         this.state = this.load();
@@ -47,7 +49,7 @@ class DeviceLinks {
         } catch (error) {
             // Broken: a new start
         }
-        return { id: PhoneCamera.newPeerId(), name: DeviceLinks.defaultName(), devices: {}, ...saved };
+        return { id: PhoneCamera.newPeerId(), name: DeviceLinks.defaultName(), devices: {}, removed: {}, ...saved };
     }
 
     save() {
@@ -141,6 +143,30 @@ class DeviceLinks {
             }, DeviceLinks.ANSWER_MS);
             this.listen(conn, id);
         }
+        this.tellRemoved();
+    }
+
+    /** Devices that were unlinked here and did not answer yet: tell them now. */
+    tellRemoved() {
+        for (const [id, secret] of Object.entries(this.state.removed)) {
+            if (this.calling.has(id)) continue;
+            this.calling.add(id);
+            const conn = this.peer.connect(id, { reliable: true });
+            conn.on('open', () => conn.send({ t: 'bye', id: this.state.id, secret }));
+            conn.on('data', () => this.told(id)); // "gone"
+            setTimeout(() => {
+                this.calling.delete(id);
+                conn.close();
+            }, DeviceLinks.ANSWER_MS);
+        }
+    }
+
+    /** The device knows that it is not linked any more, or it is linked again. */
+    told(id) {
+        this.calling.delete(id);
+        if (!this.state.removed[id]) return;
+        delete this.state.removed[id];
+        this.save();
     }
 
     /** A device calls this one. Who it is, its first message tells. */
@@ -152,7 +178,7 @@ class DeviceLinks {
         let id = null; // known once it said hello and the secret is right
         const connect = (device, name) => {
             id = device;
-            this.calling.delete(id);
+            this.told(id);
             const old = this.connections.get(id);
             this.connections.set(id, conn);
             if (old && old !== conn) old.close();
@@ -165,11 +191,20 @@ class DeviceLinks {
             const known = this.state.devices[message.id];
             if (message.t === 'pair') await this.answerPair(conn, message, connect);
             else if (message.t === 'hello') {
-                if (!known || known.secret !== message.secret) conn.send({ t: 'refused' });
-                else {
+                if (!known || known.secret !== message.secret) {
+                    conn.send({ t: 'refused' });
+                    this.told(message.id);
+                } else {
                     conn.send({ t: 'welcome', name: this.state.name });
                     connect(message.id, message.name);
                 }
+            } else if (message.t === 'bye') {
+                if (known?.secret === message.secret) this.removedThere(message.id);
+                conn.send({ t: 'gone' });
+                setTimeout(() => conn.close(), 500); // the answer must get out
+            } else if (message.t === 'gone') {
+                this.told(id);
+                conn.close();
             } else if (message.t === 'welcome' && called && this.state.devices[called]) connect(called, message.name);
             else if (message.t === 'paired' && this.pairing?.conn === conn) {
                 const { id: device, secret } = this.pairing;
@@ -178,7 +213,7 @@ class DeviceLinks {
                 connect(device, message.name);
             } else if (message.t === 'refused') {
                 if (this.pairing?.conn === conn) this.failPair('The other device did not agree, or its code is too old.');
-                else this.forget(called); // unlinked there while this one was away
+                else this.removedThere(called); // unlinked there while this one was away
                 conn.close();
             } else if (id) this.receive(conn, id, message);
         });
@@ -270,14 +305,20 @@ class DeviceLinks {
         this.onPaired(id);
     }
 
-    /** Not linked any more, on both sides (the other one hears it now, or is refused later). */
+    /** Not linked any more, on both sides (the other one hears it now, or later). */
     unlink(id) {
-        const conn = this.connections.get(id);
+        const { secret } = this.state.devices[id];
+        this.state.removed[id] = secret; // until it answers: it may sleep, and still look connected
+        this.connections.get(id)?.send({ t: 'bye', id: this.state.id, secret });
         this.forget(id);
-        if (conn) {
-            conn.send({ t: 'bye' });
-            setTimeout(() => conn.close(), 500);
-        }
+    }
+
+    /** The other device removed this one: also here, and tell the user. */
+    removedThere(id) {
+        if (!this.state.devices[id]) return;
+        const name = this.name(id);
+        this.forget(id);
+        this.onRemoved(name);
     }
 
     forget(id) {
@@ -315,9 +356,6 @@ class DeviceLinks {
         else if (message.t === 'name') {
             this.state.devices[id].name = PhoneRemote.cleanName(message.name);
             this.save();
-        } else if (message.t === 'bye') {
-            this.forget(id);
-            conn.close();
         } else if (message.t === 'ask') {
             try {
                 conn.send({ t: 'answer', n: message.n, data: await this.handlers[message.type](message.data, id) });

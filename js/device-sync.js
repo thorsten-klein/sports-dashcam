@@ -60,7 +60,7 @@ class DeviceSync {
             if (name === 'pointerdown') this.pointers.add(e.pointerId);
             else this.pointers.delete(e.pointerId);
         }, true));
-        if (this.links.list().length) this.links.start();
+        if (this.links.list().length || Object.keys(this.links.state.removed).length) this.links.start();
         this.timer = setInterval(() => this.look(), DeviceSync.LOOK_MS);
     }
 
