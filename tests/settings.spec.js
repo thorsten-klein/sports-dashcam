@@ -21,7 +21,7 @@ test.describe('Settings Management', () => {
     await expect(box).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)'); // grown in
     const size = async () => { const b = await box.boundingBox(); return [Math.round(b.width), Math.round(b.height)]; };
     const first = await size();
-    for (const id of ['teamsSettingsTab', 'presetsSettingsTab', 'hotkeySettingsTab', 'remoteSettingsTab', 'editorSettingsTab', 'studioSettingsTab', 'projectSettingsTab', 'appSettingsTab']) {
+    for (const id of ['teamsSettingsTab', 'presetsSettingsTab', 'hotkeySettingsTab', 'remoteSettingsTab', 'devicesSettingsTab', 'editorSettingsTab', 'studioSettingsTab', 'projectSettingsTab', 'appSettingsTab']) {
       await page.locator(`#${id}`).click();
       await expect(page.locator(`#${id.replace('Tab', 'Content')}`)).toBeVisible();
       expect(await size(), id).toEqual(first);
