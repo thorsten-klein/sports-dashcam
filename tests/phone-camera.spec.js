@@ -1937,7 +1937,11 @@ test.describe('Phone camera (phone side)', () => {
         expect(await page.evaluate(() => document.elementFromPoint(5, 5).closest('#blackScreen') !== null)).toBe(true);
         await expect(page.locator('#blackScreenEnd')).toBeVisible();
         // The preview pauses; the stream to the PC goes on
-        expect(await page.evaluate(() => document.getElementById('phoneSenderPreview').paused)).toBe(true);
+        const paused = () => page.evaluate(() => document.getElementById('phoneSenderPreview').paused);
+        await expect.poll(paused).toBe(true);
+        // Also when it starts by itself, e.g. with a new stream
+        await page.evaluate(() => { document.getElementById('phoneSenderPreview').play().catch(() => {}); });
+        await expect.poll(paused).toBe(true);
         expect(await page.evaluate(() => window.phoneSenderPage.sender.stream.getVideoTracks()[0].readyState)).toBe('live');
         expect(await page.evaluate(() => window.__calls[0].closed)).toBe(false);
 

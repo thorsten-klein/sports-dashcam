@@ -1245,6 +1245,8 @@ class PhoneSenderPage {
         this.fullscreenBtn = document.getElementById('fullscreenBtn');
         document.getElementById('blackScreenBtn').addEventListener('click', () => this.black(true));
         document.getElementById('blackScreenEnd').addEventListener('click', () => this.black(false));
+        // A stream that comes while it is black starts by itself (autoplay): pause it too
+        this.preview.addEventListener('play', () => { if (this.blackScreen.classList.contains('active')) this.preview.pause(); });
         this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
         document.addEventListener('fullscreenchange', () => this.updateFullscreenButton());
 
