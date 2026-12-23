@@ -289,7 +289,7 @@ class ItemSettingsDialog {
         if (!library.length) {
             const hint = document.createElement('p');
             hint.className = 'item-settings-no-teams';
-            hint.textContent = 'No teams yet. First add a team in Settings → Teams.';
+            hint.textContent = 'No teams yet. First add a team in Settings → My Teams.';
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'btn btn-secondary btn-small';

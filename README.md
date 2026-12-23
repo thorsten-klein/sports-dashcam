@@ -167,18 +167,18 @@ Any MJPEG or video stream works, for example an Android phone with the
 Open them with the gear icon:
 
 - **General**: language and look.
+- **My Teams**: your teams and players.
 - **Recording and Scenes**: the scene buttons and their labels, the seconds before and after a scene.
 - **Hotkeys**: the keys for Recording, QuickDraw and the Studio.
   **Shift+A … J** tag, everywhere. In the Studio **A S D Q E** are the phases, **W** ends one.
   **Ctrl+E** there: pick an event with the arrow keys. **Ctrl+D**: a phase.
 - **Remote control**: gamepads and phone remotes, each with a name and a camera.
-- **Teams**: your teams and players.
 - **Presets**: sets of bars and event types for the Studio. Soccer / Futsal and
   Basketball are there; add your own.
 - **QuickDraw** and **Studio**: how these pages work.
 - **Backup and data**: save or load the whole project, or only the settings.
 
-Changes are saved at once. **Ctrl+S** in the Studio also saves to a file (Chrome, Edge).
+Changes are saved in time. Undo and redo are at the top of the settings. **Ctrl+S** in the Studio also saves to a file (Chrome, Edge).
 Then the file is updated every 15 s.
 
 **General → Show developer settings** opens one more tab. Its **Debug** switch shows

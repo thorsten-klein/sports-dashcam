@@ -92,7 +92,7 @@ class TeamLibrary {
 }
 
 /**
- * TeamSettings - the "Teams" tab of the settings: teams with their squad.
+ * TeamSettings - the "My Teams" tab of the settings: teams with their squad.
  * Each change is saved at once.
  */
 class TeamSettings {
