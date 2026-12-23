@@ -434,6 +434,70 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         expect((await records(tablet))['events/ev-goal'].time).toBe(6);
     });
 
+    test('a video that comes back without its data deletes nothing on the other device', async ({ page, tablet }) => {
+        const all = async (p) => Object.keys(await records(p)).sort();
+        const deleteVideo = () => tablet.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const video = app.deviceSync.video('fv');
+            await app.cacheManager.deleteClip('fv');
+            app.fullVideoManager.removeFullVideo(video.id);
+            return video;
+        });
+        await linked(page, tablet);
+        const before = await all(page);
+        // Copied again: the PC syncs before the copy has its data
+        await deleteVideo();
+        await tablet.evaluate(() => {
+            const { deviceSync } = window.sportsDashcamApp;
+            deviceSync.firstState = async () => {};
+        });
+        await tablet.locator('#fullVideosTab').click();
+        await importMatch(tablet);
+        await page.evaluate(() => window.sportsDashcamApp.deviceSync.sync('fv'));
+        await equal(page, tablet);
+        expect(await all(page)).toEqual(before);
+        expect(await conflicts(page)).toBe(0);
+
+        // Comes back in another way (e.g. a restored project), then sync is turned on; on either device
+        for (const p of [tablet, page]) {
+            const video = await deleteVideo();
+            await tablet.waitForTimeout(400); // the app sees that it is gone
+            await tablet.evaluate((v) => {
+                const { fullVideoManager } = window.sportsDashcamApp;
+                fullVideoManager.fullVideos.push(v);
+                fullVideoManager.saveToStorage();
+            }, video);
+            await p.evaluate(async () => {
+                const { deviceSync } = window.sportsDashcamApp;
+                await deviceSync.enable('fv', deviceSync.links.list()[0].id);
+            });
+            await expect.poll(() => all(tablet), { timeout: 10000 }).toEqual(before);
+            await equal(page, tablet);
+            expect(await all(page)).toEqual(before);
+        }
+    });
+
+    test('turned off and on while a sync runs: the sync starts again', async ({ page, tablet }) => {
+        await linked(page, tablet);
+        const leads = leader === 'PC' ? page : tablet;
+        await leads.evaluate(() => {
+            const { deviceSync } = window.sportsDashcamApp;
+            const { ask } = deviceSync.links;
+            deviceSync.links.ask = async function (id, type, data) {
+                const answer = await ask.call(this, id, type, data);
+                if (type === 'state' && !window.__again) {
+                    window.__again = true;
+                    await deviceSync.store({ ...deviceSync.syncs.get('fv') });
+                }
+                return answer;
+            };
+        });
+        await edit(page, { add: { type: 'foul', time: 7, id: 'ev-pc' } });
+        await expect.poll(async () => Boolean((await records(tablet))['events/ev-pc'])).toBe(true);
+        await equal(page, tablet);
+        expect(await leads.evaluate(() => window.__again)).toBe(true);
+    });
+
     test('not enough space: says so, nothing is half there', async ({ page, tablet }) => {
         await addMatch(page);
         await link(page, tablet);

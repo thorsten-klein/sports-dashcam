@@ -43,7 +43,7 @@ class DeviceSync {
             apply: (data, device) => this.answerApply(data, device),
             same: (data, device) => this.answerSame(data, device),
             resolve: ({ clipId, conflict, side }, device) => this.answerResolve(clipId, conflict, side, device),
-            enable: ({ clipId, copy }, device) => this.answerEnable(clipId, copy, device),
+            enable: ({ clipId, known }, device) => this.answerEnable(clipId, known, device),
             offer: ({ clipId, name }, device) => this.offered(clipId, name, device),
             changed: ({ clipId }, device) => this.answerChanged(clipId, device)
         });
@@ -180,7 +180,7 @@ class DeviceSync {
     async importVideo(device, clipId, onProgress) {
         const { app } = this;
         const info = await this.download(device, clipId, onProgress);
-        await this.links.ask(device, 'enable', { clipId, copy: true });
+        await this.links.ask(device, 'enable', { clipId, known: false });
         app.fullVideoManager.fullVideos.push(info.video);
         app.fullVideoManager.fullVideos.sort((a, b) => Number(b.timestamp) - Number(a.timestamp));
         app.fullVideoManager.saveToStorage();
@@ -220,23 +220,35 @@ class DeviceSync {
     }
 
     /** Sync this video with `device`. What both had last stays known, also after a pause. */
-    async enable(clipId, device, tell = true) {
-        if (!this.video(clipId)) throw new Error('The video was not found on the other device');
-        const old = this.syncs.get(clipId);
-        const same = old?.device === device || old?.last === device;
-        this.merged.delete(clipId); // a copy of the state before is kept again
-        await this.store({ clipId, base: {}, conflicts: [], at: null, ...(same && old), device });
-        if (!tell) return null;
+    async enable(clipId, device) {
+        const known = await this.turnOn(clipId, device);
         const has = (await this.links.ask(device, 'videos')).some(v => v.clipId === clipId);
         if (!has) return this.links.ask(device, 'offer', { clipId, name: this.video(clipId).filename });
-        await this.links.ask(device, 'enable', { clipId });
+        const { known: knownThere } = await this.links.ask(device, 'enable', { clipId, known });
+        if (!knownThere) await this.turnOn(clipId, device, false);
         return this.sync(clipId);
     }
 
-    answerEnable(clipId, copy, device) {
+    /**
+     * On, here only. `known`: the other device still knows what both had last.
+     * Both must know it. Else a video that came back there without its data
+     * would look as if all was deleted, and it would be deleted here too.
+     * Returns if this device knows it.
+     */
+    async turnOn(clipId, device, known = true) {
+        if (!this.video(clipId)) throw new Error('The video was not found on the other device');
+        const old = this.syncs.get(clipId);
+        const knownHere = Boolean(old?.at) && (old.device || old.last) === device;
+        this.merged.delete(clipId); // a copy of the state before is kept again
+        await this.store({ clipId, base: {}, conflicts: [], at: null, ...(known && knownHere && old), device });
+        return knownHere;
+    }
+
+    /** `known`: see turnOn(); a new copy knows nothing. */
+    async answerEnable(clipId, known, device) {
         // The copy starts with the same bars and teams. Else each device makes its own ones: many conflicts.
-        if (copy && this.video(clipId) && !Analysis.has(clipId)) Analysis.load(clipId).save(clipId);
-        return this.enable(clipId, device, false);
+        if (!known && this.video(clipId) && !Analysis.has(clipId)) Analysis.load(clipId).save(clipId);
+        return { known: await this.turnOn(clipId, device, known) };
     }
 
     /** Off, here only. The video and its data stay on both devices. */
@@ -275,15 +287,17 @@ class DeviceSync {
 
     /** Something changed here? Then sync the videos it is about. */
     async look() {
-        const synced = [...this.syncs.values()].filter(s => s.device);
-        if (!synced.length || this.looking) return;
-        const active = synced.filter(s => this.links.connections.has(s.device));
+        if (!this.syncs.size || this.looking) return;
         const state = [this.cache.voiceChanges, ...DeviceSync.KEYS.map(key => localStorage.getItem(key))];
         if (this.lastState?.every((value, i) => value === state[i])) return;
+        // A deleted video: if it comes back, it starts new
+        for (const clipId of [...this.syncs.keys()]) if (!this.video(clipId)) this.syncs.delete(clipId);
+        const synced = [...this.syncs.values()].filter(s => s.device);
+        const active = synced.filter(s => this.links.connections.has(s.device));
         this.looking = true;
         try {
             for (const { clipId } of active) {
-                if (this.video(clipId) && SyncMerge.text(await this.records(clipId)) !== this.seen.get(clipId)) await this.sync(clipId);
+                if (SyncMerge.text(await this.records(clipId)) !== this.seen.get(clipId)) await this.sync(clipId);
             }
             this.lastState = state;
             if (active.length < synced.length) this.onChange(); // more changes are waiting
@@ -349,6 +363,8 @@ class DeviceSync {
         if (this.busy(clipId)) return this.later(clipId);
         const other = await this.links.ask(device, 'state', { clipId });
         if (other.busy) return this.later(clipId);
+        // Turned on again or off meanwhile: what both had last may be another one now
+        if (this.syncs.get(clipId) !== sync) return this.later(clipId);
         const mine = await this.records(clipId);
         const merged = SyncMerge.merge(sync.base, mine, other.records);
         const at = Date.now();
