@@ -64,7 +64,7 @@ test.describe('Thumbnails in IndexedDB', () => {
         expect((await stored(page)).map(t => t.thumbnail)).toEqual([undefined, undefined]);
         await expect.poll(() => inDb(page)).toEqual({ scene_old: PIXEL });
         await page.locator('#scenesTab').click();
-        await expect(page.locator('#scene-scene_old .scene-thumbnail img')).toHaveAttribute('src', PIXEL);
+        await expect(page.locator('#scene-tag_old .scene-thumbnail img')).toHaveAttribute('src', PIXEL);
     });
 
     test('full videos too', async ({ page }) => {
