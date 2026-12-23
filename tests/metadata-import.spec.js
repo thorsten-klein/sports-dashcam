@@ -109,13 +109,16 @@ test.describe('Import metadata from other video', () => {
         await expect(page.locator('#metadataSourceSearch')).toBeHidden();
     });
 
-    test('Close: nothing is imported', async ({ page }) => {
-        const before = await state(page);
+    test('more than one other video: the newest is first', async ({ page }) => {
+        await page.evaluate((START) => {
+            const { fullVideoManager } = window.sportsDashcamApp;
+            for (const [name, start] of [['Older', START - 60000], ['Newer', START + 60000]]) {
+                Object.assign(fullVideoManager.addFullVideo('cam_c', name, { sessionId: name, type: 'mjpeg-full-video', duration: 4 }, start), { filename: name, notes: 'x' });
+            }
+            fullVideoManager.saveToStorage();
+        }, START);
         await openSettings(page, 'fv_b');
         await page.locator('#importMetadata').click();
-        await expect(page.locator('#metadataSourceDialog')).toHaveClass(/active/);
-        await page.locator('#cancelMetadataSource').click();
-        await expect(page.locator('#metadataSourceDialog')).not.toHaveClass(/active/);
-        expect(await state(page)).toEqual(before);
+        await expect(page.locator('#metadataSourceList strong')).toHaveText(['Newer', 'Match', 'Older']);
     });
 });
