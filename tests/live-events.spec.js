@@ -135,6 +135,7 @@ test('the browser tells the keyboard layout: the names of the keys; a key presse
     });
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await expect.poll(() => page.evaluate(() => KeyNames.plain.get('BracketRight'))).toBe('+');
     expect(await page.evaluate(async () => {
         KeyNames.plain.set('KeyY', 'y');
@@ -630,6 +631,7 @@ test('a key with Shift shows as its key: "Shift + +", not "*" (German keyboard)'
 test('old default keys of the Studio become the new ones, once; own keys stay; a used key is not taken', async ({ page }) => {
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     const move = (saved, eventKey = null) => page.evaluate(([k, event]) => {
         const setup = Analysis.futsal();
         setup.types[0].key = event;

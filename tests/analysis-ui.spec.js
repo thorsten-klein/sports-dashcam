@@ -4570,6 +4570,7 @@ test.describe('Studio', () => {
         await page.evaluate(() => localStorage.setItem('sportsDashcam_analysisExport', 'not json'));
         await page.reload();
         await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.exportOptions.mode)).toBe('fast');
         await page.evaluate(() => localStorage.setItem('sportsDashcam_analysisExport', '{"mode":"package"}'));
         await page.reload();

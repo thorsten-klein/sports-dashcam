@@ -3,6 +3,7 @@ const { test, expect } = require('./test-config');
 test('info button: the About dialog with the coffee link and the imprint; it closes', async ({ page }) => {
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     const dialog = page.locator('#infoDialog');
     // Right of the settings button
     const settings = await page.locator('#settingsBtn').boundingBox();

@@ -11,6 +11,7 @@ test.describe('Performance', () => {
         page.on('request', r => { if (!/^(http:\/\/localhost|data:|blob:)/.test(r.url())) outside.push(r.url()); });
         await page.reload();
         await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
         expect(await page.evaluate(async () => {
             await document.fonts.load('24px "Material Icons"', 'home');
             await document.fonts.load('16px Inter', 'a');

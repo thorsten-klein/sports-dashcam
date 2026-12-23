@@ -3,6 +3,8 @@ const { test, expect } = require('./test-config');
 test.describe('Hotkey Tag Change', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
   test('should show tag selector on click', async ({ page }) => {

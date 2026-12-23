@@ -61,8 +61,10 @@ test.describe('Reload app', () => {
 test('the page really reloads', async ({ page }) => {
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.evaluate(() => { window.__old = true; });
     await Promise.all([page.waitForEvent('load'), page.evaluate(() => SettingsController.reload())]);
     await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     expect(await page.evaluate(() => window.__old)).toBeUndefined();
 });
