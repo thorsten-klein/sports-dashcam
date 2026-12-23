@@ -719,7 +719,19 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     position: relative;
     /* Long lists: only what is on the screen is drawn */
     content-visibility: auto;
-    contain-intrinsic-size: auto 210px;
+    contain-intrinsic-size: auto 180px; /* the usual height without padding and border: else the list jumps */
+}
+
+@media (max-width: 900px) {
+    .tag-item {
+        contain-intrinsic-size: auto 232px;
+    }
+}
+
+@media (max-width: 600px) {
+    .tag-item {
+        contain-intrinsic-size: auto 322px;
+    }
 }
 
 /* Not in Safari (first check) and Firefox (second): they set the real height too late, so the list jumps under the finger */

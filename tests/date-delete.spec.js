@@ -44,9 +44,9 @@ test.describe('Date Delete Functionality', () => {
   test('a row that was never drawn stays in its place after a scroll', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await seed(page);
-    await page.locator('#fullVideosTab').click();
-    await expect(page.locator('#fullVideosList .tag-item')).toHaveCount(4);
     const tops = await page.evaluate(async () => {
+      // Scroll at once: the browser has not drawn any row yet
+      document.getElementById('fullVideosTab').click();
       const button = [...document.querySelectorAll('#fullVideosList .tag-settings')].at(-1);
       button.scrollIntoView({ block: 'nearest' });
       const out = [];
