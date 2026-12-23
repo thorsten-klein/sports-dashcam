@@ -1305,7 +1305,7 @@ I18n.add('de', {
     "Sync is off for this video on the other device": "Der Abgleich ist für dieses Video auf dem anderen Gerät aus",
     "The other device is editing this video right now. Try it again.": "Das andere Gerät bearbeitet dieses Video gerade. Versuche es noch einmal.",
     "The video was not found on the other device": "Das Video wurde auf dem anderen Gerät nicht gefunden",
-    "Not enough space on this device. The video needs {0}.": "Nicht genug Platz auf diesem Gerät. Das Video braucht {0}.",
+    "Not enough space on this device. The copy needs {0} free.": "Nicht genug Platz auf diesem Gerät. Zum Kopieren müssen {0} frei sein.",
     "{0} is not connected": "{0} ist nicht verbunden",
     "Delete video": "Video löschen",
     "Delete all from {0}": "Alle vom {0} löschen"

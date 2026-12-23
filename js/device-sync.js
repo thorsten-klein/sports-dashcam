@@ -149,10 +149,12 @@ class DeviceSync {
             await this.cache.deletePieces(clipId);
             here = [];
         }
-        const space = await navigator.storage?.estimate?.();
-        if (space?.quota && space.quota - space.usage < info.size * 1.1) throw new Error(`Not enough space on this device. The video needs ${Utils.formatBytes(info.size)}.`);
         const have = new Set(here.map(p => p.offset));
         let done = here.reduce((sum, p) => sum + p.blob.size, 0);
+        // At the end the pieces and the whole video are here for a moment: twice its size
+        const needed = info.size * 2 - done;
+        const space = await navigator.storage?.estimate?.();
+        if (space?.quota && space.quota - space.usage < needed) throw new Error(`Not enough space on this device. The copy needs ${Utils.formatBytes(needed)} free.`);
         const open = [];
         for (let offset = 0; offset < info.size; offset += DeviceSync.PIECE_BYTES) if (!have.has(offset)) open.push(offset);
         onProgress(done, info.size);
