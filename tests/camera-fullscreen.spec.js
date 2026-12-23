@@ -805,6 +805,7 @@ test.describe('Camera video fullscreen', () => {
         await expect(page.locator('.timeshift-title')).toBeVisible();
 
         // Leave: the app is drawn again
+        await page.evaluate(() => { TimeshiftPlayer.HIDE_AFTER = 60000; }); // time for the click
         await page.locator('.timeshift-taps').click();
         await page.locator(`#fullscreen-${id}`).click();
         await expect(page.locator('.app-header')).toBeVisible();
@@ -831,7 +832,6 @@ test.describe('Camera video fullscreen', () => {
         await enter(page);
         await expect(page.locator(`#video-container-${id} .live-stats-video`)).toBeVisible();
         await expect(page.locator(`#video-container-${id} .live-stats-device`)).toBeVisible();
-        await page.locator('.timeshift-taps').click(); // controls back
         await page.locator(`#fullscreen-${id}`).click();
         await expect(page.locator('.live-stats')).toHaveCount(0);
 
