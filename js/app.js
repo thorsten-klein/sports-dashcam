@@ -714,7 +714,7 @@ class SportsDashcamApp {
             button.className = 'timeshift-tag';
             button.textContent = label;
             button.style.backgroundColor = color;
-            button.title = `Tag this scene as ${label}. Long press: add details`;
+            button.title = `Save this scene as ${label}. Long press: add details`;
             button.addEventListener('click', () => this.tagFullVideoScene(tag, clip, label));
             // Long press: pick event type, team and players first, at the moment of the press
             TagDetails.attach(this, button, label,
@@ -817,7 +817,7 @@ class SportsDashcamApp {
         this.tagUI.updateTagsEmptyState();
         // Its mark on the bar at once, not only when the video opens again
         if (controls && this.playerControls === controls) this.renderPlayerTagMarkers(clip, clip.metadata.duration || source.duration);
-        this.showToast(`Tagged ${label}: ${filename}`);
+        this.showToast(`Scene saved: ${label}: ${filename}`);
         return tag;
     }
 
@@ -868,7 +868,7 @@ class SportsDashcamApp {
             });
         } catch (error) {
             console.error('Could not record the scene:', error);
-            this.showToast('Could not tag this scene');
+            this.showToast('Could not save this scene');
             return null;
         } finally {
             buttons.forEach(b => { b.disabled = false; });

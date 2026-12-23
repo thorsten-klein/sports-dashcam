@@ -3618,7 +3618,7 @@ test.describe('Studio', () => {
         const row = (text) => box.locator('tr', { hasText: text }).first();
         await expect(row('Play / pause').locator('kbd')).toHaveText('Space');
         await expect(row('0.1× faster').locator('kbd')).toHaveText('Shift + +');
-        await expect(box.locator('h3')).toHaveText(['Playing', 'Phases', 'Selected event', 'Tagging', 'General']);
+        await expect(box.locator('h3')).toHaveText(['Playing', 'Phases', 'Selected event', 'Events and scenes', 'General']);
         // Each Studio key is in a group
         const texts = await box.locator('td:last-child').allTextContents();
         expect((await page.evaluate(() => AnalysisUI.COMMANDS.map(c => c[2]))).filter(text => !texts.includes(text))).toEqual([]);

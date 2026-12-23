@@ -33,10 +33,10 @@ class TagDetails {
 
     /**
      * Open it for tag `label`. Resolves with { typeId, teamId, players }
-     * (each may be empty) on "Tag" (or `ok`), or null on Cancel.
+     * (each may be empty) on "Save" (or `ok`), or null on Cancel.
      * `details`: the ones picked before (a tag adjusted later).
      */
-    open(label, { details = null, ok = 'Tag' } = {}) {
+    open(label, { details = null, ok = 'Save' } = {}) {
         if (this.resolve) this.finish(false);
         this.setup = new Analysis({}); // the setup and players of the next video
         this.picked = { typeId: details?.typeId ?? null, teamId: details?.teamId ?? null, players: new Set(details?.players) };

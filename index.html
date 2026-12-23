@@ -220,11 +220,11 @@
         <!-- Phone remote page (opened by scanning the code in Settings → Remote control) -->
         <div class="phone-remote hidden" id="phoneRemote">
             <div class="phone-remote-status" id="phoneRemoteStatus" role="status"></div>
-            <div class="phone-remote-team-note hidden" id="phoneRemoteTeamNote"><strong>Team for the tags</strong><small></small></div>
+            <div class="phone-remote-team-note hidden" id="phoneRemoteTeamNote"><strong>Team for the events</strong><small></small></div>
             <div class="phone-remote-teams hidden" id="phoneRemoteTeams" role="group" aria-label="Team"></div>
             <div class="phone-remote-tabs">
                 <button type="button" class="phone-remote-tab" data-tab="scenes"><span class="material-icons">movie</span><span>Scenes</span></button>
-                <button type="button" class="phone-remote-tab" data-tab="tags"><span class="material-icons">sell</span><span>Tags</span></button>
+                <button type="button" class="phone-remote-tab" data-tab="tags"><span class="material-icons">sell</span><span>Events</span></button>
                 <button type="button" class="icon-button" id="phoneRemoteEdit" title="Edit the layout"><span class="material-icons">edit</span></button>
             </div>
             <div class="phone-remote-edit hidden" id="phoneRemoteEditBar">
@@ -305,7 +305,7 @@
                         <!-- Tag Category Filters -->
                         <div class="tag-filters" id="tagFilters">
                             <span class="filter-label-text">Filter:</span>
-                            <span class="label-filters device-filters" id="tagDeviceFilters" title="Who tagged"></span>
+                            <span class="label-filters device-filters" id="tagDeviceFilters" title="Who made the scene"></span>
                             <button class="btn btn-secondary btn-small tags-import-btn" id="importTagsBtn" title="Import videos: as a copy, or as a link to the file">
                                 <span class="material-icons">upload</span>
                                 Import ...
@@ -806,7 +806,7 @@
             </div>
             <div class="dialog-content">
                 <img class="info-logo" src="assets/logo.svg" alt="SportsCam logo">
-                <p>Record, tag and analyze your team's games.</p>
+                <p>Record your team's games, save scenes and analyze them.</p>
                 <a class="btn btn-primary info-coffee" id="infoCoffee" href="https://buymeacoffee.com/thorsten.klein" target="_blank" rel="noopener noreferrer">
                     <span class="material-icons">local_cafe</span>Buy me a coffee
                 </a>
@@ -897,7 +897,7 @@
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="tagDetailsCancel">Cancel</button>
-                <button class="btn btn-primary" id="tagDetailsOk">Tag</button>
+                <button class="btn btn-primary" id="tagDetailsOk">Save</button>
             </div>
         </div>
     </div>
@@ -1774,7 +1774,7 @@
                 <div class="form-group">
                     <label class="checkbox-label">
                         <input type="checkbox" id="phoneRemoteGrouped">
-                        <span>Group the tags</span>
+                        <span>Group the events</span>
                     </label>
                     <small class="form-hint">On: phases and events each in their own box. Off: all buttons in one grid. Each way has its own layout.</small>
                 </div>
@@ -2098,7 +2098,7 @@
                     <div class="form-group">
                         <label for="presetActive">Preset for new recordings</label>
                         <select id="presetActive"><option value="">As last used in the Studio</option></select>
-                        <small class="form-hint">A new recording starts with these bars and events, also when you tag it live. A video that has events already keeps its own.</small>
+                        <small class="form-hint">A new recording starts with these bars and events, also when you mark events live. A video that has events already keeps its own.</small>
                     </div>
                     <div class="team-lib-list" id="presetList"></div>
                     <div class="preset-actions">
@@ -2261,7 +2261,7 @@
                 <div class="settings-tab-content hidden" id="remoteSettingsContent">
                     <div class="form-group">
                         <label>Phone remotes</label>
-                        <small class="form-hint">A phone shows a big button for each scene letter. Each phone has a name, set on the phone or here. Its scenes show who tagged.</small>
+                        <small class="form-hint">A phone shows a big button for each scene letter. Each phone has a name, set on the phone or here. Its scenes show who made them.</small>
                         <button class="btn btn-secondary" id="addPhoneRemoteBtn" type="button">
                             <span class="material-icons">qr_code_2</span>
                             Add phone remote
@@ -2271,7 +2271,7 @@
                     </div>
                     <div class="form-group">
                         <label>Gamepads</label>
-                        <small class="form-hint">Buttons 1 to 10 tag A to J (A, B, X, Y, LB, RB, LT, RT, Back, Start). The browser tells pads apart by the order they connect. Press a button on a pad to see which row is which.</small>
+                        <small class="form-hint">Buttons 1 to 10 save scenes A to J (A, B, X, Y, LB, RB, LT, RT, Back, Start). The browser tells pads apart by the order they connect. Press a button on a pad to see which row is which.</small>
                         <div class="remote-list" id="gamepadList"></div>
                         <small class="form-hint" id="gamepadEmpty">No gamepad connected. Connect one and press a button.</small>
                     </div>
@@ -2553,7 +2553,7 @@
             <span>Open in ...</span>
         </button>
         <!-- Opened from the Studio: the Tag sidebar over the video (AnalysisUI.tagOverPlayer) -->
-        <button class="fsc-studio-tag hidden" id="playerStudioTag" title="Events: the Events sidebar over the video. The video waits." aria-label="Tag">
+        <button class="fsc-studio-tag hidden" id="playerStudioTag" title="Events: the Events sidebar over the video. The video waits." aria-label="Events">
             <span class="material-icons">local_offer</span>
         </button>
         <button class="fsc-close" id="closeVideoPlayer" title="Close">

@@ -444,7 +444,7 @@ test('Shift + letter tags in the Studio, QuickDraw and the player; a scene canno
         await app.editorUI.open(app.tagManager.getAllTags()[0], { tab: 'studio' });
     });
     await page.keyboard.press('Shift+A');
-    await expect(page.locator('#toastMessage')).toHaveText('Only a full video can be tagged');
+    await expect(page.locator('#toastMessage')).toHaveText('Only a full video can get scenes');
     expect(await tags()).toBe('ABCD');
 });
 

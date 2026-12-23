@@ -414,11 +414,11 @@ test.describe('Remote control: phone remotes', () => {
         await page.locator('.phone-remote-tag', { hasText: 'Scene B' }).click();
         expect((await conn()).at(-1)).toEqual({ type: 'tag', label: 'B' });
         await page.evaluate(() => window.__conns[0].emit('data', { type: 'tagged', label: 'B', count: 2 }));
-        await expect(page.locator('#phoneRemoteStatus')).toHaveText('Tagged B (2 cameras)');
+        await expect(page.locator('#phoneRemoteStatus')).toHaveText('Scene saved: B (2 cameras)');
         await page.evaluate(() => window.__conns[0].emit('data', { type: 'tagged', label: 'B', count: 1 }));
-        await expect(page.locator('#phoneRemoteStatus')).toHaveText('Tagged B (1 camera)');
+        await expect(page.locator('#phoneRemoteStatus')).toHaveText('Scene saved: B (1 camera)');
         await page.evaluate(() => window.__conns[0].emit('data', { type: 'tagged', label: 'B', count: 0 }));
-        await expect(page.locator('#phoneRemoteStatus')).toHaveText('Not tagged: no camera is recording');
+        await expect(page.locator('#phoneRemoteStatus')).toHaveText('No scene saved: no camera is recording');
         await page.evaluate(() => { window.__conns[0].emit('data', null); window.__conns[0].emit('data', { type: 'other' }); });
         // Below the status: a chip per letter; a tap asks the base for other buttons
         await expect(page.locator('#phoneRemoteChips .remote-chip')).toHaveText(['A', 'B']); // an old base: just its buttons

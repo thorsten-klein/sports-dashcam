@@ -333,7 +333,7 @@ class RecordingController {
             button.className = 'tag-button';
             button.id = `tagButton${label}`;
             button.dataset.tagLabel = label;
-            button.title = `Tag all recording cameras with ${label}. Long press: add details`;
+            button.title = `Save scene ${label} of all recording cameras. Long press: add details`;
             button.innerHTML = '<span class="material-icons">bookmark</span><span class="tag-label"></span>';
             SportsDashcamApp.paintTag(button, label);
             button.addEventListener('click', () => this.tagAllRecordingCameras(label));
@@ -696,7 +696,7 @@ class RecordingController {
         if (shown) {
             const open = { label: 'Open in QuickDraw', run: () => this.openTagInEditor(shown.tag, shown.made) };
             const add = { label: 'Add details', run: () => this.addDetails(label, done.map(r => r.tag)) };
-            this.app.showToast(`Tagged ${this.app.tagName(label) || label}${by ? ` by ${by}` : ''}`, 6000, open, details ? null : add);
+            this.app.showToast(`Scene saved: ${this.app.tagName(label) || label}${by ? ` by ${by}` : ''}`, 6000, open, details ? null : add);
         }
         return done.length;
     }

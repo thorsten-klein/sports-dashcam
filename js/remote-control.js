@@ -120,7 +120,7 @@ class RemoteControlSettings {
             </div>
             <div class="form-row">
                 <div class="form-group">
-                    <label>Name (shown on its tags)</label>
+                    <label>Name (shown on its scenes)</label>
                     <input type="text" class="remote-name" maxlength="40">
                 </div>
                 <div class="form-group">

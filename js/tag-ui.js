@@ -271,7 +271,7 @@ class TagUI {
                         <span class="material-icons">timer</span>
                         <span>${sizeStr}</span>
                     </div>
-                    ${tag.taggedBy ? `<div class="tag-info-row tag-by" title="Tagged by this remote control">
+                    ${tag.taggedBy ? `<div class="tag-info-row tag-by" title="Made by this remote control">
                         <span class="material-icons">sports_esports</span>
                         <span>${Utils.escapeHtml(tag.taggedBy)}</span>
                     </div>` : ''}

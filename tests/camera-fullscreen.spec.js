@@ -982,7 +982,7 @@ test.describe('Camera video fullscreen', () => {
         const tags = page.locator('.timeshift-tag');
         await expect(tags).toHaveText(['A', 'B', 'C', 'D']);
         await tags.nth(1).click();
-        await expect(page.locator('.timeshift-flash')).toHaveText('Tagged B');
+        await expect(page.locator('.timeshift-flash')).toHaveText('Scene saved: B');
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().map(t => t.label))).toEqual(['B']);
         await expect(page.locator('#tagsTabContent')).toBeHidden();
         await expect(page.locator(`#video-container-${id}`)).toHaveClass(/camera-fullscreen/);
@@ -1002,7 +1002,7 @@ test.describe('Camera video fullscreen', () => {
                 player.tagsEl.querySelectorAll('.timeshift-tag')[2].click();
                 return position;
             });
-            await expect(page.locator('.timeshift-flash')).toHaveText(/^Tagged C at −0:0[2-3]$/);
+            await expect(page.locator('.timeshift-flash')).toHaveText(/^Scene saved: C at −0:0[2-3]$/);
             await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'C')?.tagTimestamp)).toBe(at);
             // Its clip is made at once: the time after the tag is recorded already
             await expect.poll(() => page.evaluate(async () => {
@@ -1035,7 +1035,7 @@ test.describe('Camera video fullscreen', () => {
         await expect(page.locator('#tagDetailsDialog')).toHaveClass(/active/);
         await page.locator('#tagDetailsBody [data-type="goal"]').click();
         await page.locator('#tagDetailsOk').click();
-        await expect(page.locator('.timeshift-flash')).toHaveText('Tagged D');
+        await expect(page.locator('.timeshift-flash')).toHaveText('Scene saved: D');
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'D')?.details?.typeId)).toBe('goal');
 
         // The toast after a tag has a button: open the tag in the Editor

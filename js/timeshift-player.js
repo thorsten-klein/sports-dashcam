@@ -87,7 +87,7 @@ class TimeshiftPlayer {
                 </div>
                 ${FullscreenControls.transport('timeshift-play', [1, 5, 15])}
             </div>
-            <button class="fsc-studio-tag timeshift-event hidden" title="Events: the Events sidebar over the video. The recording goes on." aria-label="Tag">
+            <button class="fsc-studio-tag timeshift-event hidden" title="Events: the Events sidebar over the video. The recording goes on." aria-label="Events">
                 <span class="material-icons">local_offer</span>
             </button>`;
         this.container.appendChild(this.layer);
@@ -1042,16 +1042,16 @@ class TimeshiftPlayer {
                 // Rewound: tag the moment shown, not the live one
                 if (this.live) {
                     this.app.recordingController.tagAllRecordingCameras(label);
-                    this.flash(`Tagged ${label}`);
+                    this.flash(`Scene saved: ${label}`);
                 } else {
                     this.app.recordingController.tagAllRecordingCameras(label, this.position);
-                    this.flash(`Tagged ${label} at −${TimeshiftPlayer.format(Date.now() - this.position)}`);
+                    this.flash(`Scene saved: ${label} at −${TimeshiftPlayer.format(Date.now() - this.position)}`);
                 }
             });
             // Long press: pick event type, phase, team and players first. The moment of the press.
             TagDetails.attach(this.app, button, label, (at, details) => {
                 this.app.recordingController.tagAllRecordingCameras(label, at, { details });
-                this.flash(`Tagged ${label}`);
+                this.flash(`Scene saved: ${label}`);
             }, () => (this.live ? Date.now() : this.position));
             this.tagsEl.appendChild(button);
         });

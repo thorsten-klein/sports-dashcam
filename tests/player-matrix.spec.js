@@ -187,7 +187,7 @@ test.describe('Collections that fill themselves', () => {
         await expect(page.locator('#analysisCollectionEditName')).not.toBeFocused(); // no keyboard on a tablet
         await expect(page.locator('#analysisCollectionEditCount')).toHaveText('2 items now');
         const chips = page.locator('#analysisCollectionEditFilters');
-        await expect(chips.locator('[data-kind-chip]')).toHaveText(['All', 'Phases', 'Events', 'Labels']);
+        await expect(chips.locator('[data-kind-chip]')).toHaveText(['All', 'Phases', 'Events', 'Scenes']);
         // A chip more: Foul too (the List keeps its own filter)
         await chips.locator('.analysis-jump-chip', { hasText: 'Foul' }).first().click();
         await expect(page.locator('#analysisCollectionEditCount')).toHaveText('3 items now');

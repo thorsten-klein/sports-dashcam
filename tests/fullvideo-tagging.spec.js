@@ -70,7 +70,7 @@ test.describe('Tag scenes from full videos', () => {
             await new Promise(r => { v.onseeked = r; });
         });
         await buttons.nth(1).click(); // B
-        await expect(page.locator('.toast')).toContainText('Tagged B: Goal-');
+        await expect(page.locator('.toast')).toContainText('Scene saved: B: Goal-');
 
         const tag = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0]);
         expect(tag.label).toBe('B');
@@ -125,7 +125,7 @@ test.describe('Tag scenes from full videos', () => {
         });
         // Position 0: no time before it, 1 s after it at 10 fps
         await page.locator('#playerTagButtons .timeshift-tag').first().click();
-        await expect(page.locator('.toast')).toContainText('Tagged A: Corner-20261121-090000-at-0s');
+        await expect(page.locator('.toast')).toContainText('Scene saved: A: Corner-20261121-090000-at-0s');
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const tag = app.tagManager.getAllTags()[0];
@@ -190,7 +190,7 @@ test.describe('Tag scenes from full videos', () => {
             await new Promise(r => { v.onseeked = r; });
         });
         await page.locator('#playerTagButtons .timeshift-tag').nth(1).click();
-        await expect(page.locator('.toast')).toContainText('Tagged B: Imported-', { timeout: 2000 });
+        await expect(page.locator('.toast')).toContainText('Scene saved: B: Imported-', { timeout: 2000 });
         const r = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const tag = app.tagManager.getAllTags()[0];
@@ -248,7 +248,7 @@ test.describe('Tag scenes from full videos', () => {
         await expect(page.locator('.toast')).toContainText('Recording scene A');
         await expect(buttons.nth(1)).toBeDisabled();
         await expect(buttons.first()).toContainText('%');
-        await expect(page.locator('.toast')).toContainText('Tagged A: Imported-', { timeout: 15000 });
+        await expect(page.locator('.toast')).toContainText('Scene saved: A: Imported-', { timeout: 15000 });
         await expect(buttons.first()).toHaveText('A');
         await expect(buttons.nth(1)).toBeEnabled();
 

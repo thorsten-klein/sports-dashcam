@@ -131,7 +131,7 @@ test.describe('Tag details', () => {
 
         // Studio bar order: Labels, Phases, Events, Drawings, Voice
         await page.evaluate(() => window.sportsDashcamApp.editorUI.board.addDrawing(9));
-        await expect(page.locator('#analysisLanes .analysis-lane-label')).toHaveText(['Labels', 'Phases', 'Events', 'Drawings', 'Voice']);
+        await expect(page.locator('#analysisLanes .analysis-lane-label')).toHaveText(['Scenes', 'Phases', 'Events', 'Drawings', 'Voice']);
 
         // The Labels bar: all tags made live in the video, with or without details; none above the progress bar
         await expect(page.locator('#editorMarkers .editor-tag-marker')).toHaveCount(0);
@@ -162,7 +162,7 @@ test.describe('Tag details', () => {
 
         // Jump to dialog and List sidebar: Labels tab and Labels section under All
         await page.locator('#editorJumpTo').click();
-        await expect(page.locator('#analysisJumpTabs button')).toHaveText(['All', 'Labels', 'Events', 'Phases', 'Overlays']);
+        await expect(page.locator('#analysisJumpTabs button')).toHaveText(['All', 'Scenes', 'Events', 'Phases', 'Overlays']);
         await expect(page.locator('#analysisJump .analysis-tag-item')).toHaveCount(4);
         await page.locator('#analysisJumpTabs [data-tab="labels"]').click();
         await expect(page.locator('#analysisJumpFilters')).toBeHidden();

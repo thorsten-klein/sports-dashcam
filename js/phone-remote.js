@@ -422,8 +422,8 @@ class PhoneRemotePage {
             this.showAnswer(PhoneRemotePage.eventText(message));
         } else if (message.type === 'tagged') {
             this.showAnswer(message.count > 0
-                ? `Tagged ${message.label} (${message.count} camera${message.count === 1 ? '' : 's'})`
-                : `Not tagged: no camera is recording`);
+                ? `Scene saved: ${message.label} (${message.count} camera${message.count === 1 ? '' : 's'})`
+                : `No scene saved: no camera is recording`);
         }
     }
 
@@ -637,7 +637,7 @@ class PhoneRemotePage {
 
     /** The base's answer to a phase or event. */
     static eventText({ result, name, team }) {
-        if (result === 'none') return 'Not tagged: no camera is recording';
+        if (result === 'none') return 'No scene saved: no camera is recording';
         if (result === 'unknown') return 'Not added: this button is gone on the base';
         if (result === 'idle') return 'No phase to end';
         if (result === 'already') return `Already ${name}`;
@@ -661,7 +661,7 @@ class PhoneRemotePage {
     /** Connected: is it ready to tag? */
     showState() {
         if (this.disabled) this.setStatus('Disabled on the base');
-        else if (this.recording) this.setStatus('Connected and Recording. Ready to Tag.', 'ready');
+        else if (this.recording) this.setStatus('Connected and Recording. Ready for scenes.', 'ready');
         else this.setStatus('Connected. Not recording.'); // also until the base tells it
     }
 

@@ -39,7 +39,7 @@ test.describe('Simpler pages', () => {
     test('a tag stays on the live picture; "Add details" adds them later', async ({ page }) => {
         await record(page);
         await page.locator('#tagButtonA').click();
-        await expect(page.locator('#toastMessage')).toHaveText('Tagged A');
+        await expect(page.locator('#toastMessage')).toHaveText('Scene saved: A');
         await expect(page.locator('#camerasTab')).toHaveClass(/active/);
         const details = () => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0].details);
         // Cancel: nothing
@@ -72,7 +72,7 @@ test.describe('Simpler pages', () => {
         await page.locator('#tagButtonA').click({ button: 'right' });
         await expect(page.locator('#tagDetailsTitle')).toHaveText('Corner: details');
         await page.locator('#tagDetailsOk').click();
-        await expect(page.locator('#toastMessage')).toHaveText('Tagged Corner');
+        await expect(page.locator('#toastMessage')).toHaveText('Scene saved: Corner');
         await expect(page.locator('#toastAction2')).toBeHidden(); // it has details
         await page.locator('#tagsTab').click();
         await expect(page.locator('.tag-filter[data-category="A"] .filter-label')).toHaveText('A · Corner');

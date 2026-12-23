@@ -54,7 +54,7 @@ class AnalysisUI extends SetupRows {
     static DOUBLE_MS = 500; // a double click: at most this long, and this far apart
     static DOUBLE_PX = 10;
     // The kinds of items in the List, for its filter "Type:"
-    static LIST_KINDS = [['phase', 'Phases'], ['event', 'Events'], ['substitution', 'Substitutions'], ['label', 'Labels'], ['drawing', 'Drawings'], ['voice', 'Voice']];
+    static LIST_KINDS = [['phase', 'Phases'], ['event', 'Events'], ['substitution', 'Substitutions'], ['label', 'Scenes'], ['drawing', 'Drawings'], ['voice', 'Voice']];
 
     static KEY_TITLES = { analysisZoomIn: 'zoomIn', analysisZoomOut: 'zoomOut' };
 
@@ -1860,7 +1860,7 @@ class AnalysisUI extends SetupRows {
         return {
             event: { id: AnalysisUI.tagSceneId(tag.id), name: title, note: '', players: [] },
             type: { name: title, color: SportsDashcamApp.TAG_COLORS[tag.label || 'A'] },
-            group: { name: 'Labels', kind: 'moment' },
+            group: { name: 'Scenes', kind: 'moment' },
             team: null, start: time, end: time, players: [], involved: [], views: [],
             from: this.tagStart(place),
             to: Math.min(this.editor.player.duration, time + (tag.postTagDuration ?? settings.postTagDuration)),
@@ -2442,7 +2442,7 @@ class AnalysisUI extends SetupRows {
         const { editor } = this;
         const lane = document.createElement('div');
         lane.className = 'analysis-lane analysis-labels';
-        lane.innerHTML = '<span class="analysis-lane-label">Labels</span><div class="analysis-lane-track"></div>';
+        lane.innerHTML = '<span class="analysis-lane-label">Scenes</span><div class="analysis-lane-track"></div>';
         const track = lane.querySelector('.analysis-lane-track');
         const total = editor.totalTime();
         if (!total) return lane;
@@ -2749,7 +2749,7 @@ class AnalysisUI extends SetupRows {
         const home = { parent: tab.parentNode, next: tab.nextSibling, hidden: tab.classList.contains('hidden') };
         const sheet = document.createElement('div');
         sheet.className = 'analysis-panel player-tag-sheet';
-        sheet.innerHTML = `<div class="player-tag-sheet-head"><span>Tag</span>
+        sheet.innerHTML = `<div class="player-tag-sheet-head"><span>Events</span>
             <button type="button" class="icon-button" title="Close: the video goes on as before"><span class="material-icons">close</span></button></div>`;
         tab.classList.remove('hidden');
         sheet.append(tab);
@@ -3193,7 +3193,7 @@ class AnalysisUI extends SetupRows {
         const voice = this.selectedVoice();
         const tag = this.selectedTag();
         const a = this.analysis;
-        const kind = drawing ? 'Drawing' : voice ? 'Voice' : tag ? 'Label' : lineup ? 'Substitution' : event ? a.groupOf(event).name : '';
+        const kind = drawing ? 'Drawing' : voice ? 'Voice' : tag ? 'Scene' : lineup ? 'Substitution' : event ? a.groupOf(event).name : '';
         const titleEl = document.getElementById('analysisSelectedTitle');
         if (titleEl) titleEl.textContent = kind ? `Selected (${kind})` : 'Selected';
         const any = Boolean(event || lineup || drawing || voice || tag);
@@ -3329,10 +3329,10 @@ class AnalysisUI extends SetupRows {
         if (tab !== 'drawing' && tab !== 'labels') box.appendChild(this.jumpList(tab));
         const tags = tab === 'all' || tab === 'labels' ? this.editor.videoTags().sort((a, b) => a.time - b.time) : [];
         if (tags.length) {
-            if (tab === 'all') box.appendChild(this.drawingsTitle('Labels'));
+            if (tab === 'all') box.appendChild(this.drawingsTitle('Scenes'));
             const list = document.createElement('div');
             list.className = 'analysis-results-list analysis-jump-list';
-            list.append(...tags.map(place => this.tagButton(place, 'Go to this label', () => {
+            list.append(...tags.map(place => this.tagButton(place, 'Go to this scene', () => {
                 this.editor.closeJump();
                 this.openTag(place.tag.id, place.time);
             })));
@@ -3372,7 +3372,7 @@ class AnalysisUI extends SetupRows {
     /** The tabs, for the dialog and the sidebar: all, labels (if any), one for each bar (moments first), overlays (drawings & voice). */
     renderJumpTabs(box, tab) {
         const bars = (phase) => this.analysis.groups.filter(g => (g.kind === 'phase') === phase).map(g => [g.id, g.name]);
-        const labels = this.editor.videoTags().length ? [['labels', 'Labels']] : [];
+        const labels = this.editor.videoTags().length ? [['labels', 'Scenes']] : [];
         const tabs = [['all', 'All'], ...labels, ...bars(false), ...bars(true), ['drawing', 'Overlays']];
         const key = JSON.stringify(tabs);
         // Only new when the bars change: a tab keeps the focus
@@ -3853,14 +3853,14 @@ class AnalysisUI extends SetupRows {
                 ...command('faster', 'slower', 'jump')],
             ...bars('phase'),
             ['Selected event',
-                ['↑ ↓', 'Before / after in the bars: events, labels, drawings, voice …'],
+                ['↑ ↓', 'Before / after in the bars: events, scenes, drawings, voice …'],
                 ['Shift + ↑ ↓', 'The phase before / after'],
                 ...command('involved', 'note', 'move'),
                 ['Delete', 'Delete the selected event, substitution or drawing']],
-            ['Tagging',
+            ['Events and scenes',
                 ['Ctrl+E', 'Create event or substitution: pick it from a list'],
                 ['Ctrl+D', 'Create phase: pick it from a list'],
-                ['Shift + A … J', 'Tag the scene with this letter (Settings → Hotkeys)'],
+                ['Shift + A … J', 'Save a scene with this letter (Settings → Hotkeys)'],
                 ...command('substitution')],
             ...bars('moment'),
             ['General',

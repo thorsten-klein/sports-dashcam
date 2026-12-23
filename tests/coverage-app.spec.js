@@ -131,7 +131,7 @@ test.describe('App: player', () => {
             window.__result = result;
         });
         expect(await page.evaluate(() => window.__result)).toBeNull();
-        await expect(toast(page)).toContainText('Could not tag this scene');
+        await expect(toast(page)).toContainText('Could not save this scene');
     });
 
     test('making a WebM from frames: a recorder error rejects', async ({ page }) => {

@@ -1236,7 +1236,7 @@ class EditorUI {
     async tagScene(label) {
         const { item, player } = this;
         if (this.videoStart === null) {
-            this.app.showToast('Only a full video can be tagged');
+            this.app.showToast('Only a full video can get scenes');
             return;
         }
         const { time } = player;

@@ -48,8 +48,8 @@ test.describe('Hotkey Conflict Detection', () => {
 
     // Verify conflict message
     const message = page.locator('#hotkeyConflictMessage');
-    await expect(message).toContainText('already assigned to Tag A');
-    await expect(message).toContainText('reassign it to Tag B');
+    await expect(message).toContainText('already assigned to Scene A');
+    await expect(message).toContainText('reassign it to Scene B');
 
     // Click Reassign button
     await page.locator('#confirmHotkeyConflict').click();
@@ -109,7 +109,7 @@ test.describe('Hotkey Conflict Detection', () => {
     await expect(page.locator('#hotkeyConflictDialog.active')).toBeVisible({ timeout: 5000 });
 
     // Verify conflict message
-    await expect(page.locator('#hotkeyConflictMessage')).toContainText('already assigned to Tag A');
+    await expect(page.locator('#hotkeyConflictMessage')).toContainText('already assigned to Scene A');
 
     // Click Cancel button
     await page.locator('#cancelHotkeyConflict').click();
@@ -157,7 +157,7 @@ test.describe('Hotkey Conflict Detection', () => {
     // Focus the detector to ensure it receives keyboard events
     await page.locator('#hotkeyDetector').click();
 
-    // Press 'a' key (already assigned to Tag A)
+    // Press 'a' key (already assigned to Scene A)
     await page.keyboard.press('a');
 
     // Wait for confirm button to appear and click it
@@ -212,7 +212,7 @@ test.describe('Hotkey Conflict Detection', () => {
     });
     await expect(tagACtrlA.first()).toBeVisible();
 
-    // Now try to assign Ctrl+A to Tag B
+    // Now try to assign Ctrl+A to Scene B
     const tagBBadge = page.locator('.tag-selector-badge:has-text("B")');
     await tagBBadge.scrollIntoViewIfNeeded();
     await tagBBadge.click();
@@ -234,7 +234,7 @@ test.describe('Hotkey Conflict Detection', () => {
 
     // Verify conflict message
     const message = page.locator('#hotkeyConflictMessage');
-    await expect(message).toContainText('already assigned to Tag A');
+    await expect(message).toContainText('already assigned to Scene A');
     await expect(message).toContainText('Ctrl+A'); // uppercase A in the label
 
     // Click Reassign button

@@ -180,7 +180,7 @@ test.describe('QuickDraw: move or delete a tag', () => {
         await page.locator('#quickAdjust').click();
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag C');
         await page.locator('#analysisAdjustCancel').click();
-        // Clicking the drawing circle selects it; Adjust opens Drawing even after seeking away to Tag C
+        // Clicking the drawing circle selects it; Adjust opens Drawing even after seeking away to Scene C
         await page.locator('#editorMarkers .editor-marker').click();
         await expect(moment).toHaveText('Drawing: 0:03.00');
         await page.evaluate(() => window.sportsDashcamApp.editorUI.seek(8));

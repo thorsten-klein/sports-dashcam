@@ -5,7 +5,7 @@
 <h1 align="center">SportsCam</h1>
 
 <p align="center">
-  Record your games, tag the big moments, and analyze them. All in the browser.
+  Record your games, save the best scenes, and analyze them. All in the browser.
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
 ---
 
 SportsCam turns a laptop or tablet into a video room for your team.
-Connect one or more cameras, record the whole game, and tag the moments
+Connect one or more cameras, record the whole game, and save the scenes
 you want to see again. Then watch, draw on the video, and analyze the
 game in the Studio: phases, events, players and scenes.
 
@@ -34,12 +34,12 @@ There is no server and no account. Videos stay on your device.
 - **Looks after the cameras**: a lost connection comes back by itself.
 - **Save to a folder**: full videos as files that other apps can open (Chrome and Edge).
 
-### Tagging
+### Scenes and events
 
 - **Scene buttons A–J** save a clip of each moment: some seconds before and after.
-- Tag by **keyboard**, **gamepads** (each pad has its own name) or
+- Save scenes by **keyboard**, **gamepads** (each pad has its own name) or
   **phone remotes** (big buttons on a phone, linked by QR code). The phone has
-  two tabs: **Scenes** (the scene buttons) and **Tags** (the phases and events of the
+  two tabs: **Scenes** (the scene buttons) and **Events** (the phases and events of the
   Studio, with team and players). The pen changes the layout.
 - **Names for the letters**: "A" can be "Goal". Set them in the settings.
 - **Add details** after a scene, or by a **long press** on its button:
@@ -175,7 +175,7 @@ Open them with the gear icon:
 - **QuickDraw** and **Studio**: how these pages work.
 - **Backup and data**: save or load the whole project, or only the settings.
 - **Hotkeys**: the keys for Recording, QuickDraw and the Studio.
-  **Shift+A … J** tag, everywhere. In the Studio **A S D Q E** are the phases, **W** ends one.
+  **Shift+A … J** save a scene, everywhere. In the Studio **A S D Q E** are the phases, **W** ends one.
   **Ctrl+E** there: pick an event with the arrow keys. **Ctrl+D**: a phase.
 
 Changes are saved in time. Undo and redo are at the top of the settings. **Ctrl+S** in the Studio also saves to a file (Chrome, Edge).
