@@ -5,7 +5,7 @@
  * - The database is old, and another tab still uses it: it cannot be updated.
  * - Another tab with a newer version wants to update it: this tab is the old one.
  * - Any other error at the start.
- * - It takes long (a big database, or an update): the loading page says so.
+ * - It takes long (most often an old tab blocks the database): the loading page says so.
  *   No quick "Reload" then: it would stop the work, and all starts from zero.
  *
  * When the start stops, no button of the app works. So nothing here needs it.
