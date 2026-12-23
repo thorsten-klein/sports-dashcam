@@ -304,8 +304,8 @@ test.describe('Editor: jump while playing', () => {
             longest = Math.max(longest, still);
         }
         expect(longest).toBeLessThan(150); // MJPEG at 5 fps alone would stand 200 ms
-        // The steps are small: at most about one frame (or a smoothing catch-up)
-        const steps = samples.slice(1).map((s, i) => s[1] - samples[i][1]);
+        // The steps are small: at most about one frame more than the time that passed (a busy computer draws less often)
+        const steps = samples.slice(1).map((s, i) => s[1] - samples[i][1] - Math.max(0, (s[0] - samples[i][0]) / 1000 - 0.05));
         expect(Math.max(...steps)).toBeLessThan(0.15);
     });
 
