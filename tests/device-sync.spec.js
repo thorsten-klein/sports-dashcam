@@ -728,6 +728,20 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
     });
 });
 
+test('Scan QR code: the dialog is above the settings', async ({ page }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => { throw new Error('denied'); }, enumerateDevices: async () => [], addEventListener() {} } });
+    });
+    await page.goto('/');
+    await ready(page);
+    await openDevices(page);
+    await page.locator('#scanLinkCode').click();
+    await expect(page.locator('#qrScanStatus')).toContainText('No camera access');
+    await page.locator('#cancelQrScan').click({ timeout: 3000 }); // fails when something covers it
+    await expect(page.locator('#qrScanDialog')).not.toHaveClass(/active/);
+    await expect(page.locator('#settingsDialog')).toHaveClass(/active/);
+});
+
 test('German on a phone: the Import menu is inside of the window', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.addInitScript(() => localStorage.setItem('sportsDashcam_language', 'de'));

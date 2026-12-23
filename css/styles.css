@@ -10211,6 +10211,11 @@ span.analysis-player {
     height: auto;
 }
 
+/* Above the Settings: opened from there */
+#qrScanDialog {
+    z-index: 1600;
+}
+
 .qr-scan-video {
     width: 100%;
     max-height: 60vh;
