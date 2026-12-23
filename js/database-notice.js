@@ -2,38 +2,45 @@
  * DatabaseNotice - the app does not start: say why, instead of a page that
  * does not react.
  *
- * - The database is old, and another tab still uses it: it cannot be updated.
+ * - Another tab with an old version holds the database: the loading page says
+ *   to close it. No "Reload" then: it does not help. After that, all goes on.
  * - Another tab with a newer version wants to update it: this tab is the old one.
  * - Any other error at the start.
- * - It takes long (most often an old tab blocks the database): the loading page says so.
+ * - It takes long (e.g. an update of the database): the loading page says so.
  *   No quick "Reload" then: it would stop the work, and all starts from zero.
  *
  * When the start stops, no button of the app works. So nothing here needs it.
  */
 class DatabaseNotice {
-    static SLOW_MS = 8000; // the loading page says that it takes longer
+    static SLOW_MS = 5000; // then the loading page says why it takes longer
     static STUCK_MS = 90000; // then it also has a button to reload
 
     constructor(app) {
         this.app = app;
-        this.waiting = false; // for another tab
         this.from = Date.now();
-        this.log = new StartLog(this.from);
         this.timers = [
             setInterval(() => this.slow(), 1000), // the seconds count up
-            setTimeout(() => document.getElementById('loadingReload').classList.remove('hidden'), DatabaseNotice.STUCK_MS)
+            setTimeout(() => this.stuck(), DatabaseNotice.STUCK_MS)
         ];
         document.getElementById('loadingReload').addEventListener('click', () => this.app.settingsController.reloadApp());
         app.cacheManager.onBlocked = () => this.blocked();
         app.cacheManager.onNewer = () => this.newer();
     }
 
+    /** The database does not even open. An update of it is another step. */
+    get opening() {
+        return this.app.cacheManager.step.startsWith('open ');
+    }
+
     slow() {
         if (Date.now() - this.from < DatabaseNotice.SLOW_MS) return;
-        document.getElementById('loadingSlow').classList.remove('hidden');
+        if (this.opening) this.blocked();
+        else document.getElementById('loadingSlow').classList.remove('hidden');
         document.getElementById('loadingDetails').textContent = this.details();
-        this.log.step(this.app.cacheManager.step);
-        if (!this.log.checked) this.log.check();
+    }
+
+    stuck() {
+        if (!this.opening) document.getElementById('loadingReload').classList.remove('hidden');
     }
 
     /** What to tell when asking for help. */
@@ -53,9 +60,7 @@ class DatabaseNotice {
 
     /** The database is open. */
     opened() {
-        if (!this.waiting) return;
-        this.waiting = false;
-        Modal.close(false);
+        this.showOtherTab(false);
     }
 
     /** The app works. */
@@ -70,11 +75,14 @@ class DatabaseNotice {
         await this.app.settingsController.reloadApp();
     }
 
-    /** If the database opens meanwhile, the message goes away. */
-    async blocked() {
-        this.waiting = true;
-        await this.ask('An old version of this app is still open in another tab or window. Close it. Then the app goes on here by itself.');
-        if (this.waiting) await this.app.settingsController.reloadApp();
+    /** Another tab holds the database. When it is closed, the start goes on by itself. */
+    blocked() {
+        this.showOtherTab(true);
+    }
+
+    showOtherTab(on) {
+        document.getElementById('loadingOtherTab').classList.toggle('hidden', !on);
+        document.getElementById('loadingText').classList.toggle('hidden', on);
     }
 
     /** Not while recording: the other tab waits and says so. */

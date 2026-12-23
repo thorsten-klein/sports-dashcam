@@ -1310,9 +1310,11 @@ I18n.add('de', {
     "Delete video": "Video löschen",
     "Delete all from {0}": "Alle vom {0} löschen",
     "Load the app again": "App neu laden",
-    "An old version of this app is still open in another tab or window. Close it. Then the app goes on here by itself.": "Eine alte Version dieser App ist noch in einem anderen Tab oder Fenster offen. Schließe sie. Dann geht es hier von selbst weiter.",
     "A newer version of this app was opened in another tab. This one is old now. Reload it.": "Eine neuere Version dieser App wurde in einem anderen Tab geöffnet. Diese hier ist jetzt alt. Lade sie neu.",
     "The app could not start. Reload it. Your videos are safe. ({0})": "Die App konnte nicht starten. Lade sie neu. Deine Videos sind sicher. ({0})",
-    "This takes longer than usual. Close all other tabs and windows of this app, or restart the device. Your videos are safe.": "Das dauert länger als sonst. Schließe alle anderen Tabs und Fenster dieser App, oder starte das Gerät neu. Deine Videos sind sicher.",
+    "This takes longer than usual. Please wait. Your videos are safe.": "Das dauert länger als sonst. Bitte warte. Deine Videos sind sicher.",
+    "This app is still open in another tab": "Diese App ist noch in einem anderen Tab offen",
+    "Close all other tabs and windows of this app. Then it goes on here by itself.": "Schließe alle anderen Tabs und Fenster dieser App. Dann geht es hier von selbst weiter.",
+    "No other tab is open? Restart the device. Your videos are safe.": "Kein anderer Tab ist offen? Starte das Gerät neu. Deine Videos sind sicher.",
     "Loading the app ...": "Die App lädt ..."
 });

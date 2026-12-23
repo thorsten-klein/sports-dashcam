@@ -62,26 +62,44 @@ test('a newer version was here: the app opens its database as it is; the videos 
     expect(await works(page)).toEqual({ version: 8, syncs: 1, clip: true });
 });
 
-test('an old tab holds the old database: says so; closed: the app goes on by itself', async ({ page, context }) => {
+const otherTabOpen = (page) => page.locator('#loadingOtherTab');
+
+test('an old tab holds the old database: says so at once; closed: the app goes on by itself', async ({ page, context }) => {
     const tab = await otherTab(context);
     expect(await openAs(tab, 1)).toBe('open');
     await page.goto('/');
-    await expect(message(page)).toContainText('still open in another tab');
-    await countReloads(page);
-    await tab.evaluate(() => window.__db.close());
-    await expect(page.locator('#modalDialog')).not.toHaveClass(/active/);
+    await expect(otherTabOpen(page)).toContainText('This app is still open in another tab');
+    await expect(page.locator('#loadingText')).toBeHidden();
+    await tab.close();
     await ready(page);
-    expect(await page.evaluate(() => [Boolean(window.sportsDashcamApp.cacheManager.db), window.__reloads])).toEqual([true, 0]);
+    await expect(page.locator('#loadingPage')).toBeHidden();
+    expect(await works(page)).toEqual({ version: 7, syncs: 1, clip: true });
 });
 
-test('an old tab holds the old database: Reload', async ({ page, context }) => {
-    const tab = await otherTab(context);
-    expect(await openAs(tab, 1)).toBe('open');
-    await page.goto('/');
-    await expect(message(page)).toContainText('still open in another tab');
-    await countReloads(page);
-    await page.locator('#modalOk').click();
-    await expect.poll(() => page.evaluate(() => window.__reloads)).toBe(1);
+// The browser does not say "blocked" here: the open request only gets no answer
+test('an old tab and a waiting tab lock the database: says so, without Reload; closed: the app goes on, the videos are there', async ({ page, context }) => {
+    await start(page);
+    await ready(page);
+    await works(page);
+    const old = await otherTab(context);
+    const waiting = await otherTab(context);
+    await page.goto('about:blank');
+    expect(await openAs(old, 7)).toBe('open');
+    expect(await openAs(waiting, 8)).toBe('blocked');
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+        DatabaseNotice.SLOW_MS = 500;
+        DatabaseNotice.STUCK_MS = 700;
+    }));
+    await start(page);
+    await expect(otherTabOpen(page)).toBeVisible();
+    await expect(page.locator('#loadingDetails')).toContainText('open SportsDashcamDB · 2 s', { timeout: 8000 });
+    await expect(page.locator('#loadingReload')).toBeHidden();
+    await expect(page.locator('#loadingSlow')).toBeHidden();
+    await waiting.close();
+    await old.close();
+    await ready(page);
+    await expect(page.locator('#loadingPage')).toBeHidden();
+    expect(await page.evaluate(async () => Boolean(await window.sportsDashcamApp.cacheManager.getClip('x')))).toBe(true);
 });
 
 test('a newer version opens in another tab: this one asks to reload, but not while it records', async ({ page, context }) => {
@@ -168,39 +186,6 @@ test('no space for the database of the sync: the app works, only without sync', 
     expect(left).toBe(false);
     await page.locator('#settingsBtn').click();
     await expect(page.locator('#settingsDialog')).toHaveClass(/active/);
-});
-
-test('a slow start shows a log with checks; one that fails or hangs does not stop the others', async ({ page }) => {
-    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
-        DatabaseNotice.SLOW_MS = 300;
-        StartLog.WAIT_MS = 1000;
-        CacheManager.prototype.init = function () { this.step = 'open X'; return new Promise(() => {}); };
-        Object.defineProperty(navigator, 'storage', { configurable: true, value: { estimate: async () => ({ usage: 2e6, quota: 9e6 }) } });
-        Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistrations: () => new Promise(() => {}) } });
-        IDBFactory.prototype.databases = async () => { throw new Error('Broken'); };
-    }));
-    await start(page);
-    const log = page.locator('#loadingLog');
-    await expect(log).toContainText('checks done', { timeout: 10000 });
-    for (const text of ['step: open X', 'databases: ERROR Error: Broken', 'new database: works', 'storage: 2 MB of 9 MB', 'offline copy: NO ANSWER']) await expect(log).toContainText(text);
-    // The other answers
-    const more = await page.evaluate(async () => {
-        const lines = new StartLog(Date.now());
-        IDBFactory.prototype.databases = async () => [{ name: 'A', version: 7 }];
-        navigator.serviceWorker.getRegistrations = async () => [1];
-        await lines.check();
-        const first = lines.lines.join();
-        IDBFactory.prototype.databases = async () => [];
-        navigator.serviceWorker.getRegistrations = async () => [];
-        const open = IDBFactory.prototype.open;
-        IDBFactory.prototype.open = () => { const r = { error: new Error('No space') }; setTimeout(() => r.onerror()); return r; };
-        await lines.check();
-        IDBFactory.prototype.open = open;
-        return [first, lines.lines.join()];
-    });
-    expect(more[0]).toContain('databases: A v7');
-    expect(more[0]).toContain('offline copy: yes');
-    for (const text of ['databases: none', 'offline copy: no', 'new database: ERROR Error: No space']) expect(more[1]).toContain(text);
 });
 
 test('a program file is broken: loaded new once, then the page itself says so', async ({ page }) => {

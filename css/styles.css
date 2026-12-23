@@ -10893,25 +10893,36 @@ button.sync-state {
     height: 50vmin;
 }
 
-/* With the log: smaller, so all fits */
-.loading-page:has(#loadingLog:not(.hidden)) img {
-    width: 20vmin;
-    height: 20vmin;
+/* With a message on a low screen (phone in landscape): a smaller logo, so all fits */
+@media (max-height: 600px) {
+    .loading-page {
+        gap: 10px;
+    }
+
+    .loading-page:has(.loading-other-tab:not(.hidden), #loadingSlow:not(.hidden)) img {
+        width: 20vmin;
+        height: 20vmin;
+    }
 }
 
-#loadingLog {
-    max-width: 100%;
-    max-height: 45vh;
-    margin: 0;
-    padding: 12px;
-    overflow: auto;
-    border: 1px solid var(--outline);
+/* What to do now: easy to see */
+.loading-other-tab {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 520px;
+    padding: 16px 20px;
+    border: 2px solid var(--primary-color);
     border-radius: var(--border-radius-sm);
-    font-size: 13px;
-    text-align: left;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    user-select: text;
+}
+
+.loading-other-tab.hidden {
+    display: none;
+}
+
+.loading-other-tab strong {
+    color: var(--on-surface);
+    font-size: 18px;
 }
 
 .loading-spinner {
