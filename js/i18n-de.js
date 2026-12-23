@@ -1314,7 +1314,6 @@ I18n.add('de', {
     "The app could not start. Reload it. Your videos are safe. ({0})": "Die App konnte nicht starten. Lade sie neu. Deine Videos sind sicher. ({0})",
     "This takes longer than usual. Please wait. Your videos are safe.": "Das dauert länger als sonst. Bitte warte. Deine Videos sind sicher.",
     "This app is still open in another tab": "Diese App ist noch in einem anderen Tab offen",
-    "Close all other tabs and windows of this app. Then it goes on here by itself.": "Schließe alle anderen Tabs und Fenster dieser App. Dann geht es hier von selbst weiter.",
-    "No other tab is open? Restart the device. Your videos are safe.": "Kein anderer Tab ist offen? Starte das Gerät neu. Deine Videos sind sicher.",
+    "Close all other open tabs and windows of this app. Alternatively restart your browser or your device. Your videos are safe.": "Schließe alle anderen offenen Tabs und Fenster dieser App. Alternativ starte deinen Browser oder dein Gerät neu. Deine Videos sind sicher.",
     "Loading the app ...": "Die App lädt ..."
 });
