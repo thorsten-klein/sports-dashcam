@@ -580,7 +580,8 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         // Comes back in another way (e.g. a restored project), then sync is turned on; on either device
         for (const p of [tablet, page]) {
             const video = await deleteVideo();
-            await tablet.waitForTimeout(400); // the app sees that it is gone
+            // The app sees that it is gone
+            await expect.poll(() => tablet.evaluate(() => window.sportsDashcamApp.deviceSync.pairs('fv').length), { timeout: 10000 }).toBe(0);
             await tablet.evaluate((v) => {
                 const { fullVideoManager } = window.sportsDashcamApp;
                 fullVideoManager.fullVideos.push(v);

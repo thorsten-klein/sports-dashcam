@@ -969,10 +969,14 @@ test.describe('Phone camera (PC side)', () => {
             window.__paintLeft = setInterval(() => { c.fillStyle = '#f00'; c.fillRect(0, 0, 20, 320); }, 10);
         });
         await page.locator('#rotateLeft').click();
-        const redAt = (x) => canvas.evaluate((c, px) => c.getContext('2d').getImageData(px, 160, 1, 1).data[0] > 200, x);
-        await expect.poll(() => redAt(5)).toBe(true);
+        // Looks at every frame: the test picture also has frames without red. Orange is not red.
+        const redAt = (x) => page.waitForFunction((px) => {
+            const [r, g] = document.getElementById('cameraSettingsPreview').getContext('2d').getImageData(px, 160, 1, 1).data;
+            return r > 200 && g < 100;
+        }, x, { timeout: 10000 });
+        await redAt(5);
         await page.locator('#mirrorButton').click();
-        await expect.poll(() => redAt(175)).toBe(true);
+        await redAt(175);
 
         // Closing stops the drawing
         await page.locator('#closeCameraSettingsDialog').click();
