@@ -13,7 +13,7 @@ test.describe('Language', () => {
         await page.locator('#settingsBtn').click();
         await expect(page.locator('#appSettingsTab')).toHaveClass(/active/);
         await expect(page.locator('.lang-choice[data-lang="en"]')).toHaveClass(/active/);
-        await page.locator('.lang-choice[data-lang="de"]').click();
+        await Promise.all([page.waitForEvent('load'), page.locator('.lang-choice[data-lang="de"]').click()]); // reloads
         await ready(page);
         await expect(page.locator('html')).toHaveAttribute('lang', 'de');
         await expect(page.locator('#settingsBtn')).toHaveAttribute('title', 'Einstellungen');
@@ -23,7 +23,7 @@ test.describe('Language', () => {
         // The language names stay as they are
         await expect(page.locator('.lang-choice[data-lang="en"]')).toContainText('English');
         // Back to English
-        await page.locator('.lang-choice[data-lang="en"]').click();
+        await Promise.all([page.waitForEvent('load'), page.locator('.lang-choice[data-lang="en"]').click()]); // reloads
         await ready(page);
         await expect(page.locator('#settingsBtn')).toHaveAttribute('title', 'Settings');
     });
