@@ -68,7 +68,7 @@ test('an old tab holds the old database: says so at once; closed: the app goes o
     const tab = await otherTab(context);
     expect(await openAs(tab, 1)).toBe('open');
     await page.goto('/');
-    await expect(otherTabOpen(page)).toContainText('This app is still open in another tab');
+    await expect(otherTabOpen(page)).toContainText('Close all other open tabs');
     await expect(page.locator('#loadingText')).toBeHidden();
     await tab.close();
     await ready(page);

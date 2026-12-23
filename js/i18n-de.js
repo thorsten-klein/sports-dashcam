@@ -1313,7 +1313,7 @@ I18n.add('de', {
     "A newer version of this app was opened in another tab. This one is old now. Reload it.": "Eine neuere Version dieser App wurde in einem anderen Tab geöffnet. Diese hier ist jetzt alt. Lade sie neu.",
     "The app could not start. Reload it. Your videos are safe. ({0})": "Die App konnte nicht starten. Lade sie neu. Deine Videos sind sicher. ({0})",
     "This takes longer than usual. Please wait. Your videos are safe.": "Das dauert länger als sonst. Bitte warte. Deine Videos sind sicher.",
-    "This app is still open in another tab": "Diese App ist noch in einem anderen Tab offen",
+    "Cannot update app": "App kann nicht aktualisiert werden",
     "Close all other open tabs and windows of this app. Alternatively restart your browser or your device. Your videos are safe.": "Schließe alle anderen offenen Tabs und Fenster dieser App. Alternativ starte deinen Browser oder dein Gerät neu. Deine Videos sind sicher.",
     "Loading the app ...": "Die App lädt ..."
 });
