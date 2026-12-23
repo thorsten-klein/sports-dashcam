@@ -76,8 +76,8 @@ test.describe('Settings Management', () => {
   test('- and + of the scene times: 1 goes to 0, not 9; grey at 0 and at 120', async ({ page }) => {
     await page.locator('#settingsBtn').click();
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
-    for (const name of ['preScene', 'postScene']) {
-      const input = page.locator(`#${name}Duration`);
+    for (const [name, id] of [['preScene', 'preTagDuration'], ['postScene', 'postTagDuration']]) {
+      const input = page.locator(`#${id}`);
       const less = page.locator(`#${name}Decrease`);
       const more = page.locator(`#${name}Increase`);
       await input.fill('1');

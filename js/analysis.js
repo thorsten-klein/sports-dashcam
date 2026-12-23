@@ -391,7 +391,7 @@ class Analysis {
     }
 
     /** Is it the id of a scene in a collection? */
-    static isScene(id) { return id.startsWith('scene:'); }
+    static isScene(id) { return id.startsWith('tag:'); }
 
     /** Is it the collection of a player? */
     static ofPlayer(id) { return id.includes(':'); }

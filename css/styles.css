@@ -818,17 +818,22 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     position: relative; /* for its badge */
 }
 
-/* On the thumbnail of the video played last (LastPlayed) */
+/* A diagonal ribbon in the corner of the video played last (LastPlayed) */
 .last-played {
     position: absolute;
-    top: 8px;
-    left: 8px;
-    padding: 2px 8px;
-    border-radius: 12px;
-    background: rgba(15, 23, 42, 0.85);
+    top: 38px;
+    left: -47px;
+    width: 190px;
+    padding: 3px 0;
+    transform: rotate(-45deg);
+    background: var(--primary-color);
     color: #fff;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
+    line-height: 14px;
+    text-align: center;
+    white-space: nowrap;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
     pointer-events: none;
 }
 

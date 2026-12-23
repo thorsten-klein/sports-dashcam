@@ -54,7 +54,7 @@ test.describe('Studio: the menu of a scene', () => {
         await expect.poll(() => time(page)).toBeCloseTo(5, 0);
     });
 
-    test('the mark on the Labels bar opens the same menu', async ({ page }) => {
+    test('the mark on the Scenes bar opens the same menu', async ({ page }) => {
         const ids = await studioWithScenes(page);
         await page.locator(`.analysis-label-mark[data-scene-id="${ids.c}"]`).click({ button: 'right' });
         await expect(page.locator('.context-menu-item')).toHaveCount(6);

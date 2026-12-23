@@ -79,7 +79,7 @@ const FAKE_QRCODE = `
 window.qrcode = () => ({
     addData(text) { this.text = text; },
     make() {},
-    createSvgScene() { return '<svg class="fake-qr" data-text="' + this.text + '"></svg>'; }
+    createSvgTag() { return '<svg class="fake-qr" data-text="' + this.text + '"></svg>'; }
 });
 `;
 

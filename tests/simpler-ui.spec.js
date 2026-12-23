@@ -135,8 +135,11 @@ test.describe('Simpler pages', () => {
         await expect(page.locator('.team-lib-card')).toHaveCount(0);
         await expect(page.locator('#teamsSettingsTab')).toHaveClass(/active/);
         await expect(redo).toBeEnabled();
-        await page.evaluate(() => { window.sportsDashcamApp.settings.preTagDuration = 40; });
-        await redo.click(); // changed just now: nothing to redo
+        // Changed just now: nothing to redo
+        await page.evaluate(() => {
+            window.sportsDashcamApp.settings.preTagDuration = 40;
+            document.getElementById('settingsRedo').click();
+        });
         expect(await teams()).toEqual([]);
         await expect(redo).toBeDisabled();
         await undo.click();

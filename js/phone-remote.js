@@ -558,7 +558,7 @@ class PhoneRemotePage {
     /** The Events tab: one box, or (grouped) one for each bar. */
     eventBoxes() {
         const { groups, teams } = this.events;
-        const boxes = groups.map(g => ({ key: `scenes:${g.id}`, title: g.name, tiles: this.eventTiles(g) }));
+        const boxes = groups.map(g => ({ key: `tags:${g.id}`, title: g.name, tiles: this.eventTiles(g) }));
         // The substitution: with the last bar, the events
         if (teams.length) {
             boxes.at(-1)?.tiles.push({

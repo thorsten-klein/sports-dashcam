@@ -52,7 +52,7 @@ test.describe('Language', () => {
                 box.querySelector('span').textContent, I18n.t('Scene B: details'),
                 I18n.t('  Cancel '), I18n.t(''), I18n.t(5)];
         });
-        expect(out).toEqual(['Speichern', 'Löschen (Q)', 'Eine Notiz hinzufügen …', 'Delete', 'Delete', 'Scene B: Details', '  Abbrechen ', '', 5]);
+        expect(out).toEqual(['Speichern', 'Löschen (Q)', 'Eine Notiz hinzufügen …', 'Delete', 'Delete', 'Szene B: Details', '  Abbrechen ', '', 5]);
     });
 });
 

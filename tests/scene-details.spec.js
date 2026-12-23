@@ -133,7 +133,7 @@ test.describe('Scene details', () => {
         await page.evaluate(() => window.sportsDashcamApp.editorUI.board.addDrawing(9));
         await expect(page.locator('#analysisLanes .analysis-lane-label')).toHaveText(['Scenes', 'Phases', 'Events', 'Drawings', 'Voice']);
 
-        // The Labels bar: all scenes made live in the video, with or without details; none above the progress bar
+        // The Scenes bar: all scenes made live in the video, with or without details; none above the progress bar
         await expect(page.locator('#editorMarkers .editor-scene-marker')).toHaveCount(0);
         const marks = page.locator('.analysis-scenes .analysis-label-mark');
         await expect(marks).toHaveText(['B', 'C', 'D', 'A', 'F']);
@@ -143,7 +143,7 @@ test.describe('Scene details', () => {
 
         // Selected label in Info: Adjust opens the Adjust modal; Delete removes it after confirmation
         await page.locator('#analysisOpeners [data-panel-tab="info"]').click();
-        await expect(page.locator('#analysisSelectedTitle')).toHaveText('Selected (Label)');
+        await expect(page.locator('#analysisSelectedTitle')).toHaveText('Selected (Scene)');
         const info = page.locator('#analysisSelected');
         await expect(info).toContainText('Scene C');
         await info.locator('.analysis-adjust-btn').click();

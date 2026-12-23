@@ -1162,13 +1162,13 @@ class AnalysisUI extends SetupRows {
         const a = this.analysis;
         const { board } = this.editor;
         const drawings = board.drawings.map(f => [f.time, board.drawingDuration(f), Boolean(f.off), f.freeze, board.visible(f.time).length]);
-        const scenes = this.editor.videoScenes().map(({ scene, time }) => [scene.id, scene.label, scene.name, time]);
-        const key = JSON.stringify([this.editor.totalTime(), this.editor.overlaysOn, drawings, scenes, this.editor.voices.key(), this.eventsKey(), this.selected]);
+        const saved = this.editor.videoScenes().map(({ scene, time }) => [scene.id, scene.label, scene.name, time]);
+        const key = JSON.stringify([this.editor.totalTime(), this.editor.overlaysOn, drawings, saved, this.editor.voices.key(), this.eventsKey(), this.selected]);
         if (key !== this.lanesKey) {
             this.lanesKey = key;
             this.lanes.innerHTML = '';
             const scenes = a.scenes(this.editor.player.duration);
-            if (scenes.length) this.lanes.appendChild(this.renderScenesLane());
+            if (saved.length) this.lanes.appendChild(this.renderScenesLane());
             a.groups.filter(g => g.kind === 'phase').forEach(group => this.lanes.appendChild(this.renderLane(group, scenes)));
             a.groups.filter(g => g.kind !== 'phase').forEach(group => this.lanes.appendChild(this.renderLane(group, scenes)));
             if (a.lineups.length) this.lanes.appendChild(this.renderSubstitutionsLane());
@@ -1997,7 +1997,7 @@ class AnalysisUI extends SetupRows {
         return list.find(c => c.id === this.collectionId) || list[0];
     }
 
-    /** The scenes (and scenes) of the collection of the dropdown. */
+    /** The scenes of the collection of the dropdown. */
     collected() {
         const events = this.currentCollection()?.events || [];
         return this.allScenes().filter(s => events.includes(s.event.id));

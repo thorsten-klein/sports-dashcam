@@ -10,7 +10,7 @@
  * - Events tab: tap the eye of a button to hide it. The Scenes tab has the
  *   letters for that.
  *
- * Boxes: "scenes", "scenes" (all in one), or grouped "scenes:<bar>", one for each bar.
+ * Boxes: "scenes", "tags" (the events, all in one), or grouped "tags:<bar>", one for each bar.
  * Kept on the phone, for each box: { upright: grid, sideways: grid }, and for
  * each tab (all its boxes) hidden: [id].
  * A grid: { cols, at: { id: { r, c, w, h } } }. Not there: the normal layout.
