@@ -13,7 +13,7 @@ class PanelFloat {
     static MIN_WIDTH = 240;
     static MIN_HEIGHT = 160;
     static GRAB = 60; // px of a window that stay in the Studio when moved out
-    static TITLES = { info: 'Info', draw: 'Draw', scene: 'Events', list: 'List', collections: 'Collections', settings: 'Settings' };
+    static TITLES = { info: 'Info', draw: 'Draw', tag: 'Events', list: 'List', collections: 'Collections', settings: 'Settings' };
 
     /** `ui`: the AnalysisUI. Its tabs, and its sidebar to show or hide. */
     constructor(ui) {

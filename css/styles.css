@@ -5350,11 +5350,11 @@ body.editor-maximized {
 }
 
 /* Many buttons with longer names */
-.phone-remote-grid.scenes {
+.phone-remote-grid.events {
     --gap: 8px;
 }
 
-.phone-remote-grid.scenes .phone-remote-tile {
+.phone-remote-grid.events .phone-remote-tile {
     font-size: clamp(14px, 4.4vmin, 24px);
 }
 
@@ -5464,7 +5464,7 @@ body.editor-maximized {
 }
 
 /* Room for the eye above the text */
-.phone-remote-grid.scenes.editing .phone-remote-tile {
+.phone-remote-grid.events.editing .phone-remote-tile {
     padding-top: 18px;
     font-size: 14px;
     line-height: 1.1;
@@ -5514,7 +5514,7 @@ body.editor-maximized {
     .phone-remote-edit .form-hint { flex: 1; }
     .phone-remote > .phone-remote-chips { grid-row: 3; }
 
-    .phone-remote-grid.scenes.editing .phone-remote-tile { padding-top: 4px; }
+    .phone-remote-grid.events.editing .phone-remote-tile { padding-top: 4px; }
     .phone-remote-eye { padding: 3px; font-size: 16px; }
 
     .phone-remote > .phone-remote-buttons {

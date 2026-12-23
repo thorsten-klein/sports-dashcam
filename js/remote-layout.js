@@ -170,7 +170,7 @@ class RemoteLayout {
         this.drag = null;
         this.grid.innerHTML = '';
         this.grid.classList.toggle('editing', this.editing);
-        this.grid.classList.toggle('tags', this.tab === 'tags');
+        this.grid.classList.toggle('events', this.tab === 'tags');
         this.shown.forEach(tile => this.grid.appendChild(this.button(tile)));
         this.renderHidden();
         this.arrange();
