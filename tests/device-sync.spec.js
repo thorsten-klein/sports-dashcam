@@ -77,8 +77,8 @@ const importMatch = async (page) => {
     await page.locator('#fullVideosTab').click();
     await page.locator('#importFullVideosBtn').click();
     await page.locator('.context-menu').getByText('From linked device').click({ timeout: 5000 });
-    await page.locator('#deviceImportList button').click();
-    await expect(page.locator('#deviceImportList button')).toHaveText(/Done/);
+    await page.locator('#deviceImportList [data-import]').click();
+    await expect(page.locator('#deviceImportList [data-import]')).toHaveText(/Done/);
     await page.locator('#cancelDeviceImport').click();
 };
 const records = (page) => page.evaluate(() => window.sportsDashcamApp.deviceSync.records('fv'));
@@ -218,7 +218,7 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         await tablet.locator('#fullVideosTab').click();
         await tablet.locator('#importFullVideosBtn').click();
         await tablet.locator('.context-menu').getByText('From linked device').click();
-        const button = tablet.locator('#deviceImportList button');
+        const button = tablet.locator('#deviceImportList [data-import]');
         await button.click();
         await expect(button).toHaveText(/Go on/);
         await expect(tablet.locator('#toast')).toContainText('Copy failed: The connection was lost');
@@ -232,6 +232,60 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         expect(again[0]).toBe(8000); // the first four are here
         await equal(page, tablet);
         expect(await tablet.evaluate(async () => (await window.sportsDashcamApp.cacheManager.getClip('fv')).data.length)).toBe(100);
+    });
+
+    test('Import: thumbnails; Abort leaves nothing behind; closed and opened again it still shows the copy', async ({ page, tablet }) => {
+        await addMatch(page);
+        for (const p of [page, tablet]) await p.evaluate(() => { DeviceSync.PIECE_BYTES = 2000; });
+        await link(page, tablet);
+        await page.evaluate(() => { // slow: each piece waits until the test lets it go
+            const { handlers } = window.sportsDashcamApp.deviceSync.links;
+            const { piece } = handlers;
+            window.__go = false;
+            handlers.piece = async (data) => {
+                while (!window.__go && data.offset >= 4000) await new Promise(r => setTimeout(r, 20));
+                return piece(data);
+            };
+        });
+        const openImport = () => tablet.evaluate(() => { window.sportsDashcamApp.deviceUI.openImport(); });
+        const button = tablet.locator('#deviceImportList [data-import]');
+        const abort = tablet.locator('#deviceImportList [data-abort]');
+        await openImport();
+        await expect(tablet.locator('.device-import-thumbnail')).toHaveAttribute('src', /^data:image\//);
+        await expect(abort).toBeHidden();
+        await button.click();
+        await expect(button).toHaveText(/[1-9]\d* %/);
+        await expect(button).toBeDisabled();
+        await tablet.locator('#cancelDeviceImport').click();
+        await openImport();
+        await expect(button).toHaveText(/[1-9]\d* %/);
+        await abort.click();
+        await expect(abort).toBeDisabled(); // the pieces on their way still come
+        await page.evaluate(() => { window.__go = true; });
+        await expect(tablet.locator('#toast')).toContainText('Copy aborted');
+        await expect(button).toHaveText(/Import/);
+        await expect(abort).toBeHidden();
+        const left = await tablet.evaluate(async () => {
+            const { cacheManager, fullVideoManager, deviceSync } = window.sportsDashcamApp;
+            return [(await cacheManager.getPieces('fv')).length, Boolean(await cacheManager.getClip('fv')), fullVideoManager.getCount(), deviceSync.syncs.size];
+        });
+        expect(left).toEqual([0, false, 0, 0]);
+        await button.click(); // and once more, to the end
+        await expect(button).toHaveText(/Done/);
+        await equal(page, tablet);
+    });
+
+    test('Import: no thumbnail there, or an older app without them: the row works', async ({ page, tablet }) => {
+        await addMatch(page);
+        await link(page, tablet);
+        const openImport = () => tablet.evaluate(() => window.sportsDashcamApp.deviceUI.openImport());
+        await page.evaluate(() => { window.sportsDashcamApp.deviceSync.video('fv').thumbnail = null; });
+        await openImport();
+        await expect(tablet.locator('.device-import-thumbnail')).not.toHaveAttribute('src', /./);
+        await page.evaluate(() => { delete window.sportsDashcamApp.deviceSync.links.handlers.thumbnail; });
+        await openImport();
+        await expect(tablet.locator('.device-import-thumbnail')).not.toHaveAttribute('src', /./);
+        await expect(tablet.locator('#deviceImportList [data-import]')).toBeEnabled();
     });
 
     test('the line breaks during a merge, at each message: the next one is right', async ({ page, tablet }) => {
@@ -562,7 +616,7 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         await tablet.locator('#fullVideosTab').click();
         await tablet.locator('#importFullVideosBtn').click();
         await tablet.locator('.context-menu').getByText('From linked device').click();
-        await tablet.locator('#deviceImportList button').click();
+        await tablet.locator('#deviceImportList [data-import]').click();
         await expect(tablet.locator('#toast')).toContainText('Not enough space on this device');
         expect(await tablet.evaluate(() => window.sportsDashcamApp.fullVideoManager.getCount())).toBe(0);
     });
@@ -655,8 +709,8 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         await equal(page, tablet);
         expect(await tablet.evaluate(async () => (await window.sportsDashcamApp.cacheManager.getClip('fv')).data[0].size === 5)).toBe(false);
         await tablet.evaluate(() => window.sportsDashcamApp.deviceUI.openImport());
-        await expect(tablet.locator('#deviceImportList button')).toHaveText(/Here already/);
-        await expect(tablet.locator('#deviceImportList button')).toBeDisabled();
+        await expect(tablet.locator('#deviceImportList [data-import]')).toHaveText(/Here already/);
+        await expect(tablet.locator('#deviceImportList [data-import]')).toBeDisabled();
     });
 
     test('Sync with a device that is not connected: says so, stays off', async ({ page, tablet }) => {

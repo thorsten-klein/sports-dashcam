@@ -10865,10 +10865,45 @@ button.sync-state {
 }
 
 /* Phone: the button below the text */
+/* Import ... → From linked device */
+#deviceImportList {
+    max-height: 65vh;
+}
+
+.device-import-row .phone-import-info {
+    flex: 1;
+}
+
+.device-import-thumbnail {
+    flex: none;
+    width: 128px;
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    background: var(--surface);
+    object-fit: cover;
+}
+
+.device-import-thumbnail:not([src]) {
+    visibility: hidden; /* no broken picture; the place stays */
+}
+
+.device-import-buttons {
+    display: flex;
+    flex: none;
+    gap: 8px;
+}
+
 @media (max-width: 600px) {
-    #deviceImportList .phone-import-row {
-        flex-direction: column;
-        align-items: stretch;
+    .device-import-row {
+        flex-wrap: wrap;
+    }
+
+    .device-import-buttons {
+        width: 100%;
+    }
+
+    .device-import-buttons .btn {
+        flex: 1;
     }
 }
 

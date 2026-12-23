@@ -169,6 +169,7 @@ class DeviceUI {
         }
         this.importList.replaceChildren(note('Asking the devices ...'));
         const rows = [];
+        const pictures = [];
         for (const { id, name, connected } of devices) {
             if (!connected) {
                 rows.push(note(`${name} is not connected. Open the app there.`));
@@ -177,44 +178,76 @@ class DeviceUI {
             try {
                 const videos = await this.links.ask(id, 'videos');
                 if (!videos.length) rows.push(note(`${name} has no full videos.`));
-                rows.push(...videos.map(video => this.importRow(id, name, video)));
+                for (const video of videos) {
+                    const row = this.importRow(id, name, video);
+                    rows.push(row);
+                    pictures.push({ device: id, clipId: video.clipId, row });
+                }
             } catch (error) {
                 rows.push(note(`${name}: ${error.message}`));
             }
         }
         this.importList.replaceChildren(...rows);
+        await this.loadThumbnails(pictures);
     }
 
     importRow(device, deviceName, video) {
+        const { clipId } = video;
         const row = document.createElement('div');
-        row.className = 'phone-import-row';
+        row.className = 'phone-import-row device-import-row';
+        row.dataset.clip = clipId;
         row.innerHTML = `
+            <img class="device-import-thumbnail" alt="">
             <div class="phone-import-info"><strong data-no-i18n></strong><small></small></div>
-            <button type="button" class="btn btn-primary btn-small"><span class="material-icons">download</span><span>Import</span></button>`;
+            <div class="device-import-buttons">
+                <button type="button" class="btn btn-primary btn-small" data-import><span class="material-icons">download</span><span>Import</span></button>
+                <button type="button" class="btn btn-secondary btn-small hidden" data-abort><span class="material-icons">close</span><span>Abort</span></button>
+            </div>`;
         const date = new Date(video.timestamp);
         const seconds = Math.round(video.duration || 0);
         row.querySelector('strong').textContent = video.name;
         row.querySelector('small').textContent = `${deviceName} · ${Utils.formatDate(date)} ${Utils.formatTime(date)} · ${Math.floor(seconds / 60)} min ${seconds % 60} s · ${Utils.formatBytes(video.size || 0)}`;
-        const button = row.querySelector('button');
+        const button = row.querySelector('[data-import]');
+        const abort = row.querySelector('[data-abort]');
         const label = button.lastElementChild;
-        if (this.sync.video(video.clipId)) {
-            button.disabled = true;
-            label.textContent = 'Here already';
-            return row;
-        }
+        // A copy goes on when the dialog is closed: opened again, the new row shows it
+        const show = () => {
+            const copy = this.sync.copies.get(clipId);
+            const here = Boolean(this.sync.video(clipId));
+            button.disabled = Boolean(copy) || here;
+            abort.classList.toggle('hidden', !copy || (copy.total > 0 && copy.done === copy.total)); // all is here: too late
+            abort.disabled = Boolean(copy?.stop);
+            if (copy) label.textContent = copy.total ? `${Math.floor(copy.done / copy.total * 100)} %` : '0 %';
+            else label.textContent = here ? 'Here already' : 'Import';
+        };
+        show();
+        if (this.sync.copies.has(clipId)) this.sync.copies.get(clipId).show = show;
+        abort.addEventListener('click', () => {
+            this.sync.abortImport(clipId);
+            show();
+        });
         button.addEventListener('click', async () => {
-            button.disabled = true;
             try {
-                await this.sync.importVideo(device, video.clipId, (done, total) => { label.textContent = `${Math.floor(done / total * 100)} %`; });
+                const copied = this.sync.importVideo(device, clipId);
+                this.sync.copies.get(clipId).show = show;
+                show();
+                await copied;
                 label.textContent = 'Done';
                 this.app.showToast(`"${video.name}" is copied`);
             } catch (error) {
-                button.disabled = false;
-                label.textContent = 'Go on'; // what is here already stays
-                this.app.showToast(`Copy failed: ${error.message}`, 6000);
+                if (error.name !== 'AbortError') label.textContent = 'Go on'; // what is here already stays
+                this.app.showToast(DeviceSync.failText(error), 6000);
             }
         });
         return row;
+    }
+
+    /** The pictures come after the list, one by one. Without one (e.g. an older app there) the row stays as it is. */
+    async loadThumbnails(rows) {
+        for (const { device, clipId, row } of rows) {
+            const picture = await this.links.ask(device, 'thumbnail', { clipId }).catch(() => null);
+            if (String(picture).startsWith('data:image/')) row.querySelector('img').src = picture;
+        }
     }
 
     // ── Video Settings → Sync with ─────────────────────────────────────────

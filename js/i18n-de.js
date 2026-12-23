@@ -1271,6 +1271,8 @@ I18n.add('de', {
     "{0} has no full videos.": "{0} hat keine ganzen Videos.",
     "\"{0}\" is copied": "\"{0}\" ist kopiert",
     "Copying \"{0}\": {1} %": "Kopiere \"{0}\": {1} %",
+    "Abort": "Abbrechen",
+    "Copy aborted": "Kopieren abgebrochen",
     "Copy failed: {0}": "Kopieren fehlgeschlagen: {0}",
     "\"{0}\" wants to sync the video \"{1}\" with this device. Copy it now?": "\"{0}\" will das Video \"{1}\" mit diesem Gerät abgleichen. Jetzt kopieren?",
     "Go back to how this video was here before the last merge? The other device then gets this state too.": "Zurück zu dem Stand, den dieses Video hier vor dem letzten Zusammenführen hatte? Das andere Gerät bekommt diesen Stand dann auch.",

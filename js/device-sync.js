@@ -34,8 +34,10 @@ class DeviceSync {
         this.pointers = new Set();
         this.retries = new Map(); // clipId -> timer
         this.onChange = null; // set by DeviceUI
+        this.copies = new Map(); // clipId -> { done, total, stop, show } of an import that runs
         Object.assign(this.links.handlers, {
             videos: () => this.videoList(),
+            thumbnail: ({ clipId }) => this.video(clipId)?.thumbnail || null,
             clip: ({ clipId }) => this.clipInfo(clipId),
             piece: (data) => this.piece(data),
             voice: ({ id }) => this.voiceData(id),
@@ -142,7 +144,7 @@ class DeviceSync {
     // ── Copy a video ───────────────────────────────────────────────────────
 
     /** The data of a clip from the other device. Pieces that came before are kept: it goes on there. */
-    async download(device, clipId, onProgress = () => {}) {
+    async download(device, clipId, onProgress = () => {}, copy = {}) {
         const info = await this.links.ask(device, 'clip', { clipId });
         if (await this.cache.getClip(clipId)) return info; // copied before, only the rest broke
         let here = await this.cache.getPieces(clipId);
@@ -159,16 +161,26 @@ class DeviceSync {
         const open = [];
         for (let offset = 0; offset < info.size; offset += DeviceSync.PIECE_BYTES) if (!have.has(offset)) open.push(offset);
         onProgress(done, info.size);
+        let failed = null;
         const work = async () => {
-            while (open.length) {
+            while (open.length && !failed && !copy.stop) {
                 const offset = open.shift();
-                const data = await this.links.ask(device, 'piece', { clipId, offset });
-                await this.cache.putPiece(clipId, offset, info.size, new Blob([data]));
-                done += data.byteLength;
-                onProgress(done, info.size);
+                try {
+                    const data = await this.links.ask(device, 'piece', { clipId, offset });
+                    await this.cache.putPiece(clipId, offset, info.size, new Blob([data]));
+                    done += data.byteLength;
+                    onProgress(done, info.size);
+                } catch (error) {
+                    failed = error;
+                }
             }
         };
         await Promise.all(Array.from({ length: DeviceSync.AT_ONCE }, work));
+        if (copy.stop) {
+            await this.cache.deletePieces(clipId); // nothing is left of it
+            throw new DOMException('Aborted', 'AbortError');
+        }
+        if (failed) throw failed; // the pieces stay: it can go on
         const whole = new Blob((await this.cache.getPieces(clipId)).map(p => p.blob), { type: info.type });
         let at = 0;
         const data = info.frames ? info.frames.map(size => whole.slice(at, at += size, info.type)) : whole;
@@ -178,9 +190,29 @@ class DeviceSync {
     }
 
     /** "From linked device": copy the video and all its data, and keep it in sync. */
-    async importVideo(device, clipId, onProgress) {
+    async importVideo(device, clipId, onProgress = () => {}) {
+        const copy = { done: 0, total: 0, stop: false, show: () => {} };
+        this.copies.set(clipId, copy);
+        try {
+            await this.copyVideo(device, clipId, copy, (done, total) => {
+                Object.assign(copy, { done, total });
+                copy.show();
+                onProgress(done, total);
+            });
+        } finally {
+            this.copies.delete(clipId);
+            copy.show();
+        }
+    }
+
+    /** Stop an import. The pieces that came are deleted. */
+    abortImport(clipId) {
+        this.copies.get(clipId).stop = true;
+    }
+
+    async copyVideo(device, clipId, copy, onProgress) {
         const { app } = this;
-        const info = await this.download(device, clipId, onProgress);
+        const info = await this.download(device, clipId, onProgress, copy);
         await this.links.ask(device, 'enable', { clipId, known: false });
         app.fullVideoManager.fullVideos.push(info.video);
         app.fullVideoManager.fullVideos.sort((a, b) => Number(b.timestamp) - Number(a.timestamp));
@@ -271,8 +303,12 @@ class DeviceSync {
             await this.importVideo(device, clipId, (done, total) => this.app.showToast(`Copying "${name}": ${Math.floor(done / total * 100)} %`, 60000));
             this.app.showToast(`"${name}" is copied`);
         } catch (error) {
-            this.app.showToast(`Copy failed: ${error.message}`, 6000);
+            this.app.showToast(DeviceSync.failText(error), 6000);
         }
+    }
+
+    static failText(error) {
+        return error.name === 'AbortError' ? 'Copy aborted' : `Copy failed: ${error.message}`;
     }
 
     // ── Sync ───────────────────────────────────────────────────────────────
