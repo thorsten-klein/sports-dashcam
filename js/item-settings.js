@@ -76,6 +76,7 @@ class ItemSettingsDialog {
         this.showDownloads(record);
         this.showLink(false);
         this.setOffset(0); // another video of the game: set it each time
+        this.app.deviceUI.showSettings(this.clipId, isFullVideo);
         this.dialog.classList.add('active');
     }
 

@@ -16,8 +16,12 @@ class QrScanner {
         document.getElementById('cancelQrScan').addEventListener('click', () => this.finish(null));
     }
 
-    /** Open the camera and read a code. Its text, or null (closed). */
-    scan() {
+    /**
+     * Open the camera and read a code. Its text, or null (closed).
+     * facingMode: 'user' (a phone held in front of the screen) or 'environment' (a code on another screen).
+     */
+    scan({ facingMode = 'user' } = {}) {
+        this.facingMode = facingMode;
         this.finish(null);
         const result = new Promise(resolve => { this.done = resolve; });
         this.dialog.classList.add('active');
@@ -30,8 +34,7 @@ class QrScanner {
         const done = this.done;
         let stream;
         try {
-            // The front camera: it looks at the phone in front of this device
-            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: this.facingMode }, audio: false });
         } catch (error) {
             this.status.textContent = `No camera access: ${error.message}`;
             return;

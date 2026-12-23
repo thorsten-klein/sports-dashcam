@@ -58,6 +58,11 @@
     <script defer src="js/phone-offline.js"></script>
     <script defer src="js/qr-scanner.js"></script>
     <script defer src="js/phone-import.js"></script>
+    <script defer src="js/sync-merge.js"></script>
+    <script defer src="js/sync-records.js"></script>
+    <script defer src="js/device-link.js"></script>
+    <script defer src="js/device-sync.js"></script>
+    <script defer src="js/device-ui.js"></script>
     <script defer src="js/phone-camera.js"></script>
     <script defer src="js/local-camera.js"></script>
     <script defer src="js/remote-layout.js"></script>
@@ -1521,6 +1526,23 @@
                     <label for="itemSettingsNotes">Notes</label>
                     <textarea id="itemSettingsNotes" rows="3" placeholder="e.g. opponent, score, what to look at"></textarea>
                 </div>
+                <!-- Keep this full video the same on a linked device (js/device-ui.js) -->
+                <div class="form-group" id="itemSync">
+                    <label for="itemSyncDevice">Sync with</label>
+                    <select id="itemSyncDevice"></select>
+                    <div class="sync-settings-state" id="itemSyncState"></div>
+                    <div class="item-downloads">
+                        <button type="button" class="btn btn-primary hidden" id="itemSyncConflicts">
+                            <span class="material-icons">sync_problem</span>
+                            Solve conflicts
+                        </button>
+                        <button type="button" class="btn btn-secondary hidden" id="itemSyncBack">
+                            <span class="material-icons">history</span>
+                            Undo the last merge
+                        </button>
+                    </div>
+                    <small class="form-hint hidden" id="itemSyncNone">First link a device in Settings → Linked devices.</small>
+                </div>
                 <div class="form-group">
                     <label>Download</label>
                     <div class="item-downloads">
@@ -1600,6 +1622,51 @@
                     <div class="progress-bar" id="progressBar"></div>
                 </div>
                 <div class="progress-text" id="progressText">Preparing download...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Conflicts of a synced video: what to keep -->
+    <div class="dialog-overlay" id="syncDialog">
+        <div class="dialog dialog-medium">
+            <div class="dialog-header">
+                <h2>Conflicts</h2>
+                <button class="icon-button" id="closeSyncDialog">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <strong id="syncTitle" data-no-i18n></strong>
+                <small class="form-hint">Both devices changed the same thing. Tap what you want to keep. It then is the same on both devices.</small>
+                <small class="form-hint form-warning hidden" id="syncAway">The other device is not connected. Open the app there to solve the conflicts.</small>
+                <p class="phone-import-note hidden" id="syncEmpty">No conflicts.</p>
+                <div id="syncList"></div>
+                <div class="item-downloads" id="syncAll">
+                    <button type="button" class="btn btn-secondary" id="syncAllMine"><span>All from this device</span></button>
+                    <button type="button" class="btn btn-secondary" id="syncAllOther"><span></span></button>
+                </div>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="doneSyncDialog">Later</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import ... → From linked device: its full videos -->
+    <div class="dialog-overlay" id="deviceImportDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>From linked device</h2>
+                <button class="icon-button" id="closeDeviceImport">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div id="deviceImportList" class="phone-import-list"></div>
+                <small class="form-hint">The video is copied with all its data and stays in sync.</small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelDeviceImport">Close</button>
             </div>
         </div>
     </div>
@@ -1902,6 +1969,7 @@
                 <button class="settings-tab" id="generalSettingsTab">Recording</button>
                 <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
                 <button class="settings-tab" id="remoteSettingsTab">Remote control</button>
+                <button class="settings-tab" id="devicesSettingsTab">Linked devices</button>
                 <button class="settings-tab" id="teamsSettingsTab">Teams</button>
                 <button class="settings-tab" id="presetsSettingsTab">Presets</button>
                 <button class="settings-tab" id="editorSettingsTab">QuickDraw</button>
@@ -2115,6 +2183,35 @@
                 </div>
 
                 <!-- Remote Control Settings Tab -->
+                <!-- Linked devices: edit the same videos on a tablet and a PC (js/device-ui.js) -->
+                <div class="settings-tab-content hidden" id="devicesSettingsContent">
+                    <div class="form-group">
+                        <label for="deviceName">Name of this device</label>
+                        <input type="text" id="deviceName" maxlength="40" autocomplete="off">
+                    </div>
+                    <div class="form-group">
+                        <label>Link a device</label>
+                        <small class="form-hint">Edit the same videos on two devices, e.g. a tablet and a PC. One of them shows a QR code, the other one scans it. Both ways work.</small>
+                        <div class="item-downloads">
+                            <button class="btn btn-secondary" id="showLinkCode" type="button">
+                                <span class="material-icons">qr_code_2</span>
+                                Show QR code
+                            </button>
+                            <button class="btn btn-secondary" id="scanLinkCode" type="button">
+                                <span class="material-icons">qr_code_scanner</span>
+                                Scan QR code
+                            </button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Linked devices</label>
+                        <div class="phone-status" id="linkDeviceStatus"></div>
+                        <div class="remote-list" id="deviceList"></div>
+                        <small class="form-hint" id="deviceEmpty">No device linked yet.</small>
+                        <small class="form-hint">Copy a video: Full Videos → Import ... → From linked device. Sync works while the app is open on both devices.</small>
+                    </div>
+                </div>
+
                 <div class="settings-tab-content hidden" id="remoteSettingsContent">
                     <div class="form-group">
                         <label>Phone remotes</label>
@@ -2349,6 +2446,27 @@
             <div class="dialog-actions">
                 <small class="settings-saved-hint">Changes are saved at once.</small>
                 <button class="btn btn-primary" id="closeSettings">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings → Linked devices → Show QR code -->
+    <div class="dialog-overlay" id="linkDeviceDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Link device</h2>
+                <button class="icon-button" id="closeLinkDevice">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="phone-qr" id="deviceQr"></div>
+                <a class="phone-link" id="deviceLink" target="_blank" rel="noopener" data-no-i18n></a>
+                <small class="form-hint">On the other device: Settings → Linked devices → Scan QR code. Or scan it with its camera app, or open this link there.</small>
+                <small class="form-hint form-warning hidden" id="deviceLinkHint">This page runs on localhost. Another device cannot open it. Use the network address of this device instead.</small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-primary" id="doneLinkDevice">Close</button>
             </div>
         </div>
     </div>

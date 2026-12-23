@@ -598,6 +598,9 @@ class SettingsController {
         document.getElementById('hotkeySettingsTab').classList.toggle('active', tab === 'hotkey');
         document.getElementById('remoteSettingsTab').classList.toggle('active', tab === 'remote');
         document.getElementById('remoteSettingsContent').classList.toggle('hidden', tab !== 'remote');
+        document.getElementById('devicesSettingsTab').classList.toggle('active', tab === 'devices');
+        document.getElementById('devicesSettingsContent').classList.toggle('hidden', tab !== 'devices');
+        if (tab === 'devices') this.app.deviceUI.open();
         document.getElementById('projectSettingsTab').classList.toggle('active', tab === 'project');
         document.getElementById('editorSettingsTab').classList.toggle('active', tab === 'editor');
         document.getElementById('studioSettingsTab').classList.toggle('active', tab === 'studio');

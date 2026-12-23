@@ -10,7 +10,7 @@
  */
 const ProjectFile = {
     KEY_PREFIX: 'sportsDashcam_',
-    SKIP_KEYS: ['sportsDashcam_activeTab', 'sportsDashcam_phoneSettings', 'sportsDashcam_devLog'],
+    SKIP_KEYS: ['sportsDashcam_activeTab', 'sportsDashcam_phoneSettings', 'sportsDashcam_devLog', 'sportsDashcam_devices'],
     VERSION: 1,
 
     projectKeys() {

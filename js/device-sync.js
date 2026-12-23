@@ -1,0 +1,589 @@
+/**
+ * DeviceSync - copies full videos from a linked device and keeps all their
+ * data (Studio, drawings, voices, live tags, name, notes) the same on both.
+ *
+ * Kept per synced video in IndexedDB (store "sync"):
+ *   { clipId, device, base, conflicts, at, before }
+ *   base: the records both had last (SyncRecords); conflicts: see SyncMerge,
+ *   side a is the device with the smaller id; before: this device's state
+ *   before the last merge that changed it, to go back.
+ *
+ * A sync: the device with the smaller id (the leader) asks the other one for its
+ * state, merges, sends it the result and then changes its own. If the link
+ * breaks in between, the next sync gives the same result.
+ *
+ * Changes are found by looking at the stored data once a second. So no part
+ * of the app must tell this one.
+ */
+class DeviceSync {
+    static LOOK_MS = 1000;
+    static PIECE_BYTES = 1024 * 1024;
+    static BUSY = 'The other device is editing this video right now. Try it again.';
+    static AT_ONCE = 3; // pieces asked for at the same time
+    static KEYS = ['sportsDashcam_analysis', 'sportsDashcam_editor', 'sportsDashcam_tags', 'sportsDashcam_fullVideos'];
+
+    constructor(app) {
+        this.app = app;
+        this.cache = app.cacheManager;
+        this.links = new DeviceLinks(app);
+        this.syncs = new Map(); // clipId -> its record in the store
+        this.seen = new Map(); // clipId -> text of the state after the last sync
+        this.running = new Map(); // clipId -> the sync that runs now
+        this.errors = new Map(); // clipId -> why the last sync failed
+        this.merged = new Set(); // videos merged since the devices are connected
+        this.pointers = new Set();
+        this.retries = new Map(); // clipId -> timer
+        this.onChange = null; // set by DeviceUI
+        Object.assign(this.links.handlers, {
+            videos: () => this.videoList(),
+            clip: ({ clipId }) => this.clipInfo(clipId),
+            piece: (data) => this.piece(data),
+            voice: ({ id }) => this.voiceData(id),
+            state: ({ clipId }, device) => this.answerState(clipId, device),
+            apply: (data, device) => this.answerApply(data, device),
+            same: (data, device) => this.answerSame(data, device),
+            resolve: ({ clipId, conflict, side }, device) => this.answerResolve(clipId, conflict, side, device),
+            enable: ({ clipId }, device) => this.enable(clipId, device, false),
+            offer: ({ clipId, name }, device) => this.offered(clipId, name, device),
+            changed: ({ clipId }, device) => this.answerChanged(clipId, device)
+        });
+        this.links.onConnected = (device) => this.connected(device);
+        this.links.onUnlinked = (device) => {
+            for (const sync of [...this.syncs.values()]) if (sync.device === device) this.disable(sync.clipId);
+        };
+    }
+
+    async init() {
+        for (const sync of await this.cache.getSyncs()) this.syncs.set(sync.clipId, sync);
+        ['pointerdown', 'pointerup', 'pointercancel'].forEach(name => window.addEventListener(name, (e) => {
+            if (name === 'pointerdown') this.pointers.add(e.pointerId);
+            else this.pointers.delete(e.pointerId);
+        }, true));
+        if (this.links.list().length) this.links.start();
+        this.timer = setInterval(() => this.look(), DeviceSync.LOOK_MS);
+    }
+
+    isLeader(device) {
+        return this.links.state.id < device;
+    }
+
+    video(clipId) {
+        return this.app.fullVideoManager.getAllFullVideos().find(v => v.sessionId === clipId) || null;
+    }
+
+    // ── The state of a video ───────────────────────────────────────────────
+
+    /** Its live tags. */
+    tags(video) {
+        return VideoMetadata.liveTags(this.app, video.cameraId, Number(video.timestamp), video.duration);
+    }
+
+    async own(clipId) {
+        // load() gives fixed ids to old data
+        const analysis = Analysis.has(clipId) ? Analysis.load(clipId).toJSON() : null;
+        return { analysis, editor: EditorDrawing.stored(clipId), voices: await this.cache.getVoices(clipId) };
+    }
+
+    async records(clipId) {
+        const video = this.video(clipId);
+        const records = { 'video/main': { filename: video.filename, notes: video.notes || '' }, ...SyncRecords.own(await this.own(clipId)) };
+        // durationKnown: a note of the tag list of this device
+        for (const { id, thumbnail, durationKnown, ...tag } of this.tags(video)) {
+            records[`tags/${id}`] = SyncMerge.copy(tag);
+            Object.assign(records, SyncRecords.own(await this.own(tag.clipId), `${id}|`));
+        }
+        return records;
+    }
+
+    /** The teams of the settings this video uses. */
+    teams(records) {
+        const ids = new Set(Object.values(records).map(r => r.library).filter(Boolean));
+        return TeamLibrary.load().filter(t => ids.has(t.id));
+    }
+
+    // ── Answers for the other device ───────────────────────────────────────
+
+    videoList() {
+        return this.app.fullVideoManager.getAllFullVideos().filter(v => v.sessionId && !v.isRecording && v.type !== 'lost')
+            .map(({ sessionId, filename, cameraName, timestamp, duration, size }) => ({ clipId: sessionId, name: filename || cameraName, timestamp, duration, size }));
+    }
+
+    async readClip(clipId) {
+        if (this.lastClip?.id !== clipId) {
+            const clip = await this.cache.getClip(clipId);
+            if (!clip?.data) throw new Error('The video was not found on the other device');
+            this.lastClip = { ...clip, blob: Array.isArray(clip.data) ? new Blob(clip.data) : clip.data };
+        }
+        return this.lastClip;
+    }
+
+    /** What is needed to store the clip there: its data comes in pieces. */
+    async clipInfo(clipId) {
+        this.lastClip = null;
+        const { cameraId, metadata: { linked, ...metadata }, data, blob } = await this.readClip(clipId);
+        const frames = Array.isArray(data) ? data.map(f => f.size) : null;
+        const video = this.video(clipId);
+        const thumbnail = this.app.tagManager.getAllTags().find(t => t.clipId === clipId)?.thumbnail;
+        return { cameraId, metadata: SyncMerge.copy(metadata), size: blob.size, type: frames ? data[0]?.type : blob.type, frames, video: video && SyncMerge.copy(video), thumbnail };
+    }
+
+    async piece({ clipId, offset }) {
+        const { blob } = await this.readClip(clipId);
+        return blob.slice(offset, offset + DeviceSync.PIECE_BYTES).arrayBuffer();
+    }
+
+    async voiceData(id) {
+        const voice = (await this.cache.getAllVoices()).find(v => v.id === id);
+        if (!voice) throw new Error('The voice overlay was not found');
+        return { type: voice.blob.type, data: await voice.blob.arrayBuffer() };
+    }
+
+    // ── Copy a video ───────────────────────────────────────────────────────
+
+    /** The data of a clip from the other device. Pieces that came before are kept: it goes on there. */
+    async download(device, clipId, onProgress = () => {}) {
+        const info = await this.links.ask(device, 'clip', { clipId });
+        if (await this.cache.getClip(clipId)) return info; // copied before, only the rest broke
+        let here = await this.cache.getPieces(clipId);
+        if (here.some(p => p.total !== info.size)) {
+            await this.cache.deletePieces(clipId);
+            here = [];
+        }
+        const space = await navigator.storage?.estimate?.();
+        if (space?.quota && space.quota - space.usage < info.size * 1.1) throw new Error(`Not enough space on this device. The video needs ${Utils.formatBytes(info.size)}.`);
+        const have = new Set(here.map(p => p.offset));
+        let done = here.reduce((sum, p) => sum + p.blob.size, 0);
+        const open = [];
+        for (let offset = 0; offset < info.size; offset += DeviceSync.PIECE_BYTES) if (!have.has(offset)) open.push(offset);
+        onProgress(done, info.size);
+        const work = async () => {
+            while (open.length) {
+                const offset = open.shift();
+                const data = await this.links.ask(device, 'piece', { clipId, offset });
+                await this.cache.putPiece(clipId, offset, info.size, new Blob([data]));
+                done += data.byteLength;
+                onProgress(done, info.size);
+            }
+        };
+        await Promise.all(Array.from({ length: DeviceSync.AT_ONCE }, work));
+        const whole = new Blob((await this.cache.getPieces(clipId)).map(p => p.blob), { type: info.type });
+        let at = 0;
+        const data = info.frames ? info.frames.map(size => whole.slice(at, at += size, info.type)) : whole;
+        await this.cache.storeClip(clipId, info.cameraId, data, info.metadata);
+        await this.cache.deletePieces(clipId);
+        return info;
+    }
+
+    /** "From linked device": copy the video and all its data, and keep it in sync. */
+    async importVideo(device, clipId, onProgress) {
+        const { app } = this;
+        const info = await this.download(device, clipId, onProgress);
+        await this.links.ask(device, 'enable', { clipId });
+        app.fullVideoManager.fullVideos.push(info.video);
+        app.fullVideoManager.fullVideos.sort((a, b) => Number(b.timestamp) - Number(a.timestamp));
+        app.fullVideoManager.saveToStorage();
+        await this.store({ clipId, device, base: {}, conflicts: [], at: null });
+        app.fullVideoUI.loadFullVideos();
+        app.fullVideoUI.updateFullVideosEmptyState();
+        // Its data. If this breaks, the next sync brings it.
+        await this.sync(clipId, () => this.firstState(clipId, device));
+    }
+
+    async firstState(clipId, device) {
+        const { busy, records, teams } = await this.links.ask(device, 'state', { clipId });
+        if (busy) {
+            this.later(clipId);
+            return;
+        }
+        await this.apply(clipId, device, await this.records(clipId), records, teams);
+        // Both have the same now, and both must know it
+        const at = Date.now();
+        await this.links.ask(device, 'same', { clipId, base: records, at });
+        await this.answerSame({ clipId, base: records, at }, device);
+    }
+
+    async answerSame({ clipId, base, at }, device) {
+        this.checkOn(clipId, device);
+        const sync = this.syncs.get(clipId);
+        await this.store({ ...sync, base, conflicts: [], at });
+    }
+
+    // ── On and off ─────────────────────────────────────────────────────────
+
+    async store(sync) {
+        this.syncs.set(sync.clipId, sync);
+        this.errors.delete(sync.clipId); // an old one
+        await this.cache.putSync(sync);
+        this.onChange(sync.clipId);
+    }
+
+    /** Sync this video with `device`. What both had last stays known, also after a pause. */
+    async enable(clipId, device, tell = true) {
+        if (!this.video(clipId)) throw new Error('The video was not found on the other device');
+        const old = this.syncs.get(clipId);
+        const same = old?.device === device || old?.last === device;
+        this.merged.delete(clipId); // a copy of the state before is kept again
+        await this.store({ clipId, base: {}, conflicts: [], at: null, ...(same && old), device });
+        if (!tell) return null;
+        const has = (await this.links.ask(device, 'videos')).some(v => v.clipId === clipId);
+        if (!has) return this.links.ask(device, 'offer', { clipId, name: this.video(clipId).filename });
+        await this.links.ask(device, 'enable', { clipId });
+        return this.sync(clipId);
+    }
+
+    /** Off, here only. The video and its data stay on both devices. */
+    async disable(clipId) {
+        const sync = this.syncs.get(clipId);
+        if (sync?.device) await this.store({ ...sync, device: null, last: sync.device, conflicts: [] });
+    }
+
+    /** The other device wants to sync a video that is not here: ask the user, then copy it. */
+    async offered(clipId, name, device) {
+        this.askOffer(clipId, name, device); // the answer must not wait for the user
+        return null;
+    }
+
+    async askOffer(clipId, name, device) {
+        const from = this.links.name(device);
+        if (!(await Modal.confirm(`"${from}" wants to sync the video "${name}" with this device. Copy it now?`, { title: 'Sync a video', ok: 'Copy' }))) return;
+        try {
+            await this.importVideo(device, clipId, (done, total) => this.app.showToast(`Copying "${name}": ${Math.floor(done / total * 100)} %`, 60000));
+            this.app.showToast(`"${name}" is copied`);
+        } catch (error) {
+            this.app.showToast(`Copy failed: ${error.message}`, 6000);
+        }
+    }
+
+    // ── Sync ───────────────────────────────────────────────────────────────
+
+    connected(device) {
+        for (const { clipId, device: other } of this.syncs.values()) {
+            if (other !== device) continue;
+            this.merged.delete(clipId);
+            this.sync(clipId);
+        }
+        this.onChange();
+    }
+
+    /** Something changed here? Then sync the videos it is about. */
+    async look() {
+        const synced = [...this.syncs.values()].filter(s => s.device);
+        if (!synced.length || this.looking) return;
+        const active = synced.filter(s => this.links.connections.has(s.device));
+        const state = [this.cache.voiceChanges, ...DeviceSync.KEYS.map(key => localStorage.getItem(key))];
+        if (this.lastState?.every((value, i) => value === state[i])) return;
+        this.looking = true;
+        try {
+            for (const { clipId } of active) {
+                if (this.video(clipId) && SyncMerge.text(await this.records(clipId)) !== this.seen.get(clipId)) await this.sync(clipId);
+            }
+            this.lastState = state;
+            if (active.length < synced.length) this.onChange(); // more changes are waiting
+        } finally {
+            this.looking = false;
+        }
+    }
+
+    /**
+     * Is the user in the middle of something with this video? A drag, a
+     * dialog, a shape or a voice that is not finished: a change would break it.
+     */
+    busy(clipId) {
+        const { editorUI, itemSettings } = this.app;
+        if (itemSettings.record && itemSettings.clipId === clipId) return true;
+        if (editorUI.item?.clipId !== clipId) return false;
+        return this.pointers.size > 0 || Boolean(editorUI.board.current) || Boolean(editorUI.voices.recording)
+            || Boolean(document.querySelector('.dialog-overlay.active:not(#syncDialog)'));
+    }
+
+    /** One sync at a time per video; asked for meanwhile: once more after it. */
+    sync(clipId, first = null) {
+        const now = this.running.get(clipId);
+        if (now) {
+            now.again = true;
+            return now.done;
+        }
+        const run = { again: false };
+        run.done = (async () => {
+            let job = first || (() => this.syncOnce(clipId));
+            do {
+                run.again = false;
+                try {
+                    await job();
+                    this.errors.delete(clipId);
+                } catch (error) {
+                    console.warn('Sync failed:', error);
+                    this.errors.set(clipId, error.message);
+                }
+                job = () => this.syncOnce(clipId);
+            } while (run.again);
+            this.running.delete(clipId);
+            this.onChange(clipId);
+        })();
+        this.running.set(clipId, run);
+        this.onChange(clipId);
+        return run.done;
+    }
+
+    later(clipId) {
+        clearTimeout(this.retries.get(clipId));
+        this.retries.set(clipId, setTimeout(() => this.sync(clipId), DeviceSync.LOOK_MS));
+    }
+
+    async syncOnce(clipId) {
+        const sync = this.syncs.get(clipId);
+        if (!sync?.device || !this.video(clipId) || !this.links.connections.has(sync.device)) return;
+        const { device } = sync;
+        if (!this.isLeader(device)) {
+            await this.links.ask(device, 'changed', { clipId });
+            return;
+        }
+        if (this.busy(clipId)) return this.later(clipId);
+        const other = await this.links.ask(device, 'state', { clipId });
+        if (other.busy) return this.later(clipId);
+        const mine = await this.records(clipId);
+        const merged = SyncMerge.merge(sync.base, mine, other.records);
+        const at = Date.now();
+        await this.links.ask(device, 'apply', { clipId, sent: other.records, records: merged.b, base: merged.base, conflicts: merged.conflicts, teams: this.teams(mine), at });
+        await this.finish(sync, mine, merged.a, merged, other.teams, at);
+    }
+
+    async finish(sync, sent, records, { base, conflicts }, teams, at) {
+        const { clipId, device } = sync;
+        const before = await this.apply(clipId, device, sent, records, teams);
+        // To go back: only the first merge after a time apart. Live changes come one by one.
+        const first = before && !this.merged.has(clipId) && sync.at;
+        this.merged.add(clipId);
+        const news = conflicts.length > sync.conflicts.length;
+        await this.store({ ...this.syncs.get(clipId), base, conflicts, at, ...(first && { before }) });
+        this.seen.set(clipId, SyncMerge.text(records));
+        if (news) this.app.showToast(`${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'} with "${this.links.name(device)}": choose what to keep`, 6000);
+    }
+
+    /** Is this video here, and synced with `device`? If not, the other device shows that. */
+    checkOn(clipId, device) {
+        if (!this.video(clipId) || this.syncs.get(clipId)?.device !== device) throw new Error('Sync is off for this video on the other device');
+    }
+
+    /** The other device changed something: this one leads the sync. */
+    answerChanged(clipId, device) {
+        this.checkOn(clipId, device);
+        this.sync(clipId); // it asks the other device: do not wait for it here
+        return null;
+    }
+
+    async answerState(clipId, device) {
+        this.checkOn(clipId, device);
+        if (this.busy(clipId)) return { busy: true };
+        const records = await this.records(clipId);
+        return { records, teams: this.teams(records) };
+    }
+
+    async answerApply({ clipId, sent, records, base, conflicts, teams, at }, device) {
+        this.checkOn(clipId, device);
+        await this.finish(this.syncs.get(clipId), sent, records, { base, conflicts }, teams, at);
+    }
+
+    // ── Conflicts ──────────────────────────────────────────────────────────
+
+    /** Which side of a conflict is this device: 'a' (the leader) or 'b'. */
+    side(clipId) {
+        return this.isLeader(this.syncs.get(clipId).device) ? 'a' : 'b';
+    }
+
+    /** Keep the value of this device (`mine`) or of the other one. The leader does it. */
+    async resolve(clipId, conflicts, mine) {
+        const { device } = this.syncs.get(clipId);
+        const own = this.side(clipId);
+        const side = mine ? own : (own === 'a' ? 'b' : 'a');
+        if (own === 'a') return this.decide(clipId, conflicts, side);
+        return this.links.ask(device, 'resolve', { clipId, conflict: conflicts, side });
+    }
+
+    answerResolve(clipId, conflicts, side, device) {
+        this.checkOn(clipId, device);
+        if (this.busy(clipId)) throw new Error(DeviceSync.BUSY);
+        return this.decide(clipId, conflicts, side);
+    }
+
+    async decide(clipId, conflicts, side) {
+        await this.running.get(clipId)?.done;
+        const sync = this.syncs.get(clipId);
+        const other = await this.links.ask(sync.device, 'state', { clipId });
+        if (other.busy) throw new Error(DeviceSync.BUSY);
+        const states = { a: await this.records(clipId), b: other.records };
+        let { base } = sync;
+        for (const conflict of conflicts) base = SyncMerge.resolve(base, conflict, side, states);
+        await this.store({ ...sync, base });
+        await this.sync(clipId);
+        return null;
+    }
+
+    // ── Put a state into the app ───────────────────────────────────────────
+
+    /**
+     * Change this device from `sent` (its state when the merge began) to
+     * `records`. What the user did meanwhile stays. Returns the state before, or
+     * null if nothing changed.
+     */
+    async apply(clipId, device, sent, records, teams = []) {
+        if (SyncMerge.same(sent, records)) return null;
+        // First all that takes time: sounds and clips that are not here
+        const sounds = new Map();
+        for (const [key, voice] of Object.entries(records)) {
+            const [, id] = key.match(/(?:^|\|)voices\/(.+)$/) || [];
+            if (id && !sent[key]) sounds.set(id, { ...voice, ...await this.links.ask(device, 'voice', { id }) });
+        }
+        const clips = new Map();
+        for (const [key, tag] of Object.entries(records)) {
+            if (key.startsWith('tags/') && sent[key]?.clipId !== tag.clipId) clips.set(key, await this.download(device, tag.clipId));
+        }
+        const now = await this.records(clipId);
+        const target = SyncMerge.same(now, sent) ? records : SyncMerge.merge(sent, now, records).a;
+        const before = { records: now, voices: await this.cache.getVoices(clipId) };
+
+        const library = TeamLibrary.load();
+        const missing = teams.filter(t => !library.some(own => own.id === t.id));
+        if (missing.length) TeamLibrary.save([...library, ...missing]);
+
+        this.putVideo(clipId, target['video/main']);
+        await this.putTags(clipId, now, target, clips);
+        await this.putOwn(clipId, target, '', sounds);
+        for (const key of Object.keys(target).filter(k => k.startsWith('tags/'))) {
+            await this.putOwn(target[key].clipId, target, `${key.slice(5)}|`, sounds);
+        }
+        return before;
+    }
+
+    putVideo(clipId, { filename, notes }) {
+        const { app } = this;
+        const video = this.video(clipId);
+        if (video.filename === filename && (video.notes || '') === (notes || '')) return;
+        Object.assign(video, { filename, notes: notes || '' });
+        app.fullVideoManager.saveToStorage();
+        document.getElementById(`fullvideo-${video.id}`)?.replaceWith(app.fullVideoUI.createFullVideoItem(video));
+        app.editorUI.renamed(clipId, filename);
+    }
+
+    async putTags(clipId, now, target, clips) {
+        const { app } = this;
+        const keys = [...new Set([...Object.keys(now), ...Object.keys(target)])].filter(k => k.startsWith('tags/'));
+        for (const key of keys) {
+            const id = key.slice(5);
+            if (SyncMerge.same(now[key], target[key])) continue;
+            if (!target[key]) {
+                await app.tagUI.removeTag(id);
+                continue;
+            }
+            const { thumbnail } = clips.get(key) || app.tagManager.getTag(id);
+            const tag = { id, ...target[key], thumbnail };
+            // A field that is gone there goes here too
+            if (now[key]) app.tagManager.updateTag(id, { ...Object.fromEntries(Object.keys(now[key]).map(k => [k, undefined])), ...tag });
+            else {
+                app.tagManager.tags.push(tag);
+                app.tagManager.tags.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+                app.tagManager.saveToStorage();
+            }
+            const item = document.getElementById(`tag-${id}`);
+            if (item) item.replaceWith(app.tagUI.createTagItem(tag));
+            else app.tagUI.renderTag(tag);
+            app.tagUI.updateTagsEmptyState();
+        }
+    }
+
+    /** Studio, drawings and voices of one clip. Open in the Studio or QuickDraw: shown at once. */
+    async putOwn(clipId, records, prefix, sounds) {
+        const own = await this.own(clipId);
+        const next = SyncRecords.toOwn(records, own, prefix);
+        if (!SyncMerge.same(own.analysis, next.analysis)) {
+            const all = Analysis.readAll();
+            if (next.analysis) all[clipId] = next.analysis;
+            else delete all[clipId];
+            localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(all));
+        }
+        if (!SyncMerge.same(own.editor, next.editor)) {
+            const all = EditorDrawing.readStored();
+            if (next.editor) all[clipId] = next.editor;
+            else delete all[clipId];
+            localStorage.setItem(EditorDrawing.STORAGE_KEY, JSON.stringify(all));
+        }
+        const wanted = new Map(next.voices.map(v => [v.id, v]));
+        for (const voice of own.voices) if (!wanted.has(voice.id)) await this.cache.deleteVoice(voice.id);
+        for (const voice of next.voices) {
+            const old = own.voices.find(v => v.id === voice.id);
+            const sound = sounds.get(voice.id);
+            const blob = old?.blob || (sound && (sound.blob || new Blob([sound.data], { type: sound.type })));
+            const { blob: _, clipId: __, ...was } = old || {};
+            if (blob && !SyncMerge.same(was, voice)) await this.cache.putVoice({ ...voice, clipId, blob });
+        }
+        this.show(clipId, own, next);
+    }
+
+    /** The open video: the new state on the screen. Undo still takes back only the own steps. */
+    show(clipId, own, next) {
+        const { editorUI } = this.app;
+        if (editorUI.item?.clipId !== clipId) return;
+        const { analysis: ui, board, voices } = editorUI;
+        const move = (list, from, to, read, write) => list.forEach((step, i) => {
+            const mine = read(JSON.parse(step));
+            list[i] = JSON.stringify(write(SyncMerge.merge(from, mine, to).a, JSON.parse(step)));
+        });
+        if (!SyncMerge.same(own.analysis, next.analysis)) {
+            const read = (analysis) => SyncRecords.own({ analysis });
+            const write = (records, analysis) => SyncRecords.toOwn(records, { analysis }).analysis;
+            [ui.undoStack, ui.redoStack].forEach(list => move(list, read(own.analysis), read(next.analysis), read, write));
+            ui.analysis = Analysis.load(clipId);
+            ui.refresh();
+        }
+        if (!SyncMerge.same(own.editor, next.editor)) {
+            const read = ({ drawings, shapes }) => SyncRecords.own({ editor: { freezes: drawings, drawings: shapes } });
+            const write = (records, step) => {
+                const { editor } = SyncRecords.toOwn(records, { editor: { drawings: step.shapes } });
+                return { drawings: editor?.freezes || [], shapes: editor?.drawings || [] };
+            };
+            const state = (editor) => read({ drawings: editor?.freezes || [], shapes: editor?.drawings || [] });
+            [board.undoStack, board.redoStack].forEach(list => move(list, state(own.editor), state(next.editor), read, write));
+            board.show(next.editor);
+        }
+        if (!SyncMerge.same(own.voices.map(({ blob, ...v }) => v), next.voices.map(v => ({ ...v, clipId })))) voices.load(clipId);
+        editorUI.updateControls();
+    }
+
+    // ── What the user sees ─────────────────────────────────────────────────
+
+    /** How many records changed here since the last sync. */
+    async waiting(clipId) {
+        const { base, conflicts } = this.syncs.get(clipId);
+        const now = await this.records(clipId);
+        const open = new Set(conflicts.flatMap(c => [c.key, c.other, ...c.held]));
+        return [...new Set([...Object.keys(base), ...Object.keys(now)])].filter(k => !open.has(k) && !SyncMerge.same(base[k], now[k])).length;
+    }
+
+    /** { kind, text } for a synced video: 'conflict', 'busy', 'away', 'error' or 'ok'; null: not synced. */
+    async status(clipId) {
+        const sync = this.syncs.get(clipId);
+        if (!sync?.device) return null;
+        const name = this.links.name(sync.device);
+        const n = sync.conflicts.length;
+        if (n) return { kind: 'conflict', text: `${n} conflict${n === 1 ? '' : 's'} with ${name}` };
+        if (!this.links.connections.has(sync.device)) {
+            const count = await this.waiting(clipId);
+            return { kind: 'away', text: count ? `${name} not connected · ${count} change${count === 1 ? '' : 's'} waiting` : `${name} not connected` };
+        }
+        if (this.errors.has(clipId)) return { kind: 'error', text: this.errors.get(clipId) };
+        if (!sync.at) return { kind: 'busy', text: `Not synced with ${name} yet` };
+        return { kind: 'ok', text: `In sync with ${name}` };
+    }
+
+    /** Back to the state before the last merge after a time apart. Live tags stay as they are. */
+    async goBack(clipId) {
+        const sync = this.syncs.get(clipId);
+        const now = await this.records(clipId);
+        const isTag = (key) => key.startsWith('tags/') || key.includes('|');
+        const pick = (records, test) => Object.fromEntries(Object.entries(records).filter(([key]) => test(key)));
+        const target = { ...pick(sync.before.records, key => !isTag(key)), ...pick(now, isTag) };
+        this.putVideo(clipId, target['video/main']);
+        await this.putOwn(clipId, target, '', new Map(sync.before.voices.map(v => [v.id, v])));
+        await this.store({ ...sync, before: null });
+    }
+}

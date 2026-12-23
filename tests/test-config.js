@@ -23,6 +23,46 @@ const JPEG = () => {
     };
 };
 
+// Run `use` with a page; Chromium: its coverage is saved.
+async function withCoverage(page, browserName, use) {
+    const canCollect = browserName === 'chromium';
+    if (canCollect) {
+        await page.coverage.startJSCoverage({
+            resetOnNavigation: false,
+            reportAnonymousScripts: true,
+        });
+    }
+
+    // The Add Camera dialog opens in "Phone" mode and loads PeerJS and a
+    // QR code library from a CDN. Block them, so tests need no network.
+    // tests/phone-camera.spec.js serves fakes instead.
+    await page.route(/cdn\.jsdelivr\.net\/npm\/(peerjs|qrcode-generator)@/, route => route.abort());
+
+    await use(page);
+
+    if (canCollect) {
+        try {
+            const coverage = await page.coverage.stopJSCoverage();
+            await saveCoverage(coverage);
+        } catch (_) {
+            // Page may already be closed; ignore.
+        }
+    }
+}
+
+// Run `use` with a WebKit window that has its own profile folder.
+async function withWebkit(playwright, launchOptions, use) {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'webkit-profile-'));
+    const context = await playwright.webkit.launchPersistentContext(folder, launchOptions);
+    // WebKit drops these objects when nobody holds them, and with them the fakes a test put there
+    await context.addInitScript(JPEG);
+    await context.addInitScript(() => { window.__kept = [navigator.mediaDevices, screen.orientation, navigator.storage, navigator.wakeLock]; });
+    await use(context);
+    // Sometimes WebKit does not close in time: go on, its process ends with the worker
+    await Promise.race([context.close(), new Promise(r => setTimeout(r, 10000))]);
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+}
+
 const test = base.extend({
     // WebKit: the usual window is like a private one, and there Safari cannot
     // store a Blob in IndexedDB (no videos). So: a window with its own profile folder.
@@ -32,43 +72,27 @@ const test = base.extend({
             await use(usual);
             return;
         }
-        const { launchOptions } = testInfo.project.use;
-        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'webkit-profile-'));
-        const context = await playwright.webkit.launchPersistentContext(folder, launchOptions);
-        // WebKit drops these objects when nobody holds them, and with them the fakes a test put there
-        await context.addInitScript(JPEG);
-        await context.addInitScript(() => { window.__kept = [navigator.mediaDevices, screen.orientation, navigator.storage, navigator.wakeLock]; });
-        await use(context);
-        // Sometimes WebKit does not close in time: go on, its process ends with the worker
-        await Promise.race([context.close(), new Promise(r => setTimeout(r, 10000))]);
-        fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+        await withWebkit(playwright, testInfo.project.use.launchOptions, use);
     },
 
     page: async ({ page, browserName }, use) => {
-        const canCollect = browserName === 'chromium';
+        await withCoverage(page, browserName, use);
+    },
 
-        if (canCollect) {
-            await page.coverage.startJSCoverage({
-                resetOnNavigation: false,
-                reportAnonymousScripts: true,
-            });
+    // A second device: a window with its own storage. Only for tests that ask for it.
+    tablet: async ({ browser, browserName, playwright }, use, testInfo) => {
+        const run = async (context) => {
+            const page = await context.newPage();
+            await withCoverage(page, browserName, use);
+        };
+        if (browserName === 'webkit') {
+            await withWebkit(playwright, testInfo.project.use.launchOptions, run);
+            return;
         }
-
-        // The Add Camera dialog opens in "Phone" mode and loads PeerJS and a
-        // QR code library from a CDN. Block them, so tests need no network.
-        // tests/phone-camera.spec.js serves fakes instead.
-        await page.route(/cdn\.jsdelivr\.net\/npm\/(peerjs|qrcode-generator)@/, route => route.abort());
-
-        await use(page);
-
-        if (canCollect) {
-            try {
-                const coverage = await page.coverage.stopJSCoverage();
-                await saveCoverage(coverage);
-            } catch (_) {
-                // Page may already be closed; ignore.
-            }
-        }
+        const context = await browser.newContext();
+        await context.addInitScript(JPEG);
+        await run(context);
+        await context.close();
     },
 });
 

@@ -41,7 +41,7 @@ test.describe('German: no text without a translation', () => {
             await page.evaluate((t) => window.sportsDashcamApp.switchTab(t), tab);
         }
         await page.evaluate(() => window.sportsDashcamApp.openSettingsDialog());
-        for (const tab of ['app', 'general', 'hotkey', 'remote', 'project', 'editor', 'studio', 'developer']) {
+        for (const tab of ['app', 'general', 'hotkey', 'remote', 'devices', 'project', 'editor', 'studio', 'developer']) {
             await page.evaluate((t) => window.sportsDashcamApp.switchSettingsTab(t), tab);
         }
         await page.evaluate(() => window.sportsDashcamApp.closeSettingsDialog());

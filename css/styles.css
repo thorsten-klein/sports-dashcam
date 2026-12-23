@@ -10730,3 +10730,89 @@ html:not(.debug-mode) .camera-codec {
 #hotkeySettingsContent .hidden {
     display: none;
 }
+
+/* ── Linked devices and sync ─────────────────────────────────────────────── */
+
+.device-row.connected .remote-state,
+.sync-state[data-state="ok"],
+.sync-settings-state[data-state="ok"] {
+    color: #4ade80;
+}
+
+.sync-state[data-state="error"],
+.sync-settings-state[data-state="error"],
+.sync-settings-state[data-state="conflict"] {
+    color: #fbbf24;
+}
+
+.sync-settings-state {
+    margin: 6px 0;
+    font-size: 13px;
+    color: var(--on-surface-variant);
+}
+
+/* In the list: a button, it opens the conflicts */
+button.sync-state {
+    align-self: flex-start;
+    border: 1px solid #fbbf24;
+    background: rgba(251, 191, 36, 0.12);
+    color: #fbbf24;
+    text-transform: none;
+}
+
+.sync-conflict {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--outline);
+    border-radius: var(--border-radius-sm);
+}
+
+.sync-conflict-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.sync-before,
+.sync-held {
+    color: var(--on-surface-variant);
+}
+
+.sync-choice {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 8px 0 4px;
+}
+
+.sync-pick {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 56px;
+    padding: 10px;
+    border: 1px solid var(--outline);
+    border-radius: var(--border-radius-sm);
+    background: rgba(15, 23, 42, 0.6);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.sync-pick:hover:not(:disabled),
+.sync-pick:focus-visible {
+    border-color: var(--primary-color);
+    background: rgba(14, 165, 233, 0.15);
+}
+
+.sync-pick:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.sync-pick small {
+    color: var(--on-surface-variant);
+}

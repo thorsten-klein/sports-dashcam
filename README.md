@@ -107,6 +107,18 @@ Then:
 
 ## Cameras
 
+### Edit on two devices (e.g. tablet and PC)
+
+1. Link them once: **Settings → Linked devices**. One device shows a QR code, the other one scans it. Both ways work.
+2. Copy a video: **Full Videos → Import ... → From linked device**. All its data comes along.
+3. Edit on both, also at the same time. A change shows on the other device after about a second.
+
+- Synced: name, notes, Studio, drawings, voice overlays and live tags of that video.
+- Without a connection you can go on. The changes are merged when both meet again.
+- Both changed the same thing? Then the video shows a conflict, and you choose what to keep.
+- The app must be open on both devices. The video goes directly from one to the other.
+- Turn it on or off for each video: **Video Settings → Sync with**.
+
 ### Phone camera by QR code (no app needed)
 
 1. Click **+ Add Camera**. **Phone** is selected and a QR code is shown.

@@ -4,8 +4,9 @@
 class CacheManager {
     constructor() {
         this.dbName = 'SportsDashcamDB';
-        this.version = 7; // 2: thumbnails; 3: cameraTime; 4: handles; 5: voices; 6: frames; 7: indices
+        this.version = 8; // 2: thumbnails; 3: cameraTime; 4: handles; 5: voices; 6: frames; 7: indices; 8: sync
         this.db = null;
+        this.voiceChanges = 0; // for DeviceSync: a voice was saved or deleted
     }
 
     /**
@@ -74,6 +75,11 @@ class CacheManager {
                     db.createObjectStore('indices', { keyPath: 'clipId' });
                 }
 
+                // Videos synced with another device (DeviceSync), and the pieces of a download that still runs
+                if (!db.objectStoreNames.contains('sync')) {
+                    db.createObjectStore('sync', { keyPath: 'clipId' });
+                    db.createObjectStore('syncPieces', { keyPath: ['clipId', 'offset'] });
+                }
             };
         });
     }
@@ -395,6 +401,8 @@ class CacheManager {
 
     async clearClips() {
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').clear());
+        await this._req(this.db.transaction(['sync'], 'readwrite').objectStore('sync').clear());
+        await this._req(this.db.transaction(['syncPieces'], 'readwrite').objectStore('syncPieces').clear());
         await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').clear()); // they belong to the clips
         await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').clear());
         await this._req(this.db.transaction(['indices'], 'readwrite').objectStore('indices').clear());
@@ -473,7 +481,41 @@ class CacheManager {
         await this.deleteVoices(clipId); // and its voice overlays
         await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').delete(CacheManager.framesOf(clipId))); // and its pictures
         await this.deleteIndex(clipId); // and its sidecar index
+        await this.deleteSync(clipId); // it is not synced any more
+        await this.deletePieces(clipId);
         await this.deleteHandle(CacheManager.analysisFileKey(clipId)); // the file on the disk stays
+    }
+
+    // ── Sync with other devices ────────────────────────────────────────────
+
+    /** All synced videos (see DeviceSync). */
+    getSyncs() {
+        return this._req(this.db.transaction(['sync'], 'readonly').objectStore('sync').getAll());
+    }
+
+    putSync(record) {
+        return this._req(this.db.transaction(['sync'], 'readwrite').objectStore('sync').put(record));
+    }
+
+    deleteSync(clipId) {
+        return this._req(this.db.transaction(['sync'], 'readwrite').objectStore('sync').delete(clipId));
+    }
+
+    static piecesOf(clipId) {
+        return IDBKeyRange.bound([clipId, 0], [clipId, Infinity]);
+    }
+
+    /** The pieces of a video that are here already, in order: [{ offset, blob }]. */
+    getPieces(clipId) {
+        return this._req(this.db.transaction(['syncPieces'], 'readonly').objectStore('syncPieces').getAll(CacheManager.piecesOf(clipId)));
+    }
+
+    putPiece(clipId, offset, total, blob) {
+        return this._req(this.db.transaction(['syncPieces'], 'readwrite').objectStore('syncPieces').put({ clipId, offset, total, blob }));
+    }
+
+    deletePieces(clipId) {
+        return this._req(this.db.transaction(['syncPieces'], 'readwrite').objectStore('syncPieces').delete(CacheManager.piecesOf(clipId)));
     }
 
     /** The voice overlays of a video, by time. */
@@ -488,10 +530,12 @@ class CacheManager {
     }
 
     async putVoice(voice) {
+        this.voiceChanges++;
         await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').put(voice));
     }
 
     async deleteVoice(id) {
+        this.voiceChanges++;
         await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').delete(id));
     }
 

@@ -81,6 +81,8 @@ class SportsDashcamApp {
         this.hotkeyController = new HotkeyController(this);
         this.recordingController = new RecordingController(this);
         this.remoteHub = new RemoteHub(this);
+        this.deviceSync = new DeviceSync(this);
+        this.deviceUI = new DeviceUI(this, this.deviceSync);
         this.remoteControl = new RemoteControlSettings(this);
         this.gamepads = new GamepadController(this);
         KeyNames.start();
@@ -117,6 +119,8 @@ class SportsDashcamApp {
             this.gamepads.update(); // pads connected before the page loaded
             this.editorUI.init();
             this.itemSettings.init();
+            await this.deviceSync.init();
+            this.deviceUI.render();
             this.restoreTab();
             this.requestWakeLock();
         } catch (error) {
@@ -192,6 +196,7 @@ class SportsDashcamApp {
         document.getElementById('presetsSettingsTab').addEventListener('click', () => this.switchSettingsTab('presets'));
         document.getElementById('hotkeySettingsTab').addEventListener('click', () => this.switchSettingsTab('hotkey'));
         document.getElementById('remoteSettingsTab').addEventListener('click', () => this.switchSettingsTab('remote'));
+        document.getElementById('devicesSettingsTab').addEventListener('click', () => this.switchSettingsTab('devices'));
         document.getElementById('projectSettingsTab').addEventListener('click', () => this.switchSettingsTab('project'));
         document.getElementById('editorSettingsTab').addEventListener('click', () => this.switchSettingsTab('editor'));
         document.getElementById('studioSettingsTab').addEventListener('click', () => this.switchSettingsTab('studio'));
@@ -275,7 +280,8 @@ class SportsDashcamApp {
                 ContextMenu.open([
                     { icon: 'content_copy', text: 'Import as copy', run: () => input.click() },
                     { icon: 'link', text: 'Import as link', run: asLink },
-                    ...(fromCamera ? [{ icon: 'phone_android', text: 'From connected camera', run: () => this.phoneImport.open() }] : [])
+                    ...(fromCamera ? [{ icon: 'phone_android', text: 'From connected camera', run: () => this.phoneImport.open() },
+                        { icon: 'devices', text: 'From linked device', run: () => this.deviceUI.openImport() }] : [])
                 ], r.left, r.bottom);
             });
             input.addEventListener('change', async () => {
@@ -446,7 +452,7 @@ class SportsDashcamApp {
         'sportsDashcam_cameras', 'sportsDashcam_settings', // in the backup by name
         'sportsDashcam_tags', 'sportsDashcam_fullVideos', 'sportsDashcam_analysis', 'sportsDashcam_editor',
         'sportsDashcam_editorItem', 'sportsDashcam_activeTab', 'sportsDashcam_devLog',
-        'sportsDashcam_phoneSettings', 'sportsDashcam_remote'
+        'sportsDashcam_phoneSettings', 'sportsDashcam_remote', 'sportsDashcam_devices'
     ];
 
     /** All other settings in storage: { key: text }. */
@@ -1408,6 +1414,7 @@ const startApp = async () => {
     const app = new SportsDashcamApp();
     window.sportsDashcamApp = app; // Make accessible immediately for debugging/tests
     await app.ready; // Wait for initialization to complete
+    if (params.has('link')) app.deviceUI.openLink(DeviceLinks.parse(location.href)); // the QR code of another device
     console.log('SportsDashcamApp ready');
 };
 

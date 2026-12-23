@@ -244,6 +244,7 @@ class FullVideoUI {
             });
 
             this.app.watchItemClicks(item, () => this.openFullVideoPlayer(video));
+            this.app.deviceUI?.showState(item, video.sessionId);
         }
 
         return item;
