@@ -10881,7 +10881,29 @@ button.sync-state {
     height: 50vmin;
 }
 
+/* With the log: smaller, so all fits */
+.loading-page:has(#loadingLog:not(.hidden)) img {
+    width: 20vmin;
+    height: 20vmin;
+}
+
+#loadingLog {
+    max-width: 100%;
+    max-height: 45vh;
+    margin: 0;
+    padding: 12px;
+    overflow: auto;
+    border: 1px solid var(--outline);
+    border-radius: var(--border-radius-sm);
+    font-size: 13px;
+    text-align: left;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
 .loading-spinner {
+    flex: none;
     width: 32px;
     height: 32px;
     border: 3px solid var(--outline);

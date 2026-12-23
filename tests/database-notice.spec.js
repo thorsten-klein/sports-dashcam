@@ -170,6 +170,39 @@ test('no space for the database of the sync: the app works, only without sync', 
     await expect(page.locator('#settingsDialog')).toHaveClass(/active/);
 });
 
+test('a slow start shows a log with checks; one that fails or hangs does not stop the others', async ({ page }) => {
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+        DatabaseNotice.SLOW_MS = 300;
+        StartLog.WAIT_MS = 1000;
+        CacheManager.prototype.init = function () { this.step = 'open X'; return new Promise(() => {}); };
+        Object.defineProperty(navigator, 'storage', { configurable: true, value: { estimate: async () => ({ usage: 2e6, quota: 9e6 }) } });
+        Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistrations: () => new Promise(() => {}) } });
+        IDBFactory.prototype.databases = async () => { throw new Error('Broken'); };
+    }));
+    await start(page);
+    const log = page.locator('#loadingLog');
+    await expect(log).toContainText('checks done', { timeout: 10000 });
+    for (const text of ['step: open X', 'databases: ERROR Error: Broken', 'new database: works', 'storage: 2 MB of 9 MB', 'offline copy: NO ANSWER']) await expect(log).toContainText(text);
+    // The other answers
+    const more = await page.evaluate(async () => {
+        const lines = new StartLog(Date.now());
+        IDBFactory.prototype.databases = async () => [{ name: 'A', version: 7 }];
+        navigator.serviceWorker.getRegistrations = async () => [1];
+        await lines.check();
+        const first = lines.lines.join();
+        IDBFactory.prototype.databases = async () => [];
+        navigator.serviceWorker.getRegistrations = async () => [];
+        const open = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = () => { const r = { error: new Error('No space') }; setTimeout(() => r.onerror()); return r; };
+        await lines.check();
+        IDBFactory.prototype.open = open;
+        return [first, lines.lines.join()];
+    });
+    expect(more[0]).toContain('databases: A v7');
+    expect(more[0]).toContain('offline copy: yes');
+    for (const text of ['databases: none', 'offline copy: no', 'new database: ERROR Error: No space']) expect(more[1]).toContain(text);
+});
+
 test('a program file is broken: loaded new once, then the page itself says so', async ({ page }) => {
     let loads = 0;
     page.on('framenavigated', () => { loads++; });

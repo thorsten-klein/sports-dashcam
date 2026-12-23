@@ -18,6 +18,7 @@ class DatabaseNotice {
         this.app = app;
         this.waiting = false; // for another tab
         this.from = Date.now();
+        this.log = new StartLog(this.from);
         this.timers = [
             setInterval(() => this.slow(), 1000), // the seconds count up
             setTimeout(() => document.getElementById('loadingReload').classList.remove('hidden'), DatabaseNotice.STUCK_MS)
@@ -31,6 +32,8 @@ class DatabaseNotice {
         if (Date.now() - this.from < DatabaseNotice.SLOW_MS) return;
         document.getElementById('loadingSlow').classList.remove('hidden');
         document.getElementById('loadingDetails').textContent = this.details();
+        this.log.step(this.app.cacheManager.step);
+        if (!this.log.checked) this.log.check();
     }
 
     /** What to tell when asking for help. */
