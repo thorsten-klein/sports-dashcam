@@ -38,6 +38,46 @@ test.describe('Player in fullscreen', () => {
         }
     }
 
+    test('"Last played": one badge in each list, on the newest played, also after a reload', async ({ page }) => {
+        await keepOpen(page);
+        await addScene(page, 'mjpeg');
+        await addScene(page, 'mjpeg');
+        await addScene(page, 'mjpeg', { full: true });
+        const badges = (list) => page.locator(`${list} .last-played`);
+        const play = async (tab, list, n) => {
+            await page.locator(tab).click();
+            await page.locator(`${list} .scene-item`).nth(n).locator('.scene-title').click();
+            await page.waitForFunction(() => window.sportsDashcamApp.playerControls);
+            await page.locator('.fsc-close').click();
+            await expect(player(page)).toBeHidden();
+            await expect(badges(list)).toHaveCount(1);
+            await expect(page.locator(`${list} .scene-item`).nth(n).locator('.last-played')).toHaveText('Last played');
+        };
+        await expect(page.locator('.last-played')).toHaveCount(0);
+        await play('#scenesTab', '#scenesList', 0);
+        await play('#scenesTab', '#scenesList', 1);
+        await play('#scenesTab', '#scenesList', 1);
+        await play('#fullVideosTab', '#fullVideosList', 0);
+        await expect(badges('#scenesList')).toHaveCount(1); // each list has its own
+        const last = await page.locator('#scenesList .scene-item').nth(1).getAttribute('id');
+        await page.reload();
+        await expect(page.locator(`#${last} .last-played`)).toHaveCount(1);
+        await expect(badges('#scenesList')).toHaveCount(1);
+        await expect(badges('#fullVideosList')).toHaveCount(1);
+
+        // Storage full, or a video that is not in the list: no error
+        await page.evaluate(() => {
+            const { setItem } = Storage.prototype;
+            Storage.prototype.setItem = () => { throw new Error('full'); };
+            try {
+                LastPlayed.set({ id: 'gone' });
+            } finally {
+                Storage.prototype.setItem = setItem;
+            }
+        });
+        await expect(badges('#scenesList')).toHaveCount(0);
+    });
+
     test('a double click: the second click does nothing', async ({ page }) => {
         await addScene(page, 'mjpeg', { seconds: 3 });
         await page.locator('#scenesTab').click();

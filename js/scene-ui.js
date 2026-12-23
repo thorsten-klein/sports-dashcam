@@ -286,6 +286,8 @@ class SceneUI {
             </div>
         `;
 
+        LastPlayed.mark(item);
+
         // The real duration is in the clip. Looked up once: loading a clip is slow.
         if (scene.clipId && !scene.durationKnown) {
             this.cacheManager.getClip(scene.clipId).then(clip => {

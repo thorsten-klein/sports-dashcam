@@ -815,6 +815,21 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     border-radius: 4px;
     overflow: hidden;
     background: var(--surface-variant);
+    position: relative; /* for its badge */
+}
+
+/* On the thumbnail of the video played last (LastPlayed) */
+.last-played {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 2px 8px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.85);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    pointer-events: none;
 }
 
 .scene-thumbnail img {

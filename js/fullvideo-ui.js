@@ -224,6 +224,7 @@ class FullVideoUI {
                     </button>
                 </div>
             `;
+            LastPlayed.mark(item);
 
             item.querySelector('.scene-open-in').addEventListener('click', (e) => {
                 e.stopPropagation();

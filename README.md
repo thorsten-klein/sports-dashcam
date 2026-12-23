@@ -52,6 +52,7 @@ There is no server and no account. Videos stay on your device.
 
 - A player for scenes and full videos, with **scene markers** on the bar.
   Tap a marker to jump there. Long press it to move it or change its event.
+- A **Last played** badge in each list shows the video you watched last.
 - **Smooth scrubbing**: drag through the video and see the picture at once.
 - **Taps on the picture**: tap plays or pauses. More taps at a side jump 1, 5 or 15 s.
   A swipe moves through the video.

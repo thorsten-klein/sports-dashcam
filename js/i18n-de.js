@@ -1200,6 +1200,7 @@ I18n.add('de', {
     "Advanced": "Erweitert",
     "Backup and data": "Sicherung und Daten",
     "Show developer settings": "Entwickler-Einstellungen zeigen",
+    "Last played": "Zuletzt abgespielt",
     "Live scene": "Live-Szene",
     "Name (shown on its scenes)": "Name (steht an seinen Szenen)",
     "Made by this remote control": "Von dieser Fernbedienung",

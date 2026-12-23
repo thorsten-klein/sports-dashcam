@@ -470,7 +470,7 @@ class SportsDashcamApp {
     static NOT_SETTINGS = [
         'sportsDashcam_cameras', 'sportsDashcam_settings', // in the backup by name
         'sportsDashcam_tags', 'sportsDashcam_fullVideos', 'sportsDashcam_analysis', 'sportsDashcam_editor',
-        'sportsDashcam_editorItem', 'sportsDashcam_activeTab', 'sportsDashcam_devLog',
+        'sportsDashcam_editorItem', 'sportsDashcam_activeTab', 'sportsDashcam_lastPlayed', 'sportsDashcam_devLog',
         'sportsDashcam_phoneSettings', 'sportsDashcam_remote', 'sportsDashcam_devices'
     ];
 
@@ -975,6 +975,7 @@ class SportsDashcamApp {
                 return;
             }
 
+            LastPlayed.set(scene);
             this.showPlayerSceneButtons(scene, clip);
             this.renderPlayer(clip, stayAtEnd);
             studioEvents.classList.toggle('hidden', !onEvents);
