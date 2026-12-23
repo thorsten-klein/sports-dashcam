@@ -83,7 +83,9 @@ class PanelLayout {
 
     static load() {
         try {
-            return JSON.parse(localStorage.getItem(PanelLayout.KEY)) || {};
+            // The Events tab had another id in older versions
+            const { analysisPanelTag, ...saved } = JSON.parse(localStorage.getItem(PanelLayout.KEY)) || {};
+            return analysisPanelTag ? { analysisPanelEvents: analysisPanelTag, ...saved } : saved;
         } catch (error) {
             return {};
         }

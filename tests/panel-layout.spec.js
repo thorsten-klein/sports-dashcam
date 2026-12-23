@@ -34,6 +34,18 @@ async function studio(page, { width = 820, height = 1500, tablet = true, clear =
     await expect(page.locator('#analysisButtons .analysis-type-btn').first()).toBeVisible();
 }
 
+test('a layout of an older version: the Events tab keeps it', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    const load = (saved) => page.evaluate(([key, value]) => {
+        localStorage.setItem(key, JSON.stringify(value));
+        return PanelLayout.load();
+    }, [KEY, saved]);
+    const layout = { ungrouped: true };
+    expect(await load({ analysisPanelTag: layout, analysisPanelList: {} })).toEqual({ analysisPanelEvents: layout, analysisPanelList: {} });
+    expect(await load({ analysisPanelEvents: layout })).toEqual({ analysisPanelEvents: layout });
+});
+
 const tab = '#analysisPanelEvents';
 const button = (page, name) => page.locator(`${tab} button`, { hasText: name }).first();
 const box = async (page, name) => button(page, name).boundingBox();
