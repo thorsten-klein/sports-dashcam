@@ -893,6 +893,7 @@ test.describe('Three devices', () => {
     const openSettings = (page) => page.evaluate(() => { const app = window.sportsDashcamApp; app.itemSettings.open(app.deviceSync.video('fv'), true); });
     const linkTwo = async (shows, scans, name) => {
         const link = await shows.evaluate(() => { const { links } = window.sportsDashcamApp.deviceSync; links.start(); return links.newLink(); });
+        await expect.poll(() => shows.evaluate(() => window.sportsDashcamApp.deviceSync.links.ready), { timeout: 15000 }).toBe(true); // it can be called
         await scans.evaluate((l) => { window.sportsDashcamApp.deviceUI.link(DeviceLinks.parse(l)); }, link);
         await expect(shows.locator('#modalMessage')).toContainText(`Link with "${name}"`);
         await shows.locator('#modalOk').click();
