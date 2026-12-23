@@ -764,6 +764,7 @@ test('Tab in the Studio: opens the sidebar, then goes through its tabs; not thos
     for (let i = 0; i < 7; i++) {
         await page.keyboard.press('Tab');
         seen.push(await state());
+        await expect(page.locator('.analysis-opener:focus')).toHaveCount(0); // no ring around the clicked one
     }
     expect(seen).toEqual(['tag', 'list', 'collections', 'settings', 'info', 'draw', 'tag']);
     await page.keyboard.press('Shift+Tab');

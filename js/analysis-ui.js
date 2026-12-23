@@ -3001,6 +3001,8 @@ class AnalysisUI extends SetupRows {
         const closed = this.editor.main.classList.contains('panel-closed');
         const at = tabs.indexOf(this.panelTab) + (closed ? 0 : way);
         this.openTab(tabs[(at + tabs.length) % tabs.length], true);
+        // A clicked opener keeps the focus: after a key the browser would draw a ring around it
+        document.querySelector('.analysis-opener:focus')?.blur();
     }
 
     escape() {
