@@ -63,20 +63,20 @@ test.describe('Settings Management', () => {
     await expect(page.locator('#generalSettingsContent')).toHaveClass(/hidden/);
   });
 
-  test('should show pre-tag and post-tag duration settings', async ({ page }) => {
+  test('should show pre-scene and post-scene duration settings', async ({ page }) => {
     await page.locator('#settingsBtn').click();
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
     await expect(page.locator('#preTagDuration')).toBeVisible();
     await expect(page.locator('#postTagDuration')).toBeVisible();
-    await expect(page.locator('label[for="preTagDuration"]')).toContainText('Time Before Tag');
-    await expect(page.locator('label[for="postTagDuration"]')).toContainText('Time After Tag');
+    await expect(page.locator('label[for="preTagDuration"]')).toContainText('Time Before Scene');
+    await expect(page.locator('label[for="postTagDuration"]')).toContainText('Time After Scene');
   });
 
-  test('- and + of the tag times: 1 goes to 0, not 9; grey at 0 and at 120', async ({ page }) => {
+  test('- and + of the scene times: 1 goes to 0, not 9; grey at 0 and at 120', async ({ page }) => {
     await page.locator('#settingsBtn').click();
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
-    for (const name of ['preTag', 'postTag']) {
+    for (const name of ['preScene', 'postScene']) {
       const input = page.locator(`#${name}Duration`);
       const less = page.locator(`#${name}Decrease`);
       const more = page.locator(`#${name}Increase`);
@@ -105,7 +105,7 @@ test.describe('Settings Management', () => {
     await page.mouse.wheel(0, 100);
     await page.mouse.wheel(0, 100); // not below 0
     await expect(input).toHaveValue('0');
-    await expect(page.locator('#postTagDecrease')).toBeDisabled();
+    await expect(page.locator('#postSceneDecrease')).toBeDisabled();
   });
 
   test('each number shows its default value', async ({ page }) => {
@@ -124,33 +124,33 @@ test.describe('Settings Management', () => {
     await page.evaluate(() => { window.sportsDashcamApp.settings.postTagDuration = 0; });
     await page.locator('#settingsBtn').click();
     await expect(page.locator('#postTagDuration')).toHaveValue('0');
-    await expect(page.locator('#postTagDecrease')).toBeDisabled();
-    await expect(page.locator('#preTagDecrease')).toBeEnabled();
+    await expect(page.locator('#postSceneDecrease')).toBeDisabled();
+    await expect(page.locator('#preSceneDecrease')).toBeEnabled();
   });
 
-  test('should increment pre-tag duration', async ({ page }) => {
+  test('should increment pre-scene duration', async ({ page }) => {
     await page.locator('#settingsBtn').click();
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
-    const preTagInput = page.locator('#preTagDuration');
-    const initialValue = await preTagInput.inputValue();
+    const preSceneInput = page.locator('#preTagDuration');
+    const initialValue = await preSceneInput.inputValue();
 
-    await page.locator('#preTagIncrease').click();
+    await page.locator('#preSceneIncrease').click();
 
-    const newValue = await preTagInput.inputValue();
+    const newValue = await preSceneInput.inputValue();
     expect(parseInt(newValue)).toBeGreaterThan(parseInt(initialValue));
   });
 
-  test('should decrement pre-tag duration', async ({ page }) => {
+  test('should decrement pre-scene duration', async ({ page }) => {
     await page.locator('#settingsBtn').click();
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
-    const preTagInput = page.locator('#preTagDuration');
-    const initialValue = await preTagInput.inputValue();
+    const preSceneInput = page.locator('#preTagDuration');
+    const initialValue = await preSceneInput.inputValue();
 
-    await page.locator('#preTagDecrease').click();
+    await page.locator('#preSceneDecrease').click();
 
-    const newValue = await preTagInput.inputValue();
+    const newValue = await preSceneInput.inputValue();
     expect(parseInt(newValue)).toBeLessThan(parseInt(initialValue));
   });
 
@@ -158,7 +158,7 @@ test.describe('Settings Management', () => {
     await page.locator('#settingsBtn').click();
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
-    // Change pre-tag duration
+    // Change pre-scene duration
     await page.locator('#preTagDuration').fill('15');
     await page.locator('#postTagDuration').fill('5');
 
@@ -180,7 +180,7 @@ test.describe('Settings Management', () => {
     await page.locator('#hotkeySettingsTab').click();
 
     await expect(page.locator('#detectHotkey')).toBeVisible();
-    await expect(page.locator('#tagSelector')).toBeVisible();
+    await expect(page.locator('#sceneSelector')).toBeVisible();
   });
 
   test('should open hotkey detector', async ({ page }) => {

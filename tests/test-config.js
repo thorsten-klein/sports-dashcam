@@ -144,14 +144,14 @@ function writeCoverage(istanbulCoverage) {
 }
 
 /**
- * In the open Settings dialog: switch on the tag letters A to the n-th one
+ * In the open Settings dialog: switch on the scene letters A to the n-th one
  * (e.g. 3: A B C), all others off.
  */
-async function setTagCount(page, n) {
+async function setSceneCount(page, n) {
     await page.evaluate((count) => {
         const controller = window.sportsDashcamApp.settingsController;
-        controller.selectedTags = SportsDashcamApp.TAG_LETTERS.slice(0, count);
-        controller.renderTagToggles();
+        controller.selectedScenes = SportsDashcamApp.SCENE_LETTERS.slice(0, count);
+        controller.renderSceneToggles();
         controller.save(); // like a click on a letter
     }, n);
 }
@@ -159,8 +159,8 @@ async function setTagCount(page, n) {
 /** Add a scene. The filters show only when there is one. */
 const addScene = (page) => page.evaluate(() => {
     const app = window.sportsDashcamApp;
-    app.tagUI.renderTag(app.tagManager.addTag('cam', 'Cam', { filename: 'Scene', duration: 1, size: 1, label: 'A', durationKnown: true }));
-    app.tagUI.updateTagsEmptyState();
+    app.sceneUI.renderScene(app.sceneManager.addScene('cam', 'Cam', { filename: 'Scene', duration: 1, size: 1, label: 'A', durationKnown: true }));
+    app.sceneUI.updateScenesEmptyState();
 });
 
-module.exports = { test, expect, setTagCount, addScene };
+module.exports = { test, expect, setSceneCount, addScene };

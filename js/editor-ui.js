@@ -33,7 +33,7 @@ class EditorUI {
         this.seekBar = document.getElementById('editorSeek');
         this.markers = document.getElementById('editorMarkers');
         this.markerMomentEl = document.getElementById('editorMarkerMoment');
-        this.quickMoment = null; // QuickDraw: the tag or drawing whose time shows above its circle
+        this.quickMoment = null; // QuickDraw: the scene or drawing whose time shows above its circle
         this.drawingList = document.getElementById('editorDrawingList');
         this.freezeBadge = document.getElementById('editorFreezeBadge');
         this.timeLabel = document.getElementById('editorTime');
@@ -259,7 +259,7 @@ class EditorUI {
         return !this.main.classList.contains('hidden') && !this.main.closest('.tab-content.hidden');
     }
 
-    /** Open a tag or full video (the same object the video player gets) in the Editor or the Studio (`tab`). */
+    /** Open a scene or full video (the same object the video player gets) in the Editor or the Studio (`tab`). */
     async open(item, { show = true, tab = 'editor' } = {}) {
         this.close();
         let missing = null;
@@ -276,7 +276,7 @@ class EditorUI {
             return;
         }
 
-        // A full video: its tags get markers on the timeline
+        // A full video: its scenes get markers on the timeline
         this.videoStart = /full-video$/.test(clip.metadata?.type || '') ? Number(clip.metadata.startTime ?? item.timestamp) : null;
         const end = Number(clip.metadata?.endTime ?? this.videoStart + (clip.metadata?.duration || 0) * 1000);
         this.videoEnd = this.videoStart !== null && end > this.videoStart ? end : null; // null: not known
@@ -393,7 +393,7 @@ class EditorUI {
         const typing = 'textarea, select, input:not([type="range"]):not([type="checkbox"]):not([type="button"])';
         // (a field in a closed dialog may keep the focus: that is not typing)
         if (e.target.matches && e.target.matches(typing) && !e.target.closest('.dialog-overlay:not(.active)')) return;
-        if (!e.repeat && this.app.hotkeyController.tagInEditor(e)) {
+        if (!e.repeat && this.app.hotkeyController.addSceneInEditor(e)) {
             e.preventDefault();
             return;
         }
@@ -427,7 +427,7 @@ class EditorUI {
 
     /**
      * Open a video in the Editor, over the whole window, from a list (`tab`, e.g.
-     * 'tags'). When the Editor gets small again, the app goes back there.
+     * 'scenes'). When the Editor gets small again, the app goes back there.
      * `view`: 'editor' (QuickDraw) or 'studio'. `ready`: wait for it before
      * the video loads (e.g. its clip is still cut).
      */
@@ -457,7 +457,7 @@ class EditorUI {
 
     /** How far a tab is scrolled: its list, and the page (on small screens). [{ el, top }] */
     static scrollPlaces(tab) {
-        return [document.scrollingElement, ...document.querySelectorAll(`#${tab}TabContent .tags-content-scrollable`)].map(el => ({ el, top: el.scrollTop }));
+        return [document.scrollingElement, ...document.querySelectorAll(`#${tab}TabContent .scenes-content-scrollable`)].map(el => ({ el, top: el.scrollTop }));
     }
 
     /** True: the Editor fills the whole window (not the browser's fullscreen). */
@@ -496,7 +496,7 @@ class EditorUI {
 
     /**
      * The fullscreen player of full videos, at this time. Closed: back here,
-     * where the player was. From the Studio it has a "Tag" button.
+     * where the player was. From the Studio it has a "Scene" button.
      */
     openPlayer() {
         if (!this.item || !this.player) return;
@@ -505,7 +505,7 @@ class EditorUI {
         this.app.openVideoPlayer(this.item, {
             at: time,
             playing,
-            onTag: this.analysis.studio ? () => this.analysis.tagOverPlayer() : null,
+            onEvents: this.analysis.studio ? () => this.analysis.eventsOverPlayer() : null,
             stayAtEnd: this.analysis.studio, // the Studio: it stays open at the end
             onClose: (at) => {
                 if (this.player && Number.isFinite(at)) this.seek(at);
@@ -648,12 +648,12 @@ class EditorUI {
     resolveQuickMoment() {
         const m = this.quickMoment;
         if (!m || !this.player) return null;
-        if (m.tagId) {
-            const place = this.videoTags().find(({ tag }) => tag.id === m.tagId);
+        if (m.sceneId) {
+            const place = this.videoScenes().find(({ scene }) => scene.id === m.sceneId);
             if (!place) return null;
-            const label = place.tag.label;
+            const label = place.scene.label;
             const shown = this.shownAt(place.time);
-            return { place, text: `Scene ${label}: ${EditorUI.clock(shown)}`, time: shown, color: SportsDashcamApp.TAG_COLORS[label] };
+            return { place, text: `Scene ${label}: ${EditorUI.clock(shown)}`, time: shown, color: SportsDashcamApp.SCENE_COLORS[label] };
         }
         if (!this.board.drawings.includes(m.drawing)) return null;
         const shown = this.shownStart(m.drawing);
@@ -666,7 +666,7 @@ class EditorUI {
         const moment = duration && !this.analysis?.studio ? this.resolveQuickMoment() : null;
         el.classList.toggle('hidden', !moment);
         if (!moment) return;
-        el.style.setProperty('--tag-color', moment.color);
+        el.style.setProperty('--scene-color', moment.color);
         const label = el.firstElementChild;
         label.textContent = moment.text;
         const share = Math.min(1, Math.max(0, moment.time / duration));
@@ -924,7 +924,7 @@ class EditorUI {
         area.addEventListener('selectstart', (e) => e.preventDefault());
         area.addEventListener('contextmenu', (e) => e.preventDefault());
         area.addEventListener('pointerdown', (e) => {
-            if (!this.player || this.drag || e.button > 0 || e.target.closest('.editor-marker, .editor-tag-marker')) return;
+            if (!this.player || this.drag || e.button > 0 || e.target.closest('.editor-marker, .editor-scene-marker')) return;
             this.press = { area, x: e.clientX, y: e.clientY, sliding: false };
             if (e.pointerType === 'mouse') slide(e);
         });
@@ -1073,7 +1073,7 @@ class EditorUI {
         this.quickAdjust.addEventListener('click', () => {
             const target = this.resolveQuickMoment();
             if (target.drawing) this.adjustDrawing(target.drawing);
-            else this.adjustTag(target.place);
+            else this.adjustScene(target.place);
         });
         // Another width, or the player tools come and go
         const observer = new ResizeObserver(() => this.fitDrawingMore());
@@ -1122,7 +1122,7 @@ class EditorUI {
         if (value.textContent !== text) value.textContent = text;
         const target = this.resolveQuickMoment();
         this.quickAdjust.disabled = !target;
-        this.quickAdjust.title = target?.drawing ? 'Adjust this drawing' : target ? `Adjust Scene ${target.place.tag.label}` : 'Select a scene or drawing to adjust';
+        this.quickAdjust.title = target?.drawing ? 'Adjust this drawing' : target ? `Adjust Scene ${target.place.scene.label}` : 'Select a scene or drawing to adjust';
     }
 
     /**
@@ -1191,21 +1191,21 @@ class EditorUI {
 
     // ── Drawings ─────────────────────────────────────────────────────────────
 
-    /** The moment (ms) a tag was set: live tags have it; scene tags: start + time before. */
-    static tagMoment(tag) {
-        return tag.tagTimestamp ?? (Date.parse(tag.timestamp) + (tag.preTagDuration || 0) * 1000);
+    /** The moment (ms) a scene was set: live scenes have it; others: start + time before. */
+    static sceneMoment(scene) {
+        return scene.tagTimestamp ?? (Date.parse(scene.timestamp) + (scene.preTagDuration || 0) * 1000);
     }
 
     /**
-     * The tags in this full video: { tag, time } with `time` (s) in the video.
+     * The scenes in this full video: { scene, time } with `time` (s) in the video.
      * Empty for other videos.
      */
-    videoTags() {
+    videoScenes() {
         if (this.videoStart === null || !this.player) return [];
         const end = this.videoStart + this.player.duration * 1000;
-        return this.app.tagManager.getAllTags()
-            .filter(tag => tag.cameraId === this.videoCamera)
-            .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - this.videoStart) / 1000 }))
+        return this.app.sceneManager.getAllScenes()
+            .filter(scene => scene.cameraId === this.videoCamera)
+            .map(scene => ({ scene, time: (EditorUI.sceneMoment(scene) - this.videoStart) / 1000 }))
             .filter(({ time }) => time >= 0 && this.videoStart + time * 1000 <= end);
     }
 
@@ -1215,25 +1215,25 @@ class EditorUI {
         this.analysis.adjust.open({ drawing: drawing.time });
     }
 
-    /** The "Adjust" dialog for a tag: move it or delete it. */
-    adjustTag(place) {
+    /** The "Adjust" dialog for a scene: move it or delete it. */
+    adjustScene(place) {
         this.pause();
-        this.analysis.adjust.open({ tag: place });
+        this.analysis.adjust.open({ scene: place });
     }
 
-    /** Save a tag from the Adjust dialog: { seconds, pre, post, begin, end, details } (see TagManager.adjustTag). */
-    async saveTag(tag, change) {
-        const saved = this.app.tagManager.adjustTag(tag.id, change);
-        if (this.item?.id === tag.id) Object.assign(this.item, saved);
+    /** Save a scene from the Adjust dialog: { seconds, pre, post, begin, end, details } (see SceneManager.adjustScene). */
+    async saveScene(scene, change) {
+        const saved = this.app.sceneManager.adjustScene(scene.id, change);
+        if (this.item?.id === scene.id) Object.assign(this.item, saved);
         this.updateControls();
         if (change.begin !== undefined && this.videoStart !== null) {
             const source = await this.app.cacheManager.getClip(this.item.clipId);
-            await this.app.recutTagClip(saved, source, change.begin, change.end);
+            await this.app.recutSceneClip(saved, source, change.begin, change.end);
         }
     }
 
-    /** Tag the scene here with a letter, like in the player of a full video. */
-    async tagScene(label) {
+    /** Save the scene here with a letter, like in the player of a full video. */
+    async sceneScene(label) {
         const { item, player } = this;
         if (this.videoStart === null) {
             this.app.showToast('Only a full video can get scenes');
@@ -1241,14 +1241,14 @@ class EditorUI {
         }
         const { time } = player;
         const clip = await this.app.cacheManager.getPlayableClip(item.clipId);
-        await this.app.tagFullVideoScene(item, clip, label, { time });
+        await this.app.addFullVideoScene(item, clip, label, { time });
         if (this.player === player) this.updateControls(); // its mark on the bars
     }
 
-    /** Delete a tag with its clip. Its own clip is open here: nothing left to show. */
-    async deleteTag(tag) {
-        await this.app.tagUI.removeTag(tag.id);
-        if (!tag.clipId || tag.clipId !== this.item?.clipId) {
+    /** Delete a scene with its clip. Its own clip is open here: nothing left to show. */
+    async deleteScene(scene) {
+        await this.app.sceneUI.removeScene(scene.id);
+        if (!scene.clipId || scene.clipId !== this.item?.clipId) {
             this.updateControls();
             return;
         }
@@ -1258,18 +1258,18 @@ class EditorUI {
     }
 
     /**
-     * Tags with details (long press while recording) of the open video, and
+     * Scenes with details (long press while recording) of the open video, and
      * where they are in it (s): in a full video all of its camera and time,
-     * in a tag's own clip that tag.
+     * in a scene's own clip that save scenes.
      */
-    taggedMoments() {
-        const tags = this.app.tagManager.getAllTags().filter(t => t.details);
+    sceneMoments() {
+        const scenes = this.app.sceneManager.getAllScenes().filter(t => t.details);
         if (this.videoStart === null) {
-            const own = tags.find(t => t.clipId === this.item?.clipId);
-            return own ? [{ tag: own, time: own.preTagDuration ?? 0 }] : [];
+            const own = scenes.find(t => t.clipId === this.item?.clipId);
+            return own ? [{ scene: own, time: own.preTagDuration ?? 0 }] : [];
         }
-        return tags.filter(t => t.cameraId === this.videoCamera)
-            .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - this.videoStart) / 1000 }))
+        return scenes.filter(t => t.cameraId === this.videoCamera)
+            .map(scene => ({ scene, time: (EditorUI.sceneMoment(scene) - this.videoStart) / 1000 }))
             .filter(({ time }) => time >= 0 && (this.videoEnd === null || this.videoStart + time * 1000 <= this.videoEnd));
     }
 
@@ -1280,24 +1280,24 @@ class EditorUI {
 
     /**
      * Marks on the timeline for each drawing (also on the one of the
-     * video fullscreen). A full video also gets one for each of its tags:
-     * a tap jumps to the start of the tag.
+     * video fullscreen). A full video also gets one for each of its scenes:
+     * a tap jumps to the start of the scene.
      */
     renderMarkers() {
         const duration = this.player ? this.totalTime() : 0;
-        const tags = duration ? this.videoTags() : [];
+        const scenes = duration ? this.videoScenes() : [];
         const studio = Boolean(this.analysis?.studio);
         // Only when something changed: a marker made new between touch and
         // click would lose the tap (this runs on each frame while playing)
         const key = JSON.stringify([studio, this.overlaysOn, duration, this.board.drawings.map(f => [f.time, this.board.drawingDuration(f), f.off, f.freeze]), this.player && this.analysis.selectedDrawing()?.time,
-            tags.map(({ tag, time }) => [tag.id, tag.label, time, tag.preTagDuration])]);
+            scenes.map(({ scene, time }) => [scene.id, scene.label, time, scene.preTagDuration])]);
         const freezeCount = !duration || studio ? 0 : this.board.drawings.filter(d => this.overlaysOn && !d.off && d.freeze !== false).length;
-        const count = duration && !studio ? this.board.drawings.length + freezeCount + tags.length : 0;
+        const count = duration && !studio ? this.board.drawings.length + freezeCount + scenes.length : 0;
         if (key === this.markersKey && this.markers.childElementCount === count) return;
         this.markersKey = key;
         const markers = this.markers;
         markers.innerHTML = '';
-        // The Studio has its own bars for drawings and tags
+        // The Studio has its own bars for drawings and scenes
         if (!duration || studio) return;
         this.board.drawings.forEach(drawing => {
             const span = this.drawingSpan(drawing);
@@ -1319,21 +1319,21 @@ class EditorUI {
             ContextMenu.attach(mark, () => this.adjustDrawing(drawing));
             markers.appendChild(mark);
         });
-        tags.forEach(({ tag, time }) => {
-            const label = tag.label || 'A';
-            const start = Math.max(0, time - (tag.preTagDuration ?? this.app.settings.preTagDuration));
+        scenes.forEach(({ scene, time }) => {
+            const label = scene.label || 'A';
+            const start = Math.max(0, time - (scene.preTagDuration ?? this.app.settings.preTagDuration));
             const mark = document.createElement('button');
-            mark.className = 'editor-tag-marker';
-            mark.dataset.tagId = tag.id;
+            mark.className = 'editor-scene-marker';
+            mark.dataset.sceneId = scene.id;
             mark.style.left = `${(this.shownAt(time) / duration) * 100}%`;
             mark.textContent = label;
             mark.title = `Scene ${label} at ${EditorUI.clock(this.shownAt(time))}: jump to its start. Long press: adjust it`;
-            SportsDashcamApp.paintTag(mark, label);
+            SportsDashcamApp.paintScene(mark, label);
             mark.addEventListener('click', () => {
                 this.seek(start);
-                this.showQuickMoment({ tagId: tag.id });
+                this.showQuickMoment({ sceneId: scene.id });
             });
-            ContextMenu.attach(mark, () => this.adjustTag({ tag, time }));
+            ContextMenu.attach(mark, () => this.adjustScene({ scene, time }));
             markers.appendChild(mark);
         });
     }
@@ -1414,11 +1414,11 @@ class EditorUI {
         });
         row.querySelector('.editor-drawing-remove').addEventListener('click', () => this.board.removeDrawing(drawing));
         if (this.analysis?.studio) {
-            const tags = this.analysis.drawingTags(drawing.time);
-            if (tags.length) {
+            const scenes = this.analysis.drawingPills(drawing.time);
+            if (scenes.length) {
                 const box = document.createElement('div');
-                box.className = 'analysis-list-tags editor-drawing-tags';
-                box.append(...tags);
+                box.className = 'analysis-list-pills editor-drawing-pills';
+                box.append(...scenes);
                 row.append(box);
             }
         }

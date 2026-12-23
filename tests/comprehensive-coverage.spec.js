@@ -199,7 +199,7 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
     expect(res.updated).toBe(true);
   });
 
-  test('FullVideoUI and TagUI: error handling on clip deletion and duration updates', async ({ page }) => {
+  test('FullVideoUI and SceneUI: error handling on clip deletion and duration updates', async ({ page }) => {
     const res = await page.evaluate(async () => {
       const app = window.sportsDashcamApp;
       const origDelete = app.cacheManager.deleteClip.bind(app.cacheManager);
@@ -217,46 +217,46 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
       Modal.confirm = async () => true;
       await app.fullVideoUI.clearAllFullVideos();
 
-      // TagUI.removeTag error catch
-      const tag1 = app.tagManager.addTag('cam1', 'Cam 1', { clipId: 'c1', filename: 'tag1', duration: 1 });
-      app.tagUI.renderTag(tag1);
-      await app.tagUI.removeTag(tag1.id);
+      // SceneUI.removeScene error catch
+      const scene1 = app.sceneManager.addScene('cam1', 'Cam 1', { clipId: 'c1', filename: 'scene1', duration: 1 });
+      app.sceneUI.renderScene(scene1);
+      await app.sceneUI.removeScene(scene1.id);
 
-      // TagUI.clearAllTags error catch
-      const tag2 = app.tagManager.addTag('cam1', 'Cam 1', { clipId: 'c2', filename: 'tag2', duration: 1 });
-      app.tagUI.renderTag(tag2);
-      await app.tagUI.clearAllTags();
+      // SceneUI.clearAllScenes error catch
+      const scene2 = app.sceneManager.addScene('cam1', 'Cam 1', { clipId: 'c2', filename: 'scene2', duration: 1 });
+      app.sceneUI.renderScene(scene2);
+      await app.sceneUI.clearAllScenes();
 
       Modal.confirm = origConfirm;
       app.cacheManager.deleteClip = origDelete;
 
-      // TagUI duration difference update in renderTag
+      // SceneUI duration difference update in renderScene
       await app.cacheManager.storeClip('clip_diff', 'cam1', new Blob(['test']), { duration: 15.0 });
-      const tagDiff = app.tagManager.addTag('cam1', 'Cam 1', { clipId: 'clip_diff', filename: 'tag_diff', duration: 5.0 });
-      const renderedItem = app.tagUI.renderTag(tagDiff);
+      const sceneDiff = app.sceneManager.addScene('cam1', 'Cam 1', { clipId: 'clip_diff', filename: 'tag_diff', duration: 5.0 });
+      const renderedItem = app.sceneUI.renderScene(sceneDiff);
       // Wait for async getClip promise to settle
       await new Promise(r => setTimeout(r, 100));
 
-      // TagUI error fetching clip metadata in renderTag
+      // SceneUI error fetching clip metadata in renderScene
       await app.cacheManager.storeClip('clip_err', 'cam1', new Blob(['test']), {});
-      const tagErr = app.tagManager.addTag('cam1', 'Cam 1', { clipId: 'clip_err', filename: 'tag_err', duration: 5.0 });
+      const sceneErr = app.sceneManager.addScene('cam1', 'Cam 1', { clipId: 'clip_err', filename: 'tag_err', duration: 5.0 });
       const origGetClip = app.cacheManager.getClip.bind(app.cacheManager);
       app.cacheManager.getClip = async (id) => {
         if (id === 'clip_err') throw new Error('Failed clip');
         return origGetClip(id);
       };
-      app.tagUI.renderTag(tagErr);
+      app.sceneUI.renderScene(sceneErr);
       await new Promise(r => setTimeout(r, 100));
       app.cacheManager.getClip = origGetClip;
 
       return {
         fullVideosCount: app.fullVideoManager.getCount(),
-        tagsCount: app.tagManager.getCount()
+        scenesCount: app.sceneManager.getCount()
       };
     });
 
     expect(res.fullVideosCount).toBe(0);
-    expect(res.tagsCount).toBe(2);
+    expect(res.scenesCount).toBe(2);
   });
 
   test('Mp4Cut: 64-bit box size and mediaTime empty edits', async ({ page }) => {
@@ -323,16 +323,16 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
     const res = await page.evaluate(() => {
       const listEl = document.createElement('div');
 
-      // Date separator followed by tag item
+      // Date separator followed by scene item
       const sep = document.createElement('div');
       sep.className = 'date-separator';
       sep.setAttribute('data-date', '2026-11-29');
-      const tagItem = document.createElement('div');
-      tagItem.className = 'tag-item';
+      const savedSceneItem = document.createElement('div');
+      savedSceneItem.className = 'scene-item';
       listEl.appendChild(sep);
-      listEl.appendChild(tagItem);
+      listEl.appendChild(savedSceneItem);
 
-      // Sibling tag item present -> separator should NOT be removed
+      // Sibling scene item present -> separator should NOT be removed
       Utils.cleanupEmptyDateSeparator(listEl, '2026-11-29');
       const sepKept = Boolean(listEl.querySelector('.date-separator'));
 
@@ -350,7 +350,7 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
       // renderItemIntoDateList into empty list (firstChild is null)
       const emptyList = document.createElement('div');
       const newItem = document.createElement('div');
-      newItem.className = 'tag-item';
+      newItem.className = 'scene-item';
       Utils.renderItemIntoDateList(emptyList, '2026-11-30', newItem);
 
       return {
@@ -399,17 +399,17 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
         segments: [],
         createClipFromCache: async () => ({ success: true })
       });
-      const origAddTag = app.tagManager.addTag.bind(app.tagManager);
-      let addTagCalled = false;
-      app.tagManager.addTag = (...args) => {
-        if (!addTagCalled) {
-          addTagCalled = true;
-          throw new Error('Tag save failed');
+      const origAddScene = app.sceneManager.addScene.bind(app.sceneManager);
+      let addSceneCalled = false;
+      app.sceneManager.addScene = (...args) => {
+        if (!addSceneCalled) {
+          addSceneCalled = true;
+          throw new Error('Scene save failed');
         }
-        return origAddTag(...args);
+        return origAddScene(...args);
       };
       const saveRes = await rc.saveVideoClip(cam2.id, 'B');
-      app.tagManager.addTag = origAddTag;
+      app.sceneManager.addScene = origAddScene;
 
       // 4. RecordingController.startRecordingAllCameras with notReady cameras
       // Case A: all not ready
@@ -456,13 +456,13 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
         enabledTags,
         vidSrc,
         saveResError: saveRes.error,
-        tagsCount: app.tagManager.getCount()
+        scenesCount: app.sceneManager.getCount()
       };
     });
 
     expect(res.enabledTags).toEqual(['A', 'B', 'C']);
     expect(res.vidSrc).toContain('video.mp4');
-    expect(res.saveResError).toBe('Tag save failed');
+    expect(res.saveResError).toBe('Scene save failed');
   });
 
   test('VideoRecorder and MjpegRecorder: _storeFullVideo, _storeClip, join fallback, CORS catch', async ({ page }) => {
@@ -527,8 +527,8 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
       // 1. Tab switching
       app.switchTab('cameras');
       const camActive = app.activeTab === 'cameras';
-      app.switchTab('tags');
-      const tagsActive = app.activeTab === 'tags';
+      app.switchTab('scenes');
+      const scenesActive = app.activeTab === 'scenes';
       app.switchTab('fullVideos');
       const fvActive = app.activeTab === 'fullVideos';
       app.switchTab('editor');
@@ -549,7 +549,7 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
         if (k === SportsDashcamApp.TAB_KEY) throw new Error('Set error');
         return origSetItem(k, v);
       };
-      app.switchTab('tags');
+      app.switchTab('scenes');
       localStorage.setItem = origSetItem;
 
       // 4. loadImage error
@@ -562,7 +562,7 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
 
       return {
         camActive,
-        tagsActive,
+        scenesActive,
         fvActive,
         edActive,
         loadImgFailed
@@ -570,7 +570,7 @@ test.describe('Comprehensive 100% Code Coverage Suite', () => {
     });
 
     expect(res.camActive).toBe(true);
-    expect(res.tagsActive).toBe(true);
+    expect(res.scenesActive).toBe(true);
     expect(res.fvActive).toBe(true);
     expect(res.edActive).toBe(true);
     expect(res.loadImgFailed).toBe(true);

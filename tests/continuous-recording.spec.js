@@ -49,7 +49,7 @@ test.describe('Continuous recording', () => {
                 W.uint(0x1F43B675), UNKNOWN, el(0xE7, W.uint(1800)),
                 el(0x1C53BB6B), // Cues end the cluster
                 el(0x1F43B675, el(0xE7, W.uint(2000)), simple(1, 0, true), simple(1, 40, false)), // known size
-                el(0x1254C367, new Uint8Array([1, 2])) // Tags: skipped
+                el(0x1254C367, new Uint8Array([1, 2])) // Scenes: skipped
             ]);
 
             const run = async (step) => {

@@ -351,7 +351,7 @@ class DeviceUI {
         if (old?.dataset.state === status.kind && old.dataset.text === status.text) return;
         const conflict = status.kind === 'conflict';
         const el = document.createElement(conflict ? 'button' : 'div');
-        el.className = `tag-info-row sync-state${conflict ? ' btn btn-small' : ''}`;
+        el.className = `scene-info-row sync-state${conflict ? ' btn btn-small' : ''}`;
         el.dataset.device = device;
         el.dataset.state = status.kind;
         el.dataset.text = status.text;
@@ -366,7 +366,7 @@ class DeviceUI {
             });
         }
         if (old) old.replaceWith(el);
-        else row.querySelector('.tag-info').append(el);
+        else row.querySelector('.scene-info').append(el);
     }
 
     // ── Conflicts ──────────────────────────────────────────────────────────

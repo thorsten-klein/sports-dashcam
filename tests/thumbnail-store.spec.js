@@ -1,7 +1,7 @@
 const { test, expect } = require('./test-config');
 
 // Thumbnails are kept in IndexedDB, not in localStorage (it is small:
-// when full, new tags were lost after a reload).
+// when full, new scenes were lost after a reload).
 
 const KEY = 'sportsDashcam_tags';
 const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -25,28 +25,28 @@ test.describe('Thumbnails in IndexedDB', () => {
         });
     });
 
-    test('a new tag: thumbnail in IndexedDB, not in localStorage; shown after reload', async ({ page }) => {
+    test('a new scene: thumbnail in IndexedDB, not in localStorage; shown after reload', async ({ page }) => {
         await page.reload();
         await start(page);
         const id = await page.evaluate((thumbnail) => {
             const app = window.sportsDashcamApp;
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'T', clipId: 'c1', label: 'A', thumbnail });
-            return tag.id;
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'T', clipId: 'c1', label: 'A', thumbnail });
+            return scene.id;
         }, PIXEL);
         expect((await stored(page))[0].thumbnail).toBeUndefined();
         await expect.poll(() => inDb(page)).toEqual({ [id]: PIXEL });
 
         await page.reload();
         await start(page);
-        expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0].thumbnail)).toBe(PIXEL);
-        await page.locator('#tagsTab').click();
-        await expect(page.locator(`#tag-${id} .tag-thumbnail img`)).toHaveAttribute('src', PIXEL);
+        expect(await page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes()[0].thumbnail)).toBe(PIXEL);
+        await page.locator('#scenesTab').click();
+        await expect(page.locator(`#scene-${id} .scene-thumbnail img`)).toHaveAttribute('src', PIXEL);
 
-        // A new thumbnail replaces the old one; deleting the tag deletes it
+        // A new thumbnail replaces the old one; deleting the scene deletes it
         const other = PIXEL.replace('AAAAA', 'BBBBB');
-        await page.evaluate(({ id, other }) => window.sportsDashcamApp.tagManager.updateTag(id, { thumbnail: other }), { id, other });
+        await page.evaluate(({ id, other }) => window.sportsDashcamApp.sceneManager.updateScene(id, { thumbnail: other }), { id, other });
         await expect.poll(() => inDb(page)).toEqual({ [id]: other });
-        await page.evaluate((id) => window.sportsDashcamApp.tagManager.removeTag(id), id);
+        await page.evaluate((id) => window.sportsDashcamApp.sceneManager.removeScene(id), id);
         await expect.poll(() => inDb(page)).toEqual({});
     });
 
@@ -56,15 +56,15 @@ test.describe('Thumbnails in IndexedDB', () => {
                 { id: 'tag_old', cameraId: 'cam1', cameraName: 'Cam', filename: 'Old', timestamp: Date.now(), label: 'A', thumbnail: PIXEL },
                 { id: 'tag_none', cameraId: 'cam1', cameraName: 'Cam', filename: 'None', timestamp: Date.now(), label: 'A' }
             ]));
-            // A thumbnail of a tag that no longer exists
+            // A thumbnail of a scene that no longer exists
             await window.sportsDashcamApp.cacheManager.putThumbnail(KEY, 'tag_gone', PIXEL);
         }, { KEY, PIXEL });
         await page.reload();
         await start(page);
         expect((await stored(page)).map(t => t.thumbnail)).toEqual([undefined, undefined]);
-        await expect.poll(() => inDb(page)).toEqual({ tag_old: PIXEL });
-        await page.locator('#tagsTab').click();
-        await expect(page.locator('#tag-tag_old .tag-thumbnail img')).toHaveAttribute('src', PIXEL);
+        await expect.poll(() => inDb(page)).toEqual({ scene_old: PIXEL });
+        await page.locator('#scenesTab').click();
+        await expect(page.locator('#scene-scene_old .scene-thumbnail img')).toHaveAttribute('src', PIXEL);
     });
 
     test('full videos too', async ({ page }) => {
@@ -78,15 +78,15 @@ test.describe('Thumbnails in IndexedDB', () => {
         await page.reload();
         await start(page);
         await page.locator('#fullVideosTab').click();
-        await expect(page.locator('#fullvideo-fv1 .tag-thumbnail img')).toHaveAttribute('src', PIXEL);
+        await expect(page.locator('#fullvideo-fv1 .scene-thumbnail img')).toHaveAttribute('src', PIXEL);
     });
 
     test('without the store (database not ready): kept in localStorage; a failed write only warns', async ({ page }) => {
         await page.reload();
         await start(page);
         const result = await page.evaluate((thumbnail) => {
-            const manager = new TagManager();
-            manager.tags = [{ id: 'a', thumbnail }];
+            const manager = new SceneManager();
+            manager.scenes = [{ id: 'a', thumbnail }];
             manager.saveToStorage();
             const plain = JSON.parse(localStorage.getItem('sportsDashcam_tags'))[0].thumbnail;
 

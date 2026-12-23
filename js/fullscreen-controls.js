@@ -1,8 +1,8 @@
 /**
- * FullscreenControls - the controls of the player for tags and full videos,
+ * FullscreenControls - the controls of the player for scenes and full videos,
  * the same for videos and MJPEG. The buttons are like in QuickDraw:
  *
- *   [progress, with marks for the tags of a full video]
+ *   [progress, with marks for the scenes of a full video]
  *   [pin] [time]   −5s −1s ◀| ▶ |▶ +1s +5s   [speed] [repeat] [leave]
  *
  * The bar is over the video. Pinned: it stays. Else it hides after a while;
@@ -35,8 +35,8 @@ class FullscreenControls {
         this.bar.className = 'fsc-bar';
         this.bar.innerHTML = `
             <div class="fsc-track">
-                <div class="fsc-tag-moment hidden"><span class="fsc-tag-moment-label"></span></div>
-                <div class="player-tag-markers hidden" id="playerTagMarkers"></div>
+                <div class="fsc-scene-moment hidden"><span class="fsc-scene-moment-label"></span></div>
+                <div class="player-scene-markers hidden" id="playerSceneMarkers"></div>
                 <input class="fsc-progress" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position">
             </div>
             <div class="fsc-left">
@@ -55,9 +55,9 @@ class FullscreenControls {
         this.flashEl.className = 'fsc-flash hidden';
         wrapper.append(this.bar, this.flashEl);
         const $ = (selector) => this.bar.querySelector(selector);
-        this.markers = $('.player-tag-markers');
-        this.tagMomentEl = $('.fsc-tag-moment');
-        this.tagMoment = null;
+        this.markers = $('.player-scene-markers');
+        this.sceneMomentEl = $('.fsc-scene-moment');
+        this.sceneMoment = null;
         this.pinBtn = $('.fsc-pin');
         this.playBtn = $('.fsc-play');
         this.timeEl = $('.fsc-time');
@@ -177,7 +177,7 @@ class FullscreenControls {
             this.lastDuration = duration;
             this.onDuration?.(duration);
         }
-        this.renderTagMoment();
+        this.renderSceneMoment();
         if (playing === this.wasPlaying) return;
 
         // Played or paused: show the bar for a while
@@ -196,22 +196,22 @@ class FullscreenControls {
     }
 
     /**
-     * After a jump to a tag: its moment below the progress bar, and how far
+     * After a jump to a scene: its moment below the progress bar, and how far
      * the video is from it, so one sees if it is before or after the event.
      * `moment`: { label, time } (s in the video), or null: none.
      */
-    showTagMoment(moment) {
-        this.tagMoment = moment;
-        if (moment) SportsDashcamApp.paintTag(this.tagMomentEl, moment.label);
-        this.renderTagMoment();
+    showSceneMoment(moment) {
+        this.sceneMoment = moment;
+        if (moment) SportsDashcamApp.paintScene(this.sceneMomentEl, moment.label);
+        this.renderSceneMoment();
     }
 
-    renderTagMoment() {
-        const moment = this.tagMoment;
+    renderSceneMoment() {
+        const moment = this.sceneMoment;
         const { duration } = this.player;
-        this.tagMomentEl.classList.toggle('hidden', !moment || !duration);
+        this.sceneMomentEl.classList.toggle('hidden', !moment || !duration);
         if (!moment || !duration) return;
-        const label = this.tagMomentEl.firstElementChild;
+        const label = this.sceneMomentEl.firstElementChild;
         label.textContent = `Scene ${moment.label}: ${FullscreenControls.format(moment.time)}`;
         const share = Math.min(1, Math.max(0, moment.time / duration));
         label.style.left = `${(share * 100).toFixed(3)}%`;
@@ -227,7 +227,7 @@ class FullscreenControls {
 
     /** On a button, a menu or a dialog: not a gesture. */
     onControl(e) {
-        return Boolean(e.target.closest('.fsc-bar, button, .context-menu, .dialog-overlay, .toast, .player-tag-sheet'));
+        return Boolean(e.target.closest('.fsc-bar, button, .context-menu, .dialog-overlay, .toast, .player-event-sheet'));
     }
 
     /** A press that is no tap or swipe on the picture. */

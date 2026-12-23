@@ -11,10 +11,10 @@ async function ready(page) {
 }
 
 /**
- * A tag in the list. `kind`: 'mjpeg' (10 frames a second), 'webm' (1 s, no
+ * A scene in the list. `kind`: 'mjpeg' (10 frames a second), 'webm' (1 s, no
  * sound: headless Firefox stalls videos with sound) or 'mp4' (6 s).
  */
-const addTag = (page, kind, { seconds = 1, full = false } = {}) => page.evaluate(async ({ kind, seconds, full }) => {
+const addScene = (page, kind, { seconds = 1, full = false } = {}) => page.evaluate(async ({ kind, seconds, full }) => {
     const app = window.sportsDashcamApp;
     const canvas = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
     const ctx = canvas.getContext('2d');
@@ -52,9 +52,9 @@ const addTag = (page, kind, { seconds = 1, full = false } = {}) => page.evaluate
         return;
     }
     await app.cacheManager.storeClip('clip_p', 'cam1', data, isMjpeg ? { type: 'mjpeg-sequence', frameCount, duration: seconds } : { type: 'video', duration: seconds });
-    const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Scene', clipId: 'clip_p', label: 'A', isMjpeg, frameCount, duration: seconds });
-    app.tagUI.renderTag(tag);
-    app.tagUI.updateTagsEmptyState();
+    const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Scene', clipId: 'clip_p', label: 'A', isMjpeg, frameCount, duration: seconds });
+    app.sceneUI.renderScene(scene);
+    app.sceneUI.updateScenesEmptyState();
 }, { kind, seconds, full });
 
 const player = (page) => page.locator('#videoPlayerFullscreen');
@@ -64,4 +64,4 @@ const state = (page) => page.evaluate(() => {
     return { playing: player.playing, time: player.time };
 });
 
-module.exports = { ready, addTag, player, fullscreenId, state };
+module.exports = { ready, addScene, player, fullscreenId, state };

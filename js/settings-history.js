@@ -38,9 +38,9 @@ class SettingsHistory {
 
     /** All settings as text. */
     read() {
-        const { remotes, tagNames, ...settings } = this.app.settings;
+        const { remotes, tagNames: sceneNames, ...settings } = this.app.settings;
         // An empty name is no name
-        settings.tagNames = Object.fromEntries(Object.entries(tagNames || {}).filter(([, name]) => name));
+        settings.tagNames = Object.fromEntries(Object.entries(sceneNames || {}).filter(([, name]) => name));
         const sorted = Object.fromEntries(Object.keys(settings).sort().map(key => [key, settings[key]]));
         return JSON.stringify({ settings: sorted, storage: SettingsHistory.KEYS.map(key => localStorage.getItem(key)) });
     }

@@ -24,7 +24,7 @@
     <script defer src="js/database-notice.js"></script>
     <script defer src="js/save-folder.js"></script>
     <script defer src="js/camera-manager.js"></script>
-    <script defer src="js/tag-manager.js"></script>
+    <script defer src="js/scene-manager.js"></script>
     <script defer src="js/fullvideo-manager.js"></script>
     <script defer src="js/webm-join.js"></script>
     <script defer src="js/mp4-frag.js"></script>
@@ -93,7 +93,7 @@
     <script defer src="js/toast-controller.js"></script>
     <script defer src="js/settings-history.js"></script>
     <script defer src="js/settings-controller.js"></script>
-    <script defer src="js/tag-ui.js"></script>
+    <script defer src="js/scene-ui.js"></script>
     <script defer src="js/fullvideo-ui.js"></script>
     <script defer src="js/timeshift-player.js"></script>
     <script defer src="js/live-stats.js"></script>
@@ -104,7 +104,7 @@
     <script defer src="js/camera-controller.js"></script>
     <script defer src="js/key-recorder.js"></script>
     <script defer src="js/hotkey-controller.js"></script>
-    <script defer src="js/tag-details.js"></script>
+    <script defer src="js/scene-details.js"></script>
     <script defer src="js/recording-controller.js"></script>
     <script defer src="js/editor-field.js"></script>
     <script defer src="js/player-finder.js"></script>
@@ -246,7 +246,7 @@
                             <span class="material-icons">videocam</span>
                             <span>Cameras</span>
                         </button>
-                        <button class="main-tab" id="tagsTab">
+                        <button class="main-tab" id="scenesTab">
                             <span class="material-icons">theaters</span>
                             <span>Scenes</span>
                         </button>
@@ -276,7 +276,7 @@
                     <!-- Cameras Tab Content -->
                     <div class="tab-content" id="camerasTabContent">
                         <!-- Scrollable Cameras Content -->
-                        <div class="tags-content-scrollable">
+                        <div class="scenes-content-scrollable">
                             <!-- Empty State -->
                             <div class="empty-state" id="emptyState">
                                 <span class="material-icons empty-icon">videocam_off</span>
@@ -300,39 +300,39 @@
                         </div>
                     </div>
 
-                    <!-- Tags Tab Content -->
-                    <div class="tab-content hidden" id="tagsTabContent">
-                        <!-- Tag Category Filters -->
-                        <div class="tag-filters" id="tagFilters">
+                    <!-- Scenes Tab Content -->
+                    <div class="tab-content hidden" id="scenesTabContent">
+                        <!-- Scene Category Filters -->
+                        <div class="scene-filters" id="sceneFilters">
                             <span class="filter-label-text">Filter:</span>
-                            <span class="label-filters device-filters" id="tagDeviceFilters" title="Who made the scene"></span>
-                            <button class="btn btn-secondary btn-small tags-import-btn" id="importTagsBtn" title="Import videos: as a copy, or as a link to the file">
+                            <span class="label-filters device-filters" id="sceneDeviceFilters" title="Who made the scene"></span>
+                            <button class="btn btn-secondary btn-small scenes-import-btn" id="importScenesBtn" title="Import videos: as a copy, or as a link to the file">
                                 <span class="material-icons">upload</span>
                                 Import ...
                             </button>
-                            <input type="file" id="importTagsInput" accept="video/*" multiple hidden>
+                            <input type="file" id="importScenesInput" accept="video/*" multiple hidden>
                         </div>
 
-                        <!-- Scrollable Tags Content -->
-                        <div class="tags-content-scrollable">
+                        <!-- Scrollable Scenes Content -->
+                        <div class="scenes-content-scrollable">
                             <!-- Clear All Button (hidden - using date delete instead) -->
-                            <div class="clear-all-container hidden" id="clearAllTagsContainer" style="display: none;">
-                                <button class="btn btn-secondary btn-small" id="clearAllTags">
+                            <div class="clear-all-container hidden" id="clearAllScenesContainer" style="display: none;">
+                                <button class="btn btn-secondary btn-small" id="clearAllScenes">
                                     <span class="material-icons">delete_sweep</span>
                                     Clear all
                                 </button>
                             </div>
 
-                            <!-- Empty State for Tags -->
-                            <div class="tags-empty" id="tagsEmpty">
+                            <!-- Empty State for Scenes -->
+                            <div class="scenes-empty" id="scenesEmpty">
                                 <span class="material-icons">bookmark_border</span>
                                 <p>No saved clips yet</p>
                                 <small>Press a scene button while recording. The scene shows up here.</small>
                             </div>
 
-                            <!-- Tags List -->
-                            <div class="tags-list" id="tagsList">
-                                <!-- Tag items will be inserted here dynamically -->
+                            <!-- Scenes List -->
+                            <div class="scenes-list" id="scenesList">
+                                <!-- Scene items will be inserted here dynamically -->
                             </div>
                         </div>
                     </div>
@@ -340,14 +340,14 @@
                     <!-- Full Videos Tab Content -->
                     <div class="tab-content hidden" id="fullVideosTabContent">
                         <div class="list-toolbar">
-                            <button class="btn btn-secondary btn-small tags-import-btn" id="importFullVideosBtn" title="Import videos: as a copy, or as a link to the file">
+                            <button class="btn btn-secondary btn-small scenes-import-btn" id="importFullVideosBtn" title="Import videos: as a copy, or as a link to the file">
                                 <span class="material-icons">upload</span>
                                 Import ...
                             </button>
                             <input type="file" id="importFullVideosInput" accept="video/*" multiple hidden>
                         </div>
                         <!-- Scrollable Full Videos Content -->
-                        <div class="tags-content-scrollable">
+                        <div class="scenes-content-scrollable">
                             <!-- Clear All Button (hidden - using date delete instead) -->
                             <div class="clear-all-container hidden" id="clearAllFullVideosContainer" style="display: none;">
                                 <button class="btn btn-secondary btn-small" id="clearAllFullVideos">
@@ -357,14 +357,14 @@
                             </div>
 
                             <!-- Empty State for Full Videos -->
-                            <div class="tags-empty" id="fullVideosEmpty">
+                            <div class="scenes-empty" id="fullVideosEmpty">
                                 <span class="material-icons">video_library</span>
                                 <p>No full videos yet</p>
                                 <small>Start recording to capture full videos</small>
                             </div>
 
                             <!-- Full Videos List -->
-                            <div class="tags-list" id="fullVideosList">
+                            <div class="scenes-list" id="fullVideosList">
                                 <!-- Full video items will be inserted here dynamically -->
                             </div>
                         </div>
@@ -373,7 +373,7 @@
                     <!-- Editor Tab Content: look at one video closely -->
                     <div class="tab-content hidden" id="editorTabContent">
                         <div class="editor">
-                            <div class="tags-empty" id="editorEmpty">
+                            <div class="scenes-empty" id="editorEmpty">
                                 <span class="material-icons">draw</span>
                                 <p>No video open</p>
                                 <small id="editorEmptyText">Pick a video here, or record one first.</small>
@@ -658,7 +658,7 @@
                                             <div class="studio-drawing-fields" id="studioDrawingFields"></div>
                                         </section>
                                     </div>
-                                    <div class="analysis-panel-tag" id="analysisPanelTag" role="tabpanel">
+                                    <div class="analysis-panel-events" id="analysisPanelEvents" role="tabpanel">
                                         <!-- Sections, each with a title -->
                                         <!-- A section for each bar: Phases, Events, ... -->
                                         <!-- Sticks to the bottom: Phases, Events, ... and who is on the court -->
@@ -768,7 +768,7 @@
                     <!-- Studio Tab Content: the Editor (moved here while open) and the event timeline -->
                     <div class="tab-content hidden" id="studioTabContent">
                         <div class="editor" id="studioHost">
-                            <div class="tags-empty" id="studioEmpty">
+                            <div class="scenes-empty" id="studioEmpty">
                                 <span class="material-icons">analytics</span>
                                 <p>No video open</p>
                                 <small>Pick a video here, or record one first.</small>
@@ -789,9 +789,9 @@
             </a>
         </footer>
 
-        <!-- Tag Buttons (Bottom Center) -->
-        <div class="tag-buttons-container hidden" id="tagButtonsContainer">
-            <!-- A button for each tag letter (RecordingController.renderTagButtons) -->
+        <!-- Scene Buttons (Bottom Center) -->
+        <div class="scene-buttons-container hidden" id="sceneButtonsContainer">
+            <!-- A button for each scene letter (RecordingController.renderSceneButtons) -->
         </div>
     </div>
 
@@ -882,22 +882,22 @@
     </div>
 
     <!-- Studio: pick players (substitution, lineup, involved) -->
-    <!-- Long press on a tag button while recording: details for the Studio (js/tag-details.js) -->
-    <div class="dialog-overlay" id="tagDetailsDialog">
-        <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="tagDetailsTitle">
+    <!-- Long press on a scene button while recording: details for the Studio (js/scene-details.js) -->
+    <div class="dialog-overlay" id="sceneDetailsDialog">
+        <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="sceneDetailsTitle">
             <div class="dialog-header">
-                <h2 id="tagDetailsTitle" class="tag-details-title"></h2>
-                <button class="icon-button" id="tagDetailsClose" title="Cancel (Esc)">
+                <h2 id="sceneDetailsTitle" class="scene-details-title"></h2>
+                <button class="icon-button" id="sceneDetailsClose" title="Cancel (Esc)">
                     <span class="material-icons">close</span>
                 </button>
             </div>
             <div class="dialog-content">
-                <p class="tag-details-hint">All optional. The Studio makes events of them when it opens the video.</p>
-                <div id="tagDetailsBody"></div>
+                <p class="scene-details-hint">All optional. The Studio makes events of them when it opens the video.</p>
+                <div id="sceneDetailsBody"></div>
             </div>
             <div class="dialog-actions">
-                <button class="btn btn-secondary" id="tagDetailsCancel">Cancel</button>
-                <button class="btn btn-primary" id="tagDetailsOk">Save</button>
+                <button class="btn btn-secondary" id="sceneDetailsCancel">Cancel</button>
+                <button class="btn btn-primary" id="sceneDetailsOk">Save</button>
             </div>
         </div>
     </div>
@@ -1190,7 +1190,7 @@
             <div class="dialog-actions">
                 <button class="btn btn-danger analysis-adjust-delete hidden" id="analysisAdjustDelete">Delete</button>
                 <button class="btn btn-secondary" id="analysisAdjustCancel">Cancel</button>
-                <!-- Only for a tag in a player: save, then open in QuickDraw or Studio -->
+                <!-- Only for a scene in a player: save, then open in QuickDraw or Studio -->
                 <button class="btn btn-secondary hidden" id="analysisAdjustSaveOpen" aria-haspopup="menu" title="Save, then open in QuickDraw or Studio">Open in ...</button>
                 <button class="btn btn-primary" id="analysisAdjustSave">Save</button>
             </div>
@@ -1526,7 +1526,7 @@
         </div>
     </div>
 
-    <!-- Settings of one tag or full video -->
+    <!-- Settings of one scene or full video -->
     <div class="dialog-overlay" id="itemSettingsDialog">
         <div class="dialog dialog-medium">
             <div class="dialog-header">
@@ -2041,12 +2041,12 @@
                 </div>
             </div>
 
-            <!-- Tag Selection and Detect Buttons (anchored below tabs) -->
+            <!-- Scene Selection and Detect Buttons (anchored below tabs) -->
             <div class="hotkey-controls-bar hidden" id="hotkeyControlsBar">
                 <div class="form-group" style="margin-bottom: 12px;">
                     <label style="font-size: 14px; margin-bottom: 8px; display: block;">Add Hotkey:</label>
-                    <div id="tagSelector" class="tag-selector">
-                        <!-- Tag badges will be populated dynamically -->
+                    <div id="sceneSelector" class="scene-selector">
+                        <!-- Scene badges will be populated dynamically -->
                     </div>
                 </div>
                 <div class="hotkey-add-controls" style="display: flex; gap: 12px;">
@@ -2112,22 +2112,22 @@
                 <div class="settings-tab-content hidden" id="generalSettingsContent">
                     <div class="form-group">
                         <label>Scene Buttons</label>
-                        <div class="tag-toggles" id="tagToggles"></div>
+                        <div class="scene-toggles" id="sceneToggles"></div>
                         <small class="form-hint setting-default" data-default-for="enabledTags" data-unit=""></small>
                         <small class="form-hint">Tap a letter to switch its scene button on or off. On: with a white ring. Off: grey. At least one stays on.</small>
-                        <label class="tag-names-title">Scene Labels</label>
-                        <div class="tag-names" id="tagNames"></div>
+                        <label class="scene-names-title">Scene Labels</label>
+                        <div class="scene-names" id="sceneNames"></div>
                         <small class="form-hint">Optional. The label shows on the scene button, e.g. "Goal".</small>
                     </div>
                     <div class="form-row form-row-wrap">
                         <div class="form-group">
                             <label for="preTagDuration">Time Before Scene (seconds)</label>
                             <div class="number-input-controls">
-                                <button class="btn btn-secondary btn-icon" id="preTagDecrease" data-step-for="preTagDuration" data-step="-1" type="button" aria-label="Less">
+                                <button class="btn btn-secondary btn-icon" id="preSceneDecrease" data-step-for="preTagDuration" data-step="-1" type="button" aria-label="Less">
                                     <span class="material-icons">remove</span>
                                 </button>
                                 <input type="number" id="preTagDuration" min="0" max="120" value="10" required>
-                                <button class="btn btn-secondary btn-icon" id="preTagIncrease" data-step-for="preTagDuration" data-step="1" type="button" aria-label="More">
+                                <button class="btn btn-secondary btn-icon" id="preSceneIncrease" data-step-for="preTagDuration" data-step="1" type="button" aria-label="More">
                                     <span class="material-icons">add</span>
                                 </button>
                             </div>
@@ -2137,11 +2137,11 @@
                         <div class="form-group">
                             <label for="postTagDuration">Time After Scene (seconds)</label>
                             <div class="number-input-controls">
-                                <button class="btn btn-secondary btn-icon" id="postTagDecrease" data-step-for="postTagDuration" data-step="-1" type="button" aria-label="Less">
+                                <button class="btn btn-secondary btn-icon" id="postSceneDecrease" data-step-for="postTagDuration" data-step="-1" type="button" aria-label="Less">
                                     <span class="material-icons">remove</span>
                                 </button>
                                 <input type="number" id="postTagDuration" min="0" max="120" value="2" required>
-                                <button class="btn btn-secondary btn-icon" id="postTagIncrease" data-step-for="postTagDuration" data-step="1" type="button" aria-label="More">
+                                <button class="btn btn-secondary btn-icon" id="postSceneIncrease" data-step-for="postTagDuration" data-step="1" type="button" aria-label="More">
                                     <span class="material-icons">add</span>
                                 </button>
                             </div>
@@ -2193,9 +2193,9 @@
                         </div>
                         <small class="form-hint">Keyboard keys (also of a remote) for each scene button. In QuickDraw and the Studio only keys with Shift, Ctrl or Alt.</small>
 
-                        <!-- Tag Hotkeys List -->
-                        <div class="tag-hotkeys-list" id="tagHotkeysList">
-                            <!-- Tag hotkey items will be rendered here -->
+                        <!-- Scene Hotkeys List -->
+                        <div class="scene-hotkeys-list" id="sceneHotkeysList">
+                            <!-- Scene hotkey items will be rendered here -->
                         </div>
                     </div>
                     <div class="hidden" data-hotkey-content="quickdraw">
@@ -2517,12 +2517,12 @@
         </div>
     </div>
 
-    <!-- Tag Change Menu — kept at body level so position:fixed works correctly in all browsers -->
-    <div class="tag-change-menu hidden" id="tagChangeMenu">
-        <div class="tag-change-content">
-            <div class="tag-change-title">Change scene:</div>
-            <div class="tag-change-badges" id="tagChangeBadges">
-                <!-- Tag badges will be populated dynamically -->
+    <!-- Scene Change Menu — kept at body level so position:fixed works correctly in all browsers -->
+    <div class="scene-change-menu hidden" id="sceneChangeMenu">
+        <div class="scene-change-content">
+            <div class="scene-change-title">Change scene:</div>
+            <div class="scene-change-badges" id="sceneChangeBadges">
+                <!-- Scene badges will be populated dynamically -->
             </div>
         </div>
     </div>
@@ -2546,14 +2546,14 @@
     <!-- Video player: fills the screen -->
     <div class="fsc-wrapper hidden" id="videoPlayerFullscreen">
         <div class="fsc-content" id="playerContent"></div>
-        <!-- Tag a scene of a full video (filled by JS) -->
-        <div class="timeshift-tags hidden" id="playerTagButtons"></div>
+        <!-- Save a scene of a full video (filled by JS) -->
+        <div class="timeshift-scenes hidden" id="playerSceneButtons"></div>
         <button class="fsc-editor" id="playerOpenIn" title="Open in QuickDraw or Studio" aria-haspopup="menu">
             <span class="material-icons">open_in_new</span>
             <span>Open in ...</span>
         </button>
-        <!-- Opened from the Studio: the Tag sidebar over the video (AnalysisUI.tagOverPlayer) -->
-        <button class="fsc-studio-tag hidden" id="playerStudioTag" title="Events: the Events sidebar over the video. The video waits." aria-label="Events">
+        <!-- Opened from the Studio: the Events sidebar over the video (AnalysisUI.eventsOverPlayer) -->
+        <button class="fsc-studio-events hidden" id="playerStudioEvents" title="Events: the Events sidebar over the video. The video waits." aria-label="Events">
             <span class="material-icons">local_offer</span>
         </button>
         <button class="fsc-close" id="closeVideoPlayer" title="Close">

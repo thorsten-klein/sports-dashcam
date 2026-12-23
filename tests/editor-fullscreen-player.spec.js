@@ -34,7 +34,7 @@ test.describe('Editor: the fullscreen player', () => {
             await expect.poll(() => time(page)).toBeCloseTo(4, 0);
             // It stands still, like the video in the editor
             expect(await page.evaluate(() => window.sportsDashcamApp.playerControls.player.playing)).toBe(false);
-            await expect(page.locator('#playerTagMarkers')).toBeAttached();
+            await expect(page.locator('#playerSceneMarkers')).toBeAttached();
             await page.evaluate(() => window.sportsDashcamApp.playerControls.player.seek(6));
             await page.evaluate(() => window.sportsDashcamApp.closeVideoPlayer());
             await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(6, 0);

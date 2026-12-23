@@ -660,7 +660,7 @@ class CameraController {
         const camera = this.app.cameraManager.addCamera(name, url);
         this.renderCamera(camera);
         this.updateEmptyState();
-        this.app.updateTagButtonVisibility();
+        this.app.updateSceneButtonVisibility();
         this.app.closeAddCameraDialog();
     }
 
@@ -675,7 +675,7 @@ class CameraController {
         this.pendingStream = null;
         this.renderCamera(camera);
         this.updateEmptyState();
-        this.app.updateTagButtonVisibility();
+        this.app.updateSceneButtonVisibility();
         this.app.closeAddCameraDialog();
     }
 
@@ -694,7 +694,7 @@ class CameraController {
         }
         this.renderCamera(camera);
         this.updateEmptyState();
-        this.app.updateTagButtonVisibility();
+        this.app.updateSceneButtonVisibility();
         this.app.closeAddCameraDialog();
     }
 
@@ -780,7 +780,7 @@ class CameraController {
             this.app.cameraManager.removeCamera(cameraId);
             document.getElementById(`camera-${cameraId}`)?.remove();
             this.updateEmptyState();
-            this.app.updateTagButtonVisibility();
+            this.app.updateSceneButtonVisibility();
         }
     }
 
@@ -788,7 +788,7 @@ class CameraController {
         const cameras = this.app.cameraManager.getAllCameras();
         cameras.forEach(camera => this.renderCamera(camera));
         this.updateEmptyState();
-        this.app.updateTagButtonVisibility();
+        this.app.updateSceneButtonVisibility();
     }
 
     renderCamera(camera) {
@@ -1069,7 +1069,7 @@ class CameraController {
                 // Apply rotation and mirroring (must be after recorder is created)
                 this.applyRotation(camera.id, camera.rotation || 0);
 
-                this.app.updateTagButtonVisibility();
+                this.app.updateSceneButtonVisibility();
                 this.onCameraReady(camera.id);
             };
 
@@ -1211,7 +1211,7 @@ class CameraController {
                 // Apply rotation and mirroring
                 this.applyRotation(camera.id, camera.rotation || 0);
 
-                this.app.updateTagButtonVisibility();
+                this.app.updateSceneButtonVisibility();
                 this.onCameraReady(camera.id);
             });
 
@@ -1260,7 +1260,7 @@ class CameraController {
                 errorDetails = `Error loading stream from ${camera.url}\n\nError: ${errorMessage}\nError code: ${mediaError ? mediaError.code : 'N/A'}\n\nTried: ${mjpegAttempted ? 'MJPEG and Video' : 'Video only'}\n\nPossible causes:\n- Camera is offline or unreachable\n- Unsupported video format\n- CORS policy blocking the request\n- Network connectivity issues`;
                 console.error(`Stream error for camera ${camera.id}:`, errorDetails, e);
 
-                        this.app.updateTagButtonVisibility();
+                        this.app.updateSceneButtonVisibility();
             });
 
             videoElement.addEventListener('play', () => {
@@ -1425,7 +1425,7 @@ class CameraController {
             this.app.cameraReady.set(cameraId, true);
             if (overlay) overlay.classList.add('hidden');
             if (streamStatus) streamStatus.textContent = 'Connected (MJPEG)';
-            this.app.updateTagButtonVisibility();
+            this.app.updateSceneButtonVisibility();
             this.onCameraReady(cameraId);
         };
 
@@ -1546,7 +1546,7 @@ class CameraController {
         }
 
         // Update button visibility
-        this.app.updateTagButtonVisibility();
+        this.app.updateSceneButtonVisibility();
     }
 
     toggleCameraConnection(cameraId) {
@@ -1617,7 +1617,7 @@ class CameraController {
         if (videoContainer) videoContainer.style.display = 'none';
         if (controlsContainer) controlsContainer.style.display = 'none';
 
-        this.app.updateTagButtonVisibility();
+        this.app.updateSceneButtonVisibility();
     }
 
     reconnectCamera(cameraId) {
@@ -1660,12 +1660,12 @@ class CameraController {
 
         if (this.isPhoneCamera(camera)) {
             this.initializePhoneCamera(camera);
-            this.app.updateTagButtonVisibility();
+            this.app.updateSceneButtonVisibility();
             return;
         }
         if (this.isLocalCamera(camera)) {
             this.initializeLocalCamera(camera);
-            this.app.updateTagButtonVisibility();
+            this.app.updateSceneButtonVisibility();
             return;
         }
 
@@ -1689,7 +1689,7 @@ class CameraController {
             }
         }
 
-        this.app.updateTagButtonVisibility();
+        this.app.updateSceneButtonVisibility();
     }
 
     /** Start waiting for the phone. Shows a QR code until it connects. */
@@ -1755,7 +1755,7 @@ class CameraController {
             this.phoneReceivers.set(camera.id, receiver);
             receiver.start();
         }
-        this.app.updateTagButtonVisibility();
+        this.app.updateSceneButtonVisibility();
     }
 
     /** Settings → Developer → Live video buffer: for all phone cameras, at once. */
@@ -1841,7 +1841,7 @@ class CameraController {
                 await recorder.start();
                 status.textContent = 'Recording';
             }
-            this.app.updateTagButtonVisibility();
+            this.app.updateSceneButtonVisibility();
             this.onCameraReady(cameraId);
         };
         // The phone was turned: the video size changed. Fit the box again.
@@ -1873,7 +1873,7 @@ class CameraController {
         this.app.cameraReady.set(cameraId, false);
         console.warn(`Camera "${camera.name}": phone disconnected${this.app.recordingStartTimes.has(cameraId) ? ' while recording' : ''}`);
         this.showPhoneWaiting(camera, 'Phone disconnected. Waiting...');
-        this.app.updateTagButtonVisibility();
+        this.app.updateSceneButtonVisibility();
     }
 
     toggleMute(cameraId) {

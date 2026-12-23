@@ -120,14 +120,14 @@ test.describe('Storage and Manager Coverage', () => {
     expect(res.countAfter).toBe(0);
   });
 
-  test('TagManager: trimming when >100 tags, update missing tag returns null, clearAll', async ({ page }) => {
+  test('SceneManager: trimming when >100 scenes, update missing scene returns null, clearAll', async ({ page }) => {
     const res = await page.evaluate(() => {
-      const tm = window.sportsDashcamApp.tagManager;
+      const tm = window.sportsDashcamApp.sceneManager;
       tm.clearAll();
 
-      // Add 105 tags to trigger 100-tag limit
+      // Add 105 scenes to trigger 100-scene limit
       for (let i = 0; i < 105; i++) {
-        tm.addTag('cam1', 'Cam 1', {
+        tm.addScene('cam1', 'Cam 1', {
           filename: `tag_${i}`,
           duration: 5,
           segments: 1,
@@ -136,7 +136,7 @@ test.describe('Storage and Manager Coverage', () => {
       }
       const count105 = tm.getCount();
 
-      const updateMissing = tm.updateTag('missing-id', { note: 'test' });
+      const updateMissing = tm.updateScene('missing-id', { note: 'test' });
       tm.clearAll();
       const countAfterClear = tm.getCount();
 
@@ -220,17 +220,17 @@ test.describe('Storage and Manager Coverage', () => {
 
       const clips = await app.cacheManager.getAllClips();
       const chunks = await app.cacheManager.getRecordingChunks('cam1', 0, Date.now() + 1000);
-      const tagsKey = localStorage.getItem('sportsDashcam_tags');
+      const scenesKey = localStorage.getItem('sportsDashcam_tags');
 
       return {
         clipsCount: clips.length,
         chunksCount: chunks.length,
-        tagsKey
+        scenesKey
       };
     });
 
     expect(res.clipsCount).toBe(0);
     expect(res.chunksCount).toBe(0);
-    expect(res.tagsKey).toBe(null);
+    expect(res.scenesKey).toBe(null);
   });
 });

@@ -58,7 +58,7 @@ test.describe('Main tabs', () => {
 
         await page.setViewportSize({ width: 375, height: 700 });
         await expect(tabs).toHaveClass(/stacked/);
-        const tab = page.locator('#tagsTab');
+        const tab = page.locator('#scenesTab');
         const icon = await tab.locator('.material-icons').boundingBox();
         const text = await tab.locator('span:not(.material-icons)').boundingBox();
         expect(icon.y + icon.height).toBeLessThanOrEqual(text.y + 1);

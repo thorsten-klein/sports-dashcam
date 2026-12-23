@@ -1,6 +1,6 @@
 const { test, expect } = require('./test-config');
 
-// The simpler pages: stay on the live picture, names for tag letters,
+// The simpler pages: stay on the live picture, names for scene letters,
 // recent videos, settings saved at once, a short Studio list.
 
 async function ready(page) {
@@ -17,7 +17,7 @@ async function record(page) {
     await page.locator('#confirmAddCamera').click();
     await expect(page.locator('#startRecordingBtn')).toBeEnabled();
     await page.locator('#startRecordingBtn').click();
-    await expect(page.locator('#tagButtonA')).toBeVisible();
+    await expect(page.locator('#sceneButtonA')).toBeVisible();
 }
 
 const addVideo = (page) => page.evaluate(async () => {
@@ -36,51 +36,51 @@ const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('spo
 test.describe('Simpler pages', () => {
     test.beforeEach(async ({ page }) => { await ready(page); });
 
-    test('a tag stays on the live picture; "Add details" adds them later', async ({ page }) => {
+    test('a scene stays on the live picture; "Add details" adds them later', async ({ page }) => {
         await record(page);
-        await page.locator('#tagButtonA').click();
+        await page.locator('#sceneButtonA').click();
         await expect(page.locator('#toastMessage')).toHaveText('Scene saved: A');
         await expect(page.locator('#camerasTab')).toHaveClass(/active/);
-        const details = () => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0].details);
+        const details = () => page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes()[0].details);
         // Cancel: nothing
         await page.locator('#toastAction2').click();
-        await page.locator('#tagDetailsCancel').click();
+        await page.locator('#sceneDetailsCancel').click();
         expect(await details()).toBeUndefined();
-        await page.locator('#tagButtonB').click();
+        await page.locator('#sceneButtonB').click();
         await page.locator('#toastAction2').click();
-        await page.locator('#tagDetailsBody button', { hasText: 'Goal' }).click();
-        await page.locator('#tagDetailsOk').click();
+        await page.locator('#sceneDetailsBody button', { hasText: 'Goal' }).click();
+        await page.locator('#sceneDetailsOk').click();
         await expect.poll(details).toMatchObject({ typeId: 'goal' });
-        // A tag deleted meanwhile: skipped
+        // A scene deleted meanwhile: skipped
         await page.evaluate(() => {
             const app = window.sportsDashcamApp;
-            app.tagDetails.open = async () => ({ typeId: 'foul', teamId: null, players: [] });
+            app.sceneDetails.open = async () => ({ typeId: 'foul', teamId: null, players: [] });
             return app.recordingController.addDetails('A', [{ id: 'gone' }]);
         });
         expect((await details()).typeId).toBe('goal');
     });
 
-    test('a name for a tag letter: on its button, filter and dialog', async ({ page }) => {
+    test('a name for a scene letter: on its button, filter and dialog', async ({ page }) => {
         await page.locator('#settingsBtn').click();
         await page.locator('#generalSettingsTab').click();
-        await page.locator('#tagNames input').first().fill('Corner');
+        await page.locator('#sceneNames input').first().fill('Corner');
         await page.locator('#closeSettings').click();
         expect((await saved(page)).tagNames.A).toBe('Corner');
         await record(page);
-        await expect(page.locator('#tagButtonA .tag-label')).toHaveText('A · Corner');
-        await expect(page.locator('#tagButtonB .tag-label')).toHaveText('Scene B');
-        await page.locator('#tagButtonA').click({ button: 'right' });
-        await expect(page.locator('#tagDetailsTitle')).toHaveText('Corner: details');
-        await page.locator('#tagDetailsOk').click();
+        await expect(page.locator('#sceneButtonA .scene-label')).toHaveText('A · Corner');
+        await expect(page.locator('#sceneButtonB .scene-label')).toHaveText('Scene B');
+        await page.locator('#sceneButtonA').click({ button: 'right' });
+        await expect(page.locator('#sceneDetailsTitle')).toHaveText('Corner: details');
+        await page.locator('#sceneDetailsOk').click();
         await expect(page.locator('#toastMessage')).toHaveText('Scene saved: Corner');
         await expect(page.locator('#toastAction2')).toBeHidden(); // it has details
-        await page.locator('#tagsTab').click();
-        await expect(page.locator('.tag-filter[data-category="A"] .filter-label')).toHaveText('A · Corner');
+        await page.locator('#scenesTab').click();
+        await expect(page.locator('.scene-filter[data-category="A"] .filter-label')).toHaveText('A · Corner');
     });
 
     test('a phone remote shows the name of a letter', async ({ page }) => {
         const texts = await page.evaluate(() => PhoneRemotePage.prototype.sceneTiles
-            .call({ tags: [{ label: 'A', color: 'red', name: 'Goal' }, { label: 'B' }] }).map(tile => tile.text));
+            .call({ scenes: [{ label: 'A', color: 'red', name: 'Goal' }, { label: 'B' }] }).map(tile => tile.text));
         expect(texts).toEqual(['A · Goal', 'Scene B']);
     });
 
@@ -88,7 +88,7 @@ test.describe('Simpler pages', () => {
         await page.locator('#settingsBtn').click();
         await expect(page.locator('#developerSettingsTab')).toBeHidden();
         await page.locator('#generalSettingsTab').click();
-        await page.locator('#preTagIncrease').click();
+        await page.locator('#preSceneIncrease').click();
         expect((await saved(page)).preTagDuration).toBe(11);
         const input = page.locator('#preTagDuration');
         for (const wrong of ['500', '']) {
@@ -110,15 +110,15 @@ test.describe('Simpler pages', () => {
         await expect(undo).toBeDisabled();
         await expect(redo).toBeDisabled();
         await page.locator('#generalSettingsTab').click();
-        await page.locator('#preTagIncrease').click();
+        await page.locator('#preSceneIncrease').click();
         await expect(undo).toBeEnabled();
-        await page.locator('[data-tag="E"]').click();
+        await page.locator('[data-scene="E"]').click();
         await page.waitForTimeout(500); // the next step
         await page.locator('#preTagDuration').fill('30'); // still being typed
         await undo.click();
         await expect(page.locator('#preTagDuration')).toHaveValue('11');
         await undo.click();
-        await expect(page.locator('[data-tag="E"]')).toHaveAttribute('aria-pressed', 'false');
+        await expect(page.locator('[data-scene="E"]')).toHaveAttribute('aria-pressed', 'false');
         expect((await saved(page)).enabledTags).toEqual(['A', 'B', 'C', 'D']);
         await redo.click();
         await redo.click();
@@ -189,16 +189,16 @@ test.describe('Simpler pages', () => {
         await expect(page.locator('#analysisFilterBtn')).toBeHidden();
     });
 
-    test('phone size: the camera card fits, the toast is above the tag buttons', async ({ page }) => {
+    test('phone size: the camera card fits, the toast is above the scene buttons', async ({ page }) => {
         await page.setViewportSize({ width: 360, height: 740 });
         await record(page);
         const card = await page.locator('.camera-card').boundingBox();
         expect(card.x).toBeGreaterThanOrEqual(0);
         expect(card.x + card.width).toBeLessThanOrEqual(360);
-        await page.locator('#tagButtonA').click();
+        await page.locator('#sceneButtonA').click();
         await expect(page.locator('#toast')).toHaveClass(/show/);
         const toast = await page.locator('#toast').boundingBox();
-        expect(toast.y + toast.height).toBeLessThanOrEqual((await page.locator('#tagButtonA').boundingBox()).y);
+        expect(toast.y + toast.height).toBeLessThanOrEqual((await page.locator('#sceneButtonA').boundingBox()).y);
     });
 
     test('QuickDraw: the "Color" label is above the circle', async ({ page }) => {

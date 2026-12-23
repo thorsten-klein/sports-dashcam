@@ -1,13 +1,13 @@
 /**
- * ItemSettingsDialog - settings of one tag or full video:
- * its name, teams, category (tags), field and notes. Also its download.
+ * ItemSettingsDialog - settings of one scene or full video:
+ * its name, teams, category (scenes), field and notes. Also its download.
  *
  * The field is the same as in the Editor: set here, the Editor has it.
  */
 class ItemSettingsDialog {
     constructor(app) {
         this.app = app;
-        this.record = null; // the tag or full video
+        this.record = null; // the scene or full video
         this.isFullVideo = false;
     }
 
@@ -56,7 +56,7 @@ class ItemSettingsDialog {
         this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.close(); });
     }
 
-    /** Open for a tag, or a full video (`isFullVideo`). */
+    /** Open for a scene, or a full video (`isFullVideo`). */
     open(record, isFullVideo = false) {
         this.record = record;
         this.isFullVideo = isFullVideo;
@@ -163,12 +163,12 @@ class ItemSettingsDialog {
 
     renderCategories() {
         this.categories.innerHTML = '';
-        Object.entries(SportsDashcamApp.TAG_COLORS).forEach(([label, color]) => {
-            // Letters switched off only if this tag uses one
-            if (!this.app.isTagEnabled(label) && label !== this.record.label) return;
+        Object.entries(SportsDashcamApp.SCENE_COLORS).forEach(([label, color]) => {
+            // Letters switched off only if this scene uses one
+            if (!this.app.isSceneEnabled(label) && label !== this.record.label) return;
             const button = document.createElement('button');
             button.type = 'button';
-            button.className = 'player-tag-btn' + (label === this.label ? ' current' : '');
+            button.className = 'player-scene-btn' + (label === this.label ? ' current' : '');
             button.textContent = label;
             button.style.backgroundColor = color;
             button.title = `Category ${label}`;
@@ -426,11 +426,11 @@ class ItemSettingsDialog {
         const entry = (record, isFullVideo) => ({ record, isFullVideo, clipId: isFullVideo ? record.sessionId : record.clipId });
         const time = ({ record }) => new Date(record.timestamp).getTime();
         const [analyses, drawings] = [Analysis.readAll(), EditorDrawing.readStored()];
-        const tagged = ({ cameraId, timestamp, duration }) => VideoMetadata.liveTags(app, cameraId, Number(timestamp), duration).length > 0;
+        const withScenes = ({ cameraId, timestamp, duration }) => VideoMetadata.liveScenes(app, cameraId, Number(timestamp), duration).length > 0;
         return [
             ...app.fullVideoManager.getAllFullVideos().filter(v => !v.isRecording).map(v => entry(v, true)),
-            ...app.tagManager.getAllTags().map(t => entry(t, false))
-        ].filter(({ clipId, record, isFullVideo }) => clipId && clipId !== this.clipId && (analyses[clipId] || drawings[clipId] || record.notes || (isFullVideo && tagged(record))))
+            ...app.sceneManager.getAllScenes().map(t => entry(t, false))
+        ].filter(({ clipId, record, isFullVideo }) => clipId && clipId !== this.clipId && (analyses[clipId] || drawings[clipId] || record.notes || (isFullVideo && withScenes(record))))
             .sort((a, b) => time(b) - time(a));
     }
 
@@ -492,10 +492,10 @@ class ItemSettingsDialog {
         const question = keepName ? `Import it from "${from}" into "${name}"?` : `Load it into "${name}"?`;
         if (!(await Modal.confirm(`${notes.join(' ')} ${question}`, { ok, title }))) return;
         const { teamsAdded } = await VideoMetadata.apply(this.app, data, this.clipId, offset, this.duration);
-        // The live tags: cut out of this video again (can take a moment)
-        const tags = data.tags?.length || 0;
-        if (tags) this.app.showToast(`Cutting ${tags} live scene${tags === 1 ? '' : 's'} ...`, 60000);
-        const live = await VideoMetadata.restoreTags(this.app, data, this.clipId, (i, n) => {
+        // The live scenes: cut out of this video again (can take a moment)
+        const scenes = data.tags?.length || 0;
+        if (scenes) this.app.showToast(`Cutting ${scenes} live scene${scenes === 1 ? '' : 's'} ...`, 60000);
+        const live = await VideoMetadata.restoreScenes(this.app, data, this.clipId, (i, n) => {
             this.app.showToast(`Cutting live scene ${i + 1} of ${n} ...`, 60000);
         }, offset, this.record);
         const label = !this.isFullVideo && data.video?.label ? { label: data.video.label } : {};
@@ -513,7 +513,7 @@ class ItemSettingsDialog {
         this.app.showToast(`${keepName ? 'Imported from' : 'Loaded'} ${from}${more.length ? ` (${more.join(', ')})` : ''}`, more.length ? 6000 : undefined);
     }
 
-    /** Save the name and notes (and the category of a tag) and show them in the list. */
+    /** Save the name and notes (and the category of a scene) and show them in the list. */
     saveRecord(changes) {
         const { app, record } = this;
         if (this.isFullVideo) {
@@ -522,11 +522,11 @@ class ItemSettingsDialog {
             const el = document.getElementById(`fullvideo-${record.id}`);
             if (el) el.replaceWith(app.fullVideoUI.createFullVideoItem(record));
         } else {
-            app.tagManager.updateTag(record.id, changes);
-            this.record = app.tagManager.getTag(record.id);
-            const el = document.getElementById(`tag-${record.id}`);
-            if (el) el.replaceWith(app.tagUI.createTagItem(this.record));
-            app.tagUI.applyTagFilters();
+            app.sceneManager.updateScene(record.id, changes);
+            this.record = app.sceneManager.getScene(record.id);
+            const el = document.getElementById(`scene-${record.id}`);
+            if (el) el.replaceWith(app.sceneUI.createSceneItem(this.record));
+            app.sceneUI.applySceneFilters();
         }
         app.editorUI.renamed(this.clipId, changes.filename);
     }

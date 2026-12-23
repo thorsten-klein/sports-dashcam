@@ -335,8 +335,8 @@ test.describe('Tablet: the phone camera', () => {
         await page.locator('#cancelPhoneImport').click();
         await expect(page.locator('#phoneImportDialog')).not.toHaveClass(/active/);
         // Only the full videos have it
-        await page.locator('#tagsTab').click();
-        await page.locator('#importTagsBtn').click();
+        await page.locator('#scenesTab').click();
+        await page.locator('#importScenesBtn').click();
         await expect(page.locator('.context-menu-item', { hasText: 'From file (link)' })).toBeVisible();
         await expect(page.locator('.context-menu-item', { hasText: 'Recordings from Phone Camera' })).toHaveCount(0);
     });

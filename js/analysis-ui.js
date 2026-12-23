@@ -54,7 +54,7 @@ class AnalysisUI extends SetupRows {
     static DOUBLE_MS = 500; // a double click: at most this long, and this far apart
     static DOUBLE_PX = 10;
     // The kinds of items in the List, for its filter "Type:"
-    static LIST_KINDS = [['phase', 'Phases'], ['event', 'Events'], ['substitution', 'Substitutions'], ['label', 'Scenes'], ['drawing', 'Drawings'], ['voice', 'Voice']];
+    static LIST_KINDS = [['phase', 'Phases'], ['event', 'Events'], ['substitution', 'Substitutions'], ['scene', 'Scenes'], ['drawing', 'Drawings'], ['voice', 'Voice']];
 
     static KEY_TITLES = { analysisZoomIn: 'zoomIn', analysisZoomOut: 'zoomOut' };
 
@@ -508,7 +508,7 @@ class AnalysisUI extends SetupRows {
         this.item = null;
         this.clipId = clipId;
         this.analysis = clipId ? Analysis.load(clipId) : null;
-        if (clipId) this.importTagged();
+        if (clipId) this.importSceneDetails();
         this.fileState = JSON.stringify(this.analysis); // only changes from now on are auto-saved
         this.autoSaveTold = false;
         this.jumpTypes.clear();
@@ -528,16 +528,16 @@ class AnalysisUI extends SetupRows {
     }
 
     /**
-     * Tags made live with details (long press): their events,
+     * Scenes made live with details (long press): their events,
      * once. Deleted ones do not come back.
      */
-    importTagged() {
+    importSceneDetails() {
         const a = this.analysis;
-        const fresh = this.editor.taggedMoments().filter(({ tag }) => !a.imported.includes(tag.id));
+        const fresh = this.editor.sceneMoments().filter(({ scene }) => !a.imported.includes(scene.id));
         if (!fresh.length) return;
-        fresh.forEach(({ tag, time }) => {
-            a.addTagged(tag.details, time);
-            a.imported.push(tag.id);
+        fresh.forEach(({ scene, time }) => {
+            a.addSceneDetails(scene.details, time);
+            a.imported.push(scene.id);
         });
         a.save(this.clipId);
     }
@@ -1162,13 +1162,13 @@ class AnalysisUI extends SetupRows {
         const a = this.analysis;
         const { board } = this.editor;
         const drawings = board.drawings.map(f => [f.time, board.drawingDuration(f), Boolean(f.off), f.freeze, board.visible(f.time).length]);
-        const tags = this.editor.videoTags().map(({ tag, time }) => [tag.id, tag.label, tag.name, time]);
-        const key = JSON.stringify([this.editor.totalTime(), this.editor.overlaysOn, drawings, tags, this.editor.voices.key(), this.eventsKey(), this.selected]);
+        const scenes = this.editor.videoScenes().map(({ scene, time }) => [scene.id, scene.label, scene.name, time]);
+        const key = JSON.stringify([this.editor.totalTime(), this.editor.overlaysOn, drawings, scenes, this.editor.voices.key(), this.eventsKey(), this.selected]);
         if (key !== this.lanesKey) {
             this.lanesKey = key;
             this.lanes.innerHTML = '';
             const scenes = a.scenes(this.editor.player.duration);
-            if (tags.length) this.lanes.appendChild(this.renderLabelsLane());
+            if (scenes.length) this.lanes.appendChild(this.renderScenesLane());
             a.groups.filter(g => g.kind === 'phase').forEach(group => this.lanes.appendChild(this.renderLane(group, scenes)));
             a.groups.filter(g => g.kind !== 'phase').forEach(group => this.lanes.appendChild(this.renderLane(group, scenes)));
             if (a.lineups.length) this.lanes.appendChild(this.renderSubstitutionsLane());
@@ -1527,10 +1527,10 @@ class AnalysisUI extends SetupRows {
         const extended = this.listFilterMode === 'extended';
         const drawings = this.editor.shownDrawings();
         const voiceItems = voices.items;
-        // Tags made live (a full video), like their marks on the timeline
-        const tags = this.editor.videoTags().sort((a, b) => a.time - b.time);
+        // Scenes made live (a full video), like their marks on the timeline
+        const scenes = this.editor.videoScenes().sort((a, b) => a.time - b.time);
         const key = JSON.stringify([
-            tags.map(({ tag, time }) => [tag.id, tag.label, tag.name, time, this.editor.shownAt(time)]),
+            scenes.map(({ scene, time }) => [scene.id, scene.label, scene.name, time, this.editor.shownAt(time)]),
             player.duration, this.eventsKey(), this.defaults(), tab, this.listAll, this.listFilterMode, this.listFiltersFolded, [...this.jumpTypes], [...this.jumpTeams], this.jumpWho, [...this.listKinds],
             board.drawings.length, drawings.map(f => [f, board.visible(f.time).length, this.editor.shownStart(f), this.editor.atDrawing(f)]),
             voiceItems.map(v => [v.id, v.time, v.duration, v.freeze, Boolean(v.off)])
@@ -1548,12 +1548,12 @@ class AnalysisUI extends SetupRows {
         foldBtn.title = this.listFiltersFolded ? 'Expand basic filters' : 'Fold basic filters';
         foldBtn.querySelector('.material-icons').textContent = this.listFiltersFolded ? 'expand_more' : 'expand_less';
         // Nothing marked yet: no filters, only how to begin
-        this.listEmpty = ![this.analysis.events, this.analysis.lineups, tags, drawings, voiceItems].some(items => items.length);
+        this.listEmpty = ![this.analysis.events, this.analysis.lineups, scenes, drawings, voiceItems].some(items => items.length);
         this.showListTools();
         const showBasic = !extended && !this.listFiltersFolded && !this.listEmpty;
         this.listFilters.classList.toggle('hidden', !showBasic);
         const item = (scene) => this.listItem(scene, this.jumpRow(scene, tab));
-        // One flat list in time order: scenes, substitutions, tags, drawings, voices
+        // One flat list in time order: events and phases, substitutions, saved scenes, drawings, voices
         const { editor } = this;
         const entries = [
             ...(this.listAll ? this.analysis.scenes(player.duration, this.defaults()) : extended ? this.listScenes(tab) : this.jumpScenes(tab)).map(scene => ({
@@ -1562,8 +1562,8 @@ class AnalysisUI extends SetupRows {
             ...(this.listAll ? this.analysis.lineups : extended ? [] : this.jumpSubstitutions(tab)).map(lineup => ({
                 kind: 'substitution', time: lineup.time, make: () => this.substitutionItem(lineup), current: () => this.selectedLineup() === lineup
             })),
-            ...tags.map(place => ({
-                kind: 'label', time: editor.shownAt(place.time), make: () => this.tagItem(place), current: () => this.selectedTag()?.tag.id === place.tag.id
+            ...scenes.map(place => ({
+                kind: 'scene', time: editor.shownAt(place.time), make: () => this.savedSceneItem(place), current: () => this.selectedScene()?.scene.id === place.scene.id
             })),
             ...drawings.map(f => ({ kind: 'drawing', time: editor.shownStart(f), make: () => this.drawingItem(f), current: () => this.selectedDrawing() === f })),
             ...voiceItems.map((v, i) => ({ kind: 'voice', time: editor.shownStart(v), make: () => this.voiceItem(v, i), current: () => this.selectedVoice() === v }))
@@ -1770,15 +1770,15 @@ class AnalysisUI extends SetupRows {
         return item;
     }
 
-    /** A button row for a tag made live, in its color. */
-    tagButton({ tag, time }, title, onClick) {
+    /** A button row for a scene made live, in its color. */
+    sceneButton({ scene, time }, title, onClick) {
         const { editor } = this;
-        const label = tag.label;
+        const label = scene.label;
         const row = document.createElement('button');
         row.type = 'button';
-        row.className = 'analysis-result analysis-tag-item';
-        row.classList.toggle('current', this.selectedTag()?.tag.id === tag.id);
-        row.style.setProperty('--type-color', SportsDashcamApp.TAG_COLORS[label]);
+        row.className = 'analysis-result analysis-saved-scene';
+        row.classList.toggle('current', this.selectedScene()?.scene.id === scene.id);
+        row.style.setProperty('--type-color', SportsDashcamApp.SCENE_COLORS[label]);
         row.title = title;
         const head = document.createElement('span');
         head.className = 'analysis-result-head';
@@ -1787,96 +1787,101 @@ class AnalysisUI extends SetupRows {
         timeEl.textContent = EditorUI.clock(editor.shownAt(time));
         const titleEl = document.createElement('span');
         titleEl.className = 'analysis-list-title';
-        titleEl.textContent = AnalysisUI.tagTitle(tag);
+        titleEl.textContent = AnalysisUI.sceneTitle(scene);
         head.append(timeEl, titleEl);
         row.append(head);
         row.addEventListener('click', onClick);
         return row;
     }
 
-    /** A row for a tag made live, in its color. A click goes to its start, like its mark. `more`: more menu entries. */
-    tagItem(place, more = []) {
-        const row = this.tagButton(place, 'Go to its start', () => this.editor.seek(this.tagStart(place)));
-        const menu = this.tagMenu(place);
+    /** A row for a scene made live, in its color. A click goes to its start, like its mark. `more`: more menu entries. */
+    savedSceneItem(place, more = []) {
+        const row = this.sceneButton(place, 'Go to its start', () => this.editor.seek(this.savedSceneStart(place)));
+        const menu = this.sceneMenu(place);
         const item = this.withMenu(row, [...menu.slice(0, -1), ...more, menu.at(-1)]); // Delete stays last
         item.dataset.time = String(place.time);
         return item;
     }
 
-    /** A tag's title: its name, else "Scene A". */
-    static tagTitle(tag) {
-        return tag.name || window.sportsDashcamApp.tagTitle(tag.label || 'A');
+    /** The kinds of a rule. Older rules call the saved scenes "label". */
+    static ruleKinds({ kinds }) {
+        return kinds.map(kind => (kind === 'label' ? 'scene' : kind));
     }
 
-    /** Where the scene of a tag starts (s): its time before. */
-    tagStart({ tag, time }) {
-        return Math.max(0, time - (tag.preTagDuration ?? this.editor.app.settings.preTagDuration));
+    /** A scene's title: its name, else "Scene A". */
+    static sceneTitle(scene) {
+        return scene.name || window.sportsDashcamApp.sceneTitle(scene.label || 'A');
     }
 
-    /** The menu of a tag (its row and its mark): go there, rename, adjust, collect, delete. */
-    tagMenu(place) {
+    /** Where a saved scene starts (s): its time before. */
+    savedSceneStart({ scene, time }) {
+        return Math.max(0, time - (scene.preTagDuration ?? this.editor.app.settings.preTagDuration));
+    }
+
+    /** The menu of a scene (its row and its mark): go there, rename, adjust, collect, delete. */
+    sceneMenu(place) {
         const { editor } = this;
-        const { tag, time } = place;
+        const { scene, time } = place;
         return [
-            { icon: 'skip_previous', text: 'Go to start', run: () => editor.seek(this.tagStart(place)) },
-            { icon: 'skip_next', text: 'Go to position', run: () => this.openTag(tag.id, time) },
-            { icon: 'edit', text: 'Rename', run: () => this.renameTag(tag) },
-            { icon: 'tune', text: 'Adjust', run: () => editor.adjustTag(place) },
-            { icon: 'playlist_add', text: 'Add to Collection', run: () => this.openCollect(AnalysisUI.tagSceneId(tag.id)) },
-            { icon: 'delete', text: 'Delete', run: () => this.deleteTag(tag) }
+            { icon: 'skip_previous', text: 'Go to start', run: () => editor.seek(this.savedSceneStart(place)) },
+            { icon: 'skip_next', text: 'Go to position', run: () => this.openScene(scene.id, time) },
+            { icon: 'edit', text: 'Rename', run: () => this.renameScene(scene) },
+            { icon: 'tune', text: 'Adjust', run: () => editor.adjustScene(place) },
+            { icon: 'playlist_add', text: 'Add to Collection', run: () => this.openCollect(AnalysisUI.savedSceneId(scene.id)) },
+            { icon: 'delete', text: 'Delete', run: () => this.deleteScene(scene) }
         ];
     }
 
-    /** Give a tag a name for the Studio. Empty: "Scene A" again. */
-    async renameTag(tag) {
-        const standard = AnalysisUI.tagTitle({ label: tag.label });
-        const name = await Modal.prompt(`Empty: "${standard}" again.`, { title: 'Rename', value: AnalysisUI.tagTitle(tag) });
+    /** Give a scene a name for the Studio. Empty: "Scene A" again. */
+    async renameScene(scene) {
+        const standard = AnalysisUI.sceneTitle({ label: scene.label });
+        const name = await Modal.prompt(`Empty: "${standard}" again.`, { title: 'Rename', value: AnalysisUI.sceneTitle(scene) });
         if (name === null) return;
         const next = name.trim();
-        this.editor.app.tagManager.updateTag(tag.id, { name: next === standard ? '' : next });
+        this.editor.app.sceneManager.updateScene(scene.id, { name: next === standard ? '' : next });
         this.refresh();
     }
 
-    /** Delete a tag with its clip, after a question. It leaves its collections. */
-    async deleteTag(tag) {
-        if (!(await Modal.confirm(`Delete scene ${tag.label || 'A'} and its clip?`, { ok: 'Delete', danger: true }))) return;
-        const id = AnalysisUI.tagSceneId(tag.id);
-        if (this.selected?.tagId === tag.id) this.selected = null;
+    /** Delete a scene with its clip, after a question. It leaves its collections. */
+    async deleteScene(scene) {
+        if (!(await Modal.confirm(`Delete scene ${scene.label || 'A'} and its clip?`, { ok: 'Delete', danger: true }))) return;
+        const id = AnalysisUI.savedSceneId(scene.id);
+        if (this.selected?.sceneId === scene.id) this.selected = null;
         this.change(a => a.collections.forEach(c => a.uncollect(c.id, id)));
-        await this.editor.deleteTag(tag);
+        await this.editor.deleteScene(scene);
         this.refresh();
     }
 
-    /** The id of a tag in a collection. */
-    static tagSceneId(tagId) {
-        return `tag:${tagId}`; // see Analysis.isTag
+    /** The id of a scene in a collection. */
+    static savedSceneId(sceneId) {
+        return `tag:${sceneId}`; // see Analysis.isScene
     }
 
-    /** A tag as a scene (for collections, play and export): its time before and after. */
-    tagScene(place) {
-        const { tag, time } = place;
+    /** A saved scene like the scene of an event (for collections, play and export): its time before and after. */
+    sceneScene(place) {
+        const { scene, time } = place;
         const { settings } = this.editor.app;
-        const title = AnalysisUI.tagTitle(tag);
+        const title = AnalysisUI.sceneTitle(scene);
         return {
-            event: { id: AnalysisUI.tagSceneId(tag.id), name: title, note: '', players: [] },
-            type: { name: title, color: SportsDashcamApp.TAG_COLORS[tag.label || 'A'] },
+            event: { id: AnalysisUI.savedSceneId(scene.id), name: title, note: '', players: [] },
+            type: { name: title, color: SportsDashcamApp.SCENE_COLORS[scene.label || 'A'] },
             group: { name: 'Scenes', kind: 'moment' },
             team: null, start: time, end: time, players: [], involved: [], views: [],
-            from: this.tagStart(place),
-            to: Math.min(this.editor.player.duration, time + (tag.postTagDuration ?? settings.postTagDuration)),
+            from: this.savedSceneStart(place),
+            to: Math.min(this.editor.player.duration, time + (scene.postTagDuration ?? settings.postTagDuration)),
             place
         };
     }
 
-    /** The scenes, and the tags as scenes, by time. */
+    /** The scenes of the events and the saved scenes, by time. */
     allScenes() {
         const scenes = this.analysis.scenes(this.editor.player.duration, this.defaults());
-        return [...scenes, ...this.editor.videoTags().map(place => this.tagScene(place))].sort((a, b) => a.start - b.start);
+        return [...scenes, ...this.editor.videoScenes().map(place => this.sceneScene(place))].sort((a, b) => a.start - b.start);
     }
 
-    /** What of the tags shows: to draw again when it changes. */
-    tagsKey() {
-        return this.editor.videoTags().map(({ tag, time }) => [tag.id, tag.label, tag.name, time, tag.preTagDuration, tag.postTagDuration]);
+    /** What of the scenes shows: to draw again when it changes. */
+    scenesKey() {
+        return this.editor.videoScenes().map(({ scene, time }) => [scene.id, scene.label, scene.name, time, scene.preTagDuration, scene.postTagDuration]);
     }
 
     /** A row with a menu: its button, a right click or a long press open it. */
@@ -1904,7 +1909,7 @@ class AnalysisUI extends SetupRows {
     /** The Collections tab: pick one in the dropdown, its scenes are below. */
     renderCollections() {
         const { duration } = this.editor.player;
-        const key = JSON.stringify([duration, this.eventsKey(), this.tagsKey(), this.defaults(), this.selected, this.collectionId]);
+        const key = JSON.stringify([duration, this.eventsKey(), this.scenesKey(), this.defaults(), this.selected, this.collectionId]);
         if (key === this.collectionsKey) return;
         this.collectionsKey = key;
         const current = this.currentCollection();
@@ -1914,7 +1919,7 @@ class AnalysisUI extends SetupRows {
         ['analysisCollectionPlay', 'analysisCollectionExport'].forEach(id => { document.getElementById(id).disabled = inside.length === 0; });
         const rows = inside.map(scene => {
             const remove = { icon: 'playlist_remove', text: 'Drop from collection', run: () => this.change(a => a.uncollect(current.id, scene.event.id)) };
-            if (scene.place) return this.tagItem(scene.place, [remove]);
+            if (scene.place) return this.savedSceneItem(scene.place, [remove]);
             const row = this.sceneRow(scene);
             row.classList.toggle('current', scene.event.id === this.selectedId());
             row.addEventListener('dblclick', () => this.adjust.open({ eventId: scene.event.id }));
@@ -1969,12 +1974,12 @@ class AnalysisUI extends SetupRows {
         return row;
     }
 
-    /** All collections, with only the tags this video still has. One with a rule: also what it picks now. */
+    /** All collections, with only the scenes this video still has. One with a rule: also what it picks now. */
     allCollections() {
-        const tags = new Set(this.editor.videoTags().map(({ tag }) => AnalysisUI.tagSceneId(tag.id)));
+        const scenes = new Set(this.editor.videoScenes().map(({ scene }) => AnalysisUI.savedSceneId(scene.id)));
         return this.analysis.allCollections().map(c => {
             const events = c.rule ? [...new Set([...c.events, ...this.ruleIds(c.rule)])].filter(e => !c.dropped.includes(e)) : c.events;
-            return { ...c, events: events.filter(e => !Analysis.isTag(e) || tags.has(e)) };
+            return { ...c, events: events.filter(e => !Analysis.isScene(e) || scenes.has(e)) };
         });
     }
 
@@ -1992,7 +1997,7 @@ class AnalysisUI extends SetupRows {
         return list.find(c => c.id === this.collectionId) || list[0];
     }
 
-    /** The scenes (and tags) of the collection of the dropdown. */
+    /** The scenes (and scenes) of the collection of the dropdown. */
     collected() {
         const events = this.currentCollection()?.events || [];
         return this.allScenes().filter(s => events.includes(s.event.id));
@@ -2037,7 +2042,7 @@ class AnalysisUI extends SetupRows {
         if (rule?.kind === 'basic') {
             // While it is open, the chips change a draft of the filter (the List gets its own back)
             this.ruleDraft = [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho];
-            [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho] = [new Set(rule.kinds), new Set(rule.types), new Set(rule.teams), rule.who];
+            [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho] = [new Set(AnalysisUI.ruleKinds(rule)), new Set(rule.types), new Set(rule.teams), rule.who];
             this.renderRuleDraft();
         }
         const name = document.getElementById('analysisCollectionEditName');
@@ -2058,7 +2063,7 @@ class AnalysisUI extends SetupRows {
 
     /** The dialog: the chips of the draft filter, and how many items it has now. */
     renderRuleDraft() {
-        const kinds = AnalysisUI.LIST_KINDS.filter(([kind]) => ['phase', 'event', 'label'].includes(kind)); // these go into collections
+        const kinds = AnalysisUI.LIST_KINDS.filter(([kind]) => ['phase', 'event', 'scene'].includes(kind)); // these go into collections
         document.getElementById('analysisCollectionEditFilters').replaceChildren(this.listKindLine(kinds), ...this.jumpLines('all', true));
         const count = this.basicIds(this.basicRule()).length;
         document.getElementById('analysisCollectionEditCount').textContent = `${count} item${count === 1 ? '' : 's'} now`;
@@ -2103,12 +2108,12 @@ class AnalysisUI extends SetupRows {
     }
 
     /**
-     * The items of a rule: the ids of the scenes and tags it picks. 'basic': like the List
-     * with that Basic filter (events, phases, tags); 'filter': the scenes of an Extended Filter.
+     * The items of a rule: the ids of the events and saved scenes it picks. 'basic': like the List
+     * with that Basic filter (events, phases, scenes); 'filter': the scenes of an Extended Filter.
      * Kept until something changes (this runs often: the Collections tab, Play scene).
      */
     ruleIds(rule) {
-        const key = JSON.stringify([rule, this.eventsKey(), this.tagsKey(), this.editor.player.duration, this.defaults()]);
+        const key = JSON.stringify([rule, this.eventsKey(), this.scenesKey(), this.editor.player.duration, this.defaults()]);
         if (!this.ruleCache.has(key)) {
             if (this.ruleCache.size > 50) this.ruleCache.clear();
             this.ruleCache.set(key, rule.kind === 'basic' ? this.basicIds(rule) : this.matching(rule.filter).map(s => s.event.id));
@@ -2117,13 +2122,14 @@ class AnalysisUI extends SetupRows {
     }
 
     /** The ids the List would show with this Basic filter (no drawings, voices or substitutions: not in collections). */
-    basicIds({ kinds, types, teams, who }) {
+    basicIds({ types, teams, who, ...rule }) {
+        const kinds = AnalysisUI.ruleKinds(rule);
         const now = [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho];
         [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho] = [new Set(kinds), new Set(types), new Set(teams), who];
         const picked = (kind) => !kinds.length || kinds.includes(kind);
         const ids = [
             ...this.jumpScenes('all').filter(s => picked(this.kindOf(s.event.typeId))).map(s => s.event.id),
-            ...(picked('label') ? this.editor.videoTags().map(({ tag }) => AnalysisUI.tagSceneId(tag.id)) : [])
+            ...(picked('scene') ? this.editor.videoScenes().map(({ scene }) => AnalysisUI.savedSceneId(scene.id)) : [])
         ];
         [this.listKinds, this.jumpTypes, this.jumpTeams, this.jumpWho] = now;
         return ids;
@@ -2134,7 +2140,7 @@ class AnalysisUI extends SetupRows {
         if (name) this.change(a => { this.collectionId = a.addCollection(name); });
     }
 
-    /** The dialog "Add to Collection" for an event, a phase or a tag ("tag:" id). */
+    /** The dialog "Add to Collection" for an event, a phase or a scene ("tag:" id). */
     openCollect(eventId) {
         this.collectId = eventId;
         const scene = this.allScenes().find(s => s.event.id === eventId);
@@ -2197,7 +2203,7 @@ class AnalysisUI extends SetupRows {
         });
         const entries = [{ text: scene.type.name, color: scene.type.color, team: scene.team }];
         if (scene.group.kind !== 'phase') entries.push(...this.phaseEntriesAt(scene.start));
-        this.appendTags(row, this.buildTags(entries));
+        this.appendPills(row, this.buildPills(entries));
         if (a.isDuplicatePhase(scene.event)) row.append(this.warningBox('Same phase as the previous one — can be dropped.'));
         return row;
     }
@@ -2252,12 +2258,12 @@ class AnalysisUI extends SetupRows {
         return row;
     }
 
-    /** Append a row of tags (phases or player changes) to a jumpButton row. */
-    appendTags(row, tags) {
-        if (!tags.length) return;
+    /** Append a row of scenes (phases or player changes) to a jumpButton row. */
+    appendPills(row, scenes) {
+        if (!scenes.length) return;
         const box = document.createElement('span');
-        box.className = 'analysis-list-tags';
-        box.append(...tags);
+        box.className = 'analysis-list-pills';
+        box.append(...scenes);
         row.append(box);
     }
 
@@ -2435,33 +2441,33 @@ class AnalysisUI extends SetupRows {
     }
 
     /**
-     * The bar of the tags made live (a full video): each letter in its color
+     * The bar of the scenes made live (a full video): each letter in its color
      * at its moment. A tap jumps to the event itself.
      */
-    renderLabelsLane() {
+    renderScenesLane() {
         const { editor } = this;
         const lane = document.createElement('div');
-        lane.className = 'analysis-lane analysis-labels';
+        lane.className = 'analysis-lane analysis-scenes';
         lane.innerHTML = '<span class="analysis-lane-label">Scenes</span><div class="analysis-lane-track"></div>';
         const track = lane.querySelector('.analysis-lane-track');
         const total = editor.totalTime();
         if (!total) return lane;
-        editor.videoTags().sort((a, b) => a.time - b.time).forEach(({ tag, time }) => {
-            const label = tag.label || 'A';
+        editor.videoScenes().sort((a, b) => a.time - b.time).forEach(({ scene, time }) => {
+            const label = scene.label || 'A';
             const mark = document.createElement('button');
             mark.type = 'button';
             mark.className = 'analysis-label-mark';
-            mark.classList.toggle('selected', this.selectedTag()?.tag.id === tag.id);
-            mark.dataset.tagId = tag.id;
+            mark.classList.toggle('selected', this.selectedScene()?.scene.id === scene.id);
+            mark.dataset.sceneId = scene.id;
             mark.textContent = label;
             mark.style.left = `${(editor.shownAt(time) / total) * 100}%`;
-            mark.title = `${AnalysisUI.tagTitle(tag)} at ${EditorUI.clock(editor.shownAt(time))}. Long press: menu`;
-            SportsDashcamApp.paintTag(mark, label);
+            mark.title = `${AnalysisUI.sceneTitle(scene)} at ${EditorUI.clock(editor.shownAt(time))}. Long press: menu`;
+            SportsDashcamApp.paintScene(mark, label);
             mark.addEventListener('click', (e) => {
                 e.stopPropagation();
-                this.openTag(tag.id, time);
+                this.openScene(scene.id, time);
             });
-            ContextMenu.attach(mark, (x, y) => ContextMenu.open(this.tagMenu({ tag, time }), x, y));
+            ContextMenu.attach(mark, (x, y) => ContextMenu.open(this.sceneMenu({ scene, time }), x, y));
             track.appendChild(mark);
         });
         return lane;
@@ -2560,12 +2566,12 @@ class AnalysisUI extends SetupRows {
         return { time: voice.time, duration: voice.duration, freeze: voice.freeze, off: Boolean(voice.off) };
     }
 
-    /** What Info shows of the selected live tag, or null. */
-    tagInfo() {
-        const place = this.selectedTag();
+    /** What Info shows of the selected live scene, or null. */
+    sceneInfo() {
+        const place = this.selectedScene();
         if (!place) return null;
-        const { tag, time } = place;
-        return { id: tag.id, label: tag.label, time, pre: tag.preTagDuration, post: tag.postTagDuration };
+        const { scene, time } = place;
+        return { id: scene.id, label: scene.label, time, pre: scene.preTagDuration, post: scene.postTagDuration };
     }
 
     renderState() {
@@ -2573,7 +2579,7 @@ class AnalysisUI extends SetupRows {
         const time = this.time;
         const phases = a.groups.map(g => a.phaseAt(g.id, time)?.id);
         const court = a.teams.map(t => a.onCourt(t.id, time));
-        const key = JSON.stringify([this.eventsKey(), this.currentTeam(), phases, court, this.selected, this.drawingInfo(), this.voiceInfo(), this.tagInfo(), this.editor.speed.value, this.order.length, this.redoOrder.length]);
+        const key = JSON.stringify([this.eventsKey(), this.currentTeam(), phases, court, this.selected, this.drawingInfo(), this.voiceInfo(), this.sceneInfo(), this.editor.speed.value, this.order.length, this.redoOrder.length]);
         if (key === this.stateKey) return;
         this.stateKey = key;
         this.renderButtons(time);
@@ -2721,18 +2727,18 @@ class AnalysisUI extends SetupRows {
     }
 
     /**
-     * The fullscreen player, opened from the Studio: "Tag" shows the Tag tab
-     * over the video. The video waits. After a tag it plays on. Closed
-     * without a tag: it plays on only if it played before.
+     * The fullscreen player, opened from the Studio: "Events" shows the Events tab
+     * over the video. The video waits. After a scene it plays on. Closed
+     * without a scene: it plays on only if it played before.
      */
-    tagOverPlayer() {
+    eventsOverPlayer() {
         const controls = this.app.playerControls;
         if (!controls || this.playerSheet) return;
         const { player } = controls;
         const playing = player.playing;
         player.pause();
-        this.editor.seek(player.time); // the tag goes where the video is
-        this.playerSheet = this.openTagSheet(this.app.playerLayer, playing, (play) => {
+        this.editor.seek(player.time); // the scene goes where the video is
+        this.playerSheet = this.openEventSheet(this.app.playerLayer, playing, (play) => {
             this.playerSheet = null;
             if (play && this.app.playerControls === controls) controls.player.play();
         });
@@ -2741,22 +2747,22 @@ class AnalysisUI extends SetupRows {
 
     /**
      * Put the Events tab over a video, at the right of `layer`. Returns
-     * { done, end }: done() closes it after a tag, end(play) without one.
+     * { done, end }: done() closes it after a scene, end(play) without one.
      * `closed(play)`: it is gone; `play`: the video shall play. Its X: as before (`playing`).
      */
-    openTagSheet(layer, playing, closed) {
+    openEventSheet(layer, playing, closed) {
         const tab = PanelFloat.tabElement('tag');
         const home = { parent: tab.parentNode, next: tab.nextSibling, hidden: tab.classList.contains('hidden') };
         const sheet = document.createElement('div');
-        sheet.className = 'analysis-panel player-tag-sheet';
-        sheet.innerHTML = `<div class="player-tag-sheet-head"><span>Events</span>
+        sheet.className = 'analysis-panel player-event-sheet';
+        sheet.innerHTML = `<div class="player-event-sheet-head"><span>Events</span>
             <button type="button" class="icon-button" title="Close: the video goes on as before"><span class="material-icons">close</span></button></div>`;
         tab.classList.remove('hidden');
         sheet.append(tab);
         layer.append(sheet);
         let open = true;
         // A click on the video beside it closes it, and does nothing else (no play)
-        const beside = (e) => !e.target.closest('.player-tag-sheet, .dialog-overlay, .context-menu');
+        const beside = (e) => !e.target.closest('.player-event-sheet, .dialog-overlay, .context-menu');
         // Closed when the finger or mouse goes up: on touch, no click may follow
         const swallow = (e) => {
             if (!beside(e)) return;
@@ -2890,21 +2896,21 @@ class AnalysisUI extends SetupRows {
         const lineup = this.selectedLineup();
         const drawing = this.selectedDrawing();
         const voice = this.selectedVoice();
-        const tag = this.selectedTag();
+        const scene = this.selectedScene();
         if (event) this.change(a => a.removeEvent(event.id));
         else if (lineup) this.deleteLineup(lineup);
         else if (drawing) this.editor.board.removeDrawing(drawing);
         else if (voice) this.editor.voices.remove(voice);
-        else if (tag) { this.deleteSelectedTag(tag.tag); return; }
+        else if (scene) { this.deleteSelectedScene(scene.scene); return; }
         else return;
         this.selected = null;
         this.refresh();
     }
 
-    async deleteSelectedTag(tag) {
-        if (!(await Modal.confirm(`Delete scene ${tag.label} and its clip?`, { ok: 'Delete', danger: true }))) return;
+    async deleteSelectedScene(scene) {
+        if (!(await Modal.confirm(`Delete scene ${scene.label} and its clip?`, { ok: 'Delete', danger: true }))) return;
         this.selected = null;
-        await this.editor.deleteTag(tag);
+        await this.editor.deleteScene(scene);
     }
 
     // ── Keys ───────────────────────────────────────────────────────────────
@@ -3031,9 +3037,9 @@ class AnalysisUI extends SetupRows {
         return id ? this.editor.voices.items.find(v => v.id === id) || null : null;
     }
 
-    selectedTag() {
-        const id = this.selected?.tagId;
-        return id ? this.editor.videoTags().find(({ tag }) => tag.id === id) || null : null;
+    selectedScene() {
+        const id = this.selected?.sceneId;
+        return id ? this.editor.videoScenes().find(({ scene }) => scene.id === id) || null : null;
     }
 
     openVoice(voice) {
@@ -3041,9 +3047,9 @@ class AnalysisUI extends SetupRows {
         this.select({ voiceId: voice.id });
     }
 
-    openTag(tagId, time) {
+    openScene(sceneId, time) {
         this.editor.seek(time);
-        this.select({ tagId });
+        this.select({ sceneId });
     }
 
     /** Select an event, a change or a drawing; `go`: jump there (not for a drawing: see EditorUI.openDrawing). */
@@ -3060,7 +3066,7 @@ class AnalysisUI extends SetupRows {
             .map(e => ({ time: e.time, selected: this.selectedId() === e.id, open: () => this.select({ eventId: e.id }, true) }));
         if (phases) return events;
         return [
-            ...editor.videoTags().map(({ tag, time }) => ({ time, selected: this.selected?.tagId === tag.id, open: () => this.openTag(tag.id, time) })),
+            ...editor.videoScenes().map(({ scene, time }) => ({ time, selected: this.selected?.sceneId === scene.id, open: () => this.openScene(scene.id, time) })),
             ...events,
             ...a.lineups.map(l => ({ time: l.time, selected: this.selectedLineup() === l, open: () => this.select({ teamId: l.teamId, time: l.time }, true) })),
             ...editor.board.drawings.map(d => ({ time: d.time, selected: this.selectedDrawing() === d, open: () => editor.openDrawing(d) })),
@@ -3171,15 +3177,15 @@ class AnalysisUI extends SetupRows {
         row.appendChild(last);
     }
 
-    /** Info: the selected live tag. Open Adjust, or delete it. */
-    renderTag(place) {
-        const { tag, time } = place;
+    /** Info: the selected live scene. Open Adjust, or delete it. */
+    renderScene(place) {
+        const { scene, time } = place;
         const row = this.selectedRow;
         row.innerHTML = `<span class="analysis-selected-time">${EditorUI.clock(this.editor.shownAt(time))}</span>
             <span></span>`;
-        row.lastElementChild.textContent = AnalysisUI.tagTitle({ label: tag.label });
+        row.lastElementChild.textContent = AnalysisUI.sceneTitle({ label: scene.label });
         row.append(
-            this.smallButton('compress', 'Adjust…', 'analysis-adjust-btn', () => this.editor.adjustTag(place)),
+            this.smallButton('compress', 'Adjust…', 'analysis-adjust-btn', () => this.editor.adjustScene(place)),
             this.smallButton('delete', 'Delete', 'analysis-delete', () => this.deleteSelected(), 'Del')
         );
     }
@@ -3191,17 +3197,17 @@ class AnalysisUI extends SetupRows {
         const lineup = this.selectedLineup();
         const drawing = this.selectedDrawing();
         const voice = this.selectedVoice();
-        const tag = this.selectedTag();
+        const scene = this.selectedScene();
         const a = this.analysis;
-        const kind = drawing ? 'Drawing' : voice ? 'Voice' : tag ? 'Scene' : lineup ? 'Substitution' : event ? a.groupOf(event).name : '';
+        const kind = drawing ? 'Drawing' : voice ? 'Voice' : scene ? 'Scene' : lineup ? 'Substitution' : event ? a.groupOf(event).name : '';
         const titleEl = document.getElementById('analysisSelectedTitle');
         if (titleEl) titleEl.textContent = kind ? `Selected (${kind})` : 'Selected';
-        const any = Boolean(event || lineup || drawing || voice || tag);
+        const any = Boolean(event || lineup || drawing || voice || scene);
         row.classList.toggle('hidden', !any);
         document.getElementById('analysisInfoEmpty').classList.toggle('hidden', any);
         if (drawing) this.renderDrawing(drawing);
         if (voice) this.renderVoice(voice);
-        if (tag) this.renderTag(tag);
+        if (scene) this.renderScene(scene);
         if (lineup) {
             // Who went out and who came in. The first lineup: who is on the court
             const { first, out, into } = this.analysis.substitutionOf(lineup);
@@ -3321,20 +3327,20 @@ class AnalysisUI extends SetupRows {
         box.innerHTML = '';
         voiceBox.innerHTML = '';
         voiceBox.classList.add('hidden');
-        this.jumpFilters.classList.toggle('hidden', !this.studio || tab === 'labels');
+        this.jumpFilters.classList.toggle('hidden', !this.studio || tab === 'scenes');
         document.getElementById('editorJumpScroll').scrollTop = 0;
         if (!this.studio) return;
         this.renderJumpTabs(this.jumpTabs, tab);
-        if (tab !== 'labels') this.jumpFilters.replaceChildren(...this.jumpLines(tab));
-        if (tab !== 'drawing' && tab !== 'labels') box.appendChild(this.jumpList(tab));
-        const tags = tab === 'all' || tab === 'labels' ? this.editor.videoTags().sort((a, b) => a.time - b.time) : [];
-        if (tags.length) {
+        if (tab !== 'scenes') this.jumpFilters.replaceChildren(...this.jumpLines(tab));
+        if (tab !== 'drawing' && tab !== 'scenes') box.appendChild(this.jumpList(tab));
+        const scenes = tab === 'all' || tab === 'scenes' ? this.editor.videoScenes().sort((a, b) => a.time - b.time) : [];
+        if (scenes.length) {
             if (tab === 'all') box.appendChild(this.drawingsTitle('Scenes'));
             const list = document.createElement('div');
             list.className = 'analysis-results-list analysis-jump-list';
-            list.append(...tags.map(place => this.tagButton(place, 'Go to this scene', () => {
+            list.append(...scenes.map(place => this.sceneButton(place, 'Go to this scene', () => {
                 this.editor.closeJump();
-                this.openTag(place.tag.id, place.time);
+                this.openScene(place.scene.id, place.time);
             })));
             box.appendChild(list);
         }
@@ -3365,15 +3371,15 @@ class AnalysisUI extends SetupRows {
     shownTab() {
         if (!this.studio) return 'drawing';
         const { jumpTab: tab, analysis: a } = this;
-        const hasLabels = this.editor.videoTags().length > 0;
-        return tab === 'drawing' || (tab === 'labels' && hasLabels) || a.group(tab) ? tab : 'all';
+        const hasScenes = this.editor.videoScenes().length > 0;
+        return tab === 'drawing' || (tab === 'scenes' && hasScenes) || a.group(tab) ? tab : 'all';
     }
 
-    /** The tabs, for the dialog and the sidebar: all, labels (if any), one for each bar (moments first), overlays (drawings & voice). */
+    /** The tabs, for the dialog and the sidebar: all, scenes (if any), one for each bar (moments first), overlays (drawings & voice). */
     renderJumpTabs(box, tab) {
         const bars = (phase) => this.analysis.groups.filter(g => (g.kind === 'phase') === phase).map(g => [g.id, g.name]);
-        const labels = this.editor.videoTags().length ? [['labels', 'Scenes']] : [];
-        const tabs = [['all', 'All'], ...labels, ...bars(false), ...bars(true), ['drawing', 'Overlays']];
+        const scenes = this.editor.videoScenes().length ? [['scenes', 'Scenes']] : [];
+        const tabs = [['all', 'All'], ...scenes, ...bars(false), ...bars(true), ['drawing', 'Overlays']];
         const key = JSON.stringify(tabs);
         // Only new when the bars change: a tab keeps the focus
         if (box.dataset.tabs !== key) {
@@ -3640,8 +3646,8 @@ class AnalysisUI extends SetupRows {
             && (!phases || phases.some(s => time >= s.start && time <= s.end));
     }
 
-    /** Small coloured tag pill for list rows and drawings. */
-    tagPill(text, color) {
+    /** Small coloured pill for list rows and drawings. */
+    pill(text, color) {
         const label = document.createElement('span');
         label.className = 'analysis-jump-phase';
         label.style.setProperty('--phase-color', color);
@@ -3649,18 +3655,18 @@ class AnalysisUI extends SetupRows {
         return label;
     }
 
-    /** Unique tag pills for `{ text, color, team }` entries, showing each team at most once as its own tag. */
-    buildTags(entries) {
+    /** Unique pills for `{ text, color, team }` entries, showing each team at most once as its own pill. */
+    buildPills(entries) {
         const seen = new Set();
-        const tags = [];
+        const scenes = [];
         const add = (text, color) => {
             if (!text || seen.has(text)) return;
             seen.add(text);
-            tags.push(this.tagPill(text, color));
+            scenes.push(this.pill(text, color));
         };
         for (const e of entries) add(e.text, e.color);
         for (const e of entries) if (e.team) add(e.team.name, e.team.color);
-        return tags;
+        return scenes;
     }
 
     /** Active phase entries at `time`. */
@@ -3675,14 +3681,14 @@ class AnalysisUI extends SetupRows {
             });
     }
 
-    /** Tags (phases and nearby events) that apply to a drawing at `time`, each tag and team shown at most once. */
-    drawingTags(time) {
+    /** Scenes (phases and nearby events) that apply to a drawing at `time`, each scene and team shown at most once. */
+    drawingPills(time) {
         const a = this.analysis;
         if (!a || !this.editor.player) return [];
         const events = a.scenes(this.editor.player.duration, this.defaults())
             .filter(s => s.group.kind !== 'phase' && time >= s.from && time <= s.to)
             .map(s => ({ text: s.event.name || s.type.name, color: s.type.color, team: s.team }));
-        return this.buildTags([...this.phaseEntriesAt(time), ...events]);
+        return this.buildPills([...this.phaseEntriesAt(time), ...events]);
     }
 
     /** The events and phases of a tab that the filters show. */
@@ -3733,7 +3739,7 @@ class AnalysisUI extends SetupRows {
             title: 'Substitution',
             selected: { teamId, time }
         });
-        const tags = [['out', 'Out', out], ['in', first ? 'On' : 'In', into]]
+        const scenes = [['out', 'Out', out], ['in', first ? 'On' : 'In', into]]
             .filter(([, , numbers]) => numbers.length)
             .map(([kind, title, numbers]) => {
                 const label = document.createElement('span');
@@ -3742,8 +3748,8 @@ class AnalysisUI extends SetupRows {
                 label.textContent = `${title}: ${this.players(teamId, numbers)}`;
                 return label;
             });
-        if (team?.name) tags.push(this.tagPill(team.name, team.color));
-        this.appendTags(row, tags);
+        if (team?.name) scenes.push(this.pill(team.name, team.color));
+        this.appendPills(row, scenes);
         if (lineup.wrong) row.append(this.warning(lineup));
         return row;
     }
@@ -4534,7 +4540,7 @@ class AnalysisUI extends SetupRows {
             row.title = 'Go there';
             row.addEventListener('click', () => {
                 this.closeDialog(this.filterDialog);
-                if (scene.place) this.openTag(scene.place.tag.id, scene.place.time);
+                if (scene.place) this.openScene(scene.place.scene.id, scene.place.time);
                 else this.select({ eventId: scene.event.id }, true);
             });
             list.appendChild(row);
@@ -4698,7 +4704,7 @@ class AnalysisUI extends SetupRows {
     watchItem() {
         if (!this.item) return;
         const { player, runner } = this.editor;
-        const scene = this.allScenes().find(s => s.event.id === this.item.id); // also a tag
+        const scene = this.allScenes().find(s => s.event.id === this.item.id); // also a scene
         if (!scene) { // removed
             this.item = null;
             return;

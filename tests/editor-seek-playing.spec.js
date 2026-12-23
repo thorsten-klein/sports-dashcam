@@ -23,7 +23,7 @@ test.describe('Editor: jump while playing', () => {
         await page.reload();
         await page.waitForFunction(() => window.sportsDashcamApp);
         await page.evaluate(() => window.sportsDashcamApp.ready);
-        // MJPEG tag: 40 frames over 8 s
+        // MJPEG scene: 40 frames over 8 s
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const c = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
@@ -35,8 +35,8 @@ test.describe('Editor: jump while playing', () => {
                 frames.push(window.__jpeg(c));
             }
             await app.cacheManager.storeClip('clip_sk', 'cam1', frames, { type: 'mjpeg-sequence', frameCount: 40, duration: 8 });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Seek', clipId: 'clip_sk', label: 'A', isMjpeg: true, frameCount: 40, duration: 8 });
-            await app.editorUI.open(tag);
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Seek', clipId: 'clip_sk', label: 'A', isMjpeg: true, frameCount: 40, duration: 8 });
+            await app.editorUI.open(scene);
             app.editorUI.board.addDrawing(6);
             app.editorUI.renderMarkers();
         });

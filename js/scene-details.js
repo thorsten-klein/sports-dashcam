@@ -1,20 +1,20 @@
 /**
- * TagDetails - after a long press on a tag button while recording: pick
+ * SceneDetails - after a long press on a scene button while recording: pick
  * the event type, the team and players, all optional. The
- * Studio makes events of them when it opens the video (Analysis.addTagged).
+ * Studio makes events of them when it opens the video (Analysis.addSceneDetails).
  *
  * The choices come from the Studio's setup for the next video (bars, event
  * types, teams) and its saved players.
  */
-class TagDetails {
+class SceneDetails {
     constructor() {
-        this.dialog = document.getElementById('tagDetailsDialog');
-        this.title = document.getElementById('tagDetailsTitle');
-        this.body = document.getElementById('tagDetailsBody');
+        this.dialog = document.getElementById('sceneDetailsDialog');
+        this.title = document.getElementById('sceneDetailsTitle');
+        this.body = document.getElementById('sceneDetailsBody');
         this.resolve = null;
-        document.getElementById('tagDetailsOk').addEventListener('click', () => this.finish(true));
-        document.getElementById('tagDetailsCancel').addEventListener('click', () => this.finish(false));
-        document.getElementById('tagDetailsClose').addEventListener('click', () => this.finish(false));
+        document.getElementById('sceneDetailsOk').addEventListener('click', () => this.finish(true));
+        document.getElementById('sceneDetailsCancel').addEventListener('click', () => this.finish(false));
+        document.getElementById('sceneDetailsClose').addEventListener('click', () => this.finish(false));
         this.dialog.addEventListener('click', (e) => { if (e.target === this.dialog) this.finish(false); });
         // Keys anywhere while it is open: its buttons get the focus only once it shows
         document.addEventListener('keydown', (e) => {
@@ -32,22 +32,22 @@ class TagDetails {
     }
 
     /**
-     * Open it for tag `label`. Resolves with { typeId, teamId, players }
+     * Open it for scene `label`. Resolves with { typeId, teamId, players }
      * (each may be empty) on "Save" (or `ok`), or null on Cancel.
-     * `details`: the ones picked before (a tag adjusted later).
+     * `details`: the ones picked before (a scene adjusted later).
      */
     open(label, { details = null, ok = 'Save' } = {}) {
         if (this.resolve) this.finish(false);
         this.setup = new Analysis({}); // the setup and players of the next video
         this.picked = { typeId: details?.typeId ?? null, teamId: details?.teamId ?? null, players: new Set(details?.players) };
         this.shownTeam = this.picked.teamId || this.setup.teams[0]?.id || null;
-        document.getElementById('tagDetailsOk').textContent = ok;
-        const name = window.sportsDashcamApp.tagName(label);
+        document.getElementById('sceneDetailsOk').textContent = ok;
+        const name = window.sportsDashcamApp.sceneName(label);
         this.title.textContent = name ? `${name}: details` : `Scene ${label}: details`;
-        SportsDashcamApp.paintTag(this.title, label);
+        SportsDashcamApp.paintScene(this.title, label);
         this.render();
         this.dialog.classList.add('active');
-        document.getElementById('tagDetailsOk').focus({ preventScroll: true });
+        document.getElementById('sceneDetailsOk').focus({ preventScroll: true });
         return new Promise(resolve => { this.resolve = resolve; });
     }
 
@@ -75,7 +75,7 @@ class TagDetails {
             rows.push(this.row(`Players (${team.name})`, team.players.map(p => {
                 const key = `${team.id}:${p.number}`;
                 const chip = this.chip(p.name ? `${p.number} ${p.name}` : p.number, team.color, this.picked.players.has(key), () => this.togglePlayer(key, team.id), { player: key });
-                chip.classList.add('tag-details-player');
+                chip.classList.add('scene-details-player');
                 return chip;
             })));
         }
@@ -107,12 +107,12 @@ class TagDetails {
 
     row(name, chips) {
         const row = document.createElement('div');
-        row.className = 'tag-details-row';
+        row.className = 'scene-details-row';
         const label = document.createElement('span');
-        label.className = 'tag-details-label';
+        label.className = 'scene-details-label';
         label.textContent = name;
         const box = document.createElement('div');
-        box.className = 'tag-details-chips';
+        box.className = 'scene-details-chips';
         box.append(...(chips.length ? chips : ['—']));
         row.append(label, box);
         return row;
@@ -132,19 +132,19 @@ class TagDetails {
     }
 
     /**
-     * Make `button` tag with details on a long press (or right click): the
-     * moment is when it was pressed. `tag(at, details)` tags; `moment()`
+     * Make `button` scene with details on a long press (or right click): the
+     * moment is when it was pressed. `scene(at, details)` scenes; `moment()`
      * gives the moment at the press (default: now).
      */
-    static attach(app, button, label, tag, moment = () => Date.now()) {
+    static attach(app, button, label, scene, moment = () => Date.now()) {
         let pressed = null;
         button.addEventListener('pointerdown', () => { pressed = moment(); });
         ContextMenu.attach(button, async () => {
-            if (app.tagDetails.isOpen) return; // Android: the hold and its own long press
+            if (app.sceneDetails.isOpen) return; // Android: the hold and its own long press
             const at = pressed ?? moment();
             pressed = null;
-            const details = await app.tagDetails.open(label);
-            if (details) tag(at, details);
+            const details = await app.sceneDetails.open(label);
+            if (details) scene(at, details);
         });
     }
 }

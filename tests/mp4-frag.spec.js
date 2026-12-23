@@ -303,14 +303,14 @@ test.describe('Fragmented MP4', () => {
         const texts = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             await app.cacheManager.storeClip('old_p', 'cam1', new Blob([window.__file], { type: 'video/mp4' }), { type: 'mp4' });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'old', clipId: 'old_p', label: 'A' });
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'old', clipId: 'old_p', label: 'A' });
             const seen = [];
             const observer = new MutationObserver(() => {
                 const text = document.querySelector('.player-loading-text')?.textContent;
                 if (text && !seen.includes(text)) seen.push(text);
             });
             observer.observe(app.playerContent, { subtree: true, childList: true, characterData: true });
-            await app.openVideoPlayer(tag);
+            await app.openVideoPlayer(scene);
             observer.disconnect();
             await app.closeVideoPlayer();
             return seen;
@@ -345,7 +345,7 @@ test.describe('Fragmented MP4', () => {
             const tabStudio = app.activeTab;
             // Not shown: opened in the background
             await old();
-            app.switchTab('tags');
+            app.switchTab('scenes');
             const hidden = await watch(() => app.editorUI.open({ clipId: 'old_e', filename: 'old' }, { show: false }));
             return { quick, studio, tabQuick, tabStudio, hidden, tab: app.activeTab };
         });
@@ -355,7 +355,7 @@ test.describe('Fragmented MP4', () => {
             expect(seen[seen.length - 1]).toBe('Preparing the video 100%');
             expect(hidden).toBe(true);
         }
-        expect(result).toMatchObject({ tabQuick: 'editor', tabStudio: 'studio', tab: 'tags' });
+        expect(result).toMatchObject({ tabQuick: 'editor', tabStudio: 'studio', tab: 'scenes' });
         expect(result.hidden.hidden).toBe(true);
     });
 

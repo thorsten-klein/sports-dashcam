@@ -9,7 +9,7 @@
  *   'freezes/<id>', 'shapes/<id>'   drawings and their shapes (a shape knows its drawing)
  *   'field/main'                    { calibration }
  *   'voices/<id>'                   without the sound
- *   'tags/<id>'                     a live tag; 'tags/<id>' + '|' + a key from above: its own Studio and drawings
+ *   'tags/<id>'                     a live scene; 'tags/<id>' + '|' + a key from above: its own Studio and drawings
  *
  * Not in here, so never synced: the filter of the Studio.
  */
@@ -22,7 +22,7 @@ const SyncRecords = {
         });
     },
 
-    /** The records of { analysis, editor, voices } (see VideoMetadata.own). `prefix`: for a live tag. */
+    /** The records of { analysis, editor, voices } (see VideoMetadata.own). `prefix`: for a live scene. */
     own({ analysis, editor, voices }, prefix = '') {
         const records = {};
         const add = (kind, list, idOf) => SyncRecords.add(records, prefix, kind, list, idOf);

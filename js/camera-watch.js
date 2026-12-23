@@ -120,7 +120,7 @@ class CameraWatch {
         this.lost.set(camera.id, 0);
         this.app.cameraReady.set(camera.id, false);
         document.getElementById(`stream-status-${camera.id}`).textContent = 'Connection lost. Trying again...';
-        this.app.updateTagButtonVisibility();
+        this.app.updateSceneButtonVisibility();
     }
 
     back(camera) {
@@ -131,7 +131,7 @@ class CameraWatch {
         const mjpeg = this.app.videoRecorders.get(camera.id)?.isMjpeg;
         const state = this.app.recordingStartTimes.has(camera.id) ? 'Recording' : 'Connected';
         document.getElementById(`stream-status-${camera.id}`).textContent = mjpeg ? `${state} (MJPEG)` : state;
-        this.app.updateTagButtonVisibility();
+        this.app.updateSceneButtonVisibility();
         this.app.cameraController.onCameraReady(camera.id);
     }
 

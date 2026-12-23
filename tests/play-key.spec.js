@@ -56,7 +56,7 @@ test.describe('Space: play / pause', () => {
         await press(page, false);
 
         // Another tab: no video to play
-        await page.locator('#tagsTab').click();
+        await page.locator('#scenesTab').click();
         await page.evaluate(() => document.activeElement.blur());
         await page.keyboard.press('Space');
         expect(await active(page)).toBe(false);
@@ -125,7 +125,7 @@ test.describe('Space: play / pause', () => {
         expect(unused).toBe(true);
     });
 
-    test('camera in fullscreen: not when Space is the key of a tag or while a key is picked', async ({ page }) => {
+    test('camera in fullscreen: not when Space is the key of a scene or while a key is picked', async ({ page }) => {
         const result = await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             let count = 0;
@@ -138,7 +138,7 @@ test.describe('Space: play / pause', () => {
             const list = [space()];
             const { hotkeys } = app.settings;
             app.settings.hotkeys = [{ type: 'keyboard', key: ' ', tagLabel: 'A' }];
-            app.tagWith = app.hotkeyController.tagWith = () => {};
+            app.addSceneWith = app.hotkeyController.addSceneWith = () => {};
             list.push(space());
             app.settings.hotkeys = hotkeys;
             const detector = document.getElementById('hotkeyDetector');

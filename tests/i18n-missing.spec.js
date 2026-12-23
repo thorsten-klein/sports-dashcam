@@ -37,7 +37,7 @@ test.describe('German: no text without a translation', () => {
 
     test('the tabs, Settings and About', async ({ page }) => {
         await start(page);
-        for (const tab of ['cameras', 'tags', 'fullVideos', 'editor', 'studio']) {
+        for (const tab of ['cameras', 'scenes', 'fullVideos', 'editor', 'studio']) {
             await page.evaluate((t) => window.sportsDashcamApp.switchTab(t), tab);
         }
         await page.evaluate(() => window.sportsDashcamApp.openSettingsDialog());

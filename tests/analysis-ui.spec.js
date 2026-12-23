@@ -91,13 +91,13 @@ const ensurePanelTab = (page, name) => page.evaluate((name) => {
     const closed = document.getElementById('editorMain').classList.contains('panel-closed');
     if (closed || !btn.classList.contains('active')) btn.click();
 }, name);
-// A button in the Settings tab of the sidebar. The Tag tab is open again after it.
+// A button in the Settings tab of the sidebar. The Scene tab is open again after it.
 const clickSetting = async (page, button) => {
     await ensurePanelTab(page, 'settings');
     await page.locator(button).click();
     await ensurePanelTab(page, 'tag');
 };
-// Filter and Play scenes are in the List tab. The Tag tab is open again after it.
+// Filter and Play scenes are in the List tab. The Scene tab is open again after it.
 // The export of the scenes of the List (it has no button of its own)
 const exportList = (page) => page.evaluate(() => {
     const ui = window.sportsDashcamApp.editorUI.analysis;
@@ -226,8 +226,8 @@ test.describe('Studio', () => {
         await addMjpegVideo(page);
         // From the list of full videos
         await page.locator('#fullVideosTab').click();
-        const item = page.locator('#fullVideosList .tag-item').first();
-        await item.locator('.tag-open-in').click();
+        const item = page.locator('#fullVideosList .scene-item').first();
+        await item.locator('.scene-open-in').click();
         await page.getByRole('menuitem', { name: /Studio$/ }).click();
         await expect(page.locator('#studioTab')).toHaveClass(/active/);
         await expect(page.locator('#analysisPanel')).toBeVisible();
@@ -287,7 +287,7 @@ test.describe('Studio', () => {
         expect((await lineups(page)).length).toBe(2);
 
         // Shift + key: for the other team (Team B); a key alone: Team A
-        for (const key of ['Control+d', 'ArrowRight', 'Shift+Enter']) await page.keyboard.press(key); // Shift + D is the tag D
+        for (const key of ['Control+d', 'ArrowRight', 'Shift+Enter']) await page.keyboard.press(key); // Shift + D is the scene D
         await seek(page, 20);
         await page.keyboard.press('5');
         await page.keyboard.press('Shift+Digit6');
@@ -449,7 +449,7 @@ test.describe('Studio', () => {
         expect(start).toBe(0);
     });
 
-    test('play and click a phase tag: starts a new phase at the current cursor (playing and paused)', { tag: '@records' }, async ({ page }) => {
+    test('play and click a phase scene: starts a new phase at the current cursor (playing and paused)', { tag: '@records' }, async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         // Undo & Redo start disabled when nothing to do
@@ -459,7 +459,7 @@ test.describe('Studio', () => {
         await expect(page.locator('#editorUndo')).toBeEnabled();
         await expect(page.locator('#editorRedo')).toBeDisabled();
         await expect(page.locator('#analysisLanes .analysis-phase')).toHaveCount(1);
-        // Play and tag a phase while playing (within the first 1s, where analysisReaction would clamp to 0:00)
+        // Play and scene a phase while playing (within the first 1s, where analysisReaction would clamp to 0:00)
         await page.locator('#editorPlay').click();
         await expect.poll(() => time(page)).toBeGreaterThan(0.5);
         await page.locator('#analysisButtons [data-type="defense"]').click();
@@ -479,7 +479,7 @@ test.describe('Studio', () => {
         await page.locator('#editorRedo').click();
         await page.locator('#editorRedo').click();
         await expect(page.locator('#editorRedo')).toBeDisabled();
-        // Normal WebM video: stale pendingSeek is cleared on play/pause so a phase tag starts a new phase at paused time
+        // Normal WebM video: stale pendingSeek is cleared on play/pause so a phase scene starts a new phase at paused time
         await addWebmVideo(page);
         await openStudio(page, 'fv_w');
         await page.locator('#analysisButtons [data-type="offense"]').click();
@@ -509,7 +509,7 @@ test.describe('Studio', () => {
         await page.locator('#editorTab').click();
         await expect.poll(wide).toBe(true);
         expect(await tabWidths()).toEqual(studioTabs);
-        await page.locator('#tagsTab').click();
+        await page.locator('#scenesTab').click();
         await expect.poll(async () => (await widths())[1]).toBe(1400);
         expect(await tabWidths()).toEqual(studioTabs);
         expect((await widths())[0]).toBeGreaterThan(1950); // the top bar: always
@@ -920,7 +920,7 @@ test.describe('Studio', () => {
         const goal = '0:05.00GoalEventsTop';
         const defense = '0:10.00DefensePhasesDefenseTeam A';
         const foul = '0:20.00FoulEvents';
-        // Events: with their type, the phase they are in, and each team once as a tag
+        // Events: with their type, the phase they are in, and each team once as a scene
         const goalIn = `${goal}GoalOffenseTeam A`;
         const foulIn = `${foul}FoulDefenseTeam BTeam A`;
         // All: events (with the phase they are in) and phases in time order
@@ -1461,17 +1461,17 @@ test.describe('Studio', () => {
         expect(await side()).toBeCloseTo(open, 0);
     });
 
-    test('the sidebar: tabs Tag and List; also a button for each tab on the video', async ({ page }) => {
+    test('the sidebar: tabs Scene and List; also a button for each tab on the video', async ({ page }) => {
         await page.setViewportSize({ width: 1400, height: 900 });
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         const tab = (name) => page.locator(`#analysisOpeners [data-panel-tab="${name}"]`);
         const opener = (name) => page.locator(`#analysisOpeners [data-panel-tab="${name}"]`);
-        const tag = page.locator('#analysisButtons');
+        const scene = page.locator('#analysisButtons');
         const list = page.locator('#analysisPanelList');
         const rows = list.locator('.analysis-result');
         await expect(tab('tag')).toHaveClass(/active/);
-        await expect(tag).toBeVisible();
+        await expect(scene).toBeVisible();
         await expect(list).toBeHidden();
         // The buttons on the video change the tab too
         await opener('list').click();
@@ -1482,7 +1482,7 @@ test.describe('Studio', () => {
 
         await tab('list').click();
         await expect(tab('list')).toHaveClass(/active/);
-        await expect(tag).toBeHidden();
+        await expect(scene).toBeHidden();
         await expect(page.locator('#analysisListRows')).toContainText('No events or phases yet.');
         // New marks come into the list. A click goes there and selects it.
         await page.keyboard.press('a');
@@ -1502,7 +1502,7 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisSelected')).toBeVisible();
 
         // Sidebar hidden: each button opens it with its tab
-        for (const [name, shown, hidden] of [['tag', tag, list], ['list', list, tag]]) {
+        for (const [name, shown, hidden] of [['tag', scene, list], ['list', list, scene]]) {
             await page.locator('#analysisOpeners .analysis-opener.active').click();
             await expect(page.locator('#analysisPanel')).toBeHidden();
             const stage = await page.locator('#editorStage').boundingBox();
@@ -1551,9 +1551,9 @@ test.describe('Studio', () => {
         };
         const panel = await docked();
         // Edit lies on its top line, and its tab scrolls
-        const edit = await page.locator('#analysisPanelTag .layout-edit-start').boundingBox();
+        const edit = await page.locator('#analysisPanelEvents .layout-edit-start').boundingBox();
         expect(Math.abs(edit.y + edit.height / 2 - panel.y)).toBeLessThanOrEqual(3);
-        expect(await page.evaluate(() => getComputedStyle(document.getElementById('analysisPanelTag')).overflowY)).toBe('auto');
+        expect(await page.evaluate(() => getComputedStyle(document.getElementById('analysisPanelEvents')).overflowY)).toBe('auto');
         // A tap beside it: it stays
         await page.locator('#editorStage').click({ position: { x: 20, y: 20 } });
         await expect(page.locator('#analysisPanel')).toBeVisible();
@@ -1774,7 +1774,7 @@ test.describe('Studio', () => {
         const tabs = page.locator('#analysisOpeners [data-panel-tab]');
         await expect(tabs).toHaveText([/Info/, /Draw/, /Events/, /List/, /Collections/, /Options/]);
         await expect(page.locator('#editorTools [data-tool]')).toHaveCount(0);
-        await expect(page.locator('[data-tool="pen"]')).toBeHidden(); // Tag is open
+        await expect(page.locator('[data-tool="pen"]')).toBeHidden(); // Scene is open
         await tabs.nth(1).click();
         await expect(page.locator('#analysisButtons')).toBeHidden();
         const arrow = page.locator('#analysisPanelDraw [data-tool="arrow"]');
@@ -1843,7 +1843,7 @@ test.describe('Studio', () => {
         await expect(jump).not.toHaveClass(/more/);
     });
 
-    test('the sidebar: Settings has setup, keys and files, not the Tag tab', async ({ page }) => {
+    test('the sidebar: Settings has setup, keys and files, not the Scene tab', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         for (const id of ['#analysisSetupTeams', '#analysisSaveBtn', '#analysisLoadBtn']) await expect(page.locator(id)).toBeHidden();
@@ -2780,7 +2780,7 @@ test.describe('Studio', () => {
         await expect(page.locator('#editorMarkers .editor-marker')).toHaveCount(0);
         const drawings = () => page.evaluate(() => window.sportsDashcamApp.editorUI.board.drawings.map(f => [f.time, f.duration, Boolean(f.off)]));
         // By its time in the list, or its mark
-        await expect(page.locator('#analysisListRows .editor-drawing .editor-drawing-tags .analysis-jump-phase')).toHaveText(['Offense', 'Team A']);
+        await expect(page.locator('#analysisListRows .editor-drawing .editor-drawing-pills .analysis-jump-phase')).toHaveText(['Offense', 'Team A']);
         await page.locator('#analysisListRows .editor-drawing-time').click();
         expect(await time(page)).toBe(8);
         await page.locator('#analysisOpeners [data-panel-tab="info"]').click();
@@ -3372,7 +3372,7 @@ test.describe('Studio', () => {
         };
         await rename('  High press ');
         await expect(row.locator('.analysis-list-title')).toHaveText('High press');
-        await expect(row.locator('.analysis-list-tags .analysis-jump-phase')).toHaveText(['Defense', 'Team A']);
+        await expect(row.locator('.analysis-list-pills .analysis-jump-phase')).toHaveText(['Defense', 'Team A']);
         await expect(page.locator('#analysisLanes .analysis-phase').nth(1)).toHaveText('High press');
         // Saved
         expect(await page.evaluate(() => Analysis.load('fv_m').events[1].name)).toBe('High press');
@@ -3383,7 +3383,7 @@ test.describe('Studio', () => {
         await expect(row).toContainText('High press');
         await rename('');
         await expect(row.locator('.analysis-list-title')).toHaveText('Defense');
-        await expect(row.locator('.analysis-list-tags .analysis-jump-phase')).toHaveText(['Defense', 'Team A']);
+        await expect(row.locator('.analysis-list-pills .analysis-jump-phase')).toHaveText(['Defense', 'Team A']);
         await rename('Defense');
         expect(await page.evaluate(() => 'name' in Analysis.load('fv_m').events[1])).toBe(false);
     });
@@ -4581,7 +4581,7 @@ test.describe('Studio', () => {
         // Open in Studio from the list
         await addMjpegVideo(page);
         await page.locator('#fullVideosTab').click();
-        await page.locator('#fullVideosList .tag-open-in').first().click();
+        await page.locator('#fullVideosList .scene-open-in').first().click();
         await page.getByRole('menuitem', { name: /Studio$/ }).click();
         await expect(page.locator('#analysisPanel')).toBeVisible();
         // Settings: seconds before and after

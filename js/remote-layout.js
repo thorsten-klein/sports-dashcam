@@ -7,10 +7,10 @@
  * - drag a button to any free place, narrower where only that much is free.
  *   On another button: the two trade places (another size: the others go down).
  * - drag its lower right corner: another size. The buttons in its way go down.
- * - Tags tab: tap the eye of a button to hide it. The Scenes tab has the
+ * - Events tab: tap the eye of a button to hide it. The Scenes tab has the
  *   letters for that.
  *
- * Boxes: "scenes", "tags" (all in one), or grouped "tags:<bar>", one for each bar.
+ * Boxes: "scenes", "scenes" (all in one), or grouped "scenes:<bar>", one for each bar.
  * Kept on the phone, for each box: { upright: grid, sideways: grid }, and for
  * each tab (all its boxes) hidden: [id].
  * A grid: { cols, at: { id: { r, c, w, h } } }. Not there: the normal layout.
@@ -179,12 +179,12 @@ class RemoteLayout {
     button({ id, text, own, color, press }) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'phone-remote-tag';
+        button.className = 'phone-remote-tile';
         button.dataset.id = id;
         button.textContent = text;
         button.toggleAttribute('data-no-i18n', Boolean(own));
         if (this.tab === 'tags') TimeshiftPlayer.paintEvent(button, color);
-        else if (color) button.style.setProperty('--tag-color', color);
+        else if (color) button.style.setProperty('--scene-color', color);
         if (!this.editing) {
             press(button);
         } else if (this.tab === 'tags') {
@@ -229,7 +229,7 @@ class RemoteLayout {
     // ── Editing ────────────────────────────────────────────────────────────
 
     down(e) {
-        const button = e.target.closest('.phone-remote-tag');
+        const button = e.target.closest('.phone-remote-tile');
         if (!this.editing || !button) return;
         e.preventDefault();
         const { id } = button.dataset;

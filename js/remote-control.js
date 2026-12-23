@@ -1,7 +1,7 @@
 /**
  * RemoteControlSettings - Settings → Remote control: the gamepads and the
- * phone remotes. Each has a name (shown on its tags, and as a filter in the
- * tag list) and tags all recording cameras or one camera.
+ * phone remotes. Each has a name (shown on its scenes, and as a filter in the
+ * scene list) and scenes all recording cameras or one camera.
  * A phone is added with "Add phone remote": a dialog shows the QR code.
  */
 class RemoteControlSettings {
@@ -94,14 +94,14 @@ class RemoteControlSettings {
         }
     }
 
-    /** The tag buttons a phone shows: a chip per letter switched on; a tap takes it off the phone or puts it back. */
+    /** The scene buttons a phone shows: a chip per letter switched on; a tap takes it off the phone or puts it back. */
     letterChips(key, chosen) {
-        const color = (label) => ({ label, color: SportsDashcamApp.TAG_COLORS[label] });
+        const color = (label) => ({ label, color: SportsDashcamApp.SCENE_COLORS[label] });
         const group = document.createElement('div');
         group.className = 'form-group remote-letters';
         group.innerHTML = '<label>Scene buttons on the phone</label><div class="remote-chips"></div>';
         PhoneRemote.chips(group.querySelector('.remote-chips'), this.app.settings.enabledTags.map(color), chosen,
-            (on) => this.app.remoteHub.setTags(key, on));
+            (on) => this.app.remoteHub.setScenes(key, on));
         return group;
     }
 
@@ -124,7 +124,7 @@ class RemoteControlSettings {
                     <input type="text" class="remote-name" maxlength="40">
                 </div>
                 <div class="form-group">
-                    <label>Tags</label>
+                    <label>Scenes</label>
                     <select class="remote-camera">
                         <option value="">All recording cameras</option>
                         ${cameras.map(c => `<option value="${Utils.escapeHtml(c.id)}">${Utils.escapeHtml(c.name)}</option>`).join('')}
@@ -174,6 +174,6 @@ class RemoteControlSettings {
             if (before[key] && after[key].name !== before[key].name) this.app.remoteHub.rename(key, after[key].name);
         }
         settings.remotes = after;
-        this.app.remoteHub.sendTags();
+        this.app.remoteHub.sendScenes();
     }
 }

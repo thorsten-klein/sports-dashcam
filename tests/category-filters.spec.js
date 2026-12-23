@@ -1,6 +1,6 @@
-const { test, expect, setTagCount, addScene } = require('./test-config');
+const { test, expect, setSceneCount, addScene } = require('./test-config');
 
-test.describe('Tag Category Filters', () => {
+test.describe('Scene Category Filters', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
@@ -10,41 +10,41 @@ test.describe('Tag Category Filters', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
-  test('should show category filters in Video Tags tab', async ({ page }) => {
-    await page.locator('#tagsTab').click();
+  test('should show category filters in Video Scenes tab', async ({ page }) => {
+    await page.locator('#scenesTab').click();
 
-    // Should have tag filters
-    const tagFilters = page.locator('.tag-filter');
-    await expect(tagFilters).toHaveCount(10);
+    // Should have scene filters
+    const sceneFilters = page.locator('.scene-filter');
+    await expect(sceneFilters).toHaveCount(10);
   });
 
   test('should show only configured number of category filters', async ({ page }) => {
-    // Set tag label count to 5
+    // Set scene label count to 5
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 5);
+    await setSceneCount(page, 5);
     await page.locator('#closeSettings').click();
 
-    // Open Video Tags tab
+    // Open Video Scenes tab
     await addScene(page);
-    await page.locator('#tagsTab').click();
+    await page.locator('#scenesTab').click();
 
     // Only 5 filters should be visible
-    const visibleFilters = page.locator('.tag-filter:visible');
+    const visibleFilters = page.locator('.scene-filter:visible');
     await expect(visibleFilters).toHaveCount(5);
   });
 
   test('should have all filters enabled by default', async ({ page }) => {
-    await page.locator('#tagsTab').click();
+    await page.locator('#scenesTab').click();
 
-    const activeFilters = page.locator('.tag-filter.active');
+    const activeFilters = page.locator('.scene-filter.active');
     await expect(activeFilters).toHaveCount(10);
   });
 
   test('should toggle filter when clicked', async ({ page }) => {
     await addScene(page);
-    await page.locator('#tagsTab').click();
+    await page.locator('#scenesTab').click();
 
-    const filterA = page.locator('.tag-filter[data-category="A"]');
+    const filterA = page.locator('.scene-filter[data-category="A"]');
     await expect(filterA).toHaveClass(/active/);
 
     // Click to disable
@@ -56,7 +56,7 @@ test.describe('Tag Category Filters', () => {
     await expect(filterA).toHaveClass(/active/);
   });
 
-  test('should filter tags based on enabled categories', async ({ page }) => {
+  test('should filter scenes based on enabled categories', async ({ page }) => {
     // Add a camera
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
@@ -71,42 +71,42 @@ test.describe('Tag Category Filters', () => {
     await page.locator('#startRecordingBtn').click();
     await page.waitForTimeout(500);
 
-    // Create a tag with label A
-    await page.locator('#tagButtonA').click();
+    // Create a scene with label A
+    await page.locator('#sceneButtonA').click();
     await page.waitForTimeout(300);
 
-    // Go to tags tab
-    await page.locator('#tagsTab').click();
+    // Go to scenes tab
+    await page.locator('#scenesTab').click();
     await page.waitForTimeout(200);
 
-    // Tag with category A should be visible
-    const tagWithCategoryA = page.locator('.tag-item[data-category="A"]');
-    await expect(tagWithCategoryA).toBeVisible();
+    // Scene with category A should be visible
+    const sceneWithCategoryA = page.locator('.scene-item[data-category="A"]');
+    await expect(sceneWithCategoryA).toBeVisible();
 
     // Disable category A filter
-    await page.locator('.tag-filter[data-category="A"]').click();
+    await page.locator('.scene-filter[data-category="A"]').click();
     await page.waitForTimeout(100);
 
-    // Tag with category A should now be hidden
+    // Scene with category A should now be hidden
     const isHidden = await page.evaluate(() => {
-      const tag = document.querySelector('.tag-item[data-category="A"]');
-      return tag && tag.style.display === 'none';
+      const scene = document.querySelector('.scene-item[data-category="A"]');
+      return scene && scene.style.display === 'none';
     });
     expect(isHidden).toBe(true);
 
     // Re-enable category A filter
-    await page.locator('.tag-filter[data-category="A"]').click();
+    await page.locator('.scene-filter[data-category="A"]').click();
     await page.waitForTimeout(100);
 
-    // Tag should be visible again
+    // Scene should be visible again
     const isVisible = await page.evaluate(() => {
-      const tag = document.querySelector('.tag-item[data-category="A"]');
-      return tag && tag.style.display !== 'none';
+      const scene = document.querySelector('.scene-item[data-category="A"]');
+      return scene && scene.style.display !== 'none';
     });
     expect(isVisible).toBe(true);
   });
 
-  test('should show category indicator on tag items', async ({ page }) => {
+  test('should show category indicator on scene items', async ({ page }) => {
     // Add a camera
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
@@ -116,23 +116,23 @@ test.describe('Tag Category Filters', () => {
     await page.locator('#cameraUrl').fill('http://localhost:8900/stream');
     await page.locator('#confirmAddCamera').click();
 
-    // Start recording and create a tag
+    // Start recording and create a scene
     await expect(page.locator('#startRecordingBtn')).not.toBeDisabled({ timeout: 5000 });
     await page.locator('#startRecordingBtn').click();
     await page.waitForTimeout(500);
-    await page.locator('#tagButtonA').click();
+    await page.locator('#sceneButtonA').click();
 
-    // Go to tags tab
-    await page.locator('#tagsTab').click();
+    // Go to scenes tab
+    await page.locator('#scenesTab').click();
 
     // Should have category indicator
-    const categoryIndicator = page.locator('.tag-category-indicator').first();
+    const categoryIndicator = page.locator('.scene-category-indicator').first();
     await expect(categoryIndicator).toBeVisible();
     await expect(categoryIndicator).toContainText('A');
   });
 });
 
-test.describe('Tag Button Colors', () => {
+test.describe('Scene Button Colors', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
@@ -142,10 +142,10 @@ test.describe('Tag Button Colors', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
-  test('should show up to 10 tag buttons', async ({ page }) => {
-    // Set tag label count to 10
+  test('should show up to 10 scene buttons', async ({ page }) => {
+    // Set scene label count to 10
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 10);
+    await setSceneCount(page, 10);
     await page.locator('#closeSettings').click();
 
     // Add a camera
@@ -161,23 +161,23 @@ test.describe('Tag Button Colors', () => {
     await expect(page.locator('#startRecordingBtn')).not.toBeDisabled({ timeout: 5000 });
     await page.locator('#startRecordingBtn').click();
 
-    // All 10 tag buttons should be visible
-    await expect(page.locator('#tagButtonA')).toBeVisible();
-    await expect(page.locator('#tagButtonB')).toBeVisible();
-    await expect(page.locator('#tagButtonC')).toBeVisible();
-    await expect(page.locator('#tagButtonD')).toBeVisible();
-    await expect(page.locator('#tagButtonE')).toBeVisible();
-    await expect(page.locator('#tagButtonF')).toBeVisible();
-    await expect(page.locator('#tagButtonG')).toBeVisible();
-    await expect(page.locator('#tagButtonH')).toBeVisible();
-    await expect(page.locator('#tagButtonI')).toBeVisible();
-    await expect(page.locator('#tagButtonJ')).toBeVisible();
+    // All 10 scene buttons should be visible
+    await expect(page.locator('#sceneButtonA')).toBeVisible();
+    await expect(page.locator('#sceneButtonB')).toBeVisible();
+    await expect(page.locator('#sceneButtonC')).toBeVisible();
+    await expect(page.locator('#sceneButtonD')).toBeVisible();
+    await expect(page.locator('#sceneButtonE')).toBeVisible();
+    await expect(page.locator('#sceneButtonF')).toBeVisible();
+    await expect(page.locator('#sceneButtonG')).toBeVisible();
+    await expect(page.locator('#sceneButtonH')).toBeVisible();
+    await expect(page.locator('#sceneButtonI')).toBeVisible();
+    await expect(page.locator('#sceneButtonJ')).toBeVisible();
   });
 
-  test('should have correct labels on all tag buttons', async ({ page }) => {
-    // Set tag label count to 10
+  test('should have correct labels on all scene buttons', async ({ page }) => {
+    // Set scene label count to 10
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 10);
+    await setSceneCount(page, 10);
     await page.locator('#closeSettings').click();
 
     // Add a camera and start recording
@@ -194,15 +194,15 @@ test.describe('Tag Button Colors', () => {
     await page.locator('#startRecordingBtn').click();
 
     // Check all button labels
-    await expect(page.locator('#tagButtonA')).toContainText('Scene A');
-    await expect(page.locator('#tagButtonB')).toContainText('Scene B');
-    await expect(page.locator('#tagButtonC')).toContainText('Scene C');
-    await expect(page.locator('#tagButtonD')).toContainText('Scene D');
-    await expect(page.locator('#tagButtonE')).toContainText('Scene E');
-    await expect(page.locator('#tagButtonF')).toContainText('Scene F');
-    await expect(page.locator('#tagButtonG')).toContainText('Scene G');
-    await expect(page.locator('#tagButtonH')).toContainText('Scene H');
-    await expect(page.locator('#tagButtonI')).toContainText('Scene I');
-    await expect(page.locator('#tagButtonJ')).toContainText('Scene J');
+    await expect(page.locator('#sceneButtonA')).toContainText('Scene A');
+    await expect(page.locator('#sceneButtonB')).toContainText('Scene B');
+    await expect(page.locator('#sceneButtonC')).toContainText('Scene C');
+    await expect(page.locator('#sceneButtonD')).toContainText('Scene D');
+    await expect(page.locator('#sceneButtonE')).toContainText('Scene E');
+    await expect(page.locator('#sceneButtonF')).toContainText('Scene F');
+    await expect(page.locator('#sceneButtonG')).toContainText('Scene G');
+    await expect(page.locator('#sceneButtonH')).toContainText('Scene H');
+    await expect(page.locator('#sceneButtonI')).toContainText('Scene I');
+    await expect(page.locator('#sceneButtonJ')).toContainText('Scene J');
   });
 });

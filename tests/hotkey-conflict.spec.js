@@ -16,16 +16,16 @@ test.describe('Hotkey Conflict Detection', () => {
     // Wait for hotkeys list to render - ensure at least one hotkey item exists
     await page.locator('.hotkey-item').first().waitFor({ state: 'visible', timeout: 2000 });
 
-    // Verify Tag A has KeyA by checking for hotkey-item containing tag badge "A" and label "a"
-    const tagAWithA = page.locator('.hotkey-item')
-      .filter({ has: page.locator('.tag-badge:has-text("A")') })
+    // Verify Scene A has KeyA by checking for hotkey-item containing scene badge "A" and label "a"
+    const sceneAWithA = page.locator('.hotkey-item')
+      .filter({ has: page.locator('.scene-badge:has-text("A")') })
       .filter({ has: page.locator('.hotkey-label-text:text-is("Shift+A")') });
-    await expect(tagAWithA.first()).toBeVisible();
+    await expect(sceneAWithA.first()).toBeVisible();
 
-    // Select Tag B by scrolling into view first
-    const tagBBadge = page.locator('.tag-selector-badge:has-text("B")');
-    await tagBBadge.scrollIntoViewIfNeeded();
-    await tagBBadge.click();
+    // Select Scene B by scrolling into view first
+    const sceneBBadge = page.locator('.scene-selector-badge:has-text("B")');
+    await sceneBBadge.scrollIntoViewIfNeeded();
+    await sceneBBadge.click();
 
     // Click detect hotkey button
     await page.locator('#detectHotkey').click();
@@ -58,17 +58,17 @@ test.describe('Hotkey Conflict Detection', () => {
     await expect(page.locator('#hotkeyConflictDialog.active')).not.toBeVisible();
     await page.waitForTimeout(500);
 
-    // Verify Tag B now has KeyA (note: manually added hotkeys have uppercase single letter labels)
-    const tagBWithA = page.locator('.hotkey-item')
-      .filter({ has: page.locator('.tag-badge:has-text("B")') })
+    // Verify Scene B now has KeyA (note: manually added hotkeys have uppercase single letter labels)
+    const sceneBWithA = page.locator('.hotkey-item')
+      .filter({ has: page.locator('.scene-badge:has-text("B")') })
       .filter({ has: page.locator('.hotkey-label-text:text-is("Shift+A")') }); // uppercase because manually added
-    await expect(tagBWithA.first()).toBeVisible();
+    await expect(sceneBWithA.first()).toBeVisible();
 
-    // Verify Tag A no longer has KeyA
-    const tagAWithAAfter = page.locator('.hotkey-item')
-      .filter({ has: page.locator('.tag-badge:has-text("A")') })
+    // Verify Scene A no longer has KeyA
+    const sceneAWithAAfter = page.locator('.hotkey-item')
+      .filter({ has: page.locator('.scene-badge:has-text("A")') })
       .filter({ has: page.locator('.hotkey-label-text:text-is("Shift+A")') });
-    const countAfter = await tagAWithAAfter.count();
+    const countAfter = await sceneAWithAAfter.count();
     expect(countAfter).toBe(0);
   });
 
@@ -80,16 +80,16 @@ test.describe('Hotkey Conflict Detection', () => {
     // Wait for hotkeys list to render
     await page.locator('.hotkey-item').first().waitFor({ state: 'visible', timeout: 2000 });
 
-    // Verify Tag A has KeyA before
-    const tagAWithABefore = page.locator('.hotkey-item')
-      .filter({ has: page.locator('.tag-badge:has-text("A")') })
+    // Verify Scene A has KeyA before
+    const sceneAWithABefore = page.locator('.hotkey-item')
+      .filter({ has: page.locator('.scene-badge:has-text("A")') })
       .filter({ has: page.locator('.hotkey-label-text:text-is("Shift+A")') });
-    await expect(tagAWithABefore.first()).toBeVisible();
+    await expect(sceneAWithABefore.first()).toBeVisible();
 
-    // Select Tag B
-    const tagBBadge = page.locator('.tag-selector-badge:has-text("B")');
-    await tagBBadge.scrollIntoViewIfNeeded();
-    await tagBBadge.click();
+    // Select Scene B
+    const sceneBBadge = page.locator('.scene-selector-badge:has-text("B")');
+    await sceneBBadge.scrollIntoViewIfNeeded();
+    await sceneBBadge.click();
 
     // Click detect hotkey button
     await page.locator('#detectHotkey').click();
@@ -118,21 +118,21 @@ test.describe('Hotkey Conflict Detection', () => {
     await expect(page.locator('#hotkeyConflictDialog.active')).not.toBeVisible();
     await page.waitForTimeout(500);
 
-    // Verify Tag A still has KeyA
-    const tagAWithAAfter = page.locator('.hotkey-item')
-      .filter({ has: page.locator('.tag-badge:has-text("A")') })
+    // Verify Scene A still has KeyA
+    const sceneAWithAAfter = page.locator('.hotkey-item')
+      .filter({ has: page.locator('.scene-badge:has-text("A")') })
       .filter({ has: page.locator('.hotkey-label-text:text-is("Shift+A")') });
-    await expect(tagAWithAAfter.first()).toBeVisible();
+    await expect(sceneAWithAAfter.first()).toBeVisible();
 
-    // Verify Tag B does NOT have KeyA
-    const tagBWithA = page.locator('.hotkey-item')
-      .filter({ has: page.locator('.tag-badge:has-text("B")') })
+    // Verify Scene B does NOT have KeyA
+    const sceneBWithA = page.locator('.hotkey-item')
+      .filter({ has: page.locator('.scene-badge:has-text("B")') })
       .filter({ has: page.locator('.hotkey-label-text:text-is("Shift+A")') });
-    const countB = await tagBWithA.count();
+    const countB = await sceneBWithA.count();
     expect(countB).toBe(0);
   });
 
-  test('should allow same hotkey for same tag without conflict', async ({ page }) => {
+  test('should allow same hotkey for same scene without conflict', async ({ page }) => {
     // Open settings and switch to hotkeys tab
     await page.locator('#settingsBtn').click();
     await page.locator('#hotkeySettingsTab').click();
@@ -140,15 +140,15 @@ test.describe('Hotkey Conflict Detection', () => {
     // Wait for hotkeys list to render
     await page.locator('.hotkey-item').first().waitFor({ state: 'visible', timeout: 2000 });
 
-    // Count all Tag A hotkeys before (not just lowercase 'a')
+    // Count all Scene A hotkeys before (not just lowercase 'a')
     const countBefore = await page.locator('.hotkey-item')
-      .filter({ has: page.locator('.tag-badge:has-text("A")') })
+      .filter({ has: page.locator('.scene-badge:has-text("A")') })
       .count();
 
-    // Select Tag A (same tag)
-    const tagABadge = page.locator('.tag-selector-badge:has-text("A")');
-    await tagABadge.scrollIntoViewIfNeeded();
-    await tagABadge.click();
+    // Select Scene A (same scene)
+    const sceneABadge = page.locator('.scene-selector-badge:has-text("A")');
+    await sceneABadge.scrollIntoViewIfNeeded();
+    await sceneABadge.click();
 
     // Click detect hotkey button
     await page.locator('#detectHotkey').click();
@@ -167,12 +167,12 @@ test.describe('Hotkey Conflict Detection', () => {
     // Wait for detection to complete
     await page.waitForTimeout(500);
 
-    // Verify no conflict dialog appeared (since it's the same tag)
+    // Verify no conflict dialog appeared (since it's the same scene)
     await expect(page.locator('#hotkeyConflictDialog.active')).not.toBeVisible();
 
-    // Verify Tag A total hotkeys increased by 1 (duplicate allowed for same tag)
+    // Verify Scene A total hotkeys increased by 1 (duplicate allowed for same scene)
     const countAfter = await page.locator('.hotkey-item')
-      .filter({ has: page.locator('.tag-badge:has-text("A")') })
+      .filter({ has: page.locator('.scene-badge:has-text("A")') })
       .count();
     expect(countAfter).toBe(countBefore + 1);
   });
@@ -185,10 +185,10 @@ test.describe('Hotkey Conflict Detection', () => {
     // Wait for hotkeys list to render
     await page.locator('.hotkey-item').first().waitFor({ state: 'visible', timeout: 2000 });
 
-    // Select Tag A and add Ctrl+A
-    const tagABadge = page.locator('.tag-selector-badge:has-text("A")');
-    await tagABadge.scrollIntoViewIfNeeded();
-    await tagABadge.click();
+    // Select Scene A and add Ctrl+A
+    const sceneABadge = page.locator('.scene-selector-badge:has-text("A")');
+    await sceneABadge.scrollIntoViewIfNeeded();
+    await sceneABadge.click();
     await page.locator('#detectHotkey').click();
     await expect(page.locator('#hotkeyDetector')).toBeVisible();
 
@@ -205,17 +205,17 @@ test.describe('Hotkey Conflict Detection', () => {
     // Wait for hotkey to be added
     await page.waitForTimeout(500);
 
-    // Verify Tag A now has Ctrl+A
-    const tagACtrlA = page.locator('.hotkey-item').filter({
-      has: page.locator('.tag-badge:has-text("A")'),
+    // Verify Scene A now has Ctrl+A
+    const sceneACtrlA = page.locator('.hotkey-item').filter({
+      has: page.locator('.scene-badge:has-text("A")'),
       hasText: 'Ctrl+a'
     });
-    await expect(tagACtrlA.first()).toBeVisible();
+    await expect(sceneACtrlA.first()).toBeVisible();
 
     // Now try to assign Ctrl+A to Scene B
-    const tagBBadge = page.locator('.tag-selector-badge:has-text("B")');
-    await tagBBadge.scrollIntoViewIfNeeded();
-    await tagBBadge.click();
+    const sceneBBadge = page.locator('.scene-selector-badge:has-text("B")');
+    await sceneBBadge.scrollIntoViewIfNeeded();
+    await sceneBBadge.click();
     await page.locator('#detectHotkey').click();
     await expect(page.locator('#hotkeyDetector')).toBeVisible();
 
@@ -244,11 +244,11 @@ test.describe('Hotkey Conflict Detection', () => {
     await expect(page.locator('#hotkeyConflictDialog.active')).not.toBeVisible();
     await page.waitForTimeout(500);
 
-    // Verify Tag B has Ctrl+A
-    const tagBCtrlA = page.locator('.hotkey-item').filter({
-      has: page.locator('.tag-badge:has-text("B")'),
+    // Verify Scene B has Ctrl+A
+    const sceneBCtrlA = page.locator('.hotkey-item').filter({
+      has: page.locator('.scene-badge:has-text("B")'),
       hasText: 'Ctrl+a'
     });
-    await expect(tagBCtrlA.first()).toBeVisible();
+    await expect(sceneBCtrlA.first()).toBeVisible();
   });
 });

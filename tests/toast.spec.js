@@ -43,11 +43,11 @@ test.describe('Toast Notifications', () => {
     // Switch to hotkeys tab
     await page.locator('#hotkeySettingsTab').click();
 
-    // Wait for tag selector badges to be populated
-    await page.locator('#tagSelector .tag-selector-badge').first().waitFor({ state: 'visible' });
+    // Wait for scene selector badges to be populated
+    await page.locator('#sceneSelector .scene-selector-badge').first().waitFor({ state: 'visible' });
 
-    // Select tag A from the tag selector (first tag badge)
-    await page.locator('#tagSelector .tag-selector-badge').first().click();
+    // Select scene A from the scene selector (first scene badge)
+    await page.locator('#sceneSelector .scene-selector-badge').first().click();
 
     // Click detect hotkey button
     await page.locator('#detectHotkey').click();

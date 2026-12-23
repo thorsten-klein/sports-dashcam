@@ -59,7 +59,7 @@ const SyncMerge = {
             need('teams', record.teamId);
             (record.players || []).forEach(p => need('teams', p.split(':')[0]));
         }
-        if (scope) out.push(`tags/${scope.slice(0, -1)}`); // drawings of a live tag
+        if (scope) out.push(`tags/${scope.slice(0, -1)}`); // drawings of a live scene
         return out;
     },
 

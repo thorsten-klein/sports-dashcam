@@ -24,7 +24,7 @@
  *
  * The button pressed last stays selected: its size stays in view.
  *
- * Tag tab: Phases, Events and "On the court" are boxes of the same level, in
+ * Events tab: Phases, Events and "On the court" are boxes of the same level, in
  * the part that sticks to the bottom. The app draws Phases and Events in a
  * holder of their own: it steps aside (CSS: contents).
  *
@@ -36,7 +36,7 @@
  */
 class PanelLayout {
     static KEY = 'sportsDashcam_panelLayout';
-    static TABS = { info: 'analysisPanelInfo', draw: 'analysisPanelDraw', tag: 'analysisPanelTag', list: 'analysisPanelList', collections: 'analysisPanelCollections', settings: 'analysisPanelSettings' };
+    static TABS = { info: 'analysisPanelInfo', draw: 'analysisPanelDraw', tag: 'analysisPanelEvents', list: 'analysisPanelList', collections: 'analysisPanelCollections', settings: 'analysisPanelSettings' };
     static CORNER = 18; // px: a press this near the lower right corner resizes
     static STEP = 0.25; // sizes: in quarters of the normal size
     static MAX = 4; // at most 4 times as wide or high

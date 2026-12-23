@@ -170,13 +170,13 @@ test.describe('Backup and Restore Settings', () => {
 
     // Verify settings were restored
     await page.locator('#settingsBtn').click();
-    const preTagInput = page.locator('#preTagDuration');
-    const postTagInput = page.locator('#postTagDuration');
+    const preSceneInput = page.locator('#preTagDuration');
+    const postSceneInput = page.locator('#postTagDuration');
 
-    await expect(preTagInput).toHaveValue('20');
-    await expect(postTagInput).toHaveValue('8');
-    // An older backup: 6 tag buttons are the letters A to F
-    await expect(page.locator('#tagToggles .tag-toggle.on')).toHaveText(['A', 'B', 'C', 'D', 'E', 'F']);
+    await expect(preSceneInput).toHaveValue('20');
+    await expect(postSceneInput).toHaveValue('8');
+    // An older backup: 6 scene buttons are the letters A to F
+    await expect(page.locator('#sceneToggles .scene-toggle.on')).toHaveText(['A', 'B', 'C', 'D', 'E', 'F']);
 
     // Clean up
     fs.unlinkSync(tempPath);
@@ -235,7 +235,7 @@ test.describe('Backup and Restore Settings', () => {
     await page.locator('#settingsBtn').click();
     await page.locator('#generalSettingsTab').click(); // Dashcam: not the first tab
 
-    // Set preTag to a known value
+    // Set preScene to a known value
     await page.locator('#preTagDuration').fill('10');
     await page.locator('#closeSettings').click();
     await page.waitForTimeout(300);
@@ -253,15 +253,15 @@ test.describe('Backup and Restore Settings', () => {
     await page.waitForTimeout(500);
 
     // Verify settings were NOT restored (still 10, not 99)
-    const preTagInput = page.locator('#preTagDuration');
-    await expect(preTagInput).toHaveValue('10');
+    const preSceneInput = page.locator('#preTagDuration');
+    await expect(preSceneInput).toHaveValue('10');
 
     // Clean up
     fs.unlinkSync(tempPath);
   });
 
-  test('should not include tags in backup', async ({ page }) => {
-    // Mock the MJPEG stream for tag creation
+  test('should not include scenes in backup', async ({ page }) => {
+    // Mock the MJPEG stream for scene creation
     const streamUrl = 'http://localhost:9999/test-stream';
     const minimalJpeg = Buffer.from([
       0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01,
@@ -291,7 +291,7 @@ test.describe('Backup and Restore Settings', () => {
 
     // Add camera and start recording
     await page.locator('#addFirstCamera').click();
-    await page.locator('#cameraName').fill('Tag Test Camera');
+    await page.locator('#cameraName').fill('Scene Test Camera');
     await page.locator('#sourceUrlBtn').click();
     await page.locator('#cameraUrl').fill(streamUrl);
     await page.locator('#confirmAddCamera').click();
@@ -301,8 +301,8 @@ test.describe('Backup and Restore Settings', () => {
     await page.locator('#startRecordingBtn').click();
     await page.waitForTimeout(500);
 
-    // Create a tag
-    await page.locator('#tagButtonA').click();
+    // Create a scene
+    await page.locator('#sceneButtonA').click();
     await page.waitForTimeout(3000); // Wait for clip creation
 
     // Backup
@@ -312,10 +312,10 @@ test.describe('Backup and Restore Settings', () => {
     await page.locator('#backupSettings').click();
     const download = await downloadPromise;
 
-    const tempPath = path.join(__dirname, '../test-results', 'backup-without-tags.json');
+    const tempPath = path.join(__dirname, '../test-results', 'backup-without-scenes.json');
     await download.saveAs(tempPath);
 
-    // Read backup and verify tags are NOT included
+    // Read backup and verify scenes are NOT included
     const backupData = JSON.parse(fs.readFileSync(tempPath, 'utf-8'));
     expect(backupData).not.toHaveProperty('tags');
 

@@ -1,6 +1,6 @@
 /**
  * DeviceSync - copies full videos from a linked device and keeps all their
- * data (Studio, drawings, voices, live tags, name, notes) the same on both.
+ * data (Studio, drawings, voices, live scenes, name, notes) the same on both.
  *
  * A video can be synced with several devices. Each pair (video, device) has
  * its own merge. What comes from one device goes on to the others like a
@@ -104,9 +104,9 @@ class DeviceSync {
 
     // ── The state of a video ───────────────────────────────────────────────
 
-    /** Its live tags. */
-    tags(video) {
-        return VideoMetadata.liveTags(this.app, video.cameraId, Number(video.timestamp), video.duration);
+    /** Its live scenes. */
+    scenes(video) {
+        return VideoMetadata.liveScenes(this.app, video.cameraId, Number(video.timestamp), video.duration);
     }
 
     async own(clipId) {
@@ -118,10 +118,10 @@ class DeviceSync {
     async records(clipId) {
         const video = this.video(clipId);
         const records = { 'video/main': { filename: video.filename, notes: video.notes || '' }, ...SyncRecords.own(await this.own(clipId)) };
-        // durationKnown: a note of the tag list of this device
-        for (const { id, thumbnail, durationKnown, ...tag } of this.tags(video)) {
-            records[`tags/${id}`] = SyncMerge.copy(tag);
-            Object.assign(records, SyncRecords.own(await this.own(tag.clipId), `${id}|`));
+        // durationKnown: a note of the scene list of this device
+        for (const { id, thumbnail, durationKnown, ...scene } of this.scenes(video)) {
+            records[`tags/${id}`] = SyncMerge.copy(scene);
+            Object.assign(records, SyncRecords.own(await this.own(scene.clipId), `${id}|`));
         }
         return records;
     }
@@ -154,7 +154,7 @@ class DeviceSync {
         const { cameraId, metadata: { linked, ...metadata }, data, blob } = await this.readClip(clipId);
         const frames = Array.isArray(data) ? data.map(f => f.size) : null;
         const video = this.video(clipId);
-        const thumbnail = this.app.tagManager.getAllTags().find(t => t.clipId === clipId)?.thumbnail;
+        const thumbnail = this.app.sceneManager.getAllScenes().find(t => t.clipId === clipId)?.thumbnail;
         return { cameraId, metadata: SyncMerge.copy(metadata), size: blob.size, type: frames ? data[0]?.type : blob.type, frames, video: video && SyncMerge.copy(video), thumbnail };
     }
 
@@ -539,8 +539,8 @@ class DeviceSync {
             if (id && !sent[key]) sounds.set(id, { ...voice, ...await this.links.ask(device, 'voice', { id }) });
         }
         const clips = new Map();
-        for (const [key, tag] of Object.entries(records)) {
-            if (key.startsWith('tags/') && sent[key]?.clipId !== tag.clipId) clips.set(key, await this.download(device, tag.clipId));
+        for (const [key, scene] of Object.entries(records)) {
+            if (key.startsWith('tags/') && sent[key]?.clipId !== scene.clipId) clips.set(key, await this.download(device, scene.clipId));
         }
         // Then one change at a time: several devices may send one
         const turn = (this.applying.get(clipId) || Promise.resolve()).catch(() => {}).then(() => this.put(clipId, sent, records, teams, sounds, clips));
@@ -559,7 +559,7 @@ class DeviceSync {
         if (missing.length) TeamLibrary.save([...library, ...missing]);
 
         this.putVideo(clipId, target['video/main']);
-        await this.putTags(clipId, now, target, clips);
+        await this.putScenes(clipId, now, target, clips);
         await this.putOwn(clipId, target, '', sounds);
         for (const key of Object.keys(target).filter(k => k.startsWith('tags/'))) {
             await this.putOwn(target[key].clipId, target, `${key.slice(5)}|`, sounds);
@@ -577,29 +577,29 @@ class DeviceSync {
         app.editorUI.renamed(clipId, filename);
     }
 
-    async putTags(clipId, now, target, clips) {
+    async putScenes(clipId, now, target, clips) {
         const { app } = this;
         const keys = [...new Set([...Object.keys(now), ...Object.keys(target)])].filter(k => k.startsWith('tags/'));
         for (const key of keys) {
             const id = key.slice(5);
             if (SyncMerge.same(now[key], target[key])) continue;
             if (!target[key]) {
-                await app.tagUI.removeTag(id);
+                await app.sceneUI.removeScene(id);
                 continue;
             }
-            const { thumbnail } = clips.get(key) || app.tagManager.getTag(id);
-            const tag = { id, ...target[key], thumbnail };
+            const { thumbnail } = clips.get(key) || app.sceneManager.getScene(id);
+            const scene = { id, ...target[key], thumbnail };
             // A field that is gone there goes here too
-            if (now[key]) app.tagManager.updateTag(id, { ...Object.fromEntries(Object.keys(now[key]).map(k => [k, undefined])), ...tag });
+            if (now[key]) app.sceneManager.updateScene(id, { ...Object.fromEntries(Object.keys(now[key]).map(k => [k, undefined])), ...scene });
             else {
-                app.tagManager.tags.push(tag);
-                app.tagManager.tags.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
-                app.tagManager.saveToStorage();
+                app.sceneManager.scenes.push(scene);
+                app.sceneManager.scenes.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+                app.sceneManager.saveToStorage();
             }
-            const item = document.getElementById(`tag-${id}`);
-            if (item) item.replaceWith(app.tagUI.createTagItem(tag));
-            else app.tagUI.renderTag(tag);
-            app.tagUI.updateTagsEmptyState();
+            const item = document.getElementById(`scene-${id}`);
+            if (item) item.replaceWith(app.sceneUI.createSceneItem(scene));
+            else app.sceneUI.renderScene(scene);
+            app.sceneUI.updateScenesEmptyState();
         }
     }
 
@@ -692,13 +692,13 @@ class DeviceSync {
         return this.pairs(clipId).filter(s => s.before).sort((a, b) => b.before.at - a.before.at)[0];
     }
 
-    /** Back to the state before the last merge after a time apart. Live tags stay as they are. */
+    /** Back to the state before the last merge after a time apart. Live scenes stay as they are. */
     async goBack(clipId) {
         const sync = this.lastMerge(clipId);
         const now = await this.records(clipId);
-        const isTag = (key) => key.startsWith('tags/') || key.includes('|');
+        const isScene = (key) => key.startsWith('tags/') || key.includes('|');
         const pick = (records, test) => Object.fromEntries(Object.entries(records).filter(([key]) => test(key)));
-        const target = { ...pick(sync.before.records, key => !isTag(key)), ...pick(now, isTag) };
+        const target = { ...pick(sync.before.records, key => !isScene(key)), ...pick(now, isScene) };
         this.putVideo(clipId, target['video/main']);
         await this.putOwn(clipId, target, '', new Map(sync.before.voices.map(v => [v.id, v])));
         await this.store({ ...this.pair(clipId, sync.device), before: null });

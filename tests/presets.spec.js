@@ -124,7 +124,7 @@ test('Settings, Presets: copy, names, from the Studio, delete, restore; damaged 
     expect(await presets(page)).toEqual(['Soccer / Futsal Phases+Events 14', 'Basketball Phases+Events 18']);
 });
 
-test('the preset for new recordings: live tags and new videos take it, its keys can be changed, a deleted one is not used', async ({ page }) => {
+test('the preset for new recordings: live scenes and new videos take it, its keys can be changed, a deleted one is not used', async ({ page }) => {
     await open(page);
     await page.locator('#presetAdd').click();
     await page.keyboard.type('Handball');

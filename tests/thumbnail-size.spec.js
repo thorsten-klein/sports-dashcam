@@ -1,6 +1,6 @@
 const { test, expect } = require('./test-config');
 
-// Tags and full videos: big thumbnails (240 × 180). Text next to it, or
+// Scenes and full videos: big thumbnails (240 × 180). Text next to it, or
 // below it when the screen is too narrow.
 
 const SHOTS = process.env.SHOTS_DIR;
@@ -14,11 +14,11 @@ test.describe('Big thumbnails in the lists', () => {
         await page.evaluate(() => window.sportsDashcamApp.ready);
         await page.evaluate(() => {
             const app = window.sportsDashcamApp;
-            const tag = app.tagManager.addTag('cam1', 'Corner', {
+            const scene = app.sceneManager.addScene('cam1', 'Corner', {
                 filename: 'Corner-20261130-101500-at-10s', clipId: 'clip_x', label: 'A', duration: 12, size: 1500000
             });
-            app.tagUI.renderTag(tag);
-            app.tagUI.updateTagsEmptyState();
+            app.sceneUI.renderScene(scene);
+            app.sceneUI.updateScenesEmptyState();
             const video = app.fullVideoManager.addFullVideo('cam1', 'Corner',
                 { sessionId: 'fv1', duration: 95, size: 25000000, width: 1280, height: 720, frameRate: 30 }, Date.now());
             app.fullVideoUI.renderFullVideo(video);
@@ -27,12 +27,12 @@ test.describe('Big thumbnails in the lists', () => {
     });
 
     const layout = (page, list) => page.evaluate((list) => {
-        const item = document.querySelector(`#${list} .tag-item`);
+        const item = document.querySelector(`#${list} .scene-item`);
         const box = (sel) => item.querySelector(sel).getBoundingClientRect();
-        return { thumb: box('.tag-thumbnail'), header: box('.tag-header'), info: box('.tag-info') };
+        return { thumb: box('.scene-thumbnail'), header: box('.scene-header'), info: box('.scene-info') };
     }, list);
 
-    for (const [tab, list] of [['#tagsTab', 'tagsList'], ['#fullVideosTab', 'fullVideosList']]) {
+    for (const [tab, list] of [['#scenesTab', 'scenesList'], ['#fullVideosTab', 'fullVideosList']]) {
         test(`${list}: double size; text next to it, or below on a phone`, async ({ page }) => {
             await page.locator(tab).click();
 
@@ -41,7 +41,7 @@ test.describe('Big thumbnails in the lists', () => {
             expect([thumb.width, thumb.height]).toEqual([240, 180]);
             expect(header.left).toBeGreaterThanOrEqual(thumb.right);
             expect(info.left).toBeGreaterThanOrEqual(thumb.right);
-            if (SHOTS) await page.locator(`#${list} .tag-item`).first().screenshot({ path: `${SHOTS}/${list}-wide.png` });
+            if (SHOTS) await page.locator(`#${list} .scene-item`).first().screenshot({ path: `${SHOTS}/${list}-wide.png` });
 
             // Phone: the title row above the thumbnail, the text below it
             await page.setViewportSize({ width: 360, height: 800 });
@@ -49,25 +49,25 @@ test.describe('Big thumbnails in the lists', () => {
             expect([thumb.width, thumb.height]).toEqual([240, 180]);
             expect(header.bottom).toBeLessThanOrEqual(thumb.top);
             expect(info.top).toBeGreaterThanOrEqual(thumb.bottom);
-            if (SHOTS) await page.locator(`#${list} .tag-item`).first().screenshot({ path: `${SHOTS}/${list}-phone.png` });
+            if (SHOTS) await page.locator(`#${list} .scene-item`).first().screenshot({ path: `${SHOTS}/${list}-phone.png` });
         });
     }
 
     test('phones: the buttons are below the text, not over it', async ({ page }) => {
-        await page.evaluate(() => document.querySelectorAll('.tag-item .tag-info').forEach(info => {
+        await page.evaluate(() => document.querySelectorAll('.scene-item .scene-info').forEach(info => {
             info.insertAdjacentHTML('beforeend', Utils.notesRow('A long note about this scene, over the whole width of the item'));
         }));
         for (const width of [320, 360, 412, 600, 800]) {
             await page.setViewportSize({ width, height: 800 });
-            for (const [tab, list] of [['#tagsTab', 'tagsList'], ['#fullVideosTab', 'fullVideosList']]) {
+            for (const [tab, list] of [['#scenesTab', 'scenesList'], ['#fullVideosTab', 'fullVideosList']]) {
                 await page.locator(tab).click();
                 // All in one measure, again until the new width is laid out: no buttons
                 // over the text, none outside the item
                 await expect.poll(() => page.evaluate((list) => {
-                    const item = document.querySelector(`#${list} .tag-item`);
+                    const item = document.querySelector(`#${list} .scene-item`);
                     const box = item.getBoundingClientRect();
-                    const info = item.querySelector('.tag-info').getBoundingClientRect();
-                    return [...item.querySelectorAll('.tag-item-actions button')].filter(b => {
+                    const info = item.querySelector('.scene-info').getBoundingClientRect();
+                    return [...item.querySelectorAll('.scene-item-actions button')].filter(b => {
                         const r = b.getBoundingClientRect();
                         return r.y < info.bottom - 0.5 || r.x < box.x - 0.5 || r.right > box.right + 0.5;
                     }).length;
@@ -77,11 +77,11 @@ test.describe('Big thumbnails in the lists', () => {
     });
 
     test('big delete button in both lists, inside the item', async ({ page }) => {
-        for (const [tab, list] of [['#tagsTab', 'tagsList'], ['#fullVideosTab', 'fullVideosList']]) {
+        for (const [tab, list] of [['#scenesTab', 'scenesList'], ['#fullVideosTab', 'fullVideosList']]) {
             await page.locator(tab).click();
-            const item = page.locator(`#${list} .tag-item`).first();
-            const button = await item.locator('.tag-delete').boundingBox();
-            const icon = await item.locator('.tag-delete .material-icons').evaluate(e => getComputedStyle(e).fontSize);
+            const item = page.locator(`#${list} .scene-item`).first();
+            const button = await item.locator('.scene-delete').boundingBox();
+            const icon = await item.locator('.scene-delete .material-icons').evaluate(e => getComputedStyle(e).fontSize);
             const box = await item.boundingBox();
             expect([button.width, button.height, icon]).toEqual([40, 40, '26px']);
             expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width);

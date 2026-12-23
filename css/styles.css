@@ -191,7 +191,7 @@ body {
     --footer-height: 24px;
 }
 
-/* Footer: one low line. The tag buttons float just above it. At the left:
+/* Footer: one low line. The scene buttons float just above it. At the left:
    a tablet's own bar (e.g. its taskbar handle) may lie over the middle. */
 .app-footer {
     flex: none;
@@ -475,8 +475,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     padding: 12px;
 }
 
-/* Tags Empty State */
-.tags-empty {
+/* Scenes Empty State */
+.scenes-empty {
     text-align: center;
     padding: 60px 20px;
     display: flex;
@@ -486,37 +486,37 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     color: var(--on-surface-variant);
 }
 
-.tags-empty .material-icons {
+.scenes-empty .material-icons {
     font-size: 64px;
     opacity: 0.3;
 }
 
-.tags-empty p {
+.scenes-empty p {
     font-size: 16px;
     font-weight: 500;
 }
 
-.tags-empty small {
+.scenes-empty small {
     font-size: 13px;
 }
 
-.tags-empty.hidden {
+.scenes-empty.hidden {
     display: none;
 }
 
-/* Tags Content Scrollable */
-.tags-content-scrollable {
+/* Scenes Content Scrollable */
+.scenes-content-scrollable {
     flex: 1;
     overflow-y: auto;
     padding: 0;
 }
 
-/* Room for the floating tag buttons (see keepRoomForTagBar) */
-#camerasTabContent .tags-content-scrollable {
-    padding-bottom: calc(var(--tag-bar-height, 0px) + 24px);
+/* Room for the floating scene buttons (see keepRoomForSceneBar) */
+#camerasTabContent .scenes-content-scrollable {
+    padding-bottom: calc(var(--scene-bar-height, 0px) + 24px);
 }
 
-/* Tags List */
+/* Scenes List */
 .clear-all-container {
     padding: 16px;
     display: flex;
@@ -527,8 +527,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     display: none;
 }
 
-/* Tag Filters */
-.tag-filters {
+/* Scene Filters */
+.scene-filters {
     display: flex;
     gap: 6px;
     padding: 0 0 12px 0;
@@ -546,7 +546,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     align-items: center;
 }
 
-.tag-filter {
+.scene-filter {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -561,41 +561,41 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     transition: var(--transition);
 }
 
-.tag-filter .filter-indicator {
+.scene-filter .filter-indicator {
     width: 12px;
     height: 12px;
     border-radius: 50%;
     border: 2px solid currentColor;
 }
 
-.tag-filter .filter-label {
+.scene-filter .filter-label {
     font-weight: 600;
 }
 
-.tag-filter:hover {
+.scene-filter:hover {
     transform: scale(1.05);
     box-shadow: var(--elevation-1);
 }
 
-.tag-filter.active {
+.scene-filter.active {
     border-color: currentColor;
 }
 
-.tag-filter:not(.active) {
+.scene-filter:not(.active) {
     opacity: 0.4;
 }
 
-/* Tag filter colors: --tag-color is set on each filter (SportsDashcamApp.paintTag) */
-.tag-filter .filter-indicator { background: var(--tag-color); }
-.tag-filter.active { color: var(--tag-color); }
+/* Scene filter colors: --scene-color is set on each filter (SportsDashcamApp.paintScene) */
+.scene-filter .filter-indicator { background: var(--scene-color); }
+.scene-filter.active { color: var(--scene-color); }
 
-.tags-list {
+.scenes-list {
     display: flex;
     flex-direction: column;
     gap: 12px;
 }
 
-.tags-list.hidden {
+.scenes-list.hidden {
     display: none;
 }
 
@@ -656,8 +656,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 20px;
 }
 
-/* Tag Item */
-.tag-item {
+/* Scene Item */
+.scene-item {
     display: flex;
     align-items: stretch;
     gap: 12px;
@@ -684,11 +684,11 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 /* A full video whose file was lost: only Delete works */
-.tag-item.video-lost {
+.scene-item.video-lost {
     cursor: default;
 }
 
-.tag-item.video-lost .tag-thumbnail {
+.scene-item.video-lost .scene-thumbnail {
     opacity: 0.4;
 }
 
@@ -714,8 +714,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     accent-color: var(--primary-color);
 }
 
-/* Open in Editor and Play in fullscreen: bottom right of a tag item */
-.tag-item {
+/* Open in Editor and Play in fullscreen: bottom right of a scene item */
+.scene-item {
     position: relative;
     /* Long lists: only what is on the screen is drawn */
     content-visibility: auto;
@@ -723,25 +723,25 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 @media (max-width: 900px) {
-    .tag-item {
+    .scene-item {
         contain-intrinsic-size: auto 232px;
     }
 }
 
 @media (max-width: 600px) {
-    .tag-item {
+    .scene-item {
         contain-intrinsic-size: auto 322px;
     }
 }
 
 /* Not in Safari (first check) and Firefox (second): they set the real height too late, so the list jumps under the finger */
 @supports (background: -webkit-named-image(i)) or (-moz-appearance: none) {
-    .tag-item {
+    .scene-item {
         content-visibility: visible;
     }
 }
 
-.tag-item-actions {
+.scene-item-actions {
     position: absolute;
     right: 8px;
     bottom: 8px;
@@ -751,7 +751,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 /* Phones: no room next to the text. The buttons get their own row below it. */
 @media (max-width: 900px) {
-    .tag-item-actions {
+    .scene-item-actions {
         position: static;
         flex: 1 0 100%;
         flex-wrap: wrap;
@@ -759,7 +759,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     }
 }
 
-.tag-open-in {
+.scene-open-in {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -775,26 +775,26 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: pointer;
 }
 
-.tag-open-in:hover {
+.scene-open-in:hover {
     background: rgba(14, 165, 233, 0.35);
 }
 
-.tag-open-in .material-icons {
+.scene-open-in .material-icons {
     font-size: 22px;
 }
 
-.tag-item:hover {
+.scene-item:hover {
     background: rgba(30, 41, 59, 0.8);
     border-color: rgba(14, 165, 233, 0.25);
     box-shadow: var(--elevation-1), 0 0 0 1px rgba(14, 165, 233, 0.1);
     transform: translateX(-2px);
 }
 
-.tag-item:active {
+.scene-item:active {
     transform: translateX(-2px) scale(0.98);
 }
 
-.tag-category-indicator {
+.scene-category-indicator {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -808,7 +808,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     text-align: center;
 }
 
-.tag-thumbnail {
+.scene-thumbnail {
     width: 240px;
     height: 180px;
     flex-shrink: 0;
@@ -817,24 +817,24 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     background: var(--surface-variant);
 }
 
-.tag-thumbnail img {
+.scene-thumbnail img {
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: block;
 }
 
-.tag-content {
+.scene-content {
     flex: 1 1 200px; /* narrower than this: below the thumbnail */
     min-width: 0;
 }
 
 /* The big thumbnail: on small screens the text goes below it */
-.tag-item {
+.scene-item {
     flex-wrap: wrap;
 }
 
-.tag-header {
+.scene-header {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -843,11 +843,11 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 /* Phones: the title row on top, then the thumbnail, then the text */
 @media (max-width: 600px) {
-    .tag-item .tag-content {
+    .scene-item .scene-content {
         display: contents; /* its title row and text are laid out in the item */
     }
 
-    .tag-item .tag-header {
+    .scene-item .scene-header {
         order: -1;
         flex: 1 0 100%;
         min-width: 0;
@@ -855,13 +855,13 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
         margin-bottom: 0;
     }
 
-    .tag-item .tag-info {
+    .scene-item .scene-info {
         flex: 1 1 200px;
         min-width: 0;
     }
 }
 
-.tag-title {
+.scene-title {
     font-size: 14px;
     font-weight: 500;
     color: var(--on-surface);
@@ -871,7 +871,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     white-space: nowrap;
 }
 
-.tag-delete {
+.scene-delete {
     /* Big enough for a finger; the negative margin keeps the title row low */
     width: 40px;
     height: 40px;
@@ -889,8 +889,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     padding: 0;
 }
 
-/* Settings of a tag or full video: like the delete button */
-.tag-settings {
+/* Settings of a scene or full video: like the delete button */
+.scene-settings {
     width: 40px;
     height: 40px;
     margin: -8px 0;
@@ -907,31 +907,31 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     padding: 0;
 }
 
-.tag-settings:hover {
+.scene-settings:hover {
     background: var(--surface-variant);
     color: var(--on-surface);
 }
 
-.tag-settings .material-icons {
+.scene-settings .material-icons {
     font-size: 20px;
 }
 
-.tag-delete:hover {
+.scene-delete:hover {
     background: var(--error);
     color: white;
 }
 
-.tag-delete .material-icons {
+.scene-delete .material-icons {
     font-size: 26px;
 }
 
-.tag-notes span:last-child {
+.scene-notes span:last-child {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.tag-info {
+.scene-info {
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -939,22 +939,22 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     color: var(--on-surface-variant);
 }
 
-.tag-info-row {
+.scene-info-row {
     display: flex;
     align-items: center;
     gap: 4px;
 }
 
-.tag-info-row .material-icons {
+.scene-info-row .material-icons {
     font-size: 14px;
 }
 
 /* A second value in the same row, e.g. the size next to the duration */
-.tag-info-row .tag-info-next {
+.scene-info-row .scene-info-next {
     margin-left: 12px;
 }
 
-.tag-badge {
+.scene-badge {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -967,11 +967,11 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     margin-top: 6px;
 }
 
-.tag-badge.simulation {
+.scene-badge.simulation {
     background: var(--secondary-color);
 }
 
-.tag-badge .material-icons {
+.scene-badge .material-icons {
     font-size: 12px;
 }
 
@@ -1352,7 +1352,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     50% { opacity: 0.3; }
 }
 
-/* Player of tags and full videos: fills the page, and the screen in fullscreen */
+/* Player of scenes and full videos: fills the page, and the screen in fullscreen */
 .fsc-wrapper {
     position: fixed;
     inset: 0;
@@ -1425,7 +1425,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     justify-content: flex-end;
 }
 
-.fsc-bar button:not(.player-tag-marker, .timeshift-marker, .timeshift-live) {
+.fsc-bar button:not(.player-scene-marker, .timeshift-marker, .timeshift-live) {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1442,7 +1442,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: pointer;
 }
 
-.fsc-bar button:not(.player-tag-marker, .timeshift-marker, .timeshift-live):hover {
+.fsc-bar button:not(.player-scene-marker, .timeshift-marker, .timeshift-live):hover {
     background: rgba(255, 255, 255, 0.15);
 }
 
@@ -1540,8 +1540,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 28px;
 }
 
-/* From the Studio: "Tag", a big red circle at the bottom right, above the bar */
-.fsc-studio-tag {
+/* From the Studio: "Scene", a big red circle at the bottom right, above the bar */
+.fsc-studio-events {
     position: absolute;
     right: max(20px, env(safe-area-inset-right));
     bottom: calc(max(10px, env(safe-area-inset-bottom)) + 96px);
@@ -1560,25 +1560,25 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     transition: bottom 0.2s;
 }
 
-.fsc-studio-tag .material-icons {
+.fsc-studio-events .material-icons {
     font-size: 36px;
 }
 
-.fsc-studio-tag:active {
+.fsc-studio-events:active {
     background: #b71c1c;
 }
 
-.fsc-studio-tag.hidden {
+.fsc-studio-events.hidden {
     display: none;
 }
 
 /* The bar is hidden: the button goes down to the corner */
-:is(.fsc-wrapper.fsc-hidden, .timeshift-controls-hidden) .fsc-studio-tag {
+:is(.fsc-wrapper.fsc-hidden, .timeshift-controls-hidden) .fsc-studio-events {
     bottom: max(20px, env(safe-area-inset-bottom));
 }
 
 /* The Events tab of the Studio over the video, at the right */
-:is(.fsc-wrapper, .timeshift) > .analysis-panel.player-tag-sheet {
+:is(.fsc-wrapper, .timeshift) > .analysis-panel.player-event-sheet {
     position: absolute;
     top: 0;
     right: 0;
@@ -1596,7 +1596,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     box-shadow: -8px 0 24px rgba(0, 0, 0, 0.5);
 }
 
-.player-tag-sheet-head {
+.player-event-sheet-head {
     position: sticky;
     top: 0;
     z-index: 4;
@@ -1609,11 +1609,11 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 /* No layout editing over the video */
-.player-tag-sheet .layout-edit-bar {
+.player-event-sheet .layout-edit-bar {
     display: none;
 }
 
-.player-tag-sheet .analysis-marking {
+.player-event-sheet .analysis-marking {
     position: static;
     margin: 0;
     box-shadow: none;
@@ -1675,8 +1675,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     accent-color: #ef4444;
 }
 
-/* Camera fullscreen, top middle: the tag buttons while recording */
-.timeshift-tags {
+/* Camera fullscreen, top middle: the scene buttons while recording */
+.timeshift-scenes {
     position: absolute;
     top: 12px;
     left: 50%;
@@ -1686,11 +1686,11 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     gap: 8px;
 }
 
-.timeshift-tags.hidden {
+.timeshift-scenes.hidden {
     display: none;
 }
 
-.timeshift-tag {
+.timeshift-scene {
     width: 44px;
     height: 40px;
     border: none;
@@ -1704,7 +1704,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
-.timeshift-tag:active {
+.timeshift-scene:active {
     transform: scale(0.92);
 }
 
@@ -1754,9 +1754,9 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     display: none;
 }
 
-/* Narrow: no room between the name and the buttons, so the tags are below */
+/* Narrow: no room between the name and the buttons, so the scenes are below */
 @media (max-width: 600px) {
-    .timeshift-tags {
+    .timeshift-scenes {
         top: 60px;
     }
 }
@@ -1803,7 +1803,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     opacity: 0.75;
 }
 
-/* The bar with the tag markers over it */
+/* The bar with the scene markers over it */
 .timeshift-track {
     position: relative;
     flex: 1;
@@ -1823,8 +1823,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     pointer-events: none; /* the bar under it still works */
 }
 
-/* A tag: the same mark as in the full video player, above the bar. A tap jumps to its start. */
-.timeshift-markers .player-tag-marker {
+/* A scene: the same mark as in the full video player, above the bar. A tap jumps to its start. */
+.timeshift-markers .player-scene-marker {
     top: -24px;
     pointer-events: auto;
 }
@@ -1902,9 +1902,9 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
         max-width: calc(100vw - 24px);
     }
 
-    /* Above the tag buttons (not in a fullscreen player: there it is at the top) */
+    /* Above the scene buttons (not in a fullscreen player: there it is at the top) */
     body > .toast.has-action {
-        bottom: max(100px, calc(var(--tag-bar-height, 0px) + 40px));
+        bottom: max(100px, calc(var(--scene-bar-height, 0px) + 40px));
     }
 
     .toast.has-action .toast-message {
@@ -2276,9 +2276,9 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 /* Confirm and message dialog: above all other dialogs */
-/* Player dialog when a tag plays in fullscreen: only the fullscreen video shows */
+/* Player dialog when a scene plays in fullscreen: only the fullscreen video shows */
 #modalDialog {
-    z-index: 3020; /* also above the tag dialogs over the camera fullscreen */
+    z-index: 3020; /* also above the scene dialogs over the camera fullscreen */
 }
 
 .modal-field {
@@ -2385,7 +2385,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     min-height: 0;
 }
 
-/* Narrow: only the icon of "Open in ...", so the tag buttons have room */
+/* Narrow: only the icon of "Open in ...", so the scene buttons have room */
 @media (max-width: 800px) {
     .fsc-editor span:not(.material-icons) {
         display: none;
@@ -2397,9 +2397,9 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     }
 }
 
-/* Phone: the tag buttons get their own row below it, two rows if there are many */
+/* Phone: the scene buttons get their own row below it, two rows if there are many */
 @media (max-width: 600px) {
-    #playerTagButtons {
+    #playerSceneButtons {
         top: 64px;
         flex-wrap: wrap;
         justify-content: center;
@@ -2433,7 +2433,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     justify-content: center;
 }
 
-/* Adjust a tag: Delete on the left, away from Save */
+/* Adjust a scene: Delete on the left, away from Save */
 .analysis-adjust-delete {
     margin-right: auto;
 }
@@ -2563,14 +2563,14 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     -ms-user-select: none;
 }
 
-.tag-column {
+.scene-column {
     display: flex;
     align-items: center;
     gap: 8px;
     min-width: 80px;
 }
 
-.tag-badge {
+.scene-badge {
     width: 32px;
     height: 32px;
     border-radius: 50%;
@@ -2648,14 +2648,14 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 18px;
 }
 
-/* Tag Selector */
-.tag-selector {
+/* Scene Selector */
+.scene-selector {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
 }
 
-.tag-selector-badge {
+.scene-selector-badge {
     width: 44px;
     height: 44px;
     border-radius: 50%;
@@ -2673,12 +2673,12 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     filter: grayscale(50%);
 }
 
-.tag-selector-badge:hover {
+.scene-selector-badge:hover {
     opacity: 0.5;
     transform: scale(1.05);
 }
 
-.tag-selector-badge.selected {
+.scene-selector-badge.selected {
     opacity: 1;
     filter: grayscale(0%);
     border-color: black;
@@ -2686,12 +2686,12 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     transform: scale(1.1);
 }
 
-.tag-selector-badge.selected:hover {
+.scene-selector-badge.selected:hover {
     transform: scale(1.1);
 }
 
-/* Tag Change Menu */
-.tag-change-menu {
+/* Scene Change Menu */
+.scene-change-menu {
     position: fixed;
     background: var(--surface);
     border-radius: var(--border-radius-sm);
@@ -2700,24 +2700,24 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     z-index: 10000;
 }
 
-.tag-change-menu.hidden {
+.scene-change-menu.hidden {
     display: none;
 }
 
-.tag-change-title {
+.scene-change-title {
     font-size: 13px;
     font-weight: 600;
     color: var(--on-surface);
     margin-bottom: 12px;
 }
 
-.tag-change-badges {
+.scene-change-badges {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
 }
 
-.tag-change-badge {
+.scene-change-badge {
     width: 40px;
     height: 40px;
     border-radius: 50%;
@@ -2732,20 +2732,20 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     flex-shrink: 0;
 }
 
-.tag-change-badge:hover {
+.scene-change-badge:hover {
     transform: scale(1.15);
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
 }
 
-/* Tag Hotkeys List */
-.tag-hotkeys-list {
+/* Scene Hotkeys List */
+.scene-hotkeys-list {
     display: flex;
     flex-direction: column;
     gap: 8px;
     margin-bottom: 16px;
 }
 
-.tag-hotkey-group {
+.scene-hotkey-group {
     background: rgba(8, 12, 24, 0.5);
     border-radius: var(--border-radius-sm);
     padding: 16px;
@@ -2753,19 +2753,19 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     transition: var(--transition);
 }
 
-.tag-hotkey-group.disabled {
+.scene-hotkey-group.disabled {
     border-color: var(--outline);
     opacity: 0.7;
 }
 
-.tag-hotkey-header {
+.scene-hotkey-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     margin-bottom: 12px;
 }
 
-.tag-hotkey-title {
+.scene-hotkey-title {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -2773,7 +2773,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-weight: 600;
 }
 
-.tag-hotkey-badge {
+.scene-hotkey-badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2784,7 +2784,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-size: 14px;
 }
 
-.tag-hotkey-warning {
+.scene-hotkey-warning {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -2796,17 +2796,17 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     margin-bottom: 8px;
 }
 
-.tag-hotkey-warning .material-icons {
+.scene-hotkey-warning .material-icons {
     font-size: 18px;
 }
 
-.tag-hotkey-actions {
+.scene-hotkey-actions {
     display: flex;
     gap: 8px;
     margin-top: 8px;
 }
 
-.tag-hotkey-actions .btn {
+.scene-hotkey-actions .btn {
     flex: 1;
     font-size: 13px;
     padding: 6px 12px;
@@ -3009,13 +3009,13 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
         font-size: 16px;
     }
 
-    .tag-button {
+    .scene-button {
         bottom: 16px;
         padding: 12px 24px;
         font-size: 14px;
     }
 
-    .tag-button .material-icons {
+    .scene-button .material-icons {
         font-size: 20px;
     }
 
@@ -3027,7 +3027,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
         font-size: 16px;
     }
 
-    .tag-item {
+    .scene-item {
         padding: 10px;
     }
 }
@@ -3084,8 +3084,8 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     font-variant-numeric: tabular-nums;
 }
 
-/* Tag Buttons Container (Bottom Center) */
-.tag-buttons-container {
+/* Scene Buttons Container (Bottom Center) */
+.scene-buttons-container {
     position: fixed;
     bottom: 24px;
     left: 50%;
@@ -3104,11 +3104,11 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     box-shadow: 0 8px 40px rgba(0,0,0,0.5), 0 0 0 1px rgba(14, 165, 233, 0.08);
 }
 
-.tag-buttons-container.hidden {
+.scene-buttons-container.hidden {
     display: none;
 }
 
-.tag-button {
+.scene-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -3125,40 +3125,40 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     letter-spacing: 1px;
 }
 
-.tag-button:hover:not(:disabled) {
+.scene-button:hover:not(:disabled) {
     transform: scale(1.08) translateY(-2px);
     box-shadow: 0 8px 25px rgba(0,0,0,0.4);
 }
 
-.tag-button:disabled {
+.scene-button:disabled {
     opacity: 0.35;
     cursor: not-allowed;
     filter: grayscale(40%);
 }
 
-.tag-button .material-icons {
+.scene-button .material-icons {
     font-size: 20px;
 }
 
-.tag-button .tag-label {
+.scene-button .scene-label {
     font-size: 16px;
     font-weight: 500;
 }
 
-.tag-button.hidden {
+.scene-button.hidden {
     display: none;
 }
 
-/* Tag button colors: --tag-color and --tag-text are set on each button */
-.tag-button {
-    background-color: var(--tag-color);
-    color: var(--tag-text);
-    box-shadow: 0 4px 20px color-mix(in srgb, var(--tag-color) 50%, transparent);
+/* Scene button colors: --scene-color and --scene-text are set on each button */
+.scene-button {
+    background-color: var(--scene-color);
+    color: var(--scene-text);
+    box-shadow: 0 4px 20px color-mix(in srgb, var(--scene-color) 50%, transparent);
 }
 
-.tag-button:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--tag-color) 90%, black);
-    box-shadow: 0 8px 30px color-mix(in srgb, var(--tag-color) 70%, transparent);
+.scene-button:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--scene-color) 90%, black);
+    box-shadow: 0 8px 30px color-mix(in srgb, var(--scene-color) 70%, transparent);
 }
 
 /* Download Progress Bar */
@@ -3676,14 +3676,14 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 /* Scenes: Import button at the end of the filter row */
-.tag-filters .tags-import-btn,
-.list-toolbar .tags-import-btn {
+.scene-filters .scenes-import-btn,
+.list-toolbar .scenes-import-btn {
     flex: 0 0 auto;
     width: auto;
     margin-left: auto;
 }
 
-/* Full Videos: row with the Import button, like the tag filter row */
+/* Full Videos: row with the Import button, like the scene filter row */
 .list-toolbar {
     display: flex;
     padding: 0 0 12px 0;
@@ -3691,7 +3691,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     flex-shrink: 0;
 }
 
-.player-tag-btn {
+.player-scene-btn {
     min-width: 40px;
     height: 40px;
     border: none;
@@ -3702,7 +3702,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     cursor: pointer;
 }
 
-.player-tag-btn:disabled {
+.player-scene-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
 }
@@ -3728,7 +3728,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     color: var(--on-surface-variant);
 }
 
-/* Filter chips (e.g. the devices that tagged) */
+/* Filter chips (e.g. the devices that made scenes) */
 .label-filters {
     display: flex;
     flex-wrap: wrap;
@@ -3758,21 +3758,21 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     color: var(--on-surface);
 }
 
-/* Settings: tag letters A to J. Off: grey. On: in colour, with a white ring. */
-.tag-toggles {
+/* Settings: scene letters A to J. Off: grey. On: in colour, with a white ring. */
+.scene-toggles {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
     margin: 4px 0;
 }
 
-.tag-toggle {
+.scene-toggle {
     width: 40px;
     height: 40px;
     border: none;
     border-radius: 50%;
-    background: var(--tag-color);
-    color: var(--tag-text);
+    background: var(--scene-color);
+    color: var(--scene-text);
     font: inherit;
     font-size: 16px;
     font-weight: 700;
@@ -3782,7 +3782,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     transition: opacity 0.15s, filter 0.15s, box-shadow 0.15s;
 }
 
-.tag-toggle.on {
+.scene-toggle.on {
     opacity: 1;
     filter: none;
     box-shadow: 0 0 0 3px var(--surface, #0f172a), 0 0 0 5px #ffffff;
@@ -4230,7 +4230,7 @@ body.editor-maximized {
     cursor: pointer;
 }
 
-/* QuickDraw: time badge above the selected tag or drawing circle */
+/* QuickDraw: time badge above the selected scene or drawing circle */
 .editor-timeline > .editor-marker-moment {
     position: absolute;
     top: -28px;
@@ -4421,8 +4421,8 @@ body.editor-maximized {
     inset: -14px -6px 0 -12px; /* the circle too */
 }
 
-/* A tag of a full video: a circle with its letter above the bar (like in the video player). A tap jumps to its start. */
-.editor-tag-marker {
+/* A scene of a full video: a circle with its letter above the bar (like in the video player). A tap jumps to its start. */
+.editor-scene-marker {
     position: absolute;
     bottom: 2px;
     width: 22px;
@@ -4430,8 +4430,8 @@ body.editor-maximized {
     padding: 0;
     border: 2px solid #ffffff;
     border-radius: 50%;
-    background: var(--tag-color);
-    color: var(--tag-text, #ffffff);
+    background: var(--scene-color);
+    color: var(--scene-text, #ffffff);
     font-size: 11px;
     font-weight: 700;
     line-height: 18px;
@@ -4442,14 +4442,14 @@ body.editor-maximized {
 }
 
 /* The touch area, invisible */
-.editor-tag-marker::after {
+.editor-scene-marker::after {
     content: '';
     position: absolute;
     inset: -10px -8px -4px;
 }
 
-/* Full video player: tag markers above its bar. A tap jumps to the tag's start. */
-.player-tag-markers {
+/* Full video player: scene markers above its bar. A tap jumps to the scene's start. */
+.player-scene-markers {
     position: relative;
     height: 24px;
     margin: 0 0 6px;
@@ -4462,20 +4462,20 @@ body.editor-maximized {
     grid-column: 1 / -1;
 }
 
-/* After a jump to a tag: its moment under the progress bar, and how far the video is from it */
-.fsc-tag-moment {
+/* After a jump to a scene: its moment under the progress bar, and how far the video is from it */
+.fsc-scene-moment {
     position: relative;
     grid-column: 1 / -1;
     height: 22px;
     margin: -4px 8px 0; /* like the progress: its thumb stays 8px from the ends */
 }
 
-.fsc-tag-moment.hidden {
+.fsc-scene-moment.hidden {
     display: none;
 }
 
-/* Video player: above the tag dots (they are above the progress: 24 px and 6 px apart) */
-.fsc-track > .fsc-tag-moment {
+/* Video player: above the scene dots (they are above the progress: 24 px and 6 px apart) */
+.fsc-track > .fsc-scene-moment {
     position: absolute;
     right: 8px;
     bottom: calc(100% + 34px);
@@ -4484,13 +4484,13 @@ body.editor-maximized {
     pointer-events: none;
 }
 
-.fsc-tag-moment-label,
+.fsc-scene-moment-label,
 .editor-marker-moment-label {
     position: absolute;
     top: 0;
     max-width: 100%;
     padding: 2px 8px;
-    border-left: 2px solid var(--tag-color);
+    border-left: 2px solid var(--scene-color);
     border-radius: 0 4px 4px 0;
     background: rgba(0, 0, 0, 0.6);
     color: #ffffff;
@@ -4500,26 +4500,26 @@ body.editor-maximized {
 }
 
 /* Near the right end: the label is left of the moment, its line on the right */
-.fsc-tag-moment-label.flip,
+.fsc-scene-moment-label.flip,
 .editor-marker-moment-label.flip {
     border-left: none;
-    border-right: 2px solid var(--tag-color);
+    border-right: 2px solid var(--scene-color);
     border-radius: 4px 0 0 4px;
     transform: translateX(-100%);
 }
 
-.fsc-track .player-tag-markers {
+.fsc-track .player-scene-markers {
     position: absolute;
     right: 8px;
     bottom: 100%;
     left: 8px;
 }
 
-.player-tag-markers.hidden {
+.player-scene-markers.hidden {
     display: none;
 }
 
-.player-tag-marker {
+.player-scene-marker {
     position: absolute;
     top: 0;
     width: 22px;
@@ -4527,8 +4527,8 @@ body.editor-maximized {
     padding: 0;
     border: 2px solid #ffffff;
     border-radius: 50%;
-    background: var(--tag-color);
-    color: var(--tag-text, #ffffff);
+    background: var(--scene-color);
+    color: var(--scene-text, #ffffff);
     font-size: 11px;
     font-weight: 700;
     line-height: 18px;
@@ -4537,19 +4537,19 @@ body.editor-maximized {
 }
 
 /* A larger place to tap than it looks: a finger next to it hit the video (play/pause) */
-.player-tag-marker::after {
+.player-scene-marker::after {
     content: '';
     position: absolute;
     inset: -10px -12px; /* from inside its border: 10 px beside it */
 }
 
 @media (pointer: coarse) {
-    .player-tag-marker::after {
+    .player-scene-marker::after {
         inset: -14px -16px -10px;
     }
 
-    /* QuickDraw and Studio: a finger next to it moved the cursor there, not to the tag */
-    .editor-tag-marker::after {
+    /* QuickDraw and Studio: a finger next to it moved the cursor there, not to the scene */
+    .editor-scene-marker::after {
         inset: -16px -14px -8px;
     }
 }
@@ -4597,7 +4597,7 @@ body.editor-maximized {
     font-size: 13px;
 }
 
-.editor-drawing-tags {
+.editor-drawing-pills {
     flex-basis: 100%;
     margin-top: 0;
 }
@@ -5047,7 +5047,7 @@ body.editor-maximized {
     gap: 8px;
 }
 
-.item-settings-categories .player-tag-btn.current {
+.item-settings-categories .player-scene-btn.current {
     outline: 3px solid #ffffff;
     outline-offset: 2px;
 }
@@ -5192,7 +5192,7 @@ body.editor-maximized {
     color: var(--primary-color);
 }
 
-/* Phone remote page: the status, the team and big tag buttons */
+/* Phone remote page: the status, the team and big scene buttons */
 .remote-mode .app > :not(.app-header):not(.phone-remote),
 .remote-mode .header-actions > :not(#fullscreenBtn, #settingsBtn) {
     display: none !important;
@@ -5273,7 +5273,7 @@ body.editor-maximized {
     flex: 1 0 auto;
     min-height: 40px;
     padding: 0 14px;
-    border: 2px solid var(--tag-color);
+    border: 2px solid var(--scene-color);
     border-radius: 20px;
     background: transparent;
     color: var(--on-surface);
@@ -5283,8 +5283,8 @@ body.editor-maximized {
 }
 
 .phone-remote-team.active {
-    background: var(--tag-color);
-    color: var(--tag-text);
+    background: var(--scene-color);
+    color: var(--scene-text);
 }
 
 /* A fine grid: each button has its cells (js/remote-layout.js).
@@ -5326,7 +5326,7 @@ body.editor-maximized {
     display: none;
 }
 
-.phone-remote-tag {
+.phone-remote-tile {
     position: relative;
     min-width: 0;
     padding: 4px;
@@ -5337,24 +5337,24 @@ body.editor-maximized {
     -webkit-touch-callout: none;
     border: none;
     border-radius: var(--border-radius);
-    background: var(--tag-color, var(--primary-color));
-    color: var(--tag-text, #ffffff);
+    background: var(--scene-color, var(--primary-color));
+    color: var(--scene-text, #ffffff);
     font-size: 28px;
     font-weight: 700;
     touch-action: manipulation;
 }
 
-.phone-remote-tag:active {
+.phone-remote-tile:active {
     filter: brightness(1.3);
     transform: scale(0.97);
 }
 
 /* Many buttons with longer names */
-.phone-remote-grid.tags {
+.phone-remote-grid.scenes {
     --gap: 8px;
 }
 
-.phone-remote-grid.tags .phone-remote-tag {
+.phone-remote-grid.scenes .phone-remote-tile {
     font-size: clamp(14px, 4.4vmin, 24px);
 }
 
@@ -5419,7 +5419,7 @@ body.editor-maximized {
 }
 
 /* Editing: drag a button, or its lower right corner */
-.phone-remote-grid.editing .phone-remote-tag {
+.phone-remote-grid.editing .phone-remote-tile {
     touch-action: none;
     cursor: grab;
     outline: 2px dashed var(--on-surface-variant);
@@ -5447,7 +5447,7 @@ body.editor-maximized {
     padding: 0 12px;
 }
 
-.phone-remote-grid.editing .phone-remote-tag::after {
+.phone-remote-grid.editing .phone-remote-tile::after {
     content: '';
     position: absolute;
     right: 6px;
@@ -5459,12 +5459,12 @@ body.editor-maximized {
     cursor: nwse-resize;
 }
 
-.phone-remote-grid.editing .phone-remote-tag.dragged {
+.phone-remote-grid.editing .phone-remote-tile.dragged {
     opacity: 0.7;
 }
 
 /* Room for the eye above the text */
-.phone-remote-grid.tags.editing .phone-remote-tag {
+.phone-remote-grid.scenes.editing .phone-remote-tile {
     padding-top: 18px;
     font-size: 14px;
     line-height: 1.1;
@@ -5514,7 +5514,7 @@ body.editor-maximized {
     .phone-remote-edit .form-hint { flex: 1; }
     .phone-remote > .phone-remote-chips { grid-row: 3; }
 
-    .phone-remote-grid.tags.editing .phone-remote-tag { padding-top: 4px; }
+    .phone-remote-grid.scenes.editing .phone-remote-tile { padding-top: 4px; }
     .phone-remote-eye { padding: 3px; font-size: 16px; }
 
     .phone-remote > .phone-remote-buttons {
@@ -5523,7 +5523,7 @@ body.editor-maximized {
     }
 }
 
-/* Per phone: which tag buttons it shows */
+/* Per phone: which scene buttons it shows */
 .remote-letters {
     margin-top: 8px;
 }
@@ -5555,7 +5555,7 @@ body.editor-maximized {
 }
 
 /* Switched off on the base */
-.phone-remote-buttons.disabled .phone-remote-tag,
+.phone-remote-buttons.disabled .phone-remote-tile,
 .remote-disabled .form-row,
 .remote-disabled .remote-letters {
     opacity: 0.4;
@@ -5642,7 +5642,7 @@ body.editor-maximized {
     cursor: pointer;
 }
 
-/* The Labels bar: the tags made live, each its letter in its color */
+/* The Labels bar: the scenes made live, each its letter in its color */
 .analysis-label-mark {
     position: absolute;
     top: 50%;
@@ -5651,8 +5651,8 @@ body.editor-maximized {
     padding: 0;
     border: 1px solid #0f172a;
     border-radius: 50%;
-    background: var(--tag-color);
-    color: var(--tag-text, #ffffff);
+    background: var(--scene-color);
+    color: var(--scene-text, #ffffff);
     font-size: 10px;
     font-weight: 700;
     line-height: 16px;
@@ -7589,7 +7589,7 @@ span.analysis-player {
 
 /* No box of its own: the event buttons stay at the bottom of the whole panel */
 .analysis-panel-draw,
-.analysis-panel-tag,
+.analysis-panel-events,
 .analysis-panel-jump {
     display: contents;
 }
@@ -7844,7 +7844,7 @@ span.analysis-player {
     line-height: 1.35;
 }
 
-.analysis-list-tags {
+.analysis-list-pills {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
@@ -8588,20 +8588,20 @@ span.analysis-player {
     font-size: 13px;
 }
 
-/* Tag tab: larger, taller buttons for quick live tagging */
-.analysis-panel-tag .analysis-type-btn {
+/* Events tab: larger, taller buttons for quick marking */
+.analysis-panel-events .analysis-type-btn {
     min-height: 44px;
     padding: 10px 14px;
     font-size: 14px;
 }
 
-.analysis-panel-tag .analysis-team-btn {
+.analysis-panel-events .analysis-team-btn {
     min-height: 42px;
     padding: 8px 16px;
     font-size: 14px;
 }
 
-.analysis-panel-tag .analysis-court-actions .analysis-tool {
+.analysis-panel-events .analysis-court-actions .analysis-tool {
     min-height: 42px;
     padding: 8px 14px;
     font-size: 14px;
@@ -8948,7 +8948,7 @@ span.analysis-player {
     font-size: 18px;
 }
 
-/* Neutral tag pills for phases, event types, teams, and substitutions */
+/* Neutral pills for phases, event types, teams, and substitutions */
 .analysis-jump-phase {
     display: inline-block;
     padding: 1px 7px;
@@ -9253,19 +9253,19 @@ span.analysis-player {
     margin-bottom: 8px;
 }
 
-/* Long press on a tag button: details for the Studio */
-/* Over the camera fullscreen (2500): the dialogs of a tag in the live view.
+/* Long press on a scene button: details for the Studio */
+/* Over the camera fullscreen (2500): the dialogs of a scene in the live view.
    Details open from Adjust; the question (#modalDialog) is above both. */
 #analysisAdjustDialog {
     z-index: 3000;
 }
 
-#tagDetailsDialog {
+#sceneDetailsDialog {
     z-index: 3010;
 }
 
-/* Live view: above the tag dots (they are 24 px above the bar), like in the video player */
-.timeshift-track > .timeshift-tag-moment {
+/* Live view: above the scene dots (they are 24 px above the bar), like in the video player */
+.timeshift-track > .timeshift-scene-moment {
     position: absolute;
     right: 8px;
     bottom: calc(100% + 36px);
@@ -9275,25 +9275,25 @@ span.analysis-player {
 }
 
 
-.tag-details-title {
+.scene-details-title {
     padding-left: 10px;
-    border-left: 4px solid var(--tag-color);
+    border-left: 4px solid var(--scene-color);
 }
 
-.tag-details-hint {
+.scene-details-hint {
     margin: 0 0 12px;
     color: var(--on-surface-variant);
     font-size: 13px;
 }
 
-.tag-details-row {
+.scene-details-row {
     display: flex;
     align-items: flex-start;
     gap: 10px;
     margin-bottom: 12px;
 }
 
-.tag-details-chips {
+.scene-details-chips {
     display: flex;
     flex: 1;
     flex-wrap: wrap;
@@ -9301,7 +9301,7 @@ span.analysis-player {
     min-width: 0;
 }
 
-.tag-details-label {
+.scene-details-label {
     flex: 0 0 80px;
     padding-top: 5px;
     font-size: 13px;
@@ -9309,11 +9309,11 @@ span.analysis-player {
     color: var(--on-surface-variant);
 }
 
-#tagDetailsBody .analysis-jump-chip {
+#sceneDetailsBody .analysis-jump-chip {
     border-left: 4px solid var(--type-color);
 }
 
-#tagDetailsBody .analysis-jump-chip.active {
+#sceneDetailsBody .analysis-jump-chip.active {
     background: var(--type-color);
     border-color: var(--type-color);
     color: #0b1120;
@@ -9561,7 +9561,7 @@ span.analysis-player {
    Each row of buttons is filled: they grow to the side. They grow only a bit
    in height, so the Studio does not need to scroll more. */
 
-/* Tag: the phase and event buttons, and Substitution */
+/* Scene: the phase and event buttons, and Substitution */
 .tablet-mode .editor-main.studio :is(.analysis-group > .analysis-type-btn, .analysis-court-actions > .btn) {
     flex: 1 1 auto;
     justify-content: center;
@@ -9693,7 +9693,7 @@ span.analysis-player {
     inset: auto !important;
 }
 
-/* Tag tab: the holder of Phases and Events steps aside. They and "On the court" are on one level. */
+/* Events tab: the holder of Phases and Events steps aside. They and "On the court" are on one level. */
 .layout-level {
     display: contents !important;
 }
@@ -10540,8 +10540,8 @@ html:not(.debug-mode) .camera-codec {
 }
 
 /* No scenes yet: nothing to filter */
-.tag-filters.no-scenes .tag-filter,
-.tag-filters.no-scenes .filter-label-text {
+.scene-filters.no-scenes .scene-filter,
+.scene-filters.no-scenes .filter-label-text {
     display: none !important;
 }
 
@@ -10615,36 +10615,36 @@ html:not(.debug-mode) .camera-codec {
     cursor: pointer;
 }
 
-.tag-names-title {
+.scene-names-title {
     display: block;
     margin-top: 16px;
 }
 
-.tag-names {
+.scene-names {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
     gap: 8px;
 }
 
-.form-group .tag-name-row {
+.form-group .scene-name-row {
     display: flex;
     margin: 0;
     align-items: center;
     gap: 8px;
 }
 
-.tag-name-row input {
+.scene-name-row input {
     min-width: 0;
 }
 
-.tag-name-letter {
+.scene-name-letter {
     display: grid;
     flex: 0 0 28px;
     place-items: center;
     height: 28px;
     border-radius: 50%;
-    background: var(--tag-color);
-    color: var(--tag-text);
+    background: var(--scene-color);
+    color: var(--scene-text);
     font-size: 13px;
     font-weight: 700;
 }

@@ -80,14 +80,14 @@ class CacheManager {
             recordings.createIndex('cameraTime', ['cameraId', 'timestamp'], { unique: false });
         }
 
-        // Store for tagged clips
+        // Store for clips of scenes
         if (!db.objectStoreNames.contains('clips')) {
             const clipStore = db.createObjectStore('clips', { keyPath: 'id' });
             clipStore.createIndex('cameraId', 'cameraId', { unique: false });
             clipStore.createIndex('timestamp', 'timestamp', { unique: false });
         }
 
-        // Thumbnails of tags and full videos (too big for localStorage)
+        // Thumbnails of scenes and full videos (too big for localStorage)
         if (!db.objectStoreNames.contains('thumbnails')) {
             db.createObjectStore('thumbnails', { keyPath: 'key' });
         }
@@ -246,7 +246,7 @@ class CacheManager {
     }
 
     /**
-     * Store a tagged clip
+     * Store a clip of a scene
      */
     async storeClip(clipId, cameraId, data, metadata) {
         if (!this.db) return Promise.reject(new Error('Database not initialized'));
@@ -378,7 +378,7 @@ class CacheManager {
         });
     }
 
-    /** All stored clips (videos of tags and full videos). */
+    /** All stored clips (videos of scenes and full videos). */
     async getAllClips() {
         return this._req(this.db.transaction(['clips'], 'readonly').objectStore('clips').getAll());
     }

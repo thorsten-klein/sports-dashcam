@@ -1,6 +1,6 @@
 const { test, expect } = require('./test-config');
 
-test.describe('Recording, FullVideoUI, and TagUI Coverage', () => {
+test.describe('Recording, FullVideoUI, and SceneUI Coverage', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
@@ -9,37 +9,37 @@ test.describe('Recording, FullVideoUI, and TagUI Coverage', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
-  test('Clear all tags dialog: cancel keeps tags, confirm clears tags and cache', async ({ page }) => {
+  test('Clear all scenes dialog: cancel keeps scenes, confirm clears scenes and cache', async ({ page }) => {
     await page.evaluate(async () => {
       const app = window.sportsDashcamApp;
-      await app.cacheManager.storeClip('clip_tag_1', 'cam1', new Blob(['tagdata']), {});
-      const tag = app.tagManager.addTag('cam1', 'Cam 1', {
+      await app.cacheManager.storeClip('clip_scene_1', 'cam1', new Blob(['tagdata']), {});
+      const scene = app.sceneManager.addScene('cam1', 'Cam 1', {
         filename: 'tag_to_clear',
         duration: 5,
-        clipId: 'clip_tag_1'
+        clipId: 'clip_scene_1'
       });
-      app.tagUI.renderTag(tag);
-      app.tagUI.updateTagsEmptyState();
-      app.switchTab('tags');
+      app.sceneUI.renderScene(scene);
+      app.sceneUI.updateScenesEmptyState();
+      app.switchTab('scenes');
     });
 
-    const tagsList = page.locator('#tagsList');
-    await expect(tagsList.locator('.tag-item')).toHaveCount(1);
+    const scenesList = page.locator('#scenesList');
+    await expect(scenesList.locator('.scene-item')).toHaveCount(1);
 
-    // Dispatch click on Clear all tags -> modal opens -> click Cancel
-    await page.locator('#clearAllTags').dispatchEvent('click');
+    // Dispatch click on Clear all scenes -> modal opens -> click Cancel
+    await page.locator('#clearAllScenes').dispatchEvent('click');
     await expect(page.locator('#modalDialog')).toHaveClass(/active/);
     await page.locator('#modalCancel').click();
-    await expect(tagsList.locator('.tag-item')).toHaveCount(1);
+    await expect(scenesList.locator('.scene-item')).toHaveCount(1);
 
-    // Dispatch click on Clear all tags -> modal opens -> click Confirm
-    await page.locator('#clearAllTags').dispatchEvent('click');
+    // Dispatch click on Clear all scenes -> modal opens -> click Confirm
+    await page.locator('#clearAllScenes').dispatchEvent('click');
     await expect(page.locator('#modalDialog')).toHaveClass(/active/);
     await page.locator('#modalOk').click();
-    await expect(tagsList.locator('.tag-item')).toHaveCount(0);
+    await expect(scenesList.locator('.scene-item')).toHaveCount(0);
 
     const clipInCache = await page.evaluate(async () => {
-      return Boolean(await window.sportsDashcamApp.cacheManager.getClip('clip_tag_1'));
+      return Boolean(await window.sportsDashcamApp.cacheManager.getClip('clip_scene_1'));
     });
     expect(clipInCache).toBe(false);
   });
@@ -60,19 +60,19 @@ test.describe('Recording, FullVideoUI, and TagUI Coverage', () => {
     });
 
     const videosList = page.locator('#fullVideosList');
-    await expect(videosList.locator('.tag-item')).toHaveCount(1);
+    await expect(videosList.locator('.scene-item')).toHaveCount(1);
 
     // Dispatch click on Clear all full videos -> modal opens -> click Cancel
     await page.locator('#clearAllFullVideos').dispatchEvent('click');
     await expect(page.locator('#modalDialog')).toHaveClass(/active/);
     await page.locator('#modalCancel').click();
-    await expect(videosList.locator('.tag-item')).toHaveCount(1);
+    await expect(videosList.locator('.scene-item')).toHaveCount(1);
 
     // Dispatch click on Clear all full videos -> modal opens -> click Confirm
     await page.locator('#clearAllFullVideos').dispatchEvent('click');
     await expect(page.locator('#modalDialog')).toHaveClass(/active/);
     await page.locator('#modalOk').click();
-    await expect(videosList.locator('.tag-item')).toHaveCount(0);
+    await expect(videosList.locator('.scene-item')).toHaveCount(0);
 
     const clipInCache = await page.evaluate(async () => {
       return Boolean(await window.sportsDashcamApp.cacheManager.getClip('fullvideo_1'));
@@ -167,7 +167,7 @@ test.describe('Recording, FullVideoUI, and TagUI Coverage', () => {
     expect(res.recMirrored).toBe(true);
   });
 
-  test('RecordingController: toggleRecordingAll, startRecordingAllCameras, stopRecordingAllCameras, tagAllRecordingCameras', async ({ page }) => {
+  test('RecordingController: toggleRecordingAll, startRecordingAllCameras, stopRecordingAllCameras, addSceneToAllCameras', async ({ page }) => {
     const res = await page.evaluate(async () => {
       const app = window.sportsDashcamApp;
       const rc = app.recordingController;
@@ -205,26 +205,26 @@ test.describe('Recording, FullVideoUI, and TagUI Coverage', () => {
       const rec1Started = rec1.isRecording;
       const rec2Started = rec2.isRecording;
 
-      // Tag all recording cameras
-      let taggedCount = 0;
+      // Scene all recording cameras
+      let sceneCount = 0;
       rc.saveVideoClip = async (cameraId, label) => {
-        taggedCount++;
+        sceneCount++;
         return { success: true };
       };
-      await rc.tagAllRecordingCameras('B');
+      await rc.addSceneToAllCameras('B');
 
       // Toggle recording all again -> should stop all cameras
       await rc.toggleRecordingAll();
       const rec1Stopped = !rec1.isRecording;
       const rec2Stopped = !rec2.isRecording;
 
-      // Tag all cameras when none are recording -> early return
-      await rc.tagAllRecordingCameras('C');
+      // Scene all cameras when none are recording -> early return
+      await rc.addSceneToAllCameras('C');
 
       return {
         rec1Started,
         rec2Started,
-        taggedCount,
+        sceneCount,
         rec1Stopped,
         rec2Stopped
       };
@@ -232,7 +232,7 @@ test.describe('Recording, FullVideoUI, and TagUI Coverage', () => {
 
     expect(res.rec1Started).toBe(true);
     expect(res.rec2Started).toBe(true);
-    expect(res.taggedCount).toBe(2);
+    expect(res.sceneCount).toBe(2);
     expect(res.rec1Stopped).toBe(true);
     expect(res.rec2Stopped).toBe(true);
   });

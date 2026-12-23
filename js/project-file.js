@@ -2,7 +2,7 @@
  * ProjectFile - export the whole project as a ZIP and open it again.
  *
  * The ZIP contains:
- *   project.json             settings, cameras, tags, full videos, list of videos
+ *   project.json             settings, cameras, scenes, full videos, list of videos
  *   videos/<id>.webm         one file per video (.mp4 etc. for other types)
  *   videos/<id>/00001.jpg    MJPEG videos: one image per frame
  *   voices/<id>.webm         voice overlays of the Studio (.mp4 etc. for other types)

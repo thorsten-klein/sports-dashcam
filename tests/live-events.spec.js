@@ -5,7 +5,7 @@ const { test, expect } = require('./test-config');
 
 let ids;
 const event = '.timeshift-event';
-const sheet = '.timeshift .player-tag-sheet';
+const sheet = '.timeshift .player-event-sheet';
 
 async function record(page, cameras = 1) {
     await page.goto('/');
@@ -145,7 +145,7 @@ test('the browser tells the keyboard layout: the names of the keys; a key presse
     })).toBe('y');
 });
 
-test('the events are circles on the live bar, like the tags; a tap jumps to the start; removed, it is gone', async ({ page }) => {
+test('the events are circles on the live bar, like the scenes; a tap jumps to the start; removed, it is gone', async ({ page }) => {
     await record(page);
     await page.waitForTimeout(3000);
     const marks = page.locator('.timeshift-event-marker');
@@ -155,13 +155,13 @@ test('the events are circles on the live bar, like the tags; a tap jumps to the 
     await expect(marks).toHaveText(['H']);
     await expect(marks).toHaveAttribute('title', 'Highlight: jump to its start. Long press: menu');
     await expect(marks).toHaveCSS('background-color', 'rgb(236, 72, 153)');
-    // At its place on the bar, next to a tag of the same moment
+    // At its place on the bar, next to a scene of the same moment
     await page.evaluate(() => {
         const app = window.sportsDashcamApp;
-        app.recordingController.tagAllRecordingCameras('B', app.cameraController.timeshift.app.liveEvents.marks(app.cameraController.timeshift.cameraId)[0].time);
+        app.recordingController.addSceneToAllCameras('B', app.cameraController.timeshift.app.liveEvents.marks(app.cameraController.timeshift.cameraId)[0].time);
     });
-    const tag = page.locator('.timeshift-marker', { hasText: /^B$/ });
-    await expect(tag).toHaveCount(1);
+    const scene = page.locator('.timeshift-marker', { hasText: /^B$/ });
+    await expect(scene).toHaveCount(1);
     // Both read at the same moment: the live bar moves on
     await expect.poll(() => page.evaluate(() => {
         const left = (selector, text) => [...document.querySelectorAll(selector)].find(el => el.textContent.trim() === text)?.style.left;
@@ -177,7 +177,7 @@ test('the events are circles on the live bar, like the tags; a tap jumps to the 
         at(1500, a => a.substitute('team-b', liveEvents.at, [], ['3']));
         at(1000, a => a.addEvent('goal', 'team-a', liveEvents.at));
     });
-    const sorted = () => marks.evaluateAll(els => els.sort((x, y) => x.dataset.time - y.dataset.time).map(el => [el.textContent, el.style.getPropertyValue('--tag-text')]));
+    const sorted = () => marks.evaluateAll(els => els.sort((x, y) => x.dataset.time - y.dataset.time).map(el => [el.textContent, el.style.getPropertyValue('--scene-text')]));
     await expect.poll(async () => (await sorted()).map(m => m[0]).sort()).toEqual(['G', 'H', 'S']);
     expect((await sorted()).map(m => m[0]).filter(m => m !== 'H')).toEqual(['S', 'G']); // in their order
     expect((await sorted()).find(m => m[0] === 'G')[1]).toBe('#1a1a1a'); // dark on yellow
@@ -191,14 +191,14 @@ test('the events are circles on the live bar, like the tags; a tap jumps to the 
     });
     await goal.dispatchEvent('click');
     expect(await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.wantedStart)).toBe(wanted);
-    await expect(page.locator('.timeshift-tag-moment')).toHaveText(/^\s*Goal: 0:\d\d/);
+    await expect(page.locator('.timeshift-scene-moment')).toHaveText(/^\s*Goal: 0:\d\d/);
     // Taken away: the circle goes too
     await page.evaluate(() => {
         const { liveEvents } = window.sportsDashcamApp;
         liveEvents.change(a => a.events.filter(e => e.typeId === 'goal').forEach(e => a.removeEvent(e.id)));
     });
     await expect(goal).toHaveCount(0);
-    await expect(page.locator('.timeshift-tag-moment')).toBeHidden();
+    await expect(page.locator('.timeshift-scene-moment')).toBeHidden();
 });
 
 test('the menu of an event on the live bar: Adjust moves it in the videos of all cameras; Cancel keeps it', { tag: '@records' }, async ({ page }) => {
@@ -285,8 +285,8 @@ test('the video of another part, open in the Studio, shows the event; the fullsc
     await page.locator(event).click();
     await expect(page.locator(sheet)).toBeVisible();
     await page.evaluate(() => window.sportsDashcamApp.cameraController.leaveVideoFullscreen());
-    await expect(page.locator('.player-tag-sheet')).toHaveCount(0);
-    await expect(page.locator('#analysisPanel #analysisPanelTag')).toHaveCount(1); // back in the Studio
+    await expect(page.locator('.player-event-sheet')).toHaveCount(0);
+    await expect(page.locator('#analysisPanel #analysisPanelEvents')).toHaveCount(1); // back in the Studio
 });
 
 for (const [tab, list] of [['#editorTab', '#editorRecent'], ['#studioTab', '#studioRecent']]) {
@@ -332,7 +332,7 @@ for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) 
             app.fullVideoUI.updateFullVideosEmptyState();
         });
         await page.locator('#fullVideosTab').click();
-        const button = page.locator('#fullvideo-fv0 .tag-open-in');
+        const button = page.locator('#fullvideo-fv0 .scene-open-in');
         await button.scrollIntoViewIfNeeded();
         // What the user sees: the row is at the same height. (The scroll numbers can change: rows get their real height late.)
         const place = async () => Math.round((await button.boundingBox()).y);
@@ -362,14 +362,14 @@ for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) 
     });
 }
 
-test('keys while recording: only Shift + letter tags; numbers and plain letters do nothing', async ({ page }) => {
+test('keys while recording: only Shift + letter scenes; numbers and plain letters do nothing', async ({ page }) => {
     await record(page);
     await page.waitForTimeout(500);
-    const tags = () => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().map(t => t.label));
+    const scenes = () => page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes().map(t => t.label));
     await page.keyboard.press('1');
     await page.keyboard.press('a');
     await page.keyboard.press('Shift+B');
-    await expect.poll(tags).toEqual(['B']);
+    await expect.poll(scenes).toEqual(['B']);
     expect((await saved(page))[0].events).toEqual([]);
 });
 
@@ -395,7 +395,7 @@ async function openVideo(page) {
     });
 }
 
-test('Shift + letter tags in the Studio, QuickDraw and the player; a scene cannot be tagged', async ({ page }) => {
+test('Shift + letter saves a scene in the Studio, QuickDraw and the player; not in the clip of a scene', async ({ page }) => {
     await openVideo(page);
     // The tool keys: only while the Draw tab is open. Else L does nothing
     const tool = () => page.evaluate(() => window.sportsDashcamApp.editorUI.board.tool);
@@ -408,10 +408,10 @@ test('Shift + letter tags in the Studio, QuickDraw and the player; a scene canno
     await tab('list');
     await page.keyboard.press('l');
     expect(await tool()).toBe('select');
-    const tags = () => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().map(t => t.label).sort().join(''));
+    const scenes = () => page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes().map(t => t.label).sort().join(''));
     await page.keyboard.press('Shift+A');
-    await expect.poll(tags).toBe('A');
-    await page.keyboard.press('Shift+G'); // G is off: no tag
+    await expect.poll(scenes).toBe('A');
+    await page.keyboard.press('Shift+G'); // G is off: no scene
     await page.evaluate(() => window.sportsDashcamApp.switchTab('editor'));
     // Player Detection: its switch and its tools
     const detection = () => page.evaluate(() => window.sportsDashcamApp.editorUI.detection.on);
@@ -429,23 +429,23 @@ test('Shift + letter tags in the Studio, QuickDraw and the player; a scene canno
     expect(await detection()).toBe(false);
     expect(await tool()).toBe('select');
     await page.keyboard.press('Shift+B');
-    await expect.poll(tags).toBe('AB');
+    await expect.poll(scenes).toBe('AB');
     // The player over it, and the player from a list
     await page.evaluate(() => window.sportsDashcamApp.openVideoPlayer(window.__item, { playing: false }));
-    await expect(page.locator('#playerTagButtons .timeshift-tag').first()).toBeVisible();
+    await expect(page.locator('#playerSceneButtons .timeshift-scene').first()).toBeVisible();
     await page.keyboard.press('Shift+C');
-    await expect.poll(tags).toBe('ABC');
+    await expect.poll(scenes).toBe('ABC');
     await page.evaluate(() => window.sportsDashcamApp.switchTab('fullVideos'));
     await page.keyboard.press('Shift+D');
-    await expect.poll(tags).toBe('ABCD');
+    await expect.poll(scenes).toBe('ABCD');
     await page.evaluate(async () => {
         const app = window.sportsDashcamApp;
         await app.closeVideoPlayer();
-        await app.editorUI.open(app.tagManager.getAllTags()[0], { tab: 'studio' });
+        await app.editorUI.open(app.sceneManager.getAllScenes()[0], { tab: 'studio' });
     });
     await page.keyboard.press('Shift+A');
     await expect(page.locator('#toastMessage')).toHaveText('Only a full video can get scenes');
-    expect(await tags()).toBe('ABCD');
+    expect(await scenes()).toBe('ABCD');
 });
 
 test('Settings, Hotkeys: Recording, QuickDraw and Studio; a key can be changed, not used twice', async ({ page }) => {
@@ -457,7 +457,7 @@ test('Settings, Hotkeys: Recording, QuickDraw and Studio; a key can be changed, 
     await page.locator('#settingsBtn').click();
     await page.locator('#hotkeySettingsTab').click();
     await expect(page.locator('#hotkeyParts [data-hotkey-part]')).toHaveText(['Recording', 'QuickDraw', 'Studio']);
-    await expect(page.locator('#tagHotkeysList .hotkey-label-text').first()).toHaveText('Shift+A');
+    await expect(page.locator('#sceneHotkeysList .hotkey-label-text').first()).toHaveText('Shift+A');
     await expect(page.locator('#hotkeyControlsBar')).toBeVisible();
     await expect(page.locator('#eventKeys')).toBeHidden();
 
@@ -472,21 +472,21 @@ test('Settings, Hotkeys: Recording, QuickDraw and Studio; a key can be changed, 
         await expect(dialog).not.toHaveClass(/active/);
     };
 
-    // A tag key: the dialog shows it, and a key that is used
-    const tagA = page.locator('#tagHotkeysList .hotkey-info').first();
-    await tagA.click();
+    // A scene key: the dialog shows it, and a key that is used
+    const sceneA = page.locator('#sceneHotkeysList .hotkey-info').first();
+    await sceneA.click();
     await expect(page.locator('#keyDialogName')).toHaveText('Scene A');
     await expect(page.locator('#keyDialogNone')).toBeHidden();
     await expect(apply).toBeDisabled();
     await page.keyboard.press('Shift+B');
-    await expect(error).toHaveText('The key Shift+B is used already: Tag B');
+    await expect(error).toHaveText('The key Shift+B is used already: Scene B');
     await expect(apply).toBeDisabled();
     await page.keyboard.press('Control+Space');
     await expect(page.locator('#keyDialogKey')).toHaveText('Ctrl+Space');
     await expect(error).toHaveText('');
-    await expect(tagA).toContainText('Shift+A'); // nothing changes before Apply
+    await expect(sceneA).toContainText('Shift+A'); // nothing changes before Apply
     await apply.click();
-    await expect(tagA).toContainText('Ctrl+Space');
+    await expect(sceneA).toContainText('Ctrl+Space');
 
     await page.locator('[data-hotkey-part="studio"]').click();
     await expect(page.locator('#hotkeyControlsBar')).toBeHidden();
@@ -599,12 +599,12 @@ test('a key with Shift shows as its key: "Shift + +", not "*" (German keyboard)'
     await page.locator('#settingsBtn').click();
     await page.locator('#hotkeySettingsTab').click();
     await press('+', 'BracketRight', false); // the app learns the key
-    const tagA = page.locator('#tagHotkeysList .hotkey-info').first();
-    await tagA.click();
+    const sceneA = page.locator('#sceneHotkeysList .hotkey-info').first();
+    await sceneA.click();
     await press('*', 'BracketRight');
     await expect(shown).toHaveText('Shift + +');
     await apply.click();
-    await expect(tagA).toContainText('Shift + +');
+    await expect(sceneA).toContainText('Shift + +');
 
     // QuickDraw: only the character is stored, the name shows the key
     await page.locator('[data-hotkey-part="quickdraw"]').click();

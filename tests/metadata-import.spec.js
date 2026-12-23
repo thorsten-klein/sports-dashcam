@@ -39,7 +39,7 @@ const setup = async (page) => {
     await page.locator('#fullVideosTab').click();
 };
 
-const openSettings = (page, id) => page.locator(`#fullvideo-${id} .tag-settings`).click();
+const openSettings = (page, id) => page.locator(`#fullvideo-${id} .scene-settings`).click();
 const state = (page) => page.evaluate(async () => {
     const app = window.sportsDashcamApp;
     const read = async (id) => {

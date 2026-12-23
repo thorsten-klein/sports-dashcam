@@ -3,7 +3,7 @@ const { test, expect } = require('./test-config');
 // The Editor over the whole window: the screen turns like the video, so it
 // is shown as big as it can be. Back: free to turn again.
 
-async function openTag(page, width, height) {
+async function openScene(page, width, height) {
     await page.evaluate(async ({ width, height }) => {
         const app = window.sportsDashcamApp;
         const c = Object.assign(document.createElement('canvas'), { width, height });
@@ -15,8 +15,8 @@ async function openTag(page, width, height) {
             frames.push(window.__jpeg(c));
         }
         await app.cacheManager.storeClip('clip_or', 'cam1', frames, { type: 'mjpeg-sequence', frameCount: 4, duration: 1 });
-        const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Or', clipId: 'clip_or', label: 'A', isMjpeg: true, frameCount: 4, duration: 1 });
-        await app.editorUI.open(tag);
+        const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Or', clipId: 'clip_or', label: 'A', isMjpeg: true, frameCount: 4, duration: 1 });
+        await app.editorUI.open(scene);
     }, { width, height });
     await expect.poll(() => page.evaluate(() => document.getElementById('editorImage').naturalWidth)).toBe(width);
 }
@@ -47,21 +47,21 @@ test.describe('Editor fullscreen turns the screen', () => {
     };
 
     test('wide video: landscape', async ({ page }) => {
-        await openTag(page, 320, 180);
+        await openScene(page, 320, 180);
         await toggle(page, '#editorFullscreen', 'editorMain');
         await leave(page);
         await expect.poll(() => locks(page)).toEqual(['landscape', 'unlock']);
     });
 
     test('tall video: portrait', async ({ page }) => {
-        await openTag(page, 180, 320);
+        await openScene(page, 180, 320);
         await toggle(page, '#editorFullscreen', 'editorMain');
         await leave(page);
         await expect.poll(() => locks(page)).toEqual(['portrait', 'unlock']);
     });
 
     test('size known only later: landscape first, then like the video; other fullscreens are left alone', async ({ page }) => {
-        await openTag(page, 180, 320);
+        await openScene(page, 180, 320);
         const result = await page.evaluate(() => {
             const ui = window.sportsDashcamApp.editorUI;
             const player = ui.player;

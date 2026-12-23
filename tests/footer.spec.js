@@ -21,7 +21,7 @@ test('footer: not on the other tabs; back on the Cameras tab', async ({ page }) 
     await page.waitForFunction(() => window.sportsDashcamApp);
     await page.evaluate(() => window.sportsDashcamApp.ready);
     const footer = page.locator('#appFooter');
-    for (const tab of ['#tagsTab', '#fullVideosTab', '#editorTab', '#studioTab']) {
+    for (const tab of ['#scenesTab', '#fullVideosTab', '#editorTab', '#studioTab']) {
         await page.locator(tab).click();
         await expect(footer).toBeHidden();
     }
@@ -35,7 +35,7 @@ test('footer: in portrait on all tabs', async ({ page }) => {
     await page.waitForFunction(() => window.sportsDashcamApp);
     await page.evaluate(() => window.sportsDashcamApp.ready);
     const footer = page.locator('#appFooter');
-    for (const tab of ['#camerasTab', '#tagsTab', '#fullVideosTab', '#editorTab', '#studioTab']) {
+    for (const tab of ['#camerasTab', '#scenesTab', '#fullVideosTab', '#editorTab', '#studioTab']) {
         await page.locator(tab).click();
         await expect(footer).toBeInViewport({ ratio: 1 });
     }

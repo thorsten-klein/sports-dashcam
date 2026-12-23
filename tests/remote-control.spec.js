@@ -1,8 +1,8 @@
 const { test, expect } = require('./test-config');
 const { mockLibraries } = require('./fake-peerjs');
 
-// Settings → Remote control: gamepads and phone remotes tag, and each tag
-// says which device made it. The tag list can be filtered by device.
+// Settings → Remote control: gamepads and phone remotes scene, and each scene
+// says which device made it. The scene list can be filtered by device.
 
 // Fake gamepads: window.__pads (a place per pad number, null: empty)
 async function fakeGamepads(page) {
@@ -39,7 +39,7 @@ async function addDemo(page, name) {
     return id;
 }
 
-const tags = (page) => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()
+const scenes = (page) => page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes()
     .map(t => ({ label: t.label, camera: t.cameraName, by: t.taggedBy || null }))
     .sort((a, b) => (a.label + a.camera).localeCompare(b.label + b.camera)));
 const openRemoteTab = async (page) => {
@@ -54,7 +54,7 @@ test.describe('Remote control: gamepads', () => {
         await open(page);
     });
 
-    test('each pad tags with its name; a pad linked to a camera tags only that one; filter by device', async ({ page }) => {
+    test('each pad scenes with its name; a pad linked to a camera scenes only that one; filter by device', async ({ page }) => {
         const field = await addDemo(page, 'Field');
         const goal = await addDemo(page, 'Goal');
         await page.evaluate(() => { window.__connectPad(0, 'Xbox Controller'); window.__connectPad(1, 'Xbox Controller'); });
@@ -68,7 +68,7 @@ test.describe('Remote control: gamepads', () => {
         await expect(rows.nth(1).locator('.remote-name')).toHaveValue('Pad 2');
         // A button shows which pad is which
         await page.evaluate(() => window.__press(1, 3));
-        await expect(rows.nth(1).locator('.remote-pressed')).toHaveText('Button 4 → Tag D');
+        await expect(rows.nth(1).locator('.remote-pressed')).toHaveText('Button 4 → Scene D');
         await page.evaluate(() => window.__press(1, 3, false));
         await page.evaluate(() => window.__press(1, 12));
         await expect(rows.nth(1).locator('.remote-pressed')).toHaveText('Button 13');
@@ -81,33 +81,33 @@ test.describe('Remote control: gamepads', () => {
             1: { name: 'Coach', cameraId: goal }
         });
 
-        // Not recording: nothing is tagged
+        // Not recording: nothing is saved
         await page.evaluate(() => window.__press(0, 0));
         await page.waitForTimeout(200);
         await page.evaluate(() => window.__press(0, 0, false));
-        expect(await tags(page)).toEqual([]);
+        expect(await scenes(page)).toEqual([]);
 
         await page.evaluate(([a, b]) => {
             const rc = window.sportsDashcamApp.recordingController;
             return Promise.all([rc.toggleRecording(a), rc.toggleRecording(b)]);
         }, [field, goal]);
         await page.waitForTimeout(1500);
-        // Pad 1, button 1: tag A on all recording cameras. Held down: only once.
+        // Pad 1, button 1: scene A on all recording cameras. Held down: only once.
         await page.evaluate(() => window.__press(0, 0));
         await page.waitForTimeout(300);
         await page.evaluate(() => window.__press(0, 0, false));
-        // Coach, button 2: tag B only on its camera
+        // Coach, button 2: scene B only on its camera
         await page.evaluate(() => window.__press(1, 1));
         await page.waitForTimeout(300);
         await page.evaluate(() => window.__press(1, 1, false));
-        // Here (a tag button): no device. Twice at the same time: a double press, once.
+        // Here (a scene button): no device. Twice at the same time: a double press, once.
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const at = Date.now();
-            await app.tagAllRecordingCameras('C', at);
-            await app.tagAllRecordingCameras('C', at);
+            await app.addSceneToAllCameras('C', at);
+            await app.addSceneToAllCameras('C', at);
         });
-        await expect.poll(() => tags(page)).toEqual([
+        await expect.poll(() => scenes(page)).toEqual([
             { label: 'A', camera: 'Field', by: 'Pad 1' },
             { label: 'A', camera: 'Goal', by: 'Pad 1' },
             { label: 'B', camera: 'Goal', by: 'Coach' },
@@ -115,29 +115,29 @@ test.describe('Remote control: gamepads', () => {
             { label: 'C', camera: 'Goal', by: null }
         ]);
 
-        // A letter that is off (J) does not tag
+        // A letter that is off (J) does not save scenes
         await page.evaluate(() => window.__press(0, 9));
         await page.waitForTimeout(200);
-        expect((await tags(page)).length).toBe(5);
+        expect((await scenes(page)).length).toBe(5);
 
-        // The tag list: who tagged, and a filter for each device
-        await page.locator('#tagsTab').click();
-        const coachTag = page.locator('.tag-item', { hasText: 'Coach' });
-        await expect(coachTag).toHaveCount(1);
-        await expect(page.locator('#tagDeviceFilters .label-filter')).toHaveText(['Coach', 'Here', 'Pad 1']);
-        await page.locator('#tagDeviceFilters .label-filter', { hasText: 'Coach' }).click();
-        await expect(page.locator('.tag-item:visible')).toHaveCount(1);
-        await page.locator('#tagDeviceFilters .label-filter', { hasText: 'Here' }).click();
-        await expect(page.locator('.tag-item:visible')).toHaveCount(3);
-        await page.locator('#tagDeviceFilters .label-filter', { hasText: 'Coach' }).click();
-        await page.locator('#tagDeviceFilters .label-filter', { hasText: 'Here' }).click();
-        await expect(page.locator('.tag-item:visible')).toHaveCount(5);
+        // The scene list: who saved, and a filter for each device
+        await page.locator('#scenesTab').click();
+        const coachScene = page.locator('.scene-item', { hasText: 'Coach' });
+        await expect(coachScene).toHaveCount(1);
+        await expect(page.locator('#sceneDeviceFilters .label-filter')).toHaveText(['Coach', 'Here', 'Pad 1']);
+        await page.locator('#sceneDeviceFilters .label-filter', { hasText: 'Coach' }).click();
+        await expect(page.locator('.scene-item:visible')).toHaveCount(1);
+        await page.locator('#sceneDeviceFilters .label-filter', { hasText: 'Here' }).click();
+        await expect(page.locator('.scene-item:visible')).toHaveCount(3);
+        await page.locator('#sceneDeviceFilters .label-filter', { hasText: 'Coach' }).click();
+        await page.locator('#sceneDeviceFilters .label-filter', { hasText: 'Here' }).click();
+        await expect(page.locator('.scene-item:visible')).toHaveCount(5);
 
-        // A pad linked to a camera that does not record: no tag
+        // A pad linked to a camera that does not record: no scene
         await page.evaluate((g) => window.sportsDashcamApp.recordingController.toggleRecording(g), goal);
         await page.evaluate(() => window.__press(1, 1));
         await page.waitForTimeout(300);
-        expect((await tags(page)).length).toBe(5);
+        expect((await scenes(page)).length).toBe(5);
 
         // All pads gone: no more checks
         await page.evaluate(() => { window.__dropPad(0); window.__dropPad(1); });
@@ -153,11 +153,11 @@ test.describe('Remote control: gamepads', () => {
             const at = Date.now();
             const out = [];
             // 999 ms apart: nearly always in two different seconds
-            for (const time of [at - 999, at, at + 1]) out.push(await app.tagAllRecordingCameras('C', time));
+            for (const time of [at - 999, at, at + 1]) out.push(await app.addSceneToAllCameras('C', time));
             return out;
         });
         expect(counts).toEqual([1, 0, 1]);
-        expect(await tags(page)).toHaveLength(2);
+        expect(await scenes(page)).toHaveLength(2);
     });
 
     test('no gamepad API; a removed camera; a list without the dialog', async ({ page }) => {
@@ -209,7 +209,7 @@ test.describe('Remote control: phone remotes', () => {
     }, [phone, name]);
     const sent = (page) => page.evaluate(() => window.__phone.sent);
 
-    test('base: a QR code; a phone connects, gets the tag buttons, tags; names are synced both ways', async ({ page }) => {
+    test('base: a QR code; a phone connects, gets the scene buttons, scenes; names are synced both ways', async ({ page }) => {
         await open(page);
         const cam = await addDemo(page, 'Field');
         await openRemoteTab(page);
@@ -232,7 +232,7 @@ test.describe('Remote control: phone remotes', () => {
         await page.locator('#addPhoneRemoteBtn').click();
         await page.locator('#doneAddRemote').click();
         await expect(page.locator('#addRemoteDialog')).not.toHaveClass(/active/);
-        // The tag letters switched on (A to D by default), with their colors
+        // The scene letters switched on (A to D by default), with their colors
         const letters = (await sent(page))[0];
         expect(letters.type).toBe('tags');
         expect(letters.tags.map(t => t.label)).toEqual(['A', 'B', 'C', 'D']);
@@ -241,17 +241,17 @@ test.describe('Remote control: phone remotes', () => {
         await expect(row.locator('.remote-name')).toHaveValue('Anna');
         await expect(row.locator('.remote-state')).toHaveText('Connected');
 
-        // Not recording: the phone hears that nothing was tagged
+        // Not recording: the phone hears that nothing was saved
         await page.evaluate(() => window.__phone.emit('data', { type: 'tag', label: 'A' }));
-        await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ type: 'tagged', label: 'A', count: 0 });
+        await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ type: 'withScenes', label: 'A', count: 0 });
         await page.evaluate((c) => window.sportsDashcamApp.recordingController.toggleRecording(c), cam);
         await page.waitForTimeout(1500);
         await page.evaluate(() => window.__phone.emit('data', { type: 'tag', label: 'B' }));
-        await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ type: 'tagged', label: 'B', count: 1 });
-        expect(await tags(page)).toEqual([{ label: 'B', camera: 'Field', by: 'Anna' }]);
+        await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ type: 'withScenes', label: 'B', count: 1 });
+        expect(await scenes(page)).toEqual([{ label: 'B', camera: 'Field', by: 'Anna' }]);
         // A letter that is off, or not a letter: nothing
         await page.evaluate(() => window.__phone.emit('data', { type: 'tag', label: 'J' }));
-        await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ type: 'tagged', label: 'J', count: 0 });
+        await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ type: 'withScenes', label: 'J', count: 0 });
         await page.evaluate(() => { window.__phone.emit('data', null); window.__phone.emit('data', { type: 'hello' }); });
 
         // Renamed on the phone: the base takes it
@@ -269,7 +269,7 @@ test.describe('Remote control: phone remotes', () => {
         await page.locator('#closeSettings').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.remotes['phone-1'].name)).toBe('Coach Anna');
 
-        // Disabled: stays connected, its taps do not tag; the phone hears it
+        // Disabled: stays connected, its taps do not save scenes; the phone hears it
         await openRemoteTab(page);
         await page.locator('#phoneRemoteList .remote-disable').click();
         await expect(page.locator('#phoneRemoteList .remote-state')).toHaveText('Connected · Disabled');
@@ -277,8 +277,8 @@ test.describe('Remote control: phone remotes', () => {
         await expect(page.locator('#phoneRemoteList .remote-row')).toHaveClass(/remote-disabled/);
         expect((await sent(page)).at(-1)).toEqual({ type: 'disabled', disabled: true });
         await page.evaluate(() => window.__phone.emit('data', { type: 'tag', label: 'A' }));
-        await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ type: 'tagged', label: 'A', count: 0 });
-        expect((await tags(page)).length).toBe(1);
+        await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ type: 'withScenes', label: 'A', count: 0 });
+        expect((await scenes(page)).length).toBe(1);
         // Saving the settings keeps it disabled
         await page.locator('#closeSettings').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.remotes['phone-1'].disabled)).toBe(true);
@@ -293,7 +293,7 @@ test.describe('Remote control: phone remotes', () => {
         await expect(page.locator('#phoneRemoteList .remote-disable')).toHaveText('Disable');
         expect((await sent(page)).at(-1)).toEqual({ type: 'disabled', disabled: false });
 
-        // Only one tag button on this phone: it gets just that; other letters do not tag
+        // Only one scene button on this phone: it gets just that; other letters do not save scenes
         const chips = page.locator('#phoneRemoteList .remote-chip');
         await expect(chips).toHaveText(['A', 'B', 'C', 'D']);
         await expect(page.locator('#phoneRemoteList .remote-chip.on')).toHaveCount(4);
@@ -302,16 +302,16 @@ test.describe('Remote control: phone remotes', () => {
         expect(await buttons()).toEqual(['B']);
         expect(await page.evaluate(() => window.sportsDashcamApp.settings.remotes['phone-1'].tags)).toEqual(['B']);
         await page.evaluate(() => window.__phone.emit('data', { type: 'tag', label: 'A' }));
-        await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ type: 'tagged', label: 'A', count: 0 });
+        await expect.poll(async () => (await sent(page)).at(-1)).toEqual({ type: 'withScenes', label: 'A', count: 0 });
         // Saving the settings keeps it; the list shows it again
         await page.locator('#closeSettings').click();
         expect(await buttons()).toEqual(['B']);
         await openRemoteTab(page);
         await expect(page.locator('#phoneRemoteList .remote-chip.on')).toHaveText(['B']);
         // A letter switched off at the base is gone from the phone too
-        await page.evaluate(() => { const app = window.sportsDashcamApp; app.settings.enabledTags = ['A', 'C']; app.remoteHub.sendTags(); });
+        await page.evaluate(() => { const app = window.sportsDashcamApp; app.settings.enabledTags = ['A', 'C']; app.remoteHub.sendScenes(); });
         expect(await buttons()).toEqual([]);
-        await page.evaluate(() => { const app = window.sportsDashcamApp; app.settings.enabledTags = ['A', 'B', 'C', 'D']; app.remoteHub.sendTags(); });
+        await page.evaluate(() => { const app = window.sportsDashcamApp; app.settings.enabledTags = ['A', 'B', 'C', 'D']; app.remoteHub.sendScenes(); });
         // All chosen again: all letters (also ones switched on later)
         for (const label of ['A', 'C', 'D']) await chips.filter({ hasText: label }).click();
         expect(await buttons()).toEqual(['A', 'B', 'C', 'D']);
@@ -337,7 +337,7 @@ test.describe('Remote control: phone remotes', () => {
         await expect(page.locator('#phoneRemoteList .remote-state')).toHaveText('Not connected');
         // Not connected: nobody to tell
         await page.evaluate(() => window.sportsDashcamApp.remoteHub.setDisabled('phone-1', false));
-        await page.evaluate(() => window.sportsDashcamApp.remoteHub.setTags('phone-1', null));
+        await page.evaluate(() => window.sportsDashcamApp.remoteHub.setScenes('phone-1', null));
         // A connection that never said hello closes without a trace
         await page.evaluate(() => {
             const id = window.sportsDashcamApp.settings.remotePeerId;
@@ -390,7 +390,7 @@ test.describe('Remote control: phone remotes', () => {
         await expect(page.locator('#remoteStatus')).toHaveText('Could not load PeerJS. Check the internet connection.');
     });
 
-    test('phone: big tag buttons; tags, shows the answer; its name goes to the base and back', async ({ page }) => {
+    test('phone: big scene buttons; scenes, shows the answer; its name goes to the base and back', async ({ page }) => {
         await page.goto('/?remote=sdc-base');
         await page.evaluate(() => localStorage.clear());
         await page.addInitScript(() => { window.__remoteRetry = true; });
@@ -401,7 +401,7 @@ test.describe('Remote control: phone remotes', () => {
         const conn = () => page.evaluate(() => window.__conns.at(-1).sent);
 
         // Tapped before the link is up
-        await page.evaluate(() => window.phoneRemotePage.tag('A'));
+        await page.evaluate(() => window.phoneRemotePage.scene('A'));
         await expect(page.locator('#phoneRemoteStatus')).toHaveText('Not connected');
 
         await page.evaluate(() => { const c = window.__conns[0]; c.open = true; c.emit('open'); });
@@ -410,21 +410,21 @@ test.describe('Remote control: phone remotes', () => {
         expect(hello).toEqual({ type: 'hello', phone: expect.stringMatching(/^phone-/), name: 'Phone' });
 
         await page.evaluate(() => window.__conns[0].emit('data', { type: 'tags', tags: [{ label: 'A', color: '#f00' }, { label: 'B' }] }));
-        await expect(page.locator('.phone-remote-tag')).toHaveText(['Scene A', 'Scene B']);
-        await page.locator('.phone-remote-tag', { hasText: 'Scene B' }).click();
+        await expect(page.locator('.phone-remote-tile')).toHaveText(['Scene A', 'Scene B']);
+        await page.locator('.phone-remote-tile', { hasText: 'Scene B' }).click();
         expect((await conn()).at(-1)).toEqual({ type: 'tag', label: 'B' });
-        await page.evaluate(() => window.__conns[0].emit('data', { type: 'tagged', label: 'B', count: 2 }));
+        await page.evaluate(() => window.__conns[0].emit('data', { type: 'withScenes', label: 'B', count: 2 }));
         await expect(page.locator('#phoneRemoteStatus')).toHaveText('Scene saved: B (2 cameras)');
-        await page.evaluate(() => window.__conns[0].emit('data', { type: 'tagged', label: 'B', count: 1 }));
+        await page.evaluate(() => window.__conns[0].emit('data', { type: 'withScenes', label: 'B', count: 1 }));
         await expect(page.locator('#phoneRemoteStatus')).toHaveText('Scene saved: B (1 camera)');
-        await page.evaluate(() => window.__conns[0].emit('data', { type: 'tagged', label: 'B', count: 0 }));
+        await page.evaluate(() => window.__conns[0].emit('data', { type: 'withScenes', label: 'B', count: 0 }));
         await expect(page.locator('#phoneRemoteStatus')).toHaveText('No scene saved: no camera is recording');
         await page.evaluate(() => { window.__conns[0].emit('data', null); window.__conns[0].emit('data', { type: 'other' }); });
         // Below the status: a chip per letter; a tap asks the base for other buttons
         await expect(page.locator('#phoneRemoteChips .remote-chip')).toHaveText(['A', 'B']); // an old base: just its buttons
         const all = [{ label: 'A', color: '#f00' }, { label: 'B' }, { label: 'C', color: '#0f0' }];
         await page.evaluate((all) => window.__conns[0].emit('data', { type: 'tags', tags: [all[1]], all }), all);
-        await expect(page.locator('.phone-remote-tag')).toHaveText(['Scene B']);
+        await expect(page.locator('.phone-remote-tile')).toHaveText(['Scene B']);
         await expect(page.locator('#phoneRemoteChips .remote-chip')).toHaveText(['A', 'B', 'C']);
         await expect(page.locator('#phoneRemoteChips .remote-chip.on')).toHaveText(['B']);
         await page.locator('#phoneRemoteChips .remote-chip', { hasText: 'A' }).click();
@@ -435,7 +435,7 @@ test.describe('Remote control: phone remotes', () => {
         await page.evaluate(() => window.__conns[0].emit('data', { type: 'disabled', disabled: true }));
         await expect(page.locator('#phoneRemoteStatus')).toHaveText('Disabled on the base');
         await expect(page.locator('#phoneRemoteButtons')).toHaveClass(/disabled/);
-        await page.evaluate(() => window.__conns[0].emit('data', { type: 'tagged', label: 'B', count: 0 }));
+        await page.evaluate(() => window.__conns[0].emit('data', { type: 'withScenes', label: 'B', count: 0 }));
         await expect(page.locator('#phoneRemoteStatus')).toHaveText('Disabled on the base');
         await page.evaluate(() => window.__conns[0].emit('data', { type: 'disabled', disabled: false }));
         await expect(page.locator('#phoneRemoteStatus')).toHaveText('Connected. Not recording.');
@@ -569,10 +569,10 @@ test.describe('Remote control: phone buttons', () => {
         await page.goto('/?remote=sdc-base');
         await page.waitForFunction(() => window.__conns && window.__conns.length === 1);
         const send = (n) => page.evaluate((n) => window.__conns[0].emit('data', {
-            type: 'tags', tags: SportsDashcamApp.TAG_LETTERS.slice(0, n).map(label => ({ label }))
+            type: 'tags', tags: SportsDashcamApp.SCENE_LETTERS.slice(0, n).map(label => ({ label }))
         }), n);
         const grid = () => page.evaluate(() => {
-            const boxes = [...document.querySelectorAll('.phone-remote-tag')].map(b => b.getBoundingClientRect());
+            const boxes = [...document.querySelectorAll('.phone-remote-tile')].map(b => b.getBoundingClientRect());
             return {
                 columns: new Set(boxes.map(b => Math.round(b.left))).size,
                 rows: new Set(boxes.map(b => Math.round(b.top))).size,

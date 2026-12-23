@@ -1,5 +1,5 @@
 const { test, expect } = require('./test-config');
-const { ready, addTag } = require('./player-helpers');
+const { ready, addScene } = require('./player-helpers');
 
 // Things that keep the app fast: few writes, few reads, little drawing.
 
@@ -20,16 +20,16 @@ test.describe('Performance', () => {
         expect(outside).toEqual([]);
     });
 
-    test('the length of a tag is read from its clip only once', async ({ page }) => {
-        await addTag(page, 'mjpeg');
-        await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem(window.sportsDashcamApp.tagManager.storageKey))[0].durationKnown)).toBe(true);
+    test('the length of a scene is read from its clip only once', async ({ page }) => {
+        await addScene(page, 'mjpeg');
+        await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem(window.sportsDashcamApp.sceneManager.storageKey))[0].durationKnown)).toBe(true);
         const reads = await page.evaluate(async () => {
-            const { cacheManager, tagManager, tagUI } = window.sportsDashcamApp;
-            tagManager.getAllTags()[0].thumbnail = 'data:,';
+            const { cacheManager, sceneManager, sceneUI } = window.sportsDashcamApp;
+            sceneManager.getAllScenes()[0].thumbnail = 'data:,';
             let count = 0;
             const { getClip } = cacheManager;
             cacheManager.getClip = function (...args) { count++; return getClip.apply(this, args); };
-            tagUI.loadTags();
+            sceneUI.loadScenes();
             await new Promise(r => setTimeout(r, 100));
             return count;
         });
@@ -37,49 +37,49 @@ test.describe('Performance', () => {
     });
 
     test('missing thumbnails: one after the other, the clip is not written again', async ({ page }) => {
-        await addTag(page, 'mjpeg');
-        await addTag(page, 'mjpeg', { full: true });
+        await addScene(page, 'mjpeg');
+        await addScene(page, 'mjpeg', { full: true });
         const result = await page.evaluate(async () => {
-            const { cacheManager, tagManager, fullVideoManager, fullVideoUI, tagUI } = window.sportsDashcamApp;
-            while (tagUI.filling) await new Promise(r => setTimeout(r, 10));
-            const items = [tagManager.getAllTags()[0], fullVideoManager.getAllFullVideos()[0]];
+            const { cacheManager, sceneManager, fullVideoManager, fullVideoUI, sceneUI } = window.sportsDashcamApp;
+            while (sceneUI.filling) await new Promise(r => setTimeout(r, 10));
+            const items = [sceneManager.getAllScenes()[0], fullVideoManager.getAllFullVideos()[0]];
             items.forEach(item => { item.thumbnail = null; });
             let writes = 0;
             cacheManager.storeClip = async () => { writes++; };
             let now = 0;
             let most = 0;
-            const { generateMissingThumbnail } = tagUI;
-            tagUI.generateMissingThumbnail = async function (...args) {
+            const { generateMissingThumbnail } = sceneUI;
+            sceneUI.generateMissingThumbnail = async function (...args) {
                 most = Math.max(most, ++now);
                 await generateMissingThumbnail.apply(this, args);
                 now--;
             };
             // It is just being saved: not now
             fullVideoUI.saving.set(items[1].id, 0);
-            await tagUI.fillThumbnails();
+            await sceneUI.fillThumbnails();
             const waited = fullVideoManager.getAllFullVideos()[0].thumbnail;
             fullVideoUI.saving.delete(items[1].id);
-            tagManager.getAllTags()[0].thumbnail = null;
-            tagUI.loadTags();
+            sceneManager.getAllScenes()[0].thumbnail = null;
+            sceneUI.loadScenes();
             fullVideoUI.loadFullVideos();
-            while (tagUI.filling) await new Promise(r => setTimeout(r, 10));
-            const latest = [tagManager.getAllTags()[0], fullVideoManager.getAllFullVideos()[0]];
+            while (sceneUI.filling) await new Promise(r => setTimeout(r, 10));
+            const latest = [sceneManager.getAllScenes()[0], fullVideoManager.getAllFullVideos()[0]];
             return { waited, writes, most, made: latest.every(item => item.thumbnail && item.thumbnail.startsWith('data:image')) };
         });
         expect(result).toEqual({ waited: null, writes: 0, most: 1, made: true });
     });
 
     test('long lists: what is not on the screen is not drawn', async ({ page, browserName }) => {
-        await addTag(page, 'mjpeg');
+        await addScene(page, 'mjpeg');
         // Safari and Firefox draw all: else the list jumps
-        expect(await page.locator('#tagsList .tag-item').evaluate(el => getComputedStyle(el).contentVisibility)).toBe(browserName === 'chromium' ? 'auto' : 'visible');
+        expect(await page.locator('#scenesList .scene-item').evaluate(el => getComputedStyle(el).contentVisibility)).toBe(browserName === 'chromium' ? 'auto' : 'visible');
     });
 
     test('undo in the drawings: the last 50 steps', async ({ page }) => {
-        await addTag(page, 'mjpeg', { seconds: 6 });
+        await addScene(page, 'mjpeg', { seconds: 6 });
         const left = await page.evaluate(async () => {
-            const { editorUI, tagManager } = window.sportsDashcamApp;
-            await editorUI.open(tagManager.getAllTags()[0]);
+            const { editorUI, sceneManager } = window.sportsDashcamApp;
+            await editorUI.open(sceneManager.getAllScenes()[0]);
             const { board } = editorUI;
             for (let i = 0; i < 55; i++) board.addDrawing(i / 10);
             const steps = board.undoStack.length;
@@ -90,10 +90,10 @@ test.describe('Performance', () => {
     });
 
     test('Studio: on a screen frame the events are not compared again; a change is seen', async ({ page }) => {
-        await addTag(page, 'mjpeg', { seconds: 6 });
+        await addScene(page, 'mjpeg', { seconds: 6 });
         const result = await page.evaluate(async () => {
-            const { editorUI, tagManager } = window.sportsDashcamApp;
-            await editorUI.open(tagManager.getAllTags()[0], { tab: 'studio' });
+            const { editorUI, sceneManager } = window.sportsDashcamApp;
+            await editorUI.open(sceneManager.getAllScenes()[0], { tab: 'studio' });
             const ui = editorUI.analysis;
             ui.update();
             let looks = 0;

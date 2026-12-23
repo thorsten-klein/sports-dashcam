@@ -279,13 +279,13 @@ test.describe('Saving a recording', () => {
         await page.reload();
         await ready(page);
         await page.locator('#fullVideosTab').click();
-        const item = page.locator('#fullVideosList .tag-item');
+        const item = page.locator('#fullVideosList .scene-item');
         await expect(item.locator('.video-saving-text')).toHaveText('Saving... 90%', { timeout: 20000 });
         await expect(item).not.toContainText('Recording...');
         await page.waitForFunction(() => window.__go);
         await page.evaluate(() => window.__go());
         await expect.poll(() => types(page), { timeout: 20000 }).toEqual(['full-video']);
-        await expect(item.locator('.tag-open-in')).toBeVisible();
+        await expect(item.locator('.scene-open-in')).toBeVisible();
         expect(await log(page)).toContain('was cut off');
     });
 
@@ -296,7 +296,7 @@ test.describe('Saving a recording', () => {
         await page.evaluate(() => { window.sportsDashcamApp.cacheManager.storeClip = async () => { throw new Error('disk full'); }; });
         await toggle(page, id);
         await page.locator('#fullVideosTab').click();
-        const item = page.locator('#fullVideosList .tag-item');
+        const item = page.locator('#fullVideosList .scene-item');
         await expect(item.locator('.video-lost-note')).toContainText('The next start of the app tries again', { timeout: 20000 });
         await item.locator('.video-log').click();
         await expect(page.locator('#devLogList')).toBeVisible();
@@ -374,7 +374,7 @@ test.describe('Saving a recording', () => {
             Utils.THUMB_WAIT = 0;
             const create = document.createElement.bind(document);
             // A video that never loads
-            document.createElement = (tag) => (tag === 'video' ? { load() {}, addEventListener() {}, removeAttribute() {} } : create(tag));
+            document.createElement = (scene) => (scene === 'video' ? { load() {}, addEventListener() {}, removeAttribute() {} } : create(scene));
             const thumbnail = await Utils.thumbnailFromVideoBlob(new Blob(['x']));
             document.createElement = create;
             Utils.THUMB_WAIT = wait;

@@ -87,33 +87,33 @@ test.describe('Modal dialog', () => {
         await expect(page.locator('#modalMessage')).toHaveText('Sure?');
     });
 
-    test('delete buttons in the tag and full video lists ask first', async ({ page }) => {
+    test('delete buttons in the scene and full video lists ask first', async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Scene-2', clipId: 'clip_none', label: 'A', duration: 1 });
-            app.tagUI.renderTag(tag);
-            app.tagUI.updateTagsEmptyState();
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Scene-2', clipId: 'clip_none', label: 'A', duration: 1 });
+            app.sceneUI.renderScene(scene);
+            app.sceneUI.updateScenesEmptyState();
             const video = app.fullVideoManager.addFullVideo('cam1', 'Match', { sessionId: 'fv_none', duration: 1, type: 'full-video' }, Date.now());
             app.fullVideoUI.renderFullVideo(video);
             app.fullVideoUI.updateFullVideosEmptyState();
         });
         const count = () => page.evaluate(() => [
-            window.sportsDashcamApp.tagManager.getAllTags().length,
+            window.sportsDashcamApp.sceneManager.getAllScenes().length,
             window.sportsDashcamApp.fullVideoManager.getAllFullVideos().length
         ]);
 
-        await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-delete').click();
+        await page.locator('#scenesTab').click();
+        await page.locator('#scenesList .scene-delete').click();
         await expect(page.locator('#modalMessage')).toHaveText('Delete "Scene-2"?');
         await page.locator('#modalCancel').click();
         expect(await count()).toEqual([1, 1]);
         await expect(page.locator('#videoPlayerFullscreen')).toBeHidden(); // the click opened no player
-        await page.locator('#tagsList .tag-delete').click();
+        await page.locator('#scenesList .scene-delete').click();
         await page.locator('#modalOk').click();
         await expect.poll(count).toEqual([0, 1]);
 
         await page.locator('#fullVideosTab').click();
-        await page.locator('#fullVideosList .tag-delete').click();
+        await page.locator('#fullVideosList .scene-delete').click();
         await expect(page.locator('#modalMessage')).toHaveText(/^Delete "Match-\d{8}-\d{6}"\?$/);
         await page.locator('#modalOk').click();
         await expect.poll(count).toEqual([0, 0]);

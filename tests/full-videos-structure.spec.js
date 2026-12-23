@@ -10,7 +10,7 @@ test.describe('Full Videos Structure', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
-  test('should have tag-content wrapper in full video items', async ({ page }) => {
+  test('should have scene-content wrapper in full video items', async ({ page }) => {
     // Add a camera
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
@@ -29,18 +29,18 @@ test.describe('Full Videos Structure', () => {
     await page.locator('#fullVideosTab').click();
     await page.waitForTimeout(200);
 
-    // Check that full video item has tag-content wrapper
-    const hasTagContent = await page.evaluate(() => {
-      const fullVideoItem = document.querySelector('#fullVideosList .tag-item');
+    // Check that full video item has scene-content wrapper
+    const hasSceneContent = await page.evaluate(() => {
+      const fullVideoItem = document.querySelector('#fullVideosList .scene-item');
       if (!fullVideoItem) return false;
-      const tagContent = fullVideoItem.querySelector('.tag-content');
-      return tagContent !== null;
+      const sceneContent = fullVideoItem.querySelector('.scene-content');
+      return sceneContent !== null;
     });
 
-    expect(hasTagContent).toBe(true);
+    expect(hasSceneContent).toBe(true);
   });
 
-  test('should have tag-delete button on the right in full video items', async ({ page }) => {
+  test('should have scene-delete button on the right in full video items', async ({ page }) => {
     // Add a camera
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
@@ -59,22 +59,22 @@ test.describe('Full Videos Structure', () => {
     await page.locator('#fullVideosTab').click();
     await page.waitForTimeout(200);
 
-    // Check tag-delete is inside tag-header
+    // Check scene-delete is inside scene-header
     const deleteButtonStructure = await page.evaluate(() => {
-      const fullVideoItem = document.querySelector('#fullVideosList .tag-item');
+      const fullVideoItem = document.querySelector('#fullVideosList .scene-item');
       if (!fullVideoItem) return null;
 
-      const tagHeader = fullVideoItem.querySelector('.tag-content .tag-header');
-      if (!tagHeader) return null;
+      const sceneHeader = fullVideoItem.querySelector('.scene-content .scene-header');
+      if (!sceneHeader) return null;
 
-      const deleteButton = tagHeader.querySelector('.tag-delete');
+      const deleteButton = sceneHeader.querySelector('.scene-delete');
       return deleteButton !== null;
     });
 
     expect(deleteButtonStructure).toBe(true);
   });
 
-  test('should not show tag-badge in full video items', async ({ page }) => {
+  test('should not show scene-badge in full video items', async ({ page }) => {
     // Add a camera
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
@@ -93,13 +93,13 @@ test.describe('Full Videos Structure', () => {
     await page.locator('#fullVideosTab').click();
     await page.waitForTimeout(200);
 
-    // tag-badge should not exist in full video items
-    const tagBadge = page.locator('#fullVideosList .tag-item .tag-badge');
-    await expect(tagBadge).toHaveCount(0);
+    // scene-badge should not exist in full video items
+    const sceneBadge = page.locator('#fullVideosList .scene-item .scene-badge');
+    await expect(sceneBadge).toHaveCount(0);
   });
 
-  test('should match tag items structure (without category indicator)', async ({ page }) => {
-    // Add camera and create both a tag and a full video
+  test('should match scene items structure (without category indicator)', async ({ page }) => {
+    // Add camera and create both a scene and a full video
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
@@ -112,34 +112,34 @@ test.describe('Full Videos Structure', () => {
     await page.locator('#startRecordingBtn').click();
     await page.waitForTimeout(500);
 
-    // Create a tag
-    await page.locator('#tagButtonA').click();
+    // Create a scene
+    await page.locator('#sceneButtonA').click();
     await page.waitForTimeout(300);
 
     // Compare structures
     const structures = await page.evaluate(() => {
-      // Get tag item structure
-      const tagItem = document.querySelector('#tagsList .tag-item');
-      const tagHasContent = tagItem ? tagItem.querySelector('.tag-content') !== null : false;
-      const tagHasHeader = tagItem ? tagItem.querySelector('.tag-content .tag-header') !== null : false;
-      const tagHasInfo = tagItem ? tagItem.querySelector('.tag-content .tag-info') !== null : false;
+      // Get scene item structure
+      const savedSceneItem = document.querySelector('#scenesList .scene-item');
+      const sceneHasContent = savedSceneItem ? savedSceneItem.querySelector('.scene-content') !== null : false;
+      const sceneHasHeader = savedSceneItem ? savedSceneItem.querySelector('.scene-content .scene-header') !== null : false;
+      const sceneHasInfo = savedSceneItem ? savedSceneItem.querySelector('.scene-content .scene-info') !== null : false;
 
       // Get full video item structure
-      const fullVideoItem = document.querySelector('#fullVideosList .tag-item');
-      const videoHasContent = fullVideoItem ? fullVideoItem.querySelector('.tag-content') !== null : false;
-      const videoHasHeader = fullVideoItem ? fullVideoItem.querySelector('.tag-content .tag-header') !== null : false;
-      const videoHasInfo = fullVideoItem ? fullVideoItem.querySelector('.tag-content .tag-info') !== null : false;
+      const fullVideoItem = document.querySelector('#fullVideosList .scene-item');
+      const videoHasContent = fullVideoItem ? fullVideoItem.querySelector('.scene-content') !== null : false;
+      const videoHasHeader = fullVideoItem ? fullVideoItem.querySelector('.scene-content .scene-header') !== null : false;
+      const videoHasInfo = fullVideoItem ? fullVideoItem.querySelector('.scene-content .scene-info') !== null : false;
 
       return {
-        tag: { hasContent: tagHasContent, hasHeader: tagHasHeader, hasInfo: tagHasInfo },
+        scene: { hasContent: sceneHasContent, hasHeader: sceneHasHeader, hasInfo: sceneHasInfo },
         video: { hasContent: videoHasContent, hasHeader: videoHasHeader, hasInfo: videoHasInfo }
       };
     });
 
-    // Both should have the same structure (tag-content, tag-header, tag-info)
-    expect(structures.tag.hasContent).toBe(true);
-    expect(structures.tag.hasHeader).toBe(true);
-    expect(structures.tag.hasInfo).toBe(true);
+    // Both should have the same structure (scene-content, scene-header, scene-info)
+    expect(structures.scene.hasContent).toBe(true);
+    expect(structures.scene.hasHeader).toBe(true);
+    expect(structures.scene.hasInfo).toBe(true);
     expect(structures.video.hasContent).toBe(true);
     expect(structures.video.hasHeader).toBe(true);
     expect(structures.video.hasInfo).toBe(true);

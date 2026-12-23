@@ -1,8 +1,8 @@
 const { test, expect } = require('./test-config');
 
-// Tag a scene while watching a full video. Plus the Record / Stop label.
+// Scene a scene while watching a full video. Plus the Record / Stop label.
 
-test.describe('Tag scenes from full videos', () => {
+test.describe('Scene scenes from full videos', () => {
     test.beforeEach(async ({ page }) => {
         await page.goto('/');
         await page.evaluate(() => localStorage.clear());
@@ -50,15 +50,15 @@ test.describe('Tag scenes from full videos', () => {
 
     async function openFullVideo(page) {
         await page.locator('#fullVideosTab').click();
-        await page.locator('#fullVideosList .tag-item .tag-title').first().click();
+        await page.locator('#fullVideosList .scene-item .scene-title').first().click();
         await expect(page.locator('#videoPlayerFullscreen')).toBeVisible();
         await page.waitForFunction(() => window.sportsDashcamApp.playerControls);
     }
 
-    test('tags a WebM scene at the playback position', { tag: '@records' }, async ({ page }) => {
+    test('scenes a WebM scene at the playback position', { tag: '@records' }, async ({ page }) => {
         await addWebmFullVideo(page);
         await openFullVideo(page);
-        const buttons = page.locator('#playerTagButtons .timeshift-tag');
+        const buttons = page.locator('#playerSceneButtons .timeshift-scene');
         await expect(buttons).toHaveText(['A', 'B', 'C', 'D']); // default label count
         await expect(buttons.first()).toBeEnabled();
 
@@ -72,31 +72,31 @@ test.describe('Tag scenes from full videos', () => {
         await buttons.nth(1).click(); // B
         await expect(page.locator('.toast')).toContainText('Scene saved: B: Goal-');
 
-        const tag = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0]);
-        expect(tag.label).toBe('B');
-        expect(tag.cameraName).toBe('Goal');
+        const scene = await page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes()[0]);
+        expect(scene.label).toBe('B');
+        expect(scene.cameraName).toBe('Goal');
         // Scene starts at the key frame at or before 4.5 - 2 = 2.5 s, which is about 2 s
-        expect(tag.filename).toMatch(/^Goal-20261120-15000[12]-at-[23]s$/);
-        expect(tag.duration).toBeGreaterThan(2.5);
-        expect(tag.duration).toBeLessThan(4.5);
+        expect(scene.filename).toMatch(/^Goal-20261120-15000[12]-at-[23]s$/);
+        expect(scene.duration).toBeGreaterThan(2.5);
+        expect(scene.duration).toBeLessThan(4.5);
         // Listed under the date of the full video, not today
-        expect(tag.timestamp.startsWith('2026-11-20')).toBe(true);
-        expect(tag.size).toBeGreaterThan(0); // shown as file size in the list
+        expect(scene.timestamp.startsWith('2026-11-20')).toBe(true);
+        expect(scene.size).toBeGreaterThan(0); // shown as file size in the list
 
         // Same position again: name gets a counter
         await buttons.nth(1).click();
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0].filename)).toBe(`${tag.filename}-2`);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes()[0].filename)).toBe(`${scene.filename}-2`);
 
         // The clip plays
         await page.locator('#closeVideoPlayer').click();
-        await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item .tag-title').first().click();
+        await page.locator('#scenesTab').click();
+        await page.locator('#scenesList .scene-item .scene-title').first().click();
         await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
-        // Tag clips have no tag buttons
-        await expect(page.locator('#playerTagButtons')).toBeHidden();
+        // Scene clips have no scene buttons
+        await expect(page.locator('#playerSceneButtons')).toBeHidden();
     });
 
-    test('tags an MJPEG scene by frames', async ({ page }) => {
+    test('scenes an MJPEG scene by frames', async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const canvas = document.createElement('canvas');
@@ -124,13 +124,13 @@ test.describe('Tag scenes from full videos', () => {
             player.seek(0);
         });
         // Position 0: no time before it, 1 s after it at 10 fps
-        await page.locator('#playerTagButtons .timeshift-tag').first().click();
+        await page.locator('#playerSceneButtons .timeshift-scene').first().click();
         await expect(page.locator('.toast')).toContainText('Scene saved: A: Corner-20261121-090000-at-0s');
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            const tag = app.tagManager.getAllTags()[0];
-            const clip = await app.cacheManager.getClip(tag.clipId);
-            return { frames: clip.data.length, type: clip.metadata.type, isMjpeg: tag.isMjpeg, duration: tag.duration };
+            const scene = app.sceneManager.getAllScenes()[0];
+            const clip = await app.cacheManager.getClip(scene.clipId);
+            return { frames: clip.data.length, type: clip.metadata.type, isMjpeg: scene.isMjpeg, duration: scene.duration };
         });
         expect(result).toEqual({ frames: 10, type: 'mjpeg-sequence', isMjpeg: true, duration: 1 });
     });
@@ -171,7 +171,7 @@ test.describe('Tag scenes from full videos', () => {
         expect(error).toBe('No MP4 index (moov)');
     });
 
-    test('tags a scene of an imported MP4 at once', async ({ page }) => {
+    test('scenes a scene of an imported MP4 at once', async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
@@ -189,20 +189,20 @@ test.describe('Tag scenes from full videos', () => {
             v.currentTime = 3.5;
             await new Promise(r => { v.onseeked = r; });
         });
-        await page.locator('#playerTagButtons .timeshift-tag').nth(1).click();
+        await page.locator('#playerSceneButtons .timeshift-scene').nth(1).click();
         await expect(page.locator('.toast')).toContainText('Scene saved: B: Imported-', { timeout: 2000 });
         const r = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            const tag = app.tagManager.getAllTags()[0];
-            const clip = await app.cacheManager.getClip(tag.clipId);
-            return { type: clip.data.type, duration: tag.duration, filename: tag.filename };
+            const scene = app.sceneManager.getAllScenes()[0];
+            const clip = await app.cacheManager.getClip(scene.clipId);
+            return { type: clip.data.type, duration: scene.duration, filename: scene.filename };
         });
         expect(r.type).toBe('video/mp4');
         expect(r.duration).toBe(3.5); // key frame at 1 s to 3.5 + 1 s
         expect(r.filename).toMatch(/-at-3s$/);
     });
 
-    test('a video without an MP4 index is recorded again, and the buttons follow the tag letters', { tag: '@records' }, async ({ page }) => {
+    test('a video without an MP4 index is recorded again, and the buttons follow the scene letters', { tag: '@records' }, async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             app.settings.enabledTags = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -232,7 +232,7 @@ test.describe('Tag scenes from full videos', () => {
             app.fullVideoUI.updateFullVideosEmptyState();
         });
         await openFullVideo(page);
-        const buttons = page.locator('#playerTagButtons .timeshift-tag');
+        const buttons = page.locator('#playerSceneButtons .timeshift-scene');
         await expect(buttons).toHaveCount(6);
         await expect(buttons.first()).toBeEnabled();
 
@@ -255,17 +255,17 @@ test.describe('Tag scenes from full videos', () => {
         // 2 s before and 1 s after the position, as a WebM with sound
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            const tag = app.tagManager.getAllTags()[0];
-            const clip = await app.cacheManager.getClip(tag.clipId);
+            const scene = app.sceneManager.getAllScenes()[0];
+            const clip = await app.cacheManager.getClip(scene.clipId);
             const duration = await Utils.videoDuration(clip.data);
-            return { label: tag.label, type: clip.data.type, duration, tagDuration: tag.duration, filename: tag.filename };
+            return { label: scene.label, type: clip.data.type, duration, sceneDuration: scene.duration, filename: scene.filename };
         });
         expect(result.label).toBe('A');
         expect(result.type).toContain('webm');
         expect(result.filename).toMatch(/-at-2s$/);
         expect(result.duration).toBeGreaterThan(2.5);
         expect(result.duration).toBeLessThan(3.6);
-        expect(result.tagDuration).toBeGreaterThan(2.5);
+        expect(result.sceneDuration).toBeGreaterThan(2.5);
     });
 
     test('cut starts at a key frame and keeps the right clusters', async ({ page }) => {
@@ -346,8 +346,8 @@ test.describe('Record button label', () => {
     });
 });
 
-test.describe('Full video player: tag markers', () => {
-    test('a marker for each tag in the video; a tap jumps to the tag start', async ({ page }) => {
+test.describe('Full video player: scene markers', () => {
+    test('a marker for each scene in the video; a tap jumps to the scene start', async ({ page }) => {
         await page.goto('/');
         await page.waitForFunction(() => window.sportsDashcamApp);
         await page.evaluate(() => window.sportsDashcamApp.ready);
@@ -366,31 +366,31 @@ test.describe('Full video player: tag markers', () => {
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_p', 'cam1', frames,
                 { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2 });
-            tag.tagTimestamp = start + 5000;
-            app.tagManager.addTag('cam1', 'Cam', { filename: 'b', clipId: 'c2', label: 'A' }).tagTimestamp = start + 30000; // after the video
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2 });
+            scene.tagTimestamp = start + 5000;
+            app.sceneManager.addScene('cam1', 'Cam', { filename: 'b', clipId: 'c2', label: 'A' }).tagTimestamp = start + 30000; // after the video
             const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
                 { sessionId: 'fullvideo_cam1_p', type: 'mjpeg-full-video', duration: 10, frameCount: 100 }, start);
             await app.fullVideoUI.openFullVideoPlayer(video);
             app.playerControls.player.pause(); // the time stays where the marker puts it
-            return tag.id;
+            return scene.id;
         });
-        const markers = page.locator('#playerTagMarkers .player-tag-marker');
+        const markers = page.locator('#playerSceneMarkers .player-scene-marker');
         await expect(markers).toHaveCount(1);
         await expect(markers).toHaveText('B');
         await expect(markers).toHaveAttribute('style', /left: 50%/);
-        const moment = page.locator('.fsc-tag-moment');
+        const moment = page.locator('.fsc-scene-moment');
         await expect(moment).toBeHidden();
-        await page.locator(`#playerTagMarkers [data-tag-id="${id}"]`).click();
+        await page.locator(`#playerSceneMarkers [data-scene-id="${id}"]`).click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.playerControls.player.time)).toBeCloseTo(3, 0);
-        // Above its dot: the tag and its time, the same wherever the video is
+        // Above its dot: the scene and its time, the same wherever the video is
         await expect(moment).toHaveText('Scene B: 0:05.00');
-        await expect(moment.locator('.fsc-tag-moment-label')).toHaveAttribute('style', /left: 50%/);
+        await expect(moment.locator('.fsc-scene-moment-label')).toHaveAttribute('style', /left: 50%/);
         await page.evaluate(() => window.sportsDashcamApp.playerControls.player.seek(6));
         await expect(moment).toHaveText('Scene B: 0:05.00');
     });
 
-    test('player: a tap beside a marker still hits it; a long press adjusts the tag: moved, its event, deleted', async ({ page }) => {
+    test('player: a tap beside a marker still hits it; a long press adjusts the scene: moved, its event, deleted', async ({ page }) => {
         await page.goto('/');
         await page.waitForFunction(() => window.sportsDashcamApp);
         await page.evaluate(() => window.sportsDashcamApp.ready);
@@ -404,16 +404,16 @@ test.describe('Full video player: tag markers', () => {
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_l', 'cam1', frames,
                 { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2, tagTimestamp: start + 5000 });
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2, tagTimestamp: start + 5000 });
             const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
                 { sessionId: 'fullvideo_cam1_l', type: 'mjpeg-full-video', duration: 10, frameCount: 100 }, start);
             await app.fullVideoUI.openFullVideoPlayer(video);
             app.playerControls.player.pause();
-            return { id: tag.id, start };
+            return { id: scene.id, start };
         });
-        const marker = () => page.locator(`#playerTagMarkers [data-tag-id="${id}"]`);
+        const marker = () => page.locator(`#playerSceneMarkers [data-scene-id="${id}"]`);
         const time = () => page.evaluate(() => window.sportsDashcamApp.playerControls.player.time);
-        const tag = () => page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id), id);
+        const scene = () => page.evaluate((id) => window.sportsDashcamApp.sceneManager.getScene(id), id);
 
         // 8 px beside it: still the marker (its start), not the picture (play)
         const box = await marker().boundingBox();
@@ -434,14 +434,14 @@ test.describe('Full video player: tag markers', () => {
             const b = document.querySelector('#analysisAdjustDialog .dialog').getBoundingClientRect();
             return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('#analysisAdjustDialog') !== null;
         })).toBe(true);
-        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Scene B');
         await expect(page.locator('#analysisAdjustDelete')).toBeVisible();
         await page.locator('[data-side="mark"] [data-step="1"]').click();
         await page.locator('#analysisAdjustEvent').click();
-        await page.locator('#tagDetailsBody [data-type="goal"]').click();
-        await page.locator('#tagDetailsOk').click();
+        await page.locator('#sceneDetailsBody [data-type="goal"]').click();
+        await page.locator('#sceneDetailsOk').click();
         await page.locator('#analysisAdjustSave').click();
-        const saved = await tag();
+        const saved = await scene();
         expect(saved.tagTimestamp - start).toBe(6000);
         expect(saved.details.typeId).toBe('goal');
         await expect(marker()).toHaveAttribute('style', /left: 60%/);
@@ -452,11 +452,11 @@ test.describe('Full video player: tag markers', () => {
         await page.locator('#analysisAdjustDelete').click();
         await page.locator('#modalOk').click();
         await expect(dialog).not.toHaveClass(/active/);
-        await expect.poll(tag).toBeUndefined(); // after its clip
-        await expect(page.locator('#playerTagMarkers .player-tag-marker')).toHaveCount(0);
+        await expect.poll(scene).toBeUndefined(); // after its clip
+        await expect(page.locator('#playerSceneMarkers .player-scene-marker')).toHaveCount(0);
     });
 
-    test('player: the menu of a tag and Adjust have "Open in ...": saved first, then opened there', async ({ page }) => {
+    test('player: the menu of a scene and Adjust have "Open in ...": saved first, then opened there', async ({ page }) => {
         await page.goto('/');
         await page.waitForFunction(() => window.sportsDashcamApp);
         await page.evaluate(() => window.sportsDashcamApp.ready);
@@ -468,7 +468,7 @@ test.describe('Full video player: tag markers', () => {
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_o', 'cam1', frames,
                 { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2, tagTimestamp: start + 5000 });
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2, tagTimestamp: start + 5000 });
             const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
                 { sessionId: 'fullvideo_cam1_o', type: 'mjpeg-full-video', duration: 10, frameCount: 100 }, start);
             await app.fullVideoUI.openFullVideoPlayer(video);
@@ -476,19 +476,19 @@ test.describe('Full video player: tag markers', () => {
             // What opens: the editor is a fake here
             window.__opened = [];
             app.editorUI.open = async (item, options) => { window.__opened.push([item.id, options.tab]); };
-            return { id: tag.id, start };
+            return { id: scene.id, start };
         });
-        const marker = page.locator(`#playerTagMarkers [data-tag-id="${id}"]`);
+        const marker = page.locator(`#playerSceneMarkers [data-scene-id="${id}"]`);
         await expect(page.locator('.fsc-wrapper')).not.toHaveClass(/opening/);
         await page.evaluate(() => window.sportsDashcamApp.playerControls.show()); // the bar is there
         // Only its event: saved, no new cut
         await marker.click({ button: 'right' });
         await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         await page.locator('#analysisAdjustEvent').click();
-        await page.locator('#tagDetailsBody [data-type="goal"]').click();
-        await page.locator('#tagDetailsOk').click();
+        await page.locator('#sceneDetailsBody [data-type="goal"]').click();
+        await page.locator('#sceneDetailsOk').click();
         await page.locator('#analysisAdjustSave').click();
-        expect(await page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id).details.typeId, id)).toBe('goal');
+        expect(await page.evaluate((id) => window.sportsDashcamApp.sceneManager.getScene(id).details.typeId, id)).toBe('goal');
         // "Open in ..." of the menu: the same choice as in Adjust
         await marker.click({ button: 'right' });
         await page.locator('.context-menu-item', { hasText: 'Open in ...' }).click();
@@ -504,12 +504,12 @@ test.describe('Full video player: tag markers', () => {
         await page.locator('.context-menu-item').filter({ hasText: /^\S*QuickDraw$/ }).click();
         // Saved, the player closed, open in QuickDraw
         await expect.poll(() => page.evaluate(() => window.__opened)).toEqual([[id, 'editor']]);
-        expect(await page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id).tagTimestamp, id)).toBe(start + 6000);
+        expect(await page.evaluate((id) => window.sportsDashcamApp.sceneManager.getScene(id).tagTimestamp, id)).toBe(start + 6000);
         await expect(page.locator('#analysisAdjustDialog')).not.toHaveClass(/active/);
         await expect(page.locator('#videoPlayerFullscreen')).toBeHidden();
     });
 
-    test('a scene tagged in the player: its circle shows at once', async ({ page }) => {
+    test('a scene saved in the player: its circle shows at once', async ({ page }) => {
         await page.goto('/');
         await page.waitForFunction(() => window.sportsDashcamApp);
         await page.evaluate(() => window.sportsDashcamApp.ready);
@@ -529,48 +529,48 @@ test.describe('Full video player: tag markers', () => {
             app.playerControls.player.pause();
             app.playerControls.player.seek(4);
         });
-        const markers = page.locator('#playerTagMarkers .player-tag-marker');
+        const markers = page.locator('#playerSceneMarkers .player-scene-marker');
         await expect(markers).toHaveCount(0);
-        await page.locator('#playerTagButtons button', { hasText: 'C' }).click();
+        await page.locator('#playerSceneButtons button', { hasText: 'C' }).click();
         await expect(markers).toHaveCount(1);
         await expect(markers).toHaveText('C');
         await expect(markers).toHaveAttribute('style', /left: 40%/);
 
-        // Long press on a top tag button: pick event, team and player first
+        // Long press on a top scene button: pick event, team and player first
         await page.evaluate(() => window.sportsDashcamApp.playerControls.player.seek(7));
-        await page.locator('#playerTagButtons button', { hasText: 'B' }).dispatchEvent('contextmenu');
-        await expect(page.locator('#tagDetailsDialog')).toHaveClass(/active/);
-        await page.locator('#tagDetailsBody [data-type="goal"]').click();
-        await page.locator('#tagDetailsBody [data-team="team-b"]').click();
-        await page.locator('#tagDetailsBody [data-player="team-b:7"]').click();
-        await page.locator('#tagDetailsOk').click();
+        await page.locator('#playerSceneButtons button', { hasText: 'B' }).dispatchEvent('contextmenu');
+        await expect(page.locator('#sceneDetailsDialog')).toHaveClass(/active/);
+        await page.locator('#sceneDetailsBody [data-type="goal"]').click();
+        await page.locator('#sceneDetailsBody [data-team="team-b"]').click();
+        await page.locator('#sceneDetailsBody [data-player="team-b:7"]').click();
+        await page.locator('#sceneDetailsOk').click();
         await expect(markers).toHaveCount(2);
-        const tagged = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'B'));
-        expect(tagged.details).toEqual({ typeId: 'goal', teamId: 'team-b', players: ['team-b:7'] });
+        const withScenes = await page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes().find(t => t.label === 'B'));
+        expect(withScenes.details).toEqual({ typeId: 'goal', teamId: 'team-b', players: ['team-b:7'] });
         await expect(markers.filter({ hasText: 'B' })).toHaveAttribute('style', /left: 70%/);
     });
 
-    test('MP4 full video: a marker on the bar; a tap jumps to the tag start', async ({ page }) => {
+    test('MP4 full video: a marker on the bar; a tap jumps to the scene start', async ({ page }) => {
         await page.goto('/');
         await page.waitForFunction(() => window.sportsDashcamApp);
         await page.evaluate(() => window.sportsDashcamApp.ready);
         const id = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
-            // A 6 s full video; a tag at 4 s with 1 s before it
+            // A 6 s full video; a scene at 4 s with 1 s before it
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_v', 'cam1', file,
                 { type: 'full-video', duration: 6, mimeType: 'video/mp4', startTime: start, endTime: start + 6000 });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'C', preTagDuration: 1 });
-            tag.tagTimestamp = start + 4000;
-            app.tagManager.addTag('cam2', 'Cam2', { filename: 'b', clipId: 'c2', label: 'A' }).tagTimestamp = start + 2000; // other camera
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'C', preTagDuration: 1 });
+            scene.tagTimestamp = start + 4000;
+            app.sceneManager.addScene('cam2', 'Cam2', { filename: 'b', clipId: 'c2', label: 'A' }).tagTimestamp = start + 2000; // other camera
             const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
                 { sessionId: 'fullvideo_cam1_v', type: 'full-video', duration: 6, mimeType: 'video/mp4' }, start);
             await app.fullVideoUI.openFullVideoPlayer(video);
             app.playerControls.player.pause(); // the time stays where the marker puts it
-            return tag.id;
+            return scene.id;
         });
-        const markers = page.locator('#playerTagMarkers .player-tag-marker');
+        const markers = page.locator('#playerSceneMarkers .player-scene-marker');
         await expect(markers).toHaveCount(1);
         await expect(markers).toHaveText('C');
         const left = await markers.evaluate(m => parseFloat(m.style.left));
@@ -582,11 +582,11 @@ test.describe('Full video player: tag markers', () => {
             if (v.readyState >= 1) resolve(); else v.addEventListener('loadedmetadata', resolve, { once: true });
         }));
         await player.evaluate(v => v.pause());
-        await page.locator(`#playerTagMarkers [data-tag-id="${id}"]`).click();
+        await page.locator(`#playerSceneMarkers [data-scene-id="${id}"]`).click();
         await expect.poll(() => player.evaluate(v => v.currentTime)).toBeCloseTo(3, 0);
     });
 
-    test('short MP4 full video: Tag B label stays directly above its circle when metadata duration differs from video duration', async ({ page }) => {
+    test('short MP4 full video: Scene B label stays directly above its circle when metadata duration differs from video duration', async ({ page }) => {
         await page.goto('/');
         await page.waitForFunction(() => window.sportsDashcamApp);
         await page.evaluate(() => window.sportsDashcamApp.ready);
@@ -597,8 +597,8 @@ test.describe('Full video player: tag markers', () => {
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_short', 'cam1', file,
                 { type: 'full-video', duration: 10, mimeType: 'video/mp4', startTime: start, endTime: start + 10000 });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'b', clipId: 'cb', label: 'B', preTagDuration: 1 });
-            tag.tagTimestamp = start + 2000;
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'b', clipId: 'cb', label: 'B', preTagDuration: 1 });
+            scene.tagTimestamp = start + 2000;
             const video = app.fullVideoManager.addFullVideo('cam1', 'Cam',
                 { sessionId: 'fullvideo_cam1_short', type: 'full-video', duration: 10, mimeType: 'video/mp4' }, start);
             await app.fullVideoUI.openFullVideoPlayer(video);
@@ -608,9 +608,9 @@ test.describe('Full video player: tag markers', () => {
             if (v.readyState >= 1) resolve(); else v.addEventListener('loadedmetadata', resolve, { once: true });
         }));
         await player.evaluate(v => v.pause());
-        const marker = page.locator('#playerTagMarkers .player-tag-marker', { hasText: 'B' });
+        const marker = page.locator('#playerSceneMarkers .player-scene-marker', { hasText: 'B' });
         await marker.click();
-        const label = page.locator('#videoPlayerFullscreen .fsc-tag-moment-label');
+        const label = page.locator('#videoPlayerFullscreen .fsc-scene-moment-label');
         await expect(label).toBeVisible();
         await expect(label).toContainText('Scene B:');
         const [mBox, lBox] = [await marker.boundingBox(), await label.boundingBox()];

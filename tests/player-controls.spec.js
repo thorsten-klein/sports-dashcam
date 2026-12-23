@@ -1,5 +1,5 @@
 const { test, expect } = require('./test-config');
-const { ready, addTag, player, state } = require('./player-helpers');
+const { ready, addScene, player, state } = require('./player-helpers');
 
 // The bar and the taps of the player.
 
@@ -7,10 +7,10 @@ test.describe('Player: the bar', () => {
     test.beforeEach(async ({ page }) => { await ready(page); });
 
     const open = async (page, kind, options) => {
-        await addTag(page, kind, options);
+        await addScene(page, kind, options);
         await page.evaluate(() => {
             const app = window.sportsDashcamApp;
-            return app.openVideoPlayer(app.tagManager.getAllTags()[0]);
+            return app.openVideoPlayer(app.sceneManager.getAllScenes()[0]);
         });
         await page.waitForFunction(() => window.sportsDashcamApp.playerControls?.player.duration > 0);
         await page.evaluate(() => window.sportsDashcamApp.playerControls.player.pause());
@@ -78,7 +78,7 @@ test.describe('Player: the bar', () => {
         expect(await page.evaluate(() => [FullscreenControls.PIN_KEY, FullscreenControls.REPEAT_KEY].map(key => localStorage.getItem(key)))).toEqual(['1', '1']);
         await page.evaluate(() => {
             const app = window.sportsDashcamApp;
-            return app.openVideoPlayer(app.tagManager.getAllTags()[0]);
+            return app.openVideoPlayer(app.sceneManager.getAllScenes()[0]);
         });
         await expect(pin).toHaveClass(/active/);
         await expect(page.locator('.fsc-repeat')).toHaveClass(/active/);

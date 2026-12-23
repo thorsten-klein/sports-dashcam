@@ -20,8 +20,8 @@ async function ready(page) {
     await page.evaluate(() => window.sportsDashcamApp.ready);
 }
 
-// MJPEG tag: `frames` frames over `duration` seconds, each frame another color.
-async function addMjpegTag(page, { frames = 20, duration = 2 } = {}) {
+// MJPEG scene: `frames` frames over `duration` seconds, each frame another color.
+async function addMjpegScene(page, { frames = 20, duration = 2 } = {}) {
     return page.evaluate(async ({ frames, duration }) => {
         const app = window.sportsDashcamApp;
         const c = document.createElement('canvas');
@@ -35,16 +35,16 @@ async function addMjpegTag(page, { frames = 20, duration = 2 } = {}) {
             list.push(window.__jpeg(c));
         }
         await app.cacheManager.storeClip('clip_ed_m', 'cam1', list, { type: 'mjpeg-sequence', frameCount: frames, duration });
-        const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Mjpeg-tag', clipId: 'clip_ed_m', label: 'A', isMjpeg: true, frameCount: frames, duration });
-        app.tagUI.renderTag(tag);
-        app.tagUI.updateTagsEmptyState();
-        return tag.id;
+        const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Mjpeg-scene', clipId: 'clip_ed_m', label: 'A', isMjpeg: true, frameCount: frames, duration });
+        app.sceneUI.renderScene(scene);
+        app.sceneUI.updateScenesEmptyState();
+        return scene.id;
     }, { frames, duration });
 }
 
-// WebM tag of about 1.5 s, with sound unless `sound` is false.
+// WebM scene of about 1.5 s, with sound unless `sound` is false.
 // Headless Firefox (no sound device) stalls videos with sound after the first one.
-async function addWebmTag(page, { sound = true } = {}) {
+async function addWebmScene(page, { sound = true } = {}) {
     return page.evaluate(async (sound) => {
         const app = window.sportsDashcamApp;
         const c = document.createElement('canvas');
@@ -69,17 +69,17 @@ async function addWebmTag(page, { sound = true } = {}) {
         clearInterval(t);
         const blob = await WebmJoin.join([new Blob(chunks, { type: 'video/webm' })], 'video/webm');
         await app.cacheManager.storeClip('clip_ed_w', 'cam1', blob, { type: 'video' });
-        const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Webm-tag', clipId: 'clip_ed_w', label: 'A', duration: 1.5, size: blob.size });
-        app.tagUI.renderTag(tag);
-        app.tagUI.updateTagsEmptyState();
-        return tag.id;
+        const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Webm-scene', clipId: 'clip_ed_w', label: 'A', duration: 1.5, size: blob.size });
+        app.sceneUI.renderScene(scene);
+        app.sceneUI.updateScenesEmptyState();
+        return scene.id;
     }, sound);
 }
 
 const openInEditor = (page, clipId) => page.evaluate((id) => {
     const app = window.sportsDashcamApp;
-    const tag = app.tagManager.getAllTags().find(t => t.clipId === id);
-    return app.editorUI.open(tag);
+    const scene = app.sceneManager.getAllScenes().find(t => t.clipId === id);
+    return app.editorUI.open(scene);
 }, clipId);
 
 const editorTime = (page) => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time);
@@ -109,12 +109,12 @@ test.describe('Editor', () => {
         await expect(page.locator('#editorEmpty')).toBeVisible();
         await expect(page.locator('#editorMain')).toBeHidden();
 
-        await addWebmTag(page, { sound: false });
-        await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-open-in').first().click();
+        await addWebmScene(page, { sound: false });
+        await page.locator('#scenesTab').click();
+        await page.locator('#scenesList .scene-open-in').first().click();
         await page.getByRole('menuitem', { name: /QuickDraw$/ }).click();
         await expect(page.locator('#editorTab')).toHaveClass(/active/);
-        await expect(page.locator('#editorTitle')).toHaveText('Webm-tag');
+        await expect(page.locator('#editorTitle')).toHaveText('Webm-scene');
         await expect(page.locator('#editorVideo')).toBeVisible();
         await expect(page.locator('#editorImage')).toBeHidden();
         await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.duration > 1);
@@ -144,7 +144,7 @@ test.describe('Editor', () => {
         await page.locator('#editorFullscreen').click();
         await page.locator('#editorTab').click();
         await page.locator('#editorPlay').click();
-        await page.locator('#tagsTab').click();
+        await page.locator('#scenesTab').click();
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.player.playing)).toBe(false);
 
         // Reload: the same video is open again
@@ -152,11 +152,11 @@ test.describe('Editor', () => {
         await page.reload();
         await ready(page);
         await expect(page.locator('#editorTab')).toHaveClass(/active/);
-        await expect(page.locator('#editorTitle')).toHaveText('Webm-tag');
+        await expect(page.locator('#editorTitle')).toHaveText('Webm-scene');
     });
 
     test('MJPEG videos step frame by frame and play to the end', async ({ page }) => {
-        await addMjpegTag(page, { frames: 10, duration: 1 });
+        await addMjpegScene(page, { frames: 10, duration: 1 });
         await openInEditor(page, 'clip_ed_m');
         await expect(page.locator('#editorImage')).toBeVisible();
         await expect(page.locator('#editorTime')).toHaveText('0:00.00 / 0:01.00 · Frame 1/10');
@@ -187,7 +187,7 @@ test.describe('Editor', () => {
     });
 
     test('drawing tools: circle on the pitch, arrow, line, pen, undo, remove the moment', async ({ page }) => {
-        await addMjpegTag(page);
+        await addMjpegScene(page);
         await openInEditor(page, 'clip_ed_m');
         await page.locator('#editorForward').click(); // frame 2, at 0.1 s
 
@@ -277,7 +277,7 @@ test.describe('Editor', () => {
         });
         await page.keyboard.press('Control+z');
         await page.locator('#editorSeek').focus();
-        await page.locator('#tagsTab').click();
+        await page.locator('#scenesTab').click();
         await page.keyboard.press('Control+z');
         await page.keyboard.press('z'); // without Ctrl
         await page.locator('#editorTab').click();
@@ -363,7 +363,7 @@ test.describe('Editor', () => {
     });
 
     test('what is in "…" is in the row when it fits: freeze, duration', async ({ page }) => {
-        await addMjpegTag(page);
+        await addMjpegScene(page);
         await openInEditor(page, 'clip_ed_m');
         const more = page.locator('#editorDrawingMore');
         const row = page.locator('#quickMore');
@@ -406,7 +406,7 @@ test.describe('Editor', () => {
     });
 
     test('a phone held wide: the row stays one line; the player tools and Player Detection go into "…"', async ({ page }) => {
-        await addMjpegTag(page);
+        await addMjpegScene(page);
         await openInEditor(page, 'clip_ed_m');
         const more = page.locator('#editorDrawingMore');
         const menu = page.locator('.context-menu');
@@ -458,7 +458,7 @@ test.describe('Editor', () => {
     });
 
     test('Disable: only the drawing here is off, with its shapes; Enable and undo bring it back', async ({ page }) => {
-        await addMjpegTag(page);
+        await addMjpegScene(page);
         await openInEditor(page, 'clip_ed_m');
         await page.setViewportSize({ width: 1000, height: 800 }); // no room for the buttons: the menu of "…"
         const more = page.locator('#editorDrawingMore');
@@ -472,7 +472,7 @@ test.describe('Editor', () => {
         await expect(more).toBeDisabled();
         await page.evaluate(() => [0.5, 1.5].forEach(t => window.sportsDashcamApp.editorUI.board.addDrawing(t)));
         await marks.nth(1).click();
-        // No export and no tag in it (they are in the menu of the player)
+        // No export and no scene in it (they are in the menu of the player)
         await more.click();
         await expect(menu).toBeVisible();
         await expect(menu).not.toContainText('Export video');
@@ -518,7 +518,7 @@ test.describe('Editor', () => {
     });
 
     test('from the Studio to QuickDraw: the drawings are on the bar at once', async ({ page }) => {
-        await addMjpegTag(page);
+        await addMjpegScene(page);
         await openInEditor(page, 'clip_ed_m');
         await page.keyboard.press('f');
         const marks = page.locator('#editorMarkers .editor-marker');
@@ -530,7 +530,7 @@ test.describe('Editor', () => {
     });
 
     test('drawings: add, change time in 0.2 s steps, remove, jump', async ({ page }) => {
-        await addMjpegTag(page);
+        await addMjpegScene(page);
         await openInEditor(page, 'clip_ed_m');
         await page.locator('#editorSeek').fill('0.5');
         await page.keyboard.press('f');
@@ -599,7 +599,7 @@ test.describe('Editor', () => {
     });
 
     test('playback stops at a drawing for its time', async ({ page }) => {
-        await addMjpegTag(page, { frames: 20, duration: 2 });
+        await addMjpegScene(page, { frames: 20, duration: 2 });
         await openInEditor(page, 'clip_ed_m');
         await page.evaluate(() => {
             const d = window.sportsDashcamApp.editorUI.board;
@@ -635,7 +635,7 @@ test.describe('Editor', () => {
     };
 
     test('export makes a video with the drawing time added', { tag: '@records' }, async ({ page }) => {
-        await addMjpegTag(page, { frames: 10, duration: 1 });
+        await addMjpegScene(page, { frames: 10, duration: 1 });
         await openInEditor(page, 'clip_ed_m');
         await page.evaluate(() => {
             const d = window.sportsDashcamApp.editorUI.board;
@@ -645,7 +645,7 @@ test.describe('Editor', () => {
             page.waitForEvent('download', { timeout: 20000 }),
             exportWebm(page)
         ]);
-        expect(download.suggestedFilename()).toBe('Mjpeg-tag-analysis.webm');
+        expect(download.suggestedFilename()).toBe('Mjpeg-scene-analysis.webm');
         await expect(page.locator('#editorExportOverlay')).toBeHidden();
         const bytes = require('fs').readFileSync(await download.path());
         const seconds = await page.evaluate(async (data) => {
@@ -658,7 +658,7 @@ test.describe('Editor', () => {
     });
 
     test('export of a WebM video with sound, and cancel', { tag: '@records' }, async ({ page }) => {
-        await addWebmTag(page);
+        await addWebmScene(page);
         await openInEditor(page, 'clip_ed_w');
         await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.duration > 1);
         // Without a drawing it would be the stored file
@@ -694,7 +694,7 @@ test.describe('Editor tools and keys', () => {
         await page.evaluate(() => localStorage.clear());
         await page.reload();
         await ready(page);
-        await addMjpegTag(page);
+        await addMjpegScene(page);
         await openInEditor(page, 'clip_ed_m');
     });
 
@@ -721,8 +721,8 @@ test.describe('Editor tools and keys', () => {
         await page.keyboard.press('Delete'); // nothing selected
         expect(await tool(page)).toBe('select');
 
-        // Tag hotkeys ("a" = tag A) do not run in the Editor
-        expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().length)).toBe(1);
+        // Scene hotkeys ("a" = scene A) do not run in the Editor
+        expect(await page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes().length)).toBe(1);
 
         // Not while a dialog is open
         await page.locator('#settingsBtn').click();
@@ -1269,7 +1269,7 @@ test.describe('Editor tools and keys', () => {
     });
 
     test('openFrom a video that is gone: not big any more, its message stays, no way back', async ({ page }) => {
-        await page.evaluate(() => window.sportsDashcamApp.editorUI.openFrom({ clipId: 'gone', filename: 'Gone' }, 'tags', () => {}));
+        await page.evaluate(() => window.sportsDashcamApp.editorUI.openFrom({ clipId: 'gone', filename: 'Gone' }, 'scenes', () => {}));
         await expect(page.locator('#editorMain')).not.toHaveClass(/maximized/);
         expect(await page.evaluate(() => document.fullscreenElement)).toBeNull();
         await expect(page.locator('#editorEmptyText')).toContainText('not found');
@@ -1281,7 +1281,7 @@ test.describe('Editor tools and keys', () => {
         await page.keyboard.press('r');
         await drag(page, [0.3, 0.3], [0.6, 0.7]);
         const [download] = await Promise.all([page.waitForEvent('download'), menu(page, 'Export frame')]);
-        expect(download.suggestedFilename()).toBe('Mjpeg-tag-frame-0.50s.png');
+        expect(download.suggestedFilename()).toBe('Mjpeg-scene-frame-0.50s.png');
         const bytes = require('fs').readFileSync(await download.path());
         const info = await page.evaluate(async (data) => {
             const bitmap = await createImageBitmap(new Blob([new Uint8Array(data)], { type: 'image/png' }));
@@ -1435,7 +1435,7 @@ test.describe('Editor field (true perspective)', () => {
     });
 
     test('settings: drag corners, pick or enter a size, save, None removes it', async ({ page }) => {
-        await addMjpegTag(page);
+        await addMjpegScene(page);
         await openInEditor(page, 'clip_ed_m');
         await menu(page, 'Court setting');
         const dialog = page.locator('#editorFieldDialog');
@@ -1520,7 +1520,7 @@ test.describe('Editor field (true perspective)', () => {
     });
 
     test('settings: zoom, corners outside the video, bow a side, loupe while dragging', async ({ page }) => {
-        await addMjpegTag(page);
+        await addMjpegScene(page);
         await openInEditor(page, 'clip_ed_m');
         await menu(page, 'Court setting');
         await page.locator('#editorFieldDialog [data-size="105x68"]').click();
@@ -1588,7 +1588,7 @@ test.describe('Editor field (true perspective)', () => {
     });
 
     test('with a field: circles are smaller far away, rectangles follow the field lines', async ({ page }) => {
-        await addMjpegTag(page);
+        await addMjpegScene(page);
         await openInEditor(page, 'clip_ed_m');
         const r = await page.evaluate((side) => {
             const d = window.sportsDashcamApp.editorUI.board;
@@ -1629,7 +1629,7 @@ test.describe('Editor on a touch screen', () => {
         await page.evaluate(() => localStorage.clear());
         await page.reload();
         await ready(page);
-        await addMjpegTag(page);
+        await addMjpegScene(page);
         await openInEditor(page, 'clip_ed_m');
     });
 
@@ -1688,8 +1688,8 @@ test.describe('Editor on a touch screen', () => {
     });
 });
 
-test.describe('Editor: tag markers on a full video', () => {
-    test('each tag of the full video has a marker; a tap jumps to the tag start', async ({ page }) => {
+test.describe('Editor: scene markers on a full video', () => {
+    test('each scene of the full video has a marker; a tap jumps to the scene start', async ({ page }) => {
         await page.goto('/');
         await ready(page);
         const info = await page.evaluate(async () => {
@@ -1704,39 +1704,39 @@ test.describe('Editor: tag markers on a full video', () => {
                 x.fillRect(0, 0, 160, 90);
                 list.push(window.__jpeg(c));
             }
-            // A 10 s full video; tags at 4 s (live, 2 s before) and at 8 s (scene, 3 s before)
+            // A 10 s full video; scenes at 4 s (live, 2 s before) and at 8 s (scene, 3 s before)
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_x', 'cam1', list,
                 { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });
-            const live = app.tagManager.addTag('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2 });
+            const live = app.sceneManager.addScene('cam1', 'Cam', { filename: 'a', clipId: 'c1', label: 'B', preTagDuration: 2 });
             live.tagTimestamp = start + 4000;
-            const scene = app.tagManager.addTag('cam1', 'Cam', { filename: 'b', clipId: 'c2', label: 'C', preTagDuration: 3 });
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'b', clipId: 'c2', label: 'C', preTagDuration: 3 });
             delete scene.tagTimestamp;
             scene.timestamp = new Date(start + 5000).toISOString();
             // Other camera and outside the video: no marker
-            app.tagManager.addTag('cam2', 'Cam2', { filename: 'c', clipId: 'c3', label: 'A' }).tagTimestamp = start + 4000;
-            app.tagManager.addTag('cam1', 'Cam', { filename: 'd', clipId: 'c4', label: 'A' }).tagTimestamp = start + 20000;
+            app.sceneManager.addScene('cam2', 'Cam2', { filename: 'c', clipId: 'c3', label: 'A' }).tagTimestamp = start + 4000;
+            app.sceneManager.addScene('cam1', 'Cam', { filename: 'd', clipId: 'c4', label: 'A' }).tagTimestamp = start + 20000;
             await app.editorUI.open({ clipId: 'fullvideo_cam1_x', filename: 'Full', cameraName: 'Cam', timestamp: start });
             return { live: live.id, scene: scene.id };
         });
-        const markers = page.locator('#editorMarkers .editor-tag-marker');
+        const markers = page.locator('#editorMarkers .editor-scene-marker');
         await expect(markers).toHaveCount(2);
         await expect(markers.first()).toHaveCSS('border-radius', '50%');
-        await expect(page.locator(`#editorMarkers [data-tag-id="${info.live}"]`)).toHaveText('B');
-        await expect(page.locator(`#editorMarkers [data-tag-id="${info.live}"]`)).toHaveAttribute('style', /left: 40%/);
-        await expect(page.locator(`#editorMarkers [data-tag-id="${info.scene}"]`)).toHaveText('C');
-        await expect(page.locator(`#editorMarkers [data-tag-id="${info.scene}"]`)).toHaveAttribute('style', /left: 80%/);
+        await expect(page.locator(`#editorMarkers [data-scene-id="${info.live}"]`)).toHaveText('B');
+        await expect(page.locator(`#editorMarkers [data-scene-id="${info.live}"]`)).toHaveAttribute('style', /left: 40%/);
+        await expect(page.locator(`#editorMarkers [data-scene-id="${info.scene}"]`)).toHaveText('C');
+        await expect(page.locator(`#editorMarkers [data-scene-id="${info.scene}"]`)).toHaveAttribute('style', /left: 80%/);
 
-        await page.locator(`#editorMarkers [data-tag-id="${info.live}"]`).click();
+        await page.locator(`#editorMarkers [data-scene-id="${info.live}"]`).click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(2, 0);
-        await page.locator(`#editorMarkers [data-tag-id="${info.scene}"]`).click();
+        await page.locator(`#editorMarkers [data-scene-id="${info.scene}"]`).click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(5, 0);
 
-        // Studio: the List shows them too, in "All"; a tap jumps to the tag start
+        // Studio: the List shows them too, in "All"; a tap jumps to the scene start
         await page.evaluate(() => window.sportsDashcamApp.switchTab('studio'));
         await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
-        const rows = page.locator('#analysisListRows .analysis-tag-item');
-        await expect(rows).toHaveText([/0:04.*Tag B/, /0:08.*Tag C/]);
+        const rows = page.locator('#analysisListRows .analysis-saved-scene');
+        await expect(rows).toHaveText([/0:04.*Scene B/, /0:08.*Scene C/]);
         await rows.first().click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(2, 0);
         // The same in its menu
@@ -1745,14 +1745,14 @@ test.describe('Editor: tag markers on a full video', () => {
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(5, 0);
     });
 
-    test('a tag clip has no tag markers', async ({ page }) => {
+    test('a scene clip has no scene markers', async ({ page }) => {
         await page.goto('/');
         await ready(page);
-        await addMjpegTag(page);
+        await addMjpegScene(page);
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            await app.editorUI.open(app.tagManager.getAllTags()[0]);
+            await app.editorUI.open(app.sceneManager.getAllScenes()[0]);
         });
-        await expect(page.locator('#editorMarkers .editor-tag-marker')).toHaveCount(0);
+        await expect(page.locator('#editorMarkers .editor-scene-marker')).toHaveCount(0);
     });
 });

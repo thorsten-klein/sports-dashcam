@@ -21,7 +21,7 @@ const ready = async (page) => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
 };
 
-// An MJPEG full video of 10 s with an event, a drawing with a shape, a voice and a live tag
+// An MJPEG full video of 10 s with an event, a drawing with a shape, a voice and a live scene
 const addMatch = (page) => page.evaluate(async (START) => {
     const app = window.sportsDashcamApp;
     const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 36 });
@@ -42,9 +42,9 @@ const addMatch = (page) => page.evaluate(async (START) => {
     localStorage.setItem(EditorDrawing.STORAGE_KEY, JSON.stringify(all));
     await app.cacheManager.putVoice({ id: 'v1', clipId: 'fv', time: 1, duration: 1, freeze: true, blob: new Blob(['voice'], { type: 'audio/webm' }) });
     await store('clip_t', 'tag', 2, START + 6000);
-    const tag = app.tagManager.addTag('cam', 'Cam', { filename: 'Save', clipId: 'clip_t', duration: 2, preTagDuration: 1, postTagDuration: 1, isMjpeg: true, label: 'B' });
-    Object.assign(tag, { id: 'tag_1', timestamp: new Date(START + 6000).toISOString() });
-    app.tagManager.saveToStorage();
+    const scene = app.sceneManager.addScene('cam', 'Cam', { filename: 'Save', clipId: 'clip_t', duration: 2, preTagDuration: 1, postTagDuration: 1, isMjpeg: true, label: 'B' });
+    Object.assign(scene, { id: 'tag_1', timestamp: new Date(START + 6000).toISOString() });
+    app.sceneManager.saveToStorage();
     app.fullVideoUI.loadFullVideos();
     app.fullVideoUI.updateFullVideosEmptyState();
 }, START);
@@ -144,15 +144,15 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
             const app = window.sportsDashcamApp;
             const clip = await app.cacheManager.getClip('fv');
             const [voice] = await app.cacheManager.getVoices('fv');
-            return { frames: clip.data.length, voice: await voice.blob.text(), tags: app.tagManager.getAllTags().map(t => t.id), team: TeamLibrary.load().map(t => t.name), pieces: (await app.cacheManager.getPieces('fv')).length };
+            return { frames: clip.data.length, voice: await voice.blob.text(), scenes: app.sceneManager.getAllScenes().map(t => t.id), team: TeamLibrary.load().map(t => t.name), pieces: (await app.cacheManager.getPieces('fv')).length };
         });
-        expect(got).toEqual({ frames: 100, voice: 'voice', tags: ['tag_1'], team: ['Eagles'], pieces: 0 });
+        expect(got).toEqual({ frames: 100, voice: 'voice', scenes: ['tag_1'], team: ['Eagles'], pieces: 0 });
         await expect(tablet.locator('.sync-state')).toHaveText(/In sync with PC/);
         // Also what is stored is the same, not only what is compared
         const stored = (p) => p.evaluate(() => {
             const app = window.sportsDashcamApp;
             const { id, thumbnail, ...video } = app.deviceSync.video('fv');
-            return { video, analysis: Analysis.readAll().fv, editor: EditorDrawing.readStored().fv, tag: { ...app.tagManager.getTag('tag_1'), durationKnown: true } };
+            return { video, analysis: Analysis.readAll().fv, editor: EditorDrawing.readStored().fv, scene: { ...app.sceneManager.getScene('tag_1'), durationKnown: true } };
         });
         expect(await stored(tablet)).toEqual(await stored(page));
 
@@ -366,7 +366,7 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         await equal(page, tablet);
     });
 
-    test('voices and live tags: new, changed and deleted ones go over', async ({ page, tablet }) => {
+    test('voices and live scenes: new, changed and deleted ones go over', async ({ page, tablet }) => {
         await linked(page, tablet);
         await tablet.evaluate(async () => {
             const { cacheManager } = window.sportsDashcamApp;
@@ -374,12 +374,12 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
             await cacheManager.deleteVoice('v1');
         });
         await expect.poll(() => page.evaluate(async () => Promise.all((await window.sportsDashcamApp.cacheManager.getVoices('fv')).map(async v => [v.id, await v.blob.text()])))).toEqual([['v2', 'second']]);
-        await page.evaluate(() => window.sportsDashcamApp.tagManager.updateTag('tag_1', { notes: 'Header', filename: 'Big save' }));
-        await expect.poll(() => tablet.evaluate(() => window.sportsDashcamApp.tagManager.getTag('tag_1').notes)).toBe('Header');
-        await tablet.evaluate(() => window.sportsDashcamApp.tagManager.updateTag('tag_1', { notes: undefined }));
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getTag('tag_1').notes ?? null)).toBe(null);
-        await page.evaluate(() => window.sportsDashcamApp.tagUI.removeTag('tag_1'));
-        await expect.poll(() => tablet.evaluate(() => window.sportsDashcamApp.tagManager.getCount())).toBe(0);
+        await page.evaluate(() => window.sportsDashcamApp.sceneManager.updateScene('tag_1', { notes: 'Header', filename: 'Big save' }));
+        await expect.poll(() => tablet.evaluate(() => window.sportsDashcamApp.sceneManager.getScene('tag_1').notes)).toBe('Header');
+        await tablet.evaluate(() => window.sportsDashcamApp.sceneManager.updateScene('tag_1', { notes: undefined }));
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.sceneManager.getScene('tag_1').notes ?? null)).toBe(null);
+        await page.evaluate(() => window.sportsDashcamApp.sceneUI.removeScene('tag_1'));
+        await expect.poll(() => tablet.evaluate(() => window.sportsDashcamApp.sceneManager.getCount())).toBe(0);
         await equal(page, tablet);
     });
 
@@ -1036,14 +1036,14 @@ test.describe('Three devices', () => {
         const before = net.count;
         await page.waitForTimeout(1500);
         expect(net.count - before).toBe(0); // quiet
-        // A live tag with a clip: it comes from two sides at once, and is whole
+        // A live scene with a clip: it comes from two sides at once, and is whole
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const picture = window.__jpeg(document.createElement('canvas'), 0.5);
             await app.cacheManager.storeClip('clip_n', 'cam', Array.from({ length: 20 }, () => picture), { type: 'tag', startTime: Date.UTC(2026, 11, 20, 15, 0, 2), duration: 2, frameCount: 20 });
-            const tag = app.tagManager.addTag('cam', 'Cam', { filename: 'New', clipId: 'clip_n', duration: 2, preTagDuration: 1, postTagDuration: 1, isMjpeg: true, label: 'B' });
-            Object.assign(tag, { id: 'tag_n', timestamp: new Date(Date.UTC(2026, 11, 20, 15, 0, 2)).toISOString() });
-            app.tagManager.saveToStorage();
+            const scene = app.sceneManager.addScene('cam', 'Cam', { filename: 'New', clipId: 'clip_n', duration: 2, preTagDuration: 1, postTagDuration: 1, isMjpeg: true, label: 'B' });
+            Object.assign(scene, { id: 'tag_n', timestamp: new Date(Date.UTC(2026, 11, 20, 15, 0, 2)).toISOString() });
+            app.sceneManager.saveToStorage();
         });
         for (const p of [tablet, phone]) {
             await has(p, 'tags/tag_n').toBe(true);

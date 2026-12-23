@@ -37,7 +37,7 @@ class FullVideoUI {
         this.updateFullVideosEmptyState();
         this.markLostVideos(fullVideos.filter(v => !this.saving.has(v.id)));
 
-        this.app.tagUI.fillThumbnails();
+        this.app.sceneUI.fillThumbnails();
     }
 
     /** Show the videos whose file is missing as lost: they cannot play. */
@@ -83,9 +83,9 @@ class FullVideoUI {
     static showLost(item, text = 'Video lost: it was not saved') {
         if (item.classList.contains('video-lost')) return;
         item.classList.add('video-lost');
-        item.querySelectorAll('.tag-settings, .tag-item-actions').forEach(el => el.remove());
+        item.querySelectorAll('.scene-settings, .scene-item-actions').forEach(el => el.remove());
         const note = document.createElement('div');
-        note.className = 'tag-info-row video-lost-note';
+        note.className = 'scene-info-row video-lost-note';
         note.innerHTML = '<span class="material-icons">error_outline</span><span></span><button type="button" class="video-log">Show log</button>';
         note.children[1].textContent = text;
         note.querySelector('.video-log').addEventListener('click', (e) => {
@@ -93,12 +93,12 @@ class FullVideoUI {
             window.sportsDashcamApp.fullVideoUI.openLog();
         });
         // In place of the length and size, which are not right
-        const sizeRow = [...item.querySelectorAll('.tag-info-row')].find(row => row.textContent.includes('timer'));
+        const sizeRow = [...item.querySelectorAll('.scene-info-row')].find(row => row.textContent.includes('timer'));
         if (sizeRow) sizeRow.replaceWith(note);
-        else item.querySelector('.tag-info').prepend(note);
+        else item.querySelector('.scene-info').prepend(note);
         // No playing: a click does nothing (except on its buttons)
         item.addEventListener('click', (e) => {
-            if (!e.target.closest('.tag-delete, .video-log')) e.stopImmediatePropagation();
+            if (!e.target.closest('.scene-delete, .video-log')) e.stopImmediatePropagation();
         }, true);
     }
 
@@ -125,7 +125,7 @@ class FullVideoUI {
 
     buildFullVideoItem(video, isInProgress) {
         const item = document.createElement('div');
-        item.className = 'tag-item';
+        item.className = 'scene-item';
         item.id = `fullvideo-${video.id}`;
 
         // Add special styling for in-progress recordings
@@ -144,33 +144,33 @@ class FullVideoUI {
             const state = done === undefined
                 ? `<span class="material-icons">timer</span>
                             <span>Recording...</span>
-                            <span class="material-icons tag-info-next">storage</span>
+                            <span class="material-icons scene-info-next">storage</span>
                             <span>In Progress</span>`
                 : `<span class="material-icons">save</span>
                             <span class="video-saving-text">${FullVideoUI.savingText(done)}</span>
                             <progress class="video-saving" max="1" value="${done}"></progress>`;
 
             item.innerHTML = `
-                <div class="tag-thumbnail">
+                <div class="scene-thumbnail">
                     <img src="${video.thumbnail || 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'120\' height=\'90\'%3E%3Crect width=\'120\' height=\'90\' fill=\'%23E7E0EC\'/%3E%3Ctext x=\'50%25\' y=\'50%25\' dominant-baseline=\'middle\' text-anchor=\'middle\' font-family=\'Arial\' font-size=\'14\' fill=\'%2349454F\'%3ELoading...%3C/text%3E%3C/svg%3E'}" alt="Thumbnail" />
                 </div>
-                <div class="tag-content">
-                    <div class="tag-header">
-                        <div class="tag-title" style="display: flex; align-items: center; gap: 8px;">
+                <div class="scene-content">
+                    <div class="scene-header">
+                        <div class="scene-title" style="display: flex; align-items: center; gap: 8px;">
                             ${done === undefined ? '<span class="recording-dot-large" style="animation: pulse 1.5s infinite;"></span>' : ''}
                             <span title="${Utils.escapeHtml(video.filename || video.cameraName)}">${Utils.escapeHtml(video.filename || video.cameraName)}</span>
                         </div>
-                        <button class="tag-delete" data-video-id="${video.id}" title="Delete video" style="opacity: 0.5;" disabled>
+                        <button class="scene-delete" data-video-id="${video.id}" title="Delete video" style="opacity: 0.5;" disabled>
                             <span class="material-icons">delete</span>
                         </button>
                     </div>
-                    <div class="tag-info">
-                        <div class="tag-info-row">
+                    <div class="scene-info">
+                        <div class="scene-info-row">
                             <span class="material-icons">schedule</span>
                             <span>${timeStr} - ${dateStr}</span>
                         </div>
                         ${FullVideoUI.videoInfoRow(video)}
-                        <div class="tag-info-row">
+                        <div class="scene-info-row">
                             ${state}
                         </div>
                         ${Utils.notesRow(video.notes)}
@@ -189,56 +189,56 @@ class FullVideoUI {
             const sizeText = video.size ? Utils.formatBytes(video.size) : `${video.frameCount} frames`;
 
             item.innerHTML = `
-                <div class="tag-thumbnail">
+                <div class="scene-thumbnail">
                     <img src="${video.thumbnail || 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'120\' height=\'90\'%3E%3Crect width=\'120\' height=\'90\' fill=\'%23E7E0EC\'/%3E%3Ctext x=\'50%25\' y=\'50%25\' dominant-baseline=\'middle\' text-anchor=\'middle\' font-family=\'Arial\' font-size=\'14\' fill=\'%2349454F\'%3ELoading...%3C/text%3E%3C/svg%3E'}" alt="Thumbnail" />
                 </div>
-                <div class="tag-content">
-                    <div class="tag-header">
-                        <div class="tag-title" data-no-i18n title="${Utils.escapeHtml(video.filename || video.cameraName)}">${Utils.escapeHtml(video.filename || video.cameraName)}</div>
-                        <button class="tag-settings" title="Settings: name, field, notes">
+                <div class="scene-content">
+                    <div class="scene-header">
+                        <div class="scene-title" data-no-i18n title="${Utils.escapeHtml(video.filename || video.cameraName)}">${Utils.escapeHtml(video.filename || video.cameraName)}</div>
+                        <button class="scene-settings" title="Settings: name, field, notes">
                             <span class="material-icons">settings</span>
                         </button>
-                        <button class="tag-delete" data-video-id="${video.id}" title="Delete video">
+                        <button class="scene-delete" data-video-id="${video.id}" title="Delete video">
                             <span class="material-icons">delete</span>
                         </button>
                     </div>
-                    <div class="tag-info">
-                        <div class="tag-info-row">
+                    <div class="scene-info">
+                        <div class="scene-info-row">
                             <span class="material-icons">schedule</span>
                             <span>${timeStr} - ${dateStr}</span>
                         </div>
                         ${FullVideoUI.videoInfoRow(video)}
-                        <div class="tag-info-row">
+                        <div class="scene-info-row">
                             <span class="material-icons">timer</span>
                             <span>${durationText}</span>
-                            <span class="material-icons tag-info-next">storage</span>
+                            <span class="material-icons scene-info-next">storage</span>
                             <span>${sizeText}</span>
                         </div>
                         ${Utils.notesRow(video.notes)}
                     </div>
                 </div>
-                <div class="tag-item-actions">
-                    <button class="tag-open-in" title="Open in QuickDraw or Studio" aria-haspopup="menu">
+                <div class="scene-item-actions">
+                    <button class="scene-open-in" title="Open in QuickDraw or Studio" aria-haspopup="menu">
                         <span class="material-icons">open_in_new</span>
                         <span>Open in ...</span>
                     </button>
                 </div>
             `;
 
-            item.querySelector('.tag-open-in').addEventListener('click', (e) => {
+            item.querySelector('.scene-open-in').addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.app.openInMenu(this.playerItem(video), e.currentTarget);
             });
 
             // Attach delete event listener
-            item.querySelector('.tag-delete').addEventListener('click', async (e) => {
+            item.querySelector('.scene-delete').addEventListener('click', async (e) => {
                 e.stopPropagation();
                 const name = video.filename || video.cameraName;
                 if (!(await Modal.confirm(`Delete "${name}"?`, { ok: 'Delete', danger: true }))) return;
                 await this.removeFullVideo(video.id);
             });
 
-            item.querySelector('.tag-settings').addEventListener('click', (e) => {
+            item.querySelector('.scene-settings').addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.app.itemSettings.open(video, true);
             });
@@ -255,7 +255,7 @@ class FullVideoUI {
         if (!video.width || !video.height) return '';
         const frameRate = video.frameRate ? ` · ${video.frameRate} fps` : '';
         return `
-                        <div class="tag-info-row tag-video-info">
+                        <div class="scene-info-row scene-video-info">
                             <span class="material-icons">aspect_ratio</span>
                             <span>${video.width}×${video.height}${frameRate}</span>
                         </div>`;
@@ -294,7 +294,7 @@ class FullVideoUI {
         await this.app.openVideoPlayer(this.playerItem(video));
     }
 
-    /** A full video as the player and the Editor want it (like a tag). */
+    /** A full video as the player and the Editor want it (like a scene). */
     playerItem(video) {
         return {
             clipId: video.sessionId,
@@ -303,7 +303,7 @@ class FullVideoUI {
             cameraName: video.cameraName,
             duration: video.duration,
             isMjpeg: video.type === 'mjpeg-full-video',
-            isFullVideo: true, // no tag category
+            isFullVideo: true, // no scene category
             fullVideoId: video.id
         };
     }

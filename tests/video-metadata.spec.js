@@ -3,13 +3,13 @@ const fs = require('fs');
 
 // Video Settings → Metadata: all the Studio has for a video, in one file.
 // Saved on one device, loaded into the same video on another: the same
-// Studio, with its live tags, teams, drawings and voices. An offset puts it
+// Studio, with its live scenes, teams, drawings and voices. An offset puts it
 // on another video of the same game.
 
 const START = Date.UTC(2026, 11, 20, 15, 0, 0);
 
 // A recorded full video (WebM, 3 s, camera cam2), with a Studio, a drawing,
-// a voice, a team of the settings and a live tag with its own drawing.
+// a voice, a team of the settings and a live scene with its own drawing.
 const setup = async (page) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
@@ -47,15 +47,15 @@ const setup = async (page) => {
         a.save('fv_src');
         const drawings = EditorDrawing.readStored();
         drawings.fv_src = { freezes: [{ id: 'f1', time: 2.5, duration: 1 }], drawings: [{ id: 'd1', tool: 'arrow', time: 2.5, color: '#FFFFFF', width: 4, points: [[0.1, 0.1], [0.5, 0.5]] }], calibration: null };
-        // The live tag at 1.5 s, with its own drawing
-        const tag = app.tagManager.addTag('cam2', 'Cam 2', { filename: 'Goal', clipId: 'clip_t', duration: 1, preTagDuration: 0.5, postTagDuration: 0.5, label: 'B', details: { typeId: type.id, teamId: a.teams[0].id, players: [] } });
-        tag.timestamp = new Date(START + 1000).toISOString();
-        tag.notes = 'Header';
-        app.tagManager.saveToStorage();
+        // The live scene at 1.5 s, with its own drawing
+        const scene = app.sceneManager.addScene('cam2', 'Cam 2', { filename: 'Goal', clipId: 'clip_t', duration: 1, preTagDuration: 0.5, postTagDuration: 0.5, label: 'B', details: { typeId: type.id, teamId: a.teams[0].id, players: [] } });
+        scene.timestamp = new Date(START + 1000).toISOString();
+        scene.notes = 'Header';
+        app.sceneManager.saveToStorage();
         drawings.clip_t = { freezes: [], drawings: [{ id: 't1', tool: 'circle', time: 0.5, color: '#FFFFFF', width: 4, points: [[0.2, 0.2], [0.3, 0.3]] }], calibration: null };
         localStorage.setItem(EditorDrawing.STORAGE_KEY, JSON.stringify(drawings));
         await app.cacheManager.putVoice({ id: 'v1', clipId: 'fv_src', time: 1, duration: 1, blob: new Blob(['voice'], { type: 'audio/webm' }) });
-        window.__tagId = tag.id;
+        window.__sceneId = scene.id;
     }, START);
 };
 
@@ -110,8 +110,8 @@ test.describe('Video metadata', () => {
             const app = window.sportsDashcamApp;
             const kept = { analysis: Analysis.readAll().fv_src, editor: EditorDrawing.readStored().fv_src };
             await app.cacheManager.deleteVoices('fv_src');
-            app.tagManager.tags = [];
-            app.tagManager.saveToStorage();
+            app.sceneManager.scenes = [];
+            app.sceneManager.saveToStorage();
             TeamLibrary.save([]);
             localStorage.removeItem(Analysis.STORAGE_KEY);
             localStorage.removeItem(EditorDrawing.STORAGE_KEY);
@@ -120,14 +120,14 @@ test.describe('Video metadata', () => {
         const id = await importCopy(page);
         const message = await load(page, id, file);
         expect(message).toContain('The file is for "Match".');
-        expect(message).toContain('Its 1 live tag is cut out of this video again.');
+        expect(message).toContain('Its 1 live scene is cut out of this video again.');
         await expect(page.locator('#toast')).toContainText('1 new team in the settings');
-        await expect(page.locator('#toast')).toContainText('1 live tag');
+        await expect(page.locator('#toast')).toContainText('1 live scene');
 
         const after = await page.evaluate(async (id) => {
             const app = window.sportsDashcamApp;
             const video = app.fullVideoManager.getAllFullVideos().find(v => v.sessionId === id);
-            const tag = app.tagManager.getAllTags()[0];
+            const scene = app.sceneManager.getAllScenes()[0];
             await app.editorUI.open(app.fullVideoUI.playerItem(video), { tab: 'studio' });
             return {
                 record: [video.filename, video.notes, video.cameraId, video.type, video.timestamp],
@@ -135,7 +135,7 @@ test.describe('Video metadata', () => {
                 editor: EditorDrawing.readStored()[id],
                 voices: (await app.cacheManager.getVoices(id)).map(v => [v.time, v.id === 'v1']),
                 library: TeamLibrary.load().map(t => t.name),
-                tag: { id: tag.id, notes: tag.notes, label: tag.label, clip: Boolean(await app.cacheManager.getClip(tag.clipId)), own: EditorDrawing.readStored()[tag.clipId]?.drawings.length },
+                scene: { id: scene.id, notes: scene.notes, label: scene.label, clip: Boolean(await app.cacheManager.getClip(scene.clipId)), own: EditorDrawing.readStored()[scene.clipId]?.drawings.length },
                 events: app.editorUI.analysis.analysis.events.length
             };
         }, id);
@@ -145,17 +145,17 @@ test.describe('Video metadata', () => {
         expect(after.editor).toEqual(before.editor);
         expect(after.voices).toEqual([[1, false]]); // a new id
         expect(after.library).toEqual(['Eagles']);
-        expect(after.tag).toMatchObject({ notes: 'Header', label: 'B', clip: true, own: 1 });
+        expect(after.scene).toMatchObject({ notes: 'Header', label: 'B', clip: true, own: 1 });
         // Once the player knows its length
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.videoTags().map(t => Math.round(t.time * 10) / 10))).toEqual([1.5]);
-        // Its details are events once: the event of the file, and one from the tag
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.videoScenes().map(t => Math.round(t.time * 10) / 10))).toEqual([1.5]);
+        // Its details are events once: the event of the file, and one from the scene
         expect(after.events).toBe(2);
-        const again = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0].id);
-        expect(again).toBe(after.tag.id);
+        const again = await page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes()[0].id);
+        expect(again).toBe(after.scene.id);
 
-        // Loaded again: the tag is there already, nothing new
+        // Loaded again: the scene is there already, nothing new
         await load(page, id, file);
-        expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().length)).toBe(1);
+        expect(await page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes().length)).toBe(1);
     });
 
     test('an offset: into another video of the game; times move, what is outside is left out', { tag: '@records' }, async ({ page }, testInfo) => {
@@ -176,37 +176,37 @@ test.describe('Video metadata', () => {
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const a = Analysis.readAll().fv_cam3;
-            const tags = app.tagManager.getAllTags().filter(t => t.cameraId === 'cam3');
+            const scenes = app.sceneManager.getAllScenes().filter(t => t.cameraId === 'cam3');
             const video = app.fullVideoManager.getAllFullVideos().find(v => v.sessionId === 'fv_cam3');
             await app.editorUI.open(app.fullVideoUI.playerItem(video), { tab: 'studio' });
             return {
                 events: a.events.map(e => e.time),
                 shapes: EditorDrawing.readStored().fv_cam3.drawings.map(d => d.time),
                 voices: (await app.cacheManager.getVoices('fv_cam3')).map(v => v.time),
-                tags: tags.map(t => [t.id === window.__tagId, a.imported.includes(t.id)]),
-                lane: app.editorUI.videoTags().map(t => Math.round(t.time * 10) / 10),
+                tags: scenes.map(t => [t.id === window.__sceneId, a.imported.includes(t.id)]),
+                lane: app.editorUI.videoScenes().map(t => Math.round(t.time * 10) / 10),
                 type: video.type
             };
         });
         expect(result.events).toEqual([1]);
         expect(result.shapes).toEqual([1.5]);
         expect(result.voices).toEqual([0]);
-        // The id is taken by the tag of the first video: a new one, its details are no new event
+        // The id is taken by the scene of the first video: a new one, its details are no new event
         expect(result.tags).toEqual([[false, true]]);
         expect(result.lane).toEqual([0.5]);
         expect(result.type).toBe('mjpeg-full-video');
 
-        // Without the offset the tag is somewhere else here: cut again, but the cut fails
+        // Without the offset the scene is somewhere else here: cut again, but the cut fails
         await page.evaluate(() => {
             window.sportsDashcamApp.editorUI.close();
             window.sportsDashcamApp.cutSceneClip = async () => null;
         });
         await load(page, 'fv_cam3', file, { offset: '0' });
-        await expect(page.locator('#toast')).toContainText('1 live tag could not be cut');
+        await expect(page.locator('#toast')).toContainText('1 live scene could not be cut');
 
         // Much later: all of it is outside this video
         await load(page, 'fv_cam3', file, { offset: '-0:10' });
-        await expect(page.locator('#toast')).toContainText('1 live tag is not in this video');
+        await expect(page.locator('#toast')).toContainText('1 live scene is not in this video');
         expect(await page.evaluate(() => Analysis.readAll().fv_cam3.events)).toEqual([]);
     });
 

@@ -86,26 +86,26 @@ test.describe('Full video player: moving through the video', () => {
         await expect.poll(() => logs.join('\n')).toContain('The video could not play (0 MB)');
     });
 
-    test('jumping between tag dots: pauses the video and background frame making while seeking', async ({ page }) => {
+    test('jumping between scene dots: pauses the video and background frame making while seeking', async ({ page }) => {
         await openPlayer(page, '/tests/fixtures/camera.mp4');
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const { player } = app.playerControls;
             const v = document.getElementById('videoPlayer');
             await new Promise(r => (v.readyState >= 2 ? r() : v.addEventListener('canplay', r, { once: true })));
-            // Add 3 tag dots at 1.5 s, 3.5 s, 5.5 s (preTagDuration 0.5 s -> starts 1, 3, 5 s)
+            // Add 3 scene dots at 1.5 s, 3.5 s, 5.5 s (preTagDuration 0.5 s -> starts 1, 3, 5 s)
             const clip = await app.cacheManager.getClip('fullvideo_cam1_s');
             const start = Number(clip.metadata.startTime);
             for (const [label, sec] of [['A', 1.5], ['B', 3.5], ['C', 5.5]]) {
-                app.tagManager.addTag('cam1', 'Cam', {
+                app.sceneManager.addScene('cam1', 'Cam', {
                     filename: `t_${label}`, clipId: `c_${label}`, label, preTagDuration: 0.5, tagTimestamp: start + sec * 1000
                 });
             }
-            app.renderPlayerTagMarkers(clip, 6);
+            app.renderPlayerSceneMarkers(clip, 6);
             player.play();
             await new Promise(r => (!v.paused ? r() : v.addEventListener('play', r, { once: true })));
 
-            const markers = Object.fromEntries([...document.querySelectorAll('#playerTagMarkers .player-tag-marker')].map(m => [m.textContent, m]));
+            const markers = Object.fromEntries([...document.querySelectorAll('#playerSceneMarkers .player-scene-marker')].map(m => [m.textContent, m]));
             const observations = [];
             for (const label of ['C', 'A', 'B']) {
                 const during = {};

@@ -146,10 +146,10 @@ test.describe('Scrubbing an MP4', () => {
         expect(result.broken).toBe(true);
         expect(result.reloaded).toBe(result.made);
         expect(result.left).toBe(0);
-        // Short videos (e.g. 4s or 12s tag clips) get dense 0.2s scrub pictures, coarse to fine
+        // Short videos (e.g. 4s or 12s scene clips) get dense 0.2s scrub pictures, coarse to fine
         expect(result.plan.length).toBe(21);
         expect(result.plan.slice(0, 4)).toEqual([0, 3.2, 1.6, 0.8]);
-        expect(result.shortPlan.length).toBe(61); // 12s tag clip: 0.2s steps instead of 6 sparse keyframes
+        expect(result.shortPlan.length).toBe(61); // 12s scene clip: 0.2s steps instead of 6 sparse keyframes
         expect(result.longPlan).toBe(120); // long video keeps its key frames
         expect(result.capped).toBeLessThanOrEqual(result.max + 1);
     });

@@ -48,7 +48,7 @@ const importAsLink = async (page) => {
     await page.locator('#importFullVideosBtn').click();
     await expect(page.locator('.context-menu-item')).toHaveText([/From file \(copy\)/, /From file \(link\)/, /Recordings from Phone Camera/, /From linked device/]);
     await page.locator('.context-menu-item', { hasText: 'From file (link)' }).click();
-    await expect(page.locator('#fullVideosList .tag-item')).toHaveCount(1);
+    await expect(page.locator('#fullVideosList .scene-item')).toHaveCount(1);
     return page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()[0].sessionId);
 };
 
@@ -185,11 +185,11 @@ test.describe('From file (link)', () => {
         await page.locator('.context-menu-item', { hasText: 'From file (link)' }).click();
         await expect(page.locator('#modalMessage')).toContainText('This browser cannot link to files.');
         await page.locator('#modalOk').click();
-        await page.locator('#tagsTab').click();
-        await page.locator('#importTagsBtn').click();
+        await page.locator('#scenesTab').click();
+        await page.locator('#importScenesBtn').click();
         // Its file input is clicked (Firefox may not show a chooser in tests)
         await page.evaluate(() => {
-            const input = document.getElementById('importTagsInput');
+            const input = document.getElementById('importScenesInput');
             input.click = () => { window.__picked = input.multiple; };
         });
         await page.locator('.context-menu-item', { hasText: 'From file (copy)' }).click();
@@ -206,6 +206,6 @@ test.describe('From file (link)', () => {
         await page.locator('#importFullVideosBtn').click();
         await page.locator('.context-menu-item', { hasText: 'From file (link)' }).click();
         await page.waitForTimeout(300);
-        await expect(page.locator('#fullVideosList .tag-item')).toHaveCount(0);
+        await expect(page.locator('#fullVideosList .scene-item')).toHaveCount(0);
     });
 });

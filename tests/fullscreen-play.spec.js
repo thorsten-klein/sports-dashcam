@@ -1,10 +1,10 @@
 const { test, expect } = require('./test-config');
-const { ready, addTag, player, fullscreenId, state } = require('./player-helpers');
+const { ready, addScene, player, fullscreenId, state } = require('./player-helpers');
 
-// A click on a tag or full video plays it in the player. It fills the
+// A click on a scene or full video plays it in the player. It fills the
 // window; it never makes the browser fullscreen. It closes at the end.
 
-const LISTS = [['#tagsTab', '#tagsList', false], ['#fullVideosTab', '#fullVideosList', true]];
+const LISTS = [['#scenesTab', '#scenesList', false], ['#fullVideosTab', '#fullVideosList', true]];
 
 test.describe('Player in fullscreen', () => {
     test.beforeEach(async ({ page }) => { await ready(page); });
@@ -14,9 +14,9 @@ test.describe('Player in fullscreen', () => {
         await page.locator('#fullscreenBtn').click();
         await expect.poll(() => isAppFullscreen(page)).toBe(true);
     };
-    const openTag = async (page) => {
-        await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item .tag-title').click();
+    const openScene = async (page) => {
+        await page.locator('#scenesTab').click();
+        await page.locator('#scenesList .scene-item .scene-title').click();
         await expect(player(page)).toBeVisible();
         await page.waitForFunction(() => window.sportsDashcamApp.playerControls);
     };
@@ -26,22 +26,22 @@ test.describe('Player in fullscreen', () => {
     for (const kind of ['mjpeg', 'webm']) {
         for (const [tab, list, full] of LISTS) {
             test(`${kind}, ${list}: a click plays it once, filling the window, then it closes`, { tag: kind === 'webm' ? '@records' : [] }, async ({ page }) => {
-                await addTag(page, kind, { full });
+                await addScene(page, kind, { full });
                 await page.locator(tab).click();
-                await page.locator(`${list} .tag-item .tag-title`).click();
+                await page.locator(`${list} .scene-item .scene-title`).click();
                 await expect(player(page)).toBeVisible();
                 // Not the browser's fullscreen
                 expect(await fullscreenId(page)).toBeNull();
                 await expect(player(page)).toBeHidden({ timeout: 8000 });
-                await expect(page.locator(`${list} .tag-item`)).toBeVisible();
+                await expect(page.locator(`${list} .scene-item`)).toBeVisible();
             });
         }
     }
 
     test('a double click: the second click does nothing', async ({ page }) => {
-        await addTag(page, 'mjpeg', { seconds: 3 });
-        await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item .tag-title').dblclick();
+        await addScene(page, 'mjpeg', { seconds: 3 });
+        await page.locator('#scenesTab').click();
+        await page.locator('#scenesList .scene-item .scene-title').dblclick();
         await page.waitForFunction(() => window.sportsDashcamApp.playerControls);
         await expect.poll(async () => (await state(page)).playing).toBe(true);
         await page.waitForTimeout(500);
@@ -59,10 +59,10 @@ test.describe('Player in fullscreen', () => {
     for (const close of ['.fsc-close', '.fsc-leave']) {
         test(`app in fullscreen: ${close} keeps the app fullscreen`, async ({ page }) => {
             await keepOpen(page);
-            await addTag(page, 'mjpeg');
-            await page.locator('#tagsTab').click();
+            await addScene(page, 'mjpeg');
+            await page.locator('#scenesTab').click();
             await appFullscreen(page);
-            await openTag(page);
+            await openScene(page);
             await page.locator(close).click();
             await expect(player(page)).toBeHidden();
             expect(await isAppFullscreen(page)).toBe(true);
@@ -71,8 +71,8 @@ test.describe('Player in fullscreen', () => {
 
     test('Escape closes it', { tag: '@records' }, async ({ page }) => {
         await keepOpen(page);
-        await addTag(page, 'webm');
-        await openTag(page);
+        await addScene(page, 'webm');
+        await openScene(page);
         await page.keyboard.press('Escape');
         await expect(player(page)).toBeHidden();
         // Closing a closed one: nothing
@@ -81,9 +81,9 @@ test.describe('Player in fullscreen', () => {
 
     test('the player fills the page', async ({ page }) => {
         await keepOpen(page);
-        await addTag(page, 'mjpeg');
-        await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item .tag-title').click();
+        await addScene(page, 'mjpeg');
+        await page.locator('#scenesTab').click();
+        await page.locator('#scenesList .scene-item .scene-title').click();
         await page.waitForFunction(() => window.sportsDashcamApp.playerControls);
         // A fullscreen change elsewhere: not the player's
         await page.evaluate(() => document.dispatchEvent(new Event('fullscreenchange')));
@@ -95,11 +95,11 @@ test.describe('Player in fullscreen', () => {
     });
 
     test('closed while the clip loads: it stays closed', async ({ page }) => {
-        await addTag(page, 'mjpeg');
+        await addScene(page, 'mjpeg');
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            const tag = app.tagManager.getAllTags()[0];
-            const opening = app.openVideoPlayer(tag);
+            const scene = app.sceneManager.getAllScenes()[0];
+            const opening = app.openVideoPlayer(scene);
             await app.closeVideoPlayer();
             await opening;
             return { controls: app.playerControls || null, hidden: app.playerLayer.classList.contains('hidden'), full: document.fullscreenElement };
@@ -120,7 +120,7 @@ test.describe('Player in fullscreen', () => {
             }
             return caught;
         });
-        expect(warnings).toContain('No clip ID available for this tag');
+        expect(warnings).toContain('No clip ID available for this scene');
         await expect(player(page)).toBeHidden();
         await page.evaluate(() => window.sportsDashcamApp.openVideoPlayer({ clipId: 'gone', filename: 'x' }));
         await expect(page.locator('#playerContent')).toHaveText('Clip not found in cache');
@@ -139,17 +139,17 @@ test.describe('Player in fullscreen', () => {
     test('a browser that does not let it play: no error', async ({ page }) => {
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
-        await addTag(page, 'mp4');
+        await addScene(page, 'mp4');
         await page.evaluate(() => { HTMLMediaElement.prototype.play = () => Promise.reject(new Error('not allowed')); });
-        await openTag(page);
+        await openScene(page);
         await expect(page.locator('.fsc-play')).toHaveAttribute('title', 'Play');
         expect(errors).toEqual([]);
     });
 
     test('messages show over the player, and after it again in the page', async ({ page }) => {
         await keepOpen(page);
-        await addTag(page, 'mjpeg');
-        await openTag(page);
+        await addScene(page, 'mjpeg');
+        await openScene(page);
         const inPlayer = () => page.evaluate(() => Boolean(document.getElementById('toast').closest('#videoPlayerFullscreen')));
         expect(await inPlayer()).toBe(true);
         await page.locator('.fsc-close').click();
@@ -168,12 +168,12 @@ test.describe('"Open in ..."', () => {
 
     for (const [tab, list, full] of LISTS) {
         test(`${list}: QuickDraw and Studio`, async ({ page }) => {
-            await addTag(page, 'mjpeg', { full });
+            await addScene(page, 'mjpeg', { full });
             const id = full ? 'full_p' : 'clip_p';
             const entries = [['QuickDraw', false], ['Studio', true]];
             for (const [name, studio] of entries) {
                 await page.locator(tab).click();
-                await page.locator(`${list} .tag-item .tag-open-in`).click();
+                await page.locator(`${list} .scene-item .scene-open-in`).click();
                 await expect(page.locator('.context-menu-item')).toHaveText(entries.map(e => new RegExp(`${e[0]}$`)));
                 await expect(player(page)).toBeHidden(); // the click plays nothing
                 await page.getByRole('menuitem', { name: new RegExp(`${name}$`) }).click();
@@ -190,9 +190,9 @@ test.describe('"Open in ..."', () => {
     }
 
     test('in the player too; a tap beside the menu only closes it', async ({ page }) => {
-        await addTag(page, 'mjpeg', { seconds: 5 });
-        await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item .tag-title').click();
+        await addScene(page, 'mjpeg', { seconds: 5 });
+        await page.locator('#scenesTab').click();
+        await page.locator('#scenesList .scene-item .scene-title').click();
         await page.waitForFunction(() => window.sportsDashcamApp.playerControls && !window.sportsDashcamApp.playerLayer.classList.contains('opening'));
         const menu = page.locator('.context-menu');
         await page.locator('#playerOpenIn').click();
@@ -209,7 +209,7 @@ test.describe('"Open in ..."', () => {
     });
 
     test('the Studio from the live picture fills the window at once, before the video loads', async ({ page }) => {
-        await addTag(page, 'mjpeg', { full: true });
+        await addScene(page, 'mjpeg', { full: true });
         await page.evaluate(() => {
             const cache = window.sportsDashcamApp.cacheManager;
             const getClip = cache.getClip.bind(cache);
@@ -224,7 +224,7 @@ test.describe('"Open in ..."', () => {
         await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             const item = app.fullVideoUI.playerItem(app.fullVideoManager.getAllFullVideos()[0]);
-            app.recordingController.openTagInEditor(item, null, 'studio');
+            app.recordingController.openSceneInEditor(item, null, 'studio');
         });
         await expect(page.locator('#editorMain')).toHaveClass(/maximized/);
         await expect(page.locator('#editorMain')).toHaveClass(/studio/);
@@ -243,7 +243,7 @@ test.describe('Player on small screens', () => {
         await page.evaluate(() => {
             localStorage.setItem('sportsDashcam_playerPinned', '1');
         });
-        await addTag(page, 'mjpeg', { seconds: 8, full: true });
+        await addScene(page, 'mjpeg', { seconds: 8, full: true });
         await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             return app.fullVideoUI.openFullVideoPlayer(app.fullVideoManager.getAllFullVideos()[0]);
@@ -252,7 +252,7 @@ test.describe('Player on small screens', () => {
             const { left, right, top, bottom } = b.getBoundingClientRect();
             return { left, right, top, bottom };
         }));
-        expect(boxes.length).toBeGreaterThanOrEqual(16); // 12 in the bar and above, 4 tags
+        expect(boxes.length).toBeGreaterThanOrEqual(16); // 12 in the bar and above, 4 scenes
         boxes.forEach((a, i) => {
             expect(a.left).toBeGreaterThanOrEqual(0);
             expect(a.right).toBeLessThanOrEqual(390);

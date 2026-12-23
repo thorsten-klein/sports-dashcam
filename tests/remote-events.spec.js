@@ -1,7 +1,7 @@
 const { test, expect } = require('./test-config');
 const { mockLibraries } = require('./fake-peerjs');
 
-// The phone remote: the Tags tab (phases and events), and the editable layout.
+// The phone remote: the Scenes tab (phases and events), and the editable layout.
 
 test.describe('base', () => {
     test('a phone adds phases and events to the videos being recorded', async ({ page }) => {
@@ -148,7 +148,7 @@ test.describe('phone', () => {
     const players = [{ number: '7', name: 'Mia' }, { number: '9', name: '' }];
     const teams = [{ id: 'team-a', name: 'Lions', color: '#0ea5e9', players }, { id: 'team-b', name: 'Tigers', color: '#f43f5e', players }];
     const events = { groups: [phases, moments], types, teams };
-    const tiles = (page) => page.locator('#phoneRemoteButtons .phone-remote-tag');
+    const tiles = (page) => page.locator('#phoneRemoteButtons .phone-remote-tile');
     const tile = (page, id) => page.locator(`#phoneRemoteButtons [data-id="${id}"]`);
     const last = (page) => page.evaluate(() => window.__conns.at(-1).sent.at(-1));
     const emit = (page, message) => page.evaluate((m) => window.__conns.at(-1).emit('data', m), message);
@@ -287,7 +287,7 @@ test.describe('phone', () => {
         await expect(status).toHaveText('Connected and Recording. Ready for scenes.');
         await expect(status).toHaveAttribute('data-state', 'ready'); // green
         await page.evaluate(() => { PhoneRemotePage.BRIEF_MS = 300; });
-        await emit(page, { type: 'tagged', label: 'A', count: 1 });
+        await emit(page, { type: 'withScenes', label: 'A', count: 1 });
         await expect(status).toHaveText('Scene saved: A (1 camera)');
         await expect(status).toHaveText('Connected and Recording. Ready for scenes.');
         await emit(page, { type: 'disabled', disabled: true });
@@ -422,7 +422,7 @@ test.describe('phone', () => {
 
     test('grouped: a box for each bar with its own layout; ungrouped again: one grid as before', async ({ page }) => {
         const boxes = () => page.locator('.phone-remote-box').evaluateAll(list => list.map(box => [
-            box.querySelector('h3').textContent, ...[...box.querySelectorAll('.phone-remote-tag')].map(b => b.dataset.id)]));
+            box.querySelector('h3').textContent, ...[...box.querySelectorAll('.phone-remote-tile')].map(b => b.dataset.id)]));
         const group = async () => {
             await page.locator('#settingsBtn').click();
             await page.locator('#phoneRemoteGrouped').click();

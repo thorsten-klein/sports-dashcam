@@ -1,11 +1,11 @@
 /**
  * SettingsController - manages loading, saving and the settings dialog.
  *
- * Receives `app` for cross-module calls (renderHotkeysList, populateTagSelector,
- * videoRecorders, updateTagButtonVisibility).
+ * Receives `app` for cross-module calls (renderHotkeysList, populateSceneSelector,
+ * videoRecorders, updateSceneButtonVisibility).
  */
 
-// Shift + the letter of the tag. The numbers and plain letters are keys of the Studio.
+// Shift + the letter of the scene. The numbers and plain letters are keys of the Studio.
 const DEFAULT_HOTKEYS = [...'ABCDEFGHIJ'].map(letter => ({
     type: 'keyboard', label: `Shift+${letter}`, tagLabel: letter, key: letter, code: `Key${letter}`, ctrlKey: false, altKey: false, shiftKey: true, metaKey: false
 }));
@@ -16,7 +16,7 @@ class SettingsController {
         this.dialog = document.getElementById('settingsDialog');
         this.teams = new TeamSettings(document.getElementById('teamLibList'), document.getElementById('teamLibAdd'), this.app);
         this.presets = new PresetSettings(this.app);
-        this.preTagInput = document.getElementById('preTagDuration');
+        this.preSceneInput = document.getElementById('preTagDuration');
         this.timeshiftInput = document.getElementById('timeshiftMinutes');
         this.fullVideoInput = document.getElementById('fullVideoMinutes');
         // − and + next to a number: one step, within its min and max
@@ -44,10 +44,10 @@ class SettingsController {
                 input.dispatchEvent(new Event('change', { bubbles: true }));
             }, { passive: false });
         });
-        this.postTagInput = document.getElementById('postTagDuration');
-        this.tagToggles = document.getElementById('tagToggles');
-        this.tagNames = document.getElementById('tagNames');
-        this.selectedTags = null; // the letters switched on in the open dialog; null: closed
+        this.postSceneInput = document.getElementById('postTagDuration');
+        this.sceneToggles = document.getElementById('sceneToggles');
+        this.sceneNames = document.getElementById('sceneNames');
+        this.selectedScenes = null; // the letters switched on in the open dialog; null: closed
         this.viewAngleInput = document.getElementById('editorViewAngle');
         this.freezeInput = document.getElementById('editorFreezeSeconds');
         this.lineWidthInput = document.getElementById('editorLineWidth');
@@ -145,7 +145,7 @@ class SettingsController {
             timeshiftMinutes: 15, // how far back rewinding goes; 0: to the start of the recording
             fullVideoMinutes: 60, // full videos are saved in parts this long; 0: one for the whole recording
             hotkeys: DEFAULT_HOTKEYS,
-            enabledTags: ['A', 'B', 'C', 'D'], // the tag letters with a button (A to J)
+            enabledTags: ['A', 'B', 'C', 'D'], // the scene letters with a button (A to J)
             tagNames: {}, // letter → name, e.g. { A: 'Goal' }
             // Editor drawing
             editorViewAngleMode: 'basic', // 'basic': 17°, same shape everywhere; 'none': from above (90°); 'custom'
@@ -186,12 +186,12 @@ class SettingsController {
             settings.hotkeys = SettingsController.newDefaultKeys(settings.hotkeys);
         }
 
-        // Older settings had a number of tag buttons: the first letters
+        // Older settings had a number of scene buttons: the first letters
         if (!Array.isArray(saved.enabledTags) && saved.tagLabelCount) {
-            settings.enabledTags = SportsDashcamApp.TAG_LETTERS.slice(0, saved.tagLabelCount);
+            settings.enabledTags = SportsDashcamApp.SCENE_LETTERS.slice(0, saved.tagLabelCount);
         }
         if (!Array.isArray(settings.enabledTags)) settings.enabledTags = defaultSettings.enabledTags;
-        settings.enabledTags = SettingsController.sortTags(settings.enabledTags);
+        settings.enabledTags = SettingsController.sortScenes(settings.enabledTags);
         if (settings.enabledTags.length === 0) settings.enabledTags = SettingsController.DEFAULTS.enabledTags;
         delete settings.tagLabelCount;
 
@@ -199,12 +199,12 @@ class SettingsController {
     }
 
     /**
-     * The default keys were 1 and A for tag A, 2 and B for tag B, ... Now they
+     * The default keys were 1 and A for scene A, 2 and B for scene B, ... Now they
      * are Shift+A, Shift+B, ... Keys set by hand stay (they have a keyCode).
      */
     static newDefaultKeys(hotkeys) {
         const old = (h) => {
-            const n = SportsDashcamApp.TAG_LETTERS.indexOf(h.tagLabel);
+            const n = SportsDashcamApp.SCENE_LETTERS.indexOf(h.tagLabel);
             return !h.keyCode && !h.ctrlKey && !h.altKey && !h.shiftKey && !h.metaKey
                 && [String((n + 1) % 10), h.tagLabel.toLowerCase()].includes(h.key) && /^(Digit\d|Key[A-J])$/.test(h.code || '');
         };
@@ -237,12 +237,12 @@ class SettingsController {
 
     /** The settings into the fields. */
     fill() {
-        this.preTagInput.value = this.app.settings.preTagDuration;
+        this.preSceneInput.value = this.app.settings.preTagDuration;
         this.timeshiftInput.value = this.app.settings.timeshiftMinutes;
         this.fullVideoInput.value = this.app.settings.fullVideoMinutes;
-        this.postTagInput.value = this.app.settings.postTagDuration;
-        this.selectedTags = [...this.app.settings.enabledTags];
-        this.renderTagToggles();
+        this.postSceneInput.value = this.app.settings.postTagDuration;
+        this.selectedScenes = [...this.app.settings.enabledTags];
+        this.renderSceneToggles();
         this.updateStepButtons();
         this.viewAngleInput.value = this.app.settings.editorViewAngle;
         this.setAngleMode(this.app.settings.editorViewAngleMode || 'basic');
@@ -271,7 +271,7 @@ class SettingsController {
         document.activeElement.blur(); // a number still being typed: saved now
         this.history.stop();
         this.dialog.classList.remove('active');
-        this.selectedTags = null;
+        this.selectedScenes = null;
         this.app.itemSettings.teamsChanged(); // Video Settings below: the new teams
     }
 
@@ -297,60 +297,60 @@ class SettingsController {
     }
 
     /** Known letters only, each once, in the order A to J. */
-    static sortTags(tags) {
-        return SportsDashcamApp.TAG_LETTERS.filter(label => tags.includes(label));
+    static sortScenes(scenes) {
+        return SportsDashcamApp.SCENE_LETTERS.filter(label => scenes.includes(label));
     }
 
     /** The letters switched on: as chosen in the open dialog, else as saved. */
-    currentTags() {
-        return this.selectedTags || this.app.settings.enabledTags;
+    currentScenes() {
+        return this.selectedScenes || this.app.settings.enabledTags;
     }
 
     /**
-     * A to J: tap a letter to switch its tag button on or off. Off is grey,
+     * A to J: tap a letter to switch its scene button on or off. Off is grey,
      * on has a white ring. At least one stays on.
      */
-    renderTagToggles() {
-        this.tagToggles.innerHTML = '';
-        SportsDashcamApp.TAG_LETTERS.forEach(label => {
-            const on = this.selectedTags.includes(label);
+    renderSceneToggles() {
+        this.sceneToggles.innerHTML = '';
+        SportsDashcamApp.SCENE_LETTERS.forEach(label => {
+            const on = this.selectedScenes.includes(label);
             const button = document.createElement('button');
             button.type = 'button';
-            button.className = 'tag-toggle' + (on ? ' on' : '');
+            button.className = 'scene-toggle' + (on ? ' on' : '');
             button.textContent = label;
             button.title = on ? `Scene ${label}: on (tap to switch off)` : `Scene ${label}: off (tap to switch on)`;
             button.setAttribute('aria-pressed', String(on));
-            button.dataset.tag = label;
-            SportsDashcamApp.paintTag(button, label);
-            button.addEventListener('click', () => this.toggleTag(label));
-            this.tagToggles.appendChild(button);
+            button.dataset.scene = label;
+            SportsDashcamApp.paintScene(button, label);
+            button.addEventListener('click', () => this.toggleScene(label));
+            this.sceneToggles.appendChild(button);
         });
         // A name for each letter that is on
-        this.tagNames.replaceChildren(...this.selectedTags.map(label => {
+        this.sceneNames.replaceChildren(...this.selectedScenes.map(label => {
             const row = document.createElement('label');
-            row.className = 'tag-name-row';
-            row.innerHTML = '<span class="tag-name-letter" data-no-i18n></span><input type="text" maxlength="20">';
+            row.className = 'scene-name-row';
+            row.innerHTML = '<span class="scene-name-letter" data-no-i18n></span><input type="text" maxlength="20">';
             row.firstElementChild.textContent = label;
-            SportsDashcamApp.paintTag(row, label);
+            SportsDashcamApp.paintScene(row, label);
             const input = row.lastElementChild;
             input.dataset.nameOf = label;
             input.setAttribute('aria-label', `Label of scene ${label}`);
-            input.value = this.app.tagName(label);
+            input.value = this.app.sceneName(label);
             return row;
         }));
     }
 
-    toggleTag(label) {
-        if (this.selectedTags.includes(label)) {
-            if (this.selectedTags.length === 1) {
+    toggleScene(label) {
+        if (this.selectedScenes.includes(label)) {
+            if (this.selectedScenes.length === 1) {
                 this.app.showToast('At least one scene button stays on');
                 return;
             }
-            this.selectedTags = this.selectedTags.filter(l => l !== label);
+            this.selectedScenes = this.selectedScenes.filter(l => l !== label);
         } else {
-            this.selectedTags = SettingsController.sortTags([...this.selectedTags, label]);
+            this.selectedScenes = SettingsController.sortScenes([...this.selectedScenes, label]);
         }
-        this.renderTagToggles();
+        this.renderSceneToggles();
         this.save();
     }
 
@@ -364,8 +364,8 @@ class SettingsController {
     /** Take over all fields of the dialog. Called after each change: there is no Save button. */
     save() {
         const s = this.app.settings;
-        this.saveNumber(this.preTagInput, 'preTagDuration', 120);
-        this.saveNumber(this.postTagInput, 'postTagDuration', 120);
+        this.saveNumber(this.preSceneInput, 'preTagDuration', 120);
+        this.saveNumber(this.postSceneInput, 'postTagDuration', 120);
         this.saveNumber(this.timeshiftInput, 'timeshiftMinutes', 600);
         this.saveNumber(this.fullVideoInput, 'fullVideoMinutes', 600);
         this.saveNumber(this.viewAngleInput, 'editorViewAngle', 90, { min: 5 });
@@ -373,9 +373,9 @@ class SettingsController {
         this.saveNumber(this.lineWidthInput, 'editorLineWidth', 20, { min: 1, round: v => v });
         this.analysisInputs.forEach(input => this.saveNumber(input, input.id, 300, { round: v => v }));
         this.updateStepButtons();
-        s.enabledTags = [...this.currentTags()];
+        s.enabledTags = [...this.currentScenes()];
         s.tagNames = { ...s.tagNames };
-        this.tagNames.querySelectorAll('input').forEach(input => { s.tagNames[input.dataset.nameOf] = input.value.trim(); });
+        this.sceneNames.querySelectorAll('input').forEach(input => { s.tagNames[input.dataset.nameOf] = input.value.trim(); });
         s.editorViewAngleMode = this.angleMode;
         s.debug = this.debugInput.checked;
         // Like the device: back to automatic
@@ -400,8 +400,8 @@ class SettingsController {
         this.app.editorUI.renderDrawings(); // the ones with the default time
 
         this.app.videoRecorders.forEach(recorder => recorder.updateSettings(s));
-        this.app.updateTagButtonVisibility();
-        this.app.remoteHub.sendTags(); // the phones: letters and names
+        this.app.updateSceneButtonVisibility();
+        this.app.remoteHub.sendScenes(); // the phones: letters and names
     }
 
     /**
@@ -598,7 +598,7 @@ class SettingsController {
         }
     }
 
-    /** The tabs of Hotkeys: 'recording' (the tags), 'quickdraw' or 'studio'. */
+    /** The tabs of Hotkeys: 'recording' (the scenes), 'quickdraw' or 'studio'. */
     showHotkeys(part) {
         this.hotkeyPart = part;
         this.hotkeyParts.forEach(button => {
@@ -656,7 +656,7 @@ class SettingsController {
 
         if (tab === 'hotkey') {
             this.app.hotkeyController.renderHotkeysList();
-            this.app.hotkeyController.populateTagSelector();
+            this.app.hotkeyController.populateSceneSelector();
         }
     }
 }

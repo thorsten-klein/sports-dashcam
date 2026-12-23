@@ -1,6 +1,6 @@
-const { test, expect, setTagCount, addScene } = require('./test-config');
+const { test, expect, setSceneCount, addScene } = require('./test-config');
 
-test.describe('Tag Category Colors', () => {
+test.describe('Scene Category Colors', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
@@ -10,10 +10,10 @@ test.describe('Tag Category Colors', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
-  test('should have different colors for each tag button', async ({ page }) => {
-    // Set tag label count to 10
+  test('should have different colors for each scene button', async ({ page }) => {
+    // Set scene label count to 10
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 10);
+    await setSceneCount(page, 10);
     await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
@@ -38,7 +38,7 @@ test.describe('Tag Category Colors', () => {
     const colors = await page.evaluate(() => {
       const buttons = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
       return buttons.map(label => {
-        const button = document.getElementById(`tagButton${label}`);
+        const button = document.getElementById(`sceneButton${label}`);
         return window.getComputedStyle(button).backgroundColor;
       });
     });
@@ -49,10 +49,10 @@ test.describe('Tag Category Colors', () => {
   });
 
   test('should have different colors for each filter', async ({ page }) => {
-    await page.locator('#tagsTab').click();
+    await page.locator('#scenesTab').click();
 
     const colors = await page.evaluate(() => {
-      const filters = document.querySelectorAll('.tag-filter');
+      const filters = document.querySelectorAll('.scene-filter');
       return Array.from(filters).map(filter => {
         const indicator = filter.querySelector('.filter-indicator');
         return window.getComputedStyle(indicator).backgroundColor;
@@ -65,9 +65,9 @@ test.describe('Tag Category Colors', () => {
   });
 
   test('should match button and filter colors', async ({ page }) => {
-    // Set tag label count to 10
+    // Set scene label count to 10
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 10);
+    await setSceneCount(page, 10);
     await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
@@ -92,16 +92,16 @@ test.describe('Tag Category Colors', () => {
     const buttonColors = await page.evaluate(() => {
       const buttons = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
       return buttons.map(label => {
-        const button = document.getElementById(`tagButton${label}`);
+        const button = document.getElementById(`sceneButton${label}`);
         return window.getComputedStyle(button).backgroundColor;
       });
     });
 
-    // Switch to tags tab and get filter colors
-    await page.locator('#tagsTab').click();
+    // Switch to scenes tab and get filter colors
+    await page.locator('#scenesTab').click();
 
     const filterColors = await page.evaluate(() => {
-      const filters = document.querySelectorAll('.tag-filter');
+      const filters = document.querySelectorAll('.scene-filter');
       return Array.from(filters).map(filter => {
         const indicator = filter.querySelector('.filter-indicator');
         return window.getComputedStyle(indicator).backgroundColor;
@@ -115,7 +115,7 @@ test.describe('Tag Category Colors', () => {
   });
 });
 
-test.describe('Tag Category Indicators', () => {
+test.describe('Scene Category Indicators', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
@@ -141,15 +141,15 @@ test.describe('Tag Category Indicators', () => {
     await page.locator('#startRecordingBtn').click();
     await page.waitForTimeout(500);
 
-    // Create a tag with category A
-    await page.locator('#tagButtonA').click();
+    // Create a scene with category A
+    await page.locator('#sceneButtonA').click();
     await page.waitForTimeout(300);
 
-    // Go to tags tab
-    await page.locator('#tagsTab').click();
+    // Go to scenes tab
+    await page.locator('#scenesTab').click();
 
     // Should have category indicator with "A"
-    const categoryIndicator = page.locator('.tag-item .tag-category-indicator').first();
+    const categoryIndicator = page.locator('.scene-item .scene-category-indicator').first();
     await expect(categoryIndicator).toBeVisible();
     await expect(categoryIndicator).toContainText('A');
   });
@@ -170,16 +170,16 @@ test.describe('Tag Category Indicators', () => {
     await page.locator('#startRecordingBtn').click();
     await page.waitForTimeout(500);
 
-    // Create a tag with category A
-    await page.locator('#tagButtonA').click();
+    // Create a scene with category A
+    await page.locator('#sceneButtonA').click();
     await page.waitForTimeout(300);
 
-    // Go to tags tab
-    await page.locator('#tagsTab').click();
+    // Go to scenes tab
+    await page.locator('#scenesTab').click();
 
     // Get the background color of the category indicator
     const indicatorColor = await page.evaluate(() => {
-      const indicator = document.querySelector('.tag-item .tag-category-indicator');
+      const indicator = document.querySelector('.scene-item .scene-category-indicator');
       const bgColor = window.getComputedStyle(indicator).backgroundColor;
       // Parse RGB to check it's in the red range (for category A)
       const match = bgColor.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
@@ -199,7 +199,7 @@ test.describe('Tag Category Indicators', () => {
     expect(indicatorColor.b).toBeLessThan(100);
   });
 
-  test('should not show tag-badge anymore', async ({ page }) => {
+  test('should not show scene-badge anymore', async ({ page }) => {
     // Add camera and start recording
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
@@ -215,16 +215,16 @@ test.describe('Tag Category Indicators', () => {
     await page.locator('#startRecordingBtn').click();
     await page.waitForTimeout(500);
 
-    // Create a tag
-    await page.locator('#tagButtonA').click();
+    // Create a scene
+    await page.locator('#sceneButtonA').click();
     await page.waitForTimeout(300);
 
-    // Go to tags tab
-    await page.locator('#tagsTab').click();
+    // Go to scenes tab
+    await page.locator('#scenesTab').click();
 
-    // tag-badge should not exist in tag items
-    const tagBadge = page.locator('.tag-item .tag-badge');
-    await expect(tagBadge).toHaveCount(0);
+    // scene-badge should not exist in scene items
+    const sceneBadge = page.locator('.scene-item .scene-badge');
+    await expect(sceneBadge).toHaveCount(0);
   });
 });
 
@@ -238,34 +238,34 @@ test.describe('Filter and Settings Integration', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
-  test('should sync filter visibility with tag label count setting', async ({ page }) => {
+  test('should sync filter visibility with scene label count setting', async ({ page }) => {
     // Initially should show 4 filters (default)
-    await page.locator('#tagsTab').click();
+    await page.locator('#scenesTab').click();
 
     const initialVisibleFilters = await page.evaluate(() => {
-      const filters = Array.from(document.querySelectorAll('.tag-filter'));
+      const filters = Array.from(document.querySelectorAll('.scene-filter'));
       return filters.filter(f => f.style.display !== 'none').length;
     });
     expect(initialVisibleFilters).toBe(4);
 
     // Change setting to 7
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 7);
+    await setSceneCount(page, 7);
     await page.locator('#closeSettings').click();
 
-    // Go back to tags tab
-    await page.locator('#tagsTab').click();
+    // Go back to scenes tab
+    await page.locator('#scenesTab').click();
 
     // Should now show 7 filters
     const newVisibleFilters = await page.evaluate(() => {
-      const filters = Array.from(document.querySelectorAll('.tag-filter'));
+      const filters = Array.from(document.querySelectorAll('.scene-filter'));
       return filters.filter(f => f.style.display !== 'none').length;
     });
     expect(newVisibleFilters).toBe(7);
   });
 
-  test('should hide date separators when all tags are filtered out', async ({ page }) => {
-    // Add camera and create a tag with category A
+  test('should hide date separators when all scenes are filtered out', async ({ page }) => {
+    // Add camera and create a scene with category A
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
@@ -279,18 +279,18 @@ test.describe('Filter and Settings Integration', () => {
 
     await page.locator('#startRecordingBtn').click();
     await page.waitForTimeout(500);
-    await page.locator('#tagButtonA').click();
+    await page.locator('#sceneButtonA').click();
     await page.waitForTimeout(300);
 
-    // Go to tags tab
-    await page.locator('#tagsTab').click();
+    // Go to scenes tab
+    await page.locator('#scenesTab').click();
 
     // Date separator should be visible
     const dateSeparatorBefore = page.locator('.date-separator').first();
     await expect(dateSeparatorBefore).toBeVisible();
 
     // Disable category A filter
-    await page.locator('.tag-filter[data-category="A"]').click();
+    await page.locator('.scene-filter[data-category="A"]').click();
     await page.waitForTimeout(100);
 
     // Date separator should now be hidden
@@ -303,33 +303,33 @@ test.describe('Filter and Settings Integration', () => {
 
   test('should filter multiple categories independently', async ({ page }) => {
     await addScene(page);
-    // Set tag label count to 5
+    // Set scene label count to 5
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 5);
+    await setSceneCount(page, 5);
     await page.locator('#closeSettings').click();
 
-    // Go to tags tab
-    await page.locator('#tagsTab').click();
+    // Go to scenes tab
+    await page.locator('#scenesTab').click();
 
     // Wait for filters to be updated
     await page.waitForTimeout(200);
 
     // All 5 visible filters should be active initially
     const initialActiveCount = await page.evaluate(() => {
-      const filters = Array.from(document.querySelectorAll('.tag-filter'));
+      const filters = Array.from(document.querySelectorAll('.scene-filter'));
       const visibleFilters = filters.filter(f => f.style.display !== 'none');
       return visibleFilters.filter(f => f.classList.contains('active')).length;
     });
     expect(initialActiveCount).toBe(5);
 
     // Disable A and C
-    await page.locator('.tag-filter[data-category="A"]').click();
-    await page.locator('.tag-filter[data-category="C"]').click();
+    await page.locator('.scene-filter[data-category="A"]').click();
+    await page.locator('.scene-filter[data-category="C"]').click();
     await page.waitForTimeout(100);
 
     // Should have 3 active filters now among visible ones
     const activeCount = await page.evaluate(() => {
-      const filters = Array.from(document.querySelectorAll('.tag-filter'));
+      const filters = Array.from(document.querySelectorAll('.scene-filter'));
       const visibleFilters = filters.filter(f => f.style.display !== 'none');
       return visibleFilters.filter(f => f.classList.contains('active')).length;
     });
@@ -337,7 +337,7 @@ test.describe('Filter and Settings Integration', () => {
 
     // Check which ones are active among visible filters
     const activeCategories = await page.evaluate(() => {
-      const filters = Array.from(document.querySelectorAll('.tag-filter'));
+      const filters = Array.from(document.querySelectorAll('.scene-filter'));
       const visibleFilters = filters.filter(f => f.style.display !== 'none');
       return visibleFilters.filter(f => f.classList.contains('active')).map(f => f.dataset.category);
     });
@@ -345,7 +345,7 @@ test.describe('Filter and Settings Integration', () => {
   });
 });
 
-test.describe('Tag Label Count Limits', () => {
+test.describe('Scene Label Count Limits', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
@@ -355,9 +355,9 @@ test.describe('Tag Label Count Limits', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
-  test('should allow setting tag label count to 10', async ({ page }) => {
+  test('should allow setting scene label count to 10', async ({ page }) => {
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 10);
+    await setSceneCount(page, 10);
     await page.locator('#closeSettings').click();
 
     // Verify it was saved
@@ -371,7 +371,7 @@ test.describe('Tag Label Count Limits', () => {
 
   test('should show all 10 buttons when set to 10', async ({ page }) => {
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 10);
+    await setSceneCount(page, 10);
     await page.locator('#closeSettings').click();
 
     // Add camera and start recording
@@ -392,7 +392,7 @@ test.describe('Tag Label Count Limits', () => {
     const visibleButtons = await page.evaluate(() => {
       const labels = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
       return labels.filter(label => {
-        const button = document.getElementById(`tagButton${label}`);
+        const button = document.getElementById(`sceneButton${label}`);
         return button && !button.classList.contains('hidden');
       }).length;
     });
@@ -403,7 +403,7 @@ test.describe('Tag Label Count Limits', () => {
   test('should hide buttons E-J when set to 4', async ({ page }) => {
     // Default is 4, but let's set it explicitly
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 4);
+    await setSceneCount(page, 4);
     await page.locator('#closeSettings').click();
 
     // Add camera and start recording
@@ -421,15 +421,15 @@ test.describe('Tag Label Count Limits', () => {
     await page.locator('#startRecordingBtn').click();
 
     // Check visibility
-    await expect(page.locator('#tagButtonA')).toBeVisible();
-    await expect(page.locator('#tagButtonB')).toBeVisible();
-    await expect(page.locator('#tagButtonC')).toBeVisible();
-    await expect(page.locator('#tagButtonD')).toBeVisible();
-    await expect(page.locator('#tagButtonE')).toHaveClass(/hidden/);
-    await expect(page.locator('#tagButtonF')).toHaveClass(/hidden/);
-    await expect(page.locator('#tagButtonG')).toHaveClass(/hidden/);
-    await expect(page.locator('#tagButtonH')).toHaveClass(/hidden/);
-    await expect(page.locator('#tagButtonI')).toHaveClass(/hidden/);
-    await expect(page.locator('#tagButtonJ')).toHaveClass(/hidden/);
+    await expect(page.locator('#sceneButtonA')).toBeVisible();
+    await expect(page.locator('#sceneButtonB')).toBeVisible();
+    await expect(page.locator('#sceneButtonC')).toBeVisible();
+    await expect(page.locator('#sceneButtonD')).toBeVisible();
+    await expect(page.locator('#sceneButtonE')).toHaveClass(/hidden/);
+    await expect(page.locator('#sceneButtonF')).toHaveClass(/hidden/);
+    await expect(page.locator('#sceneButtonG')).toHaveClass(/hidden/);
+    await expect(page.locator('#sceneButtonH')).toHaveClass(/hidden/);
+    await expect(page.locator('#sceneButtonI')).toHaveClass(/hidden/);
+    await expect(page.locator('#sceneButtonJ')).toHaveClass(/hidden/);
   });
 });

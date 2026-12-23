@@ -11,8 +11,8 @@ test.describe('Download from the settings', () => {
         await page.evaluate(() => window.sportsDashcamApp.ready);
     });
 
-    // A tag with this clip, its settings open. `frames`: MJPEG frames (JPEG blobs).
-    const openTag = (page, { clipId, data = null, frames = 0, type, filename = 'Scene', isMjpeg = false }) => page.evaluate(async (o) => {
+    // A scene with this clip, its settings open. `frames`: MJPEG frames (JPEG blobs).
+    const openScene = (page, { clipId, data = null, frames = 0, type, filename = 'Scene', isMjpeg = false }) => page.evaluate(async (o) => {
         const app = window.sportsDashcamApp;
         let clipData = o.data === null ? null : new Blob([o.data], { type: o.type });
         if (o.frames) {
@@ -30,15 +30,15 @@ test.describe('Download from the settings', () => {
         if (clipData !== null) {
             await app.cacheManager.storeClip(o.clipId, 'cam1', clipData, o.isMjpeg ? { type: 'mjpeg-sequence', frameCount: o.frames, duration: 1 } : { type: 'video' });
         }
-        const tag = app.tagManager.addTag('cam1', 'Cam', { filename: o.filename, clipId: o.clipId, label: 'A', isMjpeg: o.isMjpeg, duration: 1 });
-        app.itemSettings.open(tag);
-        return tag;
+        const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: o.filename, clipId: o.clipId, label: 'A', isMjpeg: o.isMjpeg, duration: 1 });
+        app.itemSettings.open(scene);
+        return scene;
     }, { clipId, data, frames, type, filename, isMjpeg });
 
     const toast = (page) => page.locator('.toast');
 
-    test('a WebM or MP4 tag downloads its file with the right ending', async ({ page }) => {
-        await openTag(page, { clipId: 'w', data: 'webm-bytes', type: 'video/webm', filename: 'Goal' });
+    test('a WebM or MP4 scene downloads its file with the right ending', async ({ page }) => {
+        await openScene(page, { clipId: 'w', data: 'webm-bytes', type: 'video/webm', filename: 'Goal' });
         await expect(page.locator('#downloadVideo')).toContainText('Download (webm)');
         let [download] = await Promise.all([page.waitForEvent('download'), page.locator('#downloadVideo').click()]);
         expect(download.suggestedFilename()).toBe('Goal.webm');
@@ -46,39 +46,39 @@ test.describe('Download from the settings', () => {
         await expect(page.locator('#downloadVideo')).toBeEnabled();
 
         await page.evaluate(() => window.sportsDashcamApp.itemSettings.close());
-        await openTag(page, { clipId: 'm', data: 'mp4-bytes', type: 'video/mp4', filename: 'Save' });
+        await openScene(page, { clipId: 'm', data: 'mp4-bytes', type: 'video/mp4', filename: 'Save' });
         await expect(page.locator('#downloadVideo')).toContainText('Download (mp4)'); // the label says the real format
         [download] = await Promise.all([page.waitForEvent('download'), page.locator('#downloadVideo').click()]);
         expect(download.suggestedFilename()).toBe('Save.mp4');
     });
 
     test('missing clip, or nothing open: nothing is downloaded', async ({ page }) => {
-        await openTag(page, { clipId: 'gone', type: 'video/webm' }); // no clip stored
+        await openScene(page, { clipId: 'gone', type: 'video/webm' }); // no clip stored
         await page.locator('#downloadVideo').click();
         await expect(toast(page)).toContainText('Video clip not found in cache');
 
         await page.locator('#downloadMjpeg').evaluate(el => el.click());
         await expect(toast(page)).toContainText('No frames available for download');
 
-        // The clip cannot be read: the label stays at webm. Another tag opened meanwhile: not its label
+        // The clip cannot be read: the label stays at webm. Another scene opened meanwhile: not its label
         const labels = await page.evaluate(async () => {
-            const { itemSettings, cacheManager, tagManager } = window.sportsDashcamApp;
+            const { itemSettings, cacheManager, sceneManager } = window.sportsDashcamApp;
             const type = () => document.getElementById('downloadVideoType').textContent;
-            const tag = tagManager.getAllTags()[0];
+            const scene = sceneManager.getAllScenes()[0];
             cacheManager.getClip = async () => { throw new Error('broken'); };
-            await itemSettings.showDownloads(tag);
+            await itemSettings.showDownloads(scene);
             const list = [type()];
             cacheManager.getClip = async () => ({ data: new Blob(['x'], { type: 'video/mp4' }) });
             await itemSettings.showDownloads({ other: true });
             list.push(type());
-            await itemSettings.showDownloads(tag);
+            await itemSettings.showDownloads(scene);
             return [...list, type()];
         });
         expect(labels).toEqual(['webm', 'webm', 'mp4']);
     });
 
-    test('an MJPEG tag is made into a WebM video, with progress', { tag: '@records' }, async ({ page }) => {
-        await openTag(page, { clipId: 'mj', frames: 4, isMjpeg: true, filename: 'Corner' });
+    test('an MJPEG scene is made into a WebM video, with progress', { tag: '@records' }, async ({ page }) => {
+        await openScene(page, { clipId: 'mj', frames: 4, isMjpeg: true, filename: 'Corner' });
         const [download] = await Promise.all([
             page.waitForEvent('download'),
             page.locator('#downloadVideo').click().then(() => expect(page.locator('#progressText')).toContainText('Processing frames'))
@@ -87,14 +87,14 @@ test.describe('Download from the settings', () => {
         await expect(page.locator('#downloadProgress')).toBeHidden({ timeout: 3000 });
     });
 
-    test('an MJPEG tag without frames: a message', async ({ page }) => {
-        await openTag(page, { clipId: 'empty', isMjpeg: true });
+    test('an MJPEG scene without frames: a message', async ({ page }) => {
+        await openScene(page, { clipId: 'empty', isMjpeg: true });
         await page.locator('#downloadVideo').click();
         await expect(toast(page)).toContainText('No frames available for download');
     });
 
     test('the download of an MJPEG video can be cancelled', { tag: '@records' }, async ({ page }) => {
-        await openTag(page, { clipId: 'long', frames: 40, isMjpeg: true });
+        await openScene(page, { clipId: 'long', frames: 40, isMjpeg: true });
         let downloads = 0;
         page.on('download', () => { downloads++; });
         await page.locator('#downloadVideo').click();
@@ -128,14 +128,14 @@ test.describe('Download from the settings', () => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             await app.cacheManager.storeClip('bad', 'cam1', [new Blob(['x'], { type: 'image/jpeg' })], { type: 'mjpeg-sequence', frameCount: 1, duration: 1 });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Bad', clipId: 'bad', label: 'A', isMjpeg: true, duration: 1 });
-            await app.downloadVideo(tag);
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Bad', clipId: 'bad', label: 'A', isMjpeg: true, duration: 1 });
+            await app.downloadVideo(scene);
         });
         await expect(toast(page)).toContainText('Failed to download video');
     });
 
     test('Download (mjpeg) saves the raw frames; a read error shows a message', async ({ page }) => {
-        await openTag(page, { clipId: 'raw', frames: 3, isMjpeg: true, filename: 'Raw' });
+        await openScene(page, { clipId: 'raw', frames: 3, isMjpeg: true, filename: 'Raw' });
         await expect(page.locator('#downloadMjpeg')).toBeVisible();
         const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#downloadMjpeg').click()]);
         expect(download.suggestedFilename()).toBe('Raw.mjpeg');

@@ -1,9 +1,9 @@
 /**
  * SportsDashcamApp - Main application controller
- * Requires: CameraManager, VideoRecorder, TagManager
+ * Requires: CameraManager, VideoRecorder, SceneManager
  */
 class SportsDashcamApp {
-    static get TAG_COLORS() {
+    static get SCENE_COLORS() {
         return {
             'A': '#F44336', // red
             'B': '#2196F3', // blue
@@ -23,41 +23,41 @@ class SportsDashcamApp {
         return String(blob && blob.type).includes('mp4') ? 'mp4' : 'webm';
     }
 
-    /** All tag letters, A to J. */
-    static get TAG_LETTERS() {
-        return Object.keys(SportsDashcamApp.TAG_COLORS);
+    /** All scene letters, A to J. */
+    static get SCENE_LETTERS() {
+        return Object.keys(SportsDashcamApp.SCENE_COLORS);
     }
 
     /** Yellow (G): dark text on it. */
-    static tagTextColor(label) {
+    static sceneTextColor(label) {
         return label === 'G' ? '#1a1a1a' : '#ffffff';
     }
 
-    /** Give an element the colours of a tag letter (CSS: --tag-color, --tag-text). */
-    static paintTag(element, label) {
-        element.style.setProperty('--tag-color', SportsDashcamApp.TAG_COLORS[label]);
-        element.style.setProperty('--tag-text', SportsDashcamApp.tagTextColor(label));
+    /** Give an element the colours of a scene letter (CSS: --scene-color, --scene-text). */
+    static paintScene(element, label) {
+        element.style.setProperty('--scene-color', SportsDashcamApp.SCENE_COLORS[label]);
+        element.style.setProperty('--scene-text', SportsDashcamApp.sceneTextColor(label));
     }
 
-    /** Is this tag letter switched on in Settings? */
-    isTagEnabled(label) {
+    /** Is this scene letter switched on in Settings? */
+    isSceneEnabled(label) {
         return this.settings.enabledTags.includes(label);
     }
 
-    /** The name of a tag letter from Settings, e.g. "Goal"; none: ''. */
-    tagName(label) {
+    /** The name of a scene letter from Settings, e.g. "Goal"; none: ''. */
+    sceneName(label) {
         return this.settings.tagNames[label] || '';
     }
 
     /** "Scene A", or with a name: "A · Goal". */
-    tagTitle(label) {
-        const name = this.tagName(label);
+    sceneTitle(label) {
+        const name = this.sceneName(label);
         return name ? `${label} · ${name}` : `Scene ${label}`;
     }
 
     constructor() {
         this.cameraManager = new CameraManager();
-        this.tagManager = new TagManager();
+        this.sceneManager = new SceneManager();
         this.fullVideoManager = new FullVideoManager();
         this.cacheManager = new CacheManager();
         this.saveFolder = new SaveFolder(this.cacheManager);
@@ -71,9 +71,9 @@ class SportsDashcamApp {
         DevLog.show(this.settings.errorLogOnScreen);
         SettingsController.applyTabletMode(this.settings);
         Utils.showDialogsInFullscreen();
-        this.tagDetails = new TagDetails(); // long press on a tag button
+        this.sceneDetails = new SceneDetails(); // long press on a scene button
         this.wakeLock = null;
-        this.tagUI = new TagUI(this);
+        this.sceneUI = new SceneUI(this);
         this.fullVideoUI = new FullVideoUI(this);
         this.editorUI = new EditorUI(this);
         this.itemSettings = new ItemSettingsDialog(this);
@@ -106,15 +106,15 @@ class SportsDashcamApp {
             await this.saveFolder.load().catch(error => console.warn('Could not load the save folder:', error));
             // Thumbnails live in IndexedDB: load them before the lists are shown
             this.cacheManager.step = 'thumbnails';
-            await this.tagManager.useThumbnailStore(this.cacheManager);
+            await this.sceneManager.useThumbnailStore(this.cacheManager);
             await this.fullVideoManager.useThumbnailStore(this.cacheManager);
 
             this.cacheManager.step = 'lists';
             this.initializeElements();
             this.attachEventListeners();
-            this.tagUI.setupDateDeleteHandlers();
+            this.sceneUI.setupDateDeleteHandlers();
             this.cameraController.loadCameras();
-            this.tagUI.loadTags();
+            this.sceneUI.loadScenes();
             this.fullVideoUI.loadFullVideos();
             // Chrome closed while recording: make those full videos now
             this.recordingController.recoverInterrupted(pageStart)
@@ -153,9 +153,9 @@ class SportsDashcamApp {
         this.cameraGrid = document.getElementById('cameraGrid');
         this.addCameraCard = document.getElementById('addCameraCard');
 
-        // Tags sidebar — DOM refs owned by TagUI
-        this.tagsList = this.tagUI.tagsList;
-        this.tagsEmpty = this.tagUI.tagsEmpty;
+        // Scenes sidebar — DOM refs owned by SceneUI
+        this.scenesList = this.sceneUI.scenesList;
+        this.scenesEmpty = this.sceneUI.scenesEmpty;
 
         // Full videos sidebar — DOM refs owned by FullVideoUI
         this.fullVideosEmpty = this.fullVideoUI.fullVideosEmpty;
@@ -168,8 +168,8 @@ class SportsDashcamApp {
 
         // Settings Dialog — DOM refs now owned by SettingsController
         this.settingsDialog = document.getElementById('settingsDialog');
-        this.preTagDurationInput = this.settingsController.preTagInput;
-        this.postTagDurationInput = this.settingsController.postTagInput;
+        this.preSceneDurationInput = this.settingsController.preSceneInput;
+        this.postSceneDurationInput = this.settingsController.postSceneInput;
 
         // Camera Settings Dialog
         this.cameraSettingsDialog = document.getElementById('cameraSettingsDialog');
@@ -178,7 +178,7 @@ class SportsDashcamApp {
         this.playerLayer = document.getElementById('videoPlayerFullscreen');
         this.playerContent = document.getElementById('playerContent');
         this.playerControls = null; // of the open video (FullscreenControls)
-        this.playerItem = null; // the tag or full video in the player
+        this.playerItem = null; // the scene or full video in the player
 
         // Toast
         this.toastController = new ToastController();
@@ -239,14 +239,14 @@ class SportsDashcamApp {
 
         // Hotkey Management
         document.getElementById('detectHotkey').addEventListener('click', () => {
-            const selectedTag = this.hotkeyController.selectedTagForHotkey || 'A';
-            this.hotkeyController.startHotkeyDetection(selectedTag);
+            const selectedScene = this.hotkeyController.selectedSceneForHotkey || 'A';
+            this.hotkeyController.startHotkeyDetection(selectedScene);
         });
         document.getElementById('cancelDetectHotkey').addEventListener('click', () => this.hotkeyController.cancelHotkeyDetection());
         document.getElementById('confirmDetectHotkey').addEventListener('click', () => this.hotkeyController.confirmHotkeyDetection());
         document.getElementById('resetHotkeys').addEventListener('click', () => this.hotkeyController.resetHotkeysToDefault());
 
-        // Hotkeys that tag
+        // Hotkeys that save scenes
         this.hotkeyController.setupGlobalHotkeyListeners();
 
         // Fullscreen button
@@ -278,7 +278,7 @@ class SportsDashcamApp {
             if (e.key === 'Enter') this.cameraController.addCamera();
         });
 
-        // Import videos as tags or full videos
+        // Import videos as scenes or full videos
         const bindImport = (buttonId, inputId, ui, fromCamera = false) => {
             const input = document.getElementById(inputId);
             // A copy in the app, or a link: the video stays where it is (e.g. an external drive)
@@ -308,14 +308,14 @@ class SportsDashcamApp {
                 input.value = ''; // allow importing the same file again
             });
         };
-        bindImport('importTagsBtn', 'importTagsInput', this.tagUI);
+        bindImport('importScenesBtn', 'importScenesInput', this.sceneUI);
         bindImport('importFullVideosBtn', 'importFullVideosInput', this.fullVideoUI, true);
         this.phoneImport = new PhoneImport(this);
         this.qrScanner = new QrScanner();
 
-        // Clear all tags
-        document.getElementById('clearAllTags').addEventListener('click', async () => {
-            await this.tagUI.clearAllTags();
+        // Clear all scenes
+        document.getElementById('clearAllScenes').addEventListener('click', async () => {
+            await this.sceneUI.clearAllScenes();
         });
 
         // Clear all full videos
@@ -324,13 +324,13 @@ class SportsDashcamApp {
         });
 
         // Delete Date Dialog
-        document.getElementById('closeDeleteDateDialog').addEventListener('click', () => this.tagUI.closeDeleteDateDialog());
-        document.getElementById('cancelDeleteDate').addEventListener('click', () => this.tagUI.closeDeleteDateDialog());
+        document.getElementById('closeDeleteDateDialog').addEventListener('click', () => this.sceneUI.closeDeleteDateDialog());
+        document.getElementById('cancelDeleteDate').addEventListener('click', () => this.sceneUI.closeDeleteDateDialog());
         document.getElementById('confirmDeleteDate').addEventListener('click', () => this.confirmDeleteByDate());
 
         // Sidebar tabs
         document.getElementById('camerasTab').addEventListener('click', () => this.switchTab('cameras'));
-        document.getElementById('tagsTab').addEventListener('click', () => this.switchTab('tags'));
+        document.getElementById('scenesTab').addEventListener('click', () => this.switchTab('scenes'));
         document.getElementById('fullVideosTab').addEventListener('click', () => this.switchTab('fullVideos'));
         document.getElementById('editorTab').addEventListener('click', () => this.switchTab('editor'));
         document.getElementById('studioTab').addEventListener('click', () => this.switchTab('studio'));
@@ -339,13 +339,13 @@ class SportsDashcamApp {
         // Start/Stop Recording button
         document.getElementById('startRecordingBtn').addEventListener('click', () => this.recordingController.toggleRecordingAll());
 
-        // Tag buttons
-        this.recordingController.renderTagButtons();
-        this.tagUI.renderCategoryFilters();
+        // Scene buttons
+        this.recordingController.renderSceneButtons();
+        this.sceneUI.renderCategoryFilters();
 
-        // Tag category filters
-        document.querySelectorAll('.tag-filter').forEach(filter => {
-            filter.addEventListener('click', () => this.tagUI.toggleTagFilter(filter));
+        // Scene category filters
+        document.querySelectorAll('.scene-filter').forEach(filter => {
+            filter.addEventListener('click', () => this.sceneUI.toggleSceneFilter(filter));
         });
 
         // Video player
@@ -353,14 +353,14 @@ class SportsDashcamApp {
         document.getElementById('playerOpenIn').addEventListener('click', (e) => this.openInMenu(this.playerItem, e.currentTarget));
 
         // Back from the background: make the thumbnails that could not be made there
-        document.addEventListener('visibilitychange', () => this.tagUI.fillThumbnails());
+        document.addEventListener('visibilitychange', () => this.sceneUI.fillThumbnails());
 
         // Escape, with no dialog or menu open: close the view on top (player, camera, big Editor)
         let busy = false;
         let inUse = false; // the big Editor: Escape first drops its selection or tool
         document.addEventListener('keydown', (e) => {
             if (e.key !== 'Escape') return;
-            busy = Boolean(document.querySelector('.dialog-overlay.active, .context-menu:not(.hidden), .player-tag-sheet'));
+            busy = Boolean(document.querySelector('.dialog-overlay.active, .context-menu:not(.hidden), .player-event-sheet'));
             inUse = this.editorUI.inUse;
         }, true);
         document.addEventListener('keydown', (e) => {
@@ -415,8 +415,8 @@ class SportsDashcamApp {
     closeSettingsDialog() { this.settingsController.close(); }
 
     toggleRecording(cameraId) { return this.recordingController.toggleRecording(cameraId); }
-    updateTagButtonVisibility() { return this.recordingController.updateTagButtonVisibility(); }
-    tagAllRecordingCameras(label, at, from) { return this.recordingController.tagAllRecordingCameras(label, at, from); }
+    updateSceneButtonVisibility() { return this.recordingController.updateSceneButtonVisibility(); }
+    addSceneToAllCameras(label, at, from) { return this.recordingController.addSceneToAllCameras(label, at, from); }
 
     /**
      * Load the page again (after a new project, an opened project or restored
@@ -549,10 +549,10 @@ class SportsDashcamApp {
                 if (key.startsWith('sportsDashcam_') && !SportsDashcamApp.NOT_SETTINGS.includes(key) && typeof value === 'string') localStorage.setItem(key, value);
             });
 
-            // Restore tags
+            // Restore scenes
             if (backup.tags) {
-                this.tagManager.tags = backup.tags;
-                this.tagManager.saveToStorage();
+                this.sceneManager.scenes = backup.tags;
+                this.sceneManager.saveToStorage();
             }
 
             // Restore full videos
@@ -601,19 +601,19 @@ class SportsDashcamApp {
         this.toastController.show(message, duration, action, second);
     }
 
-    // ========== Tags Management ==========
+    // ========== Scenes Management ==========
 
 
     async confirmDeleteByDate() {
-        if (!this.tagUI.deleteDateValue || !this.tagUI.deleteDateType) return;
+        if (!this.sceneUI.deleteDateValue || !this.sceneUI.deleteDateType) return;
 
-        const date = this.tagUI.deleteDateValue;
-        const type = this.tagUI.deleteDateType;
+        const date = this.sceneUI.deleteDateValue;
+        const type = this.sceneUI.deleteDateType;
 
-        this.tagUI.closeDeleteDateDialog();
+        this.sceneUI.closeDeleteDateDialog();
 
-        if (type === 'tags') {
-            await this.tagUI.deleteTagsByDate(date);
+        if (type === 'scenes') {
+            await this.sceneUI.deleteScenesByDate(date);
         } else if (type === 'videos') {
             await this.fullVideoUI.deleteVideosByDate(date);
         }
@@ -698,34 +698,34 @@ class SportsDashcamApp {
     // ========== Video Player ==========
 
     /**
-     * Full videos: show tag buttons A, B, ... to tag the scene at the
+     * Full videos: show scene buttons A, B, ... to save the scene at the
      * playback position, at the same place as in the camera fullscreen.
      * Works for every video the browser can play.
      */
-    showPlayerTagButtons(tag, clip) {
-        const container = document.getElementById('playerTagButtons');
-        container.classList.toggle('hidden', !tag.isFullVideo);
+    showPlayerSceneButtons(scene, clip) {
+        const container = document.getElementById('playerSceneButtons');
+        container.classList.toggle('hidden', !scene.isFullVideo);
         container.innerHTML = '';
-        if (!tag.isFullVideo) return;
+        if (!scene.isFullVideo) return;
 
         this.settings.enabledTags.forEach(label => {
-            const color = SportsDashcamApp.TAG_COLORS[label];
+            const color = SportsDashcamApp.SCENE_COLORS[label];
             const button = document.createElement('button');
-            button.className = 'timeshift-tag';
+            button.className = 'timeshift-scene';
             button.textContent = label;
             button.style.backgroundColor = color;
             button.title = `Save this scene as ${label}. Long press: add details`;
-            button.addEventListener('click', () => this.tagFullVideoScene(tag, clip, label));
+            button.addEventListener('click', () => this.addFullVideoScene(scene, clip, label));
             // Long press: pick event type, team and players first, at the moment of the press
-            TagDetails.attach(this, button, label,
-                (at, details) => this.tagFullVideoScene(tag, clip, label, { time: at, details }),
+            SceneDetails.attach(this, button, label,
+                (at, details) => this.addFullVideoScene(scene, clip, label, { time: at, details }),
                 () => this.playerControls.player.time);
             container.appendChild(button);
         });
     }
 
     /**
-     * Cut the scene around the playback position into a new tag.
+     * Cut the scene around the playback position into a new scene.
      * MJPEG, WebM and MP4 / MOV are cut at once. Other videos (like
      * fragmented MP4) are recorded again, which takes as long as the scene.
      */
@@ -742,7 +742,7 @@ class SportsDashcamApp {
                 type: 'mjpeg-sequence',
                 frameCount: data.length,
                 duration: data.length / fps,
-                thumbnail: await this.tagUI.generateThumbnailFromFrame(data[0])
+                thumbnail: await this.sceneUI.generateThumbnailFromFrame(data[0])
             };
             return { data, metadata, start: first / fps, isMjpeg };
         }
@@ -759,23 +759,23 @@ class SportsDashcamApp {
         return { data: cut.blob, metadata, start: cut.start, isMjpeg };
     }
 
-    /** Re-cut a tag's stored clip to [begin, end] (s) from its full-video clip. */
-    async recutTagClip(tag, sourceClip, begin, end) {
-        const result = await this.cutSceneClip(sourceClip, begin, end, tag.label);
+    /** Re-cut a scene's stored clip to [begin, end] (s) from its full-video clip. */
+    async recutSceneClip(scene, sourceClip, begin, end) {
+        const result = await this.cutSceneClip(sourceClip, begin, end, scene.label);
         if (!result) return;
         const { data, metadata, isMjpeg } = result;
-        await this.cacheManager.storeClip(tag.clipId, sourceClip.cameraId, data, metadata);
-        const updated = this.tagManager.updateTag(tag.id, {
+        await this.cacheManager.storeClip(scene.clipId, sourceClip.cameraId, data, metadata);
+        const updated = this.sceneManager.updateScene(scene.id, {
             duration: Math.round(metadata.duration * 10) / 10,
             size: isMjpeg ? data.reduce((sum, frame) => sum + frame.size, 0) : data.size,
             isMjpeg,
             frameCount: metadata.frameCount || 0,
             thumbnail: metadata.thumbnail
         });
-        this.tagUI.refreshTag(updated);
+        this.sceneUI.refreshScene(updated);
     }
 
-    async tagFullVideoScene(source, clip, label, { time, details } = {}) {
+    async addFullVideoScene(source, clip, label, { time, details } = {}) {
         const controls = this.playerControls; // the cut can take a while: is it still open after?
         if (time === undefined) time = controls.player.time;
         const pre = this.settings.preTagDuration || 10;
@@ -788,7 +788,7 @@ class SportsDashcamApp {
         // Real time of the scene: start of the full video + position
         const sceneStart = new Date(new Date(source.timestamp).getTime() + start * 1000);
         const offset = Math.round(time - start);
-        const taken = new Set(this.tagManager.getAllTags().map(t => t.filename));
+        const taken = new Set(this.sceneManager.getAllScenes().map(t => t.filename));
         const base = `${source.cameraName}-${Utils.formatTimestamp(sceneStart)}-at-${offset}s`;
         let filename = base;
         for (let n = 2; taken.has(filename); n++) filename = `${base}-${n}`;
@@ -798,7 +798,7 @@ class SportsDashcamApp {
         // The scene has the field of its full video
         const field = EditorDrawing.calibrationOf(source.clipId);
         if (field) EditorDrawing.storeCalibration(clipId, field);
-        const tag = this.tagManager.addTag(clip.cameraId, source.cameraName, {
+        const scene = this.sceneManager.addScene(clip.cameraId, source.cameraName, {
             filename,
             clipId,
             duration: Math.round(metadata.duration * 10) / 10,
@@ -811,14 +811,14 @@ class SportsDashcamApp {
             label,
             details
         });
-        tag.timestamp = sceneStart.toISOString();
-        this.tagManager.saveToStorage();
-        this.tagUI.renderTag(tag);
-        this.tagUI.updateTagsEmptyState();
+        scene.timestamp = sceneStart.toISOString();
+        this.sceneManager.saveToStorage();
+        this.sceneUI.renderScene(scene);
+        this.sceneUI.updateScenesEmptyState();
         // Its mark on the bar at once, not only when the video opens again
-        if (controls && this.playerControls === controls) this.renderPlayerTagMarkers(clip, clip.metadata.duration || source.duration);
+        if (controls && this.playerControls === controls) this.renderPlayerSceneMarkers(clip, clip.metadata.duration || source.duration);
         this.showToast(`Scene saved: ${label}: ${filename}`);
-        return tag;
+        return scene;
     }
 
     /** Set the field of a video (by clip ID). The open Editor shows it at once. */
@@ -830,7 +830,7 @@ class SportsDashcamApp {
         }
     }
 
-    /** A new tag or full video gets the field of its camera. */
+    /** A new scene or full video gets the field of its camera. */
     inheritField(cameraId, clipId) {
         const camera = this.cameraManager.getCamera(cameraId);
         if (camera && camera.field) EditorDrawing.storeCalibration(clipId, camera.field);
@@ -853,11 +853,11 @@ class SportsDashcamApp {
     }
 
     /**
-     * Record a scene with SceneRecorder. The tag buttons are off meanwhile,
+     * Record a scene with SceneRecorder. The scene buttons are off meanwhile,
      * and the pressed one shows the progress. null if it failed.
      */
     async recordScene(blob, from, to, label) {
-        const buttons = [...document.querySelectorAll('#playerTagButtons .timeshift-tag')];
+        const buttons = [...document.querySelectorAll('#playerSceneButtons .timeshift-scene')];
         const pressed = buttons.find(b => b.textContent === label);
         buttons.forEach(b => { b.disabled = true; });
         if (pressed) pressed.textContent = `${label} 0%`; // at once, before the first progress
@@ -881,7 +881,7 @@ class SportsDashcamApp {
      */
     watchItemClicks(item, play) {
         item.addEventListener('click', (e) => {
-            if (!e.target.closest('.tag-delete, .tag-settings, .tag-item-actions')) play();
+            if (!e.target.closest('.scene-delete, .scene-settings, .scene-item-actions')) play();
         });
     }
 
@@ -913,7 +913,7 @@ class SportsDashcamApp {
         const videos = this.fullVideoManager.getAllFullVideos()
             .filter(v => !v.isRecording && v.type !== 'lost' && !this.fullVideoUI.saving.has(v.id))
             .map(v => ({ item: this.fullVideoUI.playerItem(v), thumbnail: v.thumbnail }));
-        const scenes = this.tagManager.getAllTags().map(tag => ({ item: tag, thumbnail: tag.thumbnail }));
+        const scenes = this.sceneManager.getAllScenes().map(scene => ({ item: scene, thumbnail: scene.thumbnail }));
         const newest = [...videos, ...scenes]
             .sort((a, b) => new Date(b.item.timestamp) - new Date(a.item.timestamp))
             .slice(0, SportsDashcamApp.RECENT);
@@ -932,7 +932,7 @@ class SportsDashcamApp {
     static OPENING_MS = 400; // the second click of a double click comes this soon: it does nothing
 
     /**
-     * Play a tag or a full video in fullscreen, at once. It closes at the end
+     * Play a scene or a full video in fullscreen, at once. It closes at the end
      * (not with "repeat"), with the close button, and when fullscreen ends.
      * No fullscreen (e.g. on an iPhone): the player fills the page.
      */
@@ -940,23 +940,23 @@ class SportsDashcamApp {
      * `at`: start there (s); `playing`: false, it stands still;
      * `onClose(time)`: called with the time when the player closes.
      */
-    async openVideoPlayer(tag, { at = null, playing = true, onClose = null, onTag = null, stayAtEnd = false } = {}) {
-        if (!tag.clipId) {
-            console.warn('No clip ID available for this tag');
+    async openVideoPlayer(scene, { at = null, playing = true, onClose = null, onEvents = null, stayAtEnd = false } = {}) {
+        if (!scene.clipId) {
+            console.warn('No clip ID available for this scene');
             return;
         }
 
         this.endPlayer();
         const { signal } = this.playerEnd = new AbortController();
         const layer = this.playerLayer;
-        this.playerItem = tag;
+        this.playerItem = scene;
         this.playerOnClose = onClose;
         this.playerContent.innerHTML = '<div class="player-loading"><div class="spinner"></div><span class="player-loading-text"></span></div>';
-        document.getElementById('playerTagButtons').classList.add('hidden');
-        // "Tag" (from the Studio): shown once the video is there
-        const studioTag = document.getElementById('playerStudioTag');
-        studioTag.classList.add('hidden');
-        studioTag.onclick = onTag;
+        document.getElementById('playerSceneButtons').classList.add('hidden');
+        // "Scene" (from the Studio): shown once the video is there
+        const studioEvents = document.getElementById('playerStudioEvents');
+        studioEvents.classList.add('hidden');
+        studioEvents.onclick = onEvents;
         layer.classList.remove('hidden');
         layer.classList.add('opening');
         setTimeout(() => layer.classList.remove('opening'), SportsDashcamApp.OPENING_MS);
@@ -966,7 +966,7 @@ class SportsDashcamApp {
         try {
             // An old MP4 gets its index first: how far, in %
             const loadingText = this.playerContent.querySelector('.player-loading-text');
-            const clip = await this.cacheManager.getPlayableClip(tag.clipId, (share) => {
+            const clip = await this.cacheManager.getPlayableClip(scene.clipId, (share) => {
                 loadingText.textContent = `Preparing the video ${Math.round(share * 100)}%`;
             });
             if (signal.aborted) return; // closed, or another video opened
@@ -975,13 +975,13 @@ class SportsDashcamApp {
                 return;
             }
 
-            this.showPlayerTagButtons(tag, clip);
+            this.showPlayerSceneButtons(scene, clip);
             this.renderPlayer(clip, stayAtEnd);
-            studioTag.classList.toggle('hidden', !onTag);
+            studioEvents.classList.toggle('hidden', !onEvents);
             const { player } = this.playerControls;
             if (at !== null) player.seek(at);
             if (!playing) player.pause();
-            if (tag.isFullVideo) this.renderPlayerTagMarkers(clip, clip.metadata.duration || tag.duration);
+            if (scene.isFullVideo) this.renderPlayerSceneMarkers(clip, clip.metadata.duration || scene.duration);
         } catch (error) {
             console.error('Error loading clip:', error);
             this.showPlayerMessage(`Error loading clip: ${error.message}`);
@@ -1016,39 +1016,39 @@ class SportsDashcamApp {
     }
 
     /**
-     * Full video player: a marker for each tag in the video, above its bar.
-     * A tap jumps to the start of the tag.
+     * Full video player: a marker for each scene in the video, above its bar.
+     * A tap jumps to the start of the scene.
      */
-    renderPlayerTagMarkers(clip, fallbackDuration) {
+    renderPlayerSceneMarkers(clip, fallbackDuration) {
         const { markers: holder, player } = this.playerControls;
         const start = Number(clip.metadata.startTime);
         const draw = () => {
             const duration = player.duration || fallbackDuration;
             if (!duration || !Number.isFinite(start)) return;
-            const tags = this.tagManager.getAllTags()
-                .filter(tag => tag.cameraId === clip.cameraId)
-                .map(tag => ({ tag, time: (EditorUI.tagMoment(tag) - start) / 1000 }))
+            const scenes = this.sceneManager.getAllScenes()
+                .filter(scene => scene.cameraId === clip.cameraId)
+                .map(scene => ({ scene, time: (EditorUI.sceneMoment(scene) - start) / 1000 }))
                 .filter(({ time }) => time >= 0 && time <= duration);
             holder.innerHTML = '';
-            holder.classList.toggle('hidden', tags.length === 0);
-            tags.forEach(({ tag, time }) => {
-                const label = tag.label || 'A';
+            holder.classList.toggle('hidden', scenes.length === 0);
+            scenes.forEach(({ scene, time }) => {
+                const label = scene.label || 'A';
                 const mark = document.createElement('button');
-                mark.className = 'player-tag-marker';
-                mark.dataset.tagId = tag.id;
+                mark.className = 'player-scene-marker';
+                mark.dataset.sceneId = scene.id;
                 mark.style.left = `${(time / duration) * 100}%`;
                 mark.textContent = label;
-                SportsDashcamApp.paintTag(mark, label);
+                SportsDashcamApp.paintScene(mark, label);
                 mark.title = `Scene ${label}: jump to its start. Long press: menu`;
                 mark.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    player.seek(Math.max(0, time - (tag.preTagDuration ?? this.settings.preTagDuration)));
-                    this.playerControls?.showTagMoment({ label, time }); // below the bar: before or after it
+                    player.seek(Math.max(0, time - (scene.preTagDuration ?? this.settings.preTagDuration)));
+                    this.playerControls?.showSceneMoment({ label, time }); // below the bar: before or after it
                 });
                 // Right click or long press: a menu, "Adjust" or "Open in ..."
                 ContextMenu.attach(mark, (x, y) => ContextMenu.open([
-                    { icon: 'tune', text: 'Adjust', run: () => this.adjustPlayerTag({ tag, time }, () => this.renderPlayerTagMarkers(clip, fallbackDuration), clip) },
-                    { icon: 'open_in_new', text: 'Open in ...', run: () => this.openInMenu(tag, null, { at: { x, y } }) }
+                    { icon: 'tune', text: 'Adjust', run: () => this.adjustPlayerScene({ scene, time }, () => this.renderPlayerSceneMarkers(clip, fallbackDuration), clip) },
+                    { icon: 'open_in_new', text: 'Open in ...', run: () => this.openInMenu(scene, null, { at: { x, y } }) }
                 ], x, y));
                 holder.appendChild(mark);
             });
@@ -1058,33 +1058,33 @@ class SportsDashcamApp {
     }
 
     /**
-     * "Adjust" in the menu of a tag marker of the player: the Adjust dialog. Move the
-     * tag, delete it, or set its event. `redraw`: the markers again.
+     * "Adjust" in the menu of a scene marker of the player: the Adjust dialog. Move the
+     * scene, delete it, or set its event. `redraw`: the markers again.
      */
-    adjustPlayerTag(place, redraw, clip) {
+    adjustPlayerScene(place, redraw, clip) {
         const controls = this.playerControls;
         const { player } = controls;
         player.pause();
         const done = () => {
-            controls.showTagMoment(null); // its time may be another now
+            controls.showSceneMoment(null); // its time may be another now
             redraw();
         };
-        this.editorUI.analysis.adjust.open({ tag: place }, {
+        this.editorUI.analysis.adjust.open({ scene: place }, {
             player,
             media: () => this.playerContent.querySelector('video, img'),
             seek: (t) => {
                 player.pause();
                 player.seek(t);
             },
-            saveTag: (tag, change) => {
-                const saved = this.tagManager.adjustTag(tag.id, change);
+            saveScene: (scene, change) => {
+                const saved = this.sceneManager.adjustScene(scene.id, change);
                 done();
-                if (change.begin !== undefined) return this.recutTagClip(saved, clip, change.begin, change.end);
+                if (change.begin !== undefined) return this.recutSceneClip(saved, clip, change.begin, change.end);
                 return null;
             },
-            openIn: (tag, view) => this.openIn(this.tagManager.getTag(tag.id), view),
-            deleteTag: async (tag) => {
-                await this.tagUI.removeTag(tag.id);
+            openIn: (scene, view) => this.openIn(this.sceneManager.getScene(scene.id), view),
+            deleteScene: async (scene) => {
+                await this.sceneUI.removeScene(scene.id);
                 done();
             }
         });
@@ -1125,8 +1125,8 @@ class SportsDashcamApp {
         this.showToast('Download cancelled');
     }
 
-    /** Download a tag or full video (from its settings). MJPEG is made into WebM. */
-    async downloadVideo(tag) {
+    /** Download a scene or full video (from its settings). MJPEG is made into WebM. */
+    async downloadVideo(scene) {
         const downloadBtn = document.getElementById('downloadVideo');
         const progressContainer = document.getElementById('downloadProgress');
         const progressBar = document.getElementById('progressBar');
@@ -1144,7 +1144,7 @@ class SportsDashcamApp {
             progressText.textContent = 'Preparing download...';
 
             // Load clip from cache
-            const clip = await this.cacheManager.getClip(tag.clipId);
+            const clip = await this.cacheManager.getClip(scene.clipId);
 
             if (!clip) {
                 this.showToast('Video clip not found in cache');
@@ -1153,10 +1153,10 @@ class SportsDashcamApp {
 
             const a = document.createElement('a');
 
-            if (tag.isMjpeg && (clip.metadata.type === 'mjpeg-sequence' || clip.metadata.type === 'mjpeg-full-video')) {
+            if (scene.isMjpeg && (clip.metadata.type === 'mjpeg-sequence' || clip.metadata.type === 'mjpeg-full-video')) {
                 // For MJPEG, create a video from frames
                 if (clip.data && clip.data.length > 0) {
-                    await this.createVideoFromFrames(clip.data, tag.filename, (progress) => {
+                    await this.createVideoFromFrames(clip.data, scene.filename, (progress) => {
                         progressBar.style.width = `${progress}%`;
                         progressText.textContent = `Processing frames: ${Math.round(progress)}%`;
                     }, signal);
@@ -1175,7 +1175,7 @@ class SportsDashcamApp {
                 progressText.textContent = 'Starting download...';
 
                 a.href = url;
-                a.download = `${tag.filename}.${ext}`;
+                a.download = `${scene.filename}.${ext}`;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
@@ -1204,9 +1204,9 @@ class SportsDashcamApp {
      * Download the raw MJPEG frames exactly as they are stored in the cache,
      * concatenated into a single blob (no transcoding).
      */
-    async downloadMjpeg(tag) {
+    async downloadMjpeg(scene) {
         try {
-            const clip = await this.cacheManager.getClip(tag.clipId);
+            const clip = await this.cacheManager.getClip(scene.clipId);
 
             if (!clip || !clip.data || clip.data.length === 0) {
                 this.showToast('No frames available for download');
@@ -1218,7 +1218,7 @@ class SportsDashcamApp {
 
             const a = document.createElement('a');
             a.href = url;
-            a.download = `${tag.filename}.mjpeg`;
+            a.download = `${scene.filename}.mjpeg`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -1353,7 +1353,8 @@ class SportsDashcamApp {
         } catch (error) {
             // No storage (e.g. private mode): start on Cameras
         }
-        if (['cameras', 'tags', 'fullVideos', 'editor', 'studio'].includes(tab)) this.switchTab(tab);
+        if (tab === 'tags') tab = 'scenes'; // its name in older versions
+        if (['cameras', 'scenes', 'fullVideos', 'editor', 'studio'].includes(tab)) this.switchTab(tab);
     }
 
     static TAB_KEY = 'sportsDashcam_activeTab';
@@ -1367,14 +1368,14 @@ class SportsDashcamApp {
 
         // Remove active class from all tabs
         document.getElementById('camerasTab').classList.remove('active');
-        document.getElementById('tagsTab').classList.remove('active');
+        document.getElementById('scenesTab').classList.remove('active');
         document.getElementById('fullVideosTab').classList.remove('active');
         document.getElementById('editorTab').classList.remove('active');
         document.getElementById('studioTab').classList.remove('active');
 
         // Hide all tab contents
         document.getElementById('camerasTabContent').classList.add('hidden');
-        document.getElementById('tagsTabContent').classList.add('hidden');
+        document.getElementById('scenesTabContent').classList.add('hidden');
         document.getElementById('fullVideosTabContent').classList.add('hidden');
         document.getElementById('editorTabContent').classList.add('hidden');
         document.getElementById('studioTabContent').classList.add('hidden');
@@ -1387,8 +1388,8 @@ class SportsDashcamApp {
         this.activeTab = tab;
         // The footer: always on the Cameras tab, on the others only in portrait (see the CSS)
         document.querySelector('.app').classList.toggle('no-footer', tab !== 'cameras');
-        // Tag buttons while recording: not in the Editor
-        if (this.recordingController) this.updateTagButtonVisibility();
+        // Scene buttons while recording: not in the Editor
+        if (this.recordingController) this.updateSceneButtonVisibility();
 
         // Activate the selected tab
         // Active tab: in full view, also when the tab row scrolls
@@ -1397,9 +1398,9 @@ class SportsDashcamApp {
         if (tab === 'cameras') {
             document.getElementById('camerasTab').classList.add('active');
             document.getElementById('camerasTabContent').classList.remove('hidden');
-        } else if (tab === 'tags') {
-            document.getElementById('tagsTab').classList.add('active');
-            document.getElementById('tagsTabContent').classList.remove('hidden');
+        } else if (tab === 'scenes') {
+            document.getElementById('scenesTab').classList.add('active');
+            document.getElementById('scenesTabContent').classList.remove('hidden');
         } else if (tab === 'fullVideos') {
             document.getElementById('fullVideosTab').classList.add('active');
             document.getElementById('fullVideosTabContent').classList.remove('hidden');

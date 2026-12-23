@@ -23,7 +23,7 @@ class PlayKey {
     down(e) {
         if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey) return;
         if (this.app.editorUI.analysis.createEvent.isOpen) return; // Space adds the event
-        // Settings: waiting for the key of a tag
+        // Settings: waiting for the key of a scene
         if (!document.getElementById('hotkeyDetector').classList.contains('hidden')) return;
         // (a field in a closed dialog may keep the focus: that is not typing)
         if (e.target.matches?.(PlayKey.TEXT) && !e.target.closest('.dialog-overlay:not(.active)')) return;
@@ -49,9 +49,9 @@ class PlayKey {
             return playerControls && (() => playerControls.togglePlay()); // null: still loading
         }
         if (cameraController.timeshift) {
-            // Space can be the key of a tag
-            const tags = settings.hotkeys.some(hotkey => hotkey.type === 'keyboard' && hotkey.key === ' ');
-            return tags ? null : () => cameraController.timeshift.togglePlay();
+            // Space can be the key of a scene
+            const scenes = settings.hotkeys.some(hotkey => hotkey.type === 'keyboard' && hotkey.key === ' ');
+            return scenes ? null : () => cameraController.timeshift.togglePlay();
         }
         if (!editorUI.player || !editorUI.isShown()) return null;
         if (editorUI.analysis.adjust.isOpen) return null; // it has no Play button

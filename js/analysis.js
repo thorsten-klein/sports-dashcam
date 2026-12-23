@@ -20,7 +20,7 @@
  *   in `groupId`). Only if set: name (shown instead of the type), and for
  *   moments pre / post (seconds of the scene before and after).
  * Lineups: { teamId, time, players }: who is on the court from `time` on.
- * imported: ids of the live tags whose details are events now (see addTagged).
+ * imported: ids of the live scenes whose details are events now (see addSceneDetails).
  * Times are in seconds of the video.
  */
 class Analysis {
@@ -338,10 +338,10 @@ class Analysis {
     }
 
     /**
-     * The details of a live tag (long press) at `time`: its event, with the
+     * The details of a live scene (long press) at `time`: its event, with the
      * team and players. A type this video does not have: none. Returns the event or null.
      */
-    addTagged({ typeId = null, teamId = null, players = [] }, time) {
+    addSceneDetails({ typeId = null, teamId = null, players = [] }, time) {
         const type = this.type(typeId);
         if (!type || this.group(type.groupId).kind !== 'moment') return null;
         const event = this.addEvent(type.id, this.team(teamId) ? teamId : null, time);
@@ -375,7 +375,7 @@ class Analysis {
      * The collections of scenes: your own, then one for each player (its id
      * is the player's "teamId:number"; not the deleted ones): [{ id, name, events }].
      * name of a player's: the one you gave it, else the player. events: the ids of
-     * the events and phases, and of tags ("tag:" id: the Studio knows if they still exist).
+     * the events and phases, and of scenes ("tag:" id: the Studio knows if they still exist).
      * rule (if it has one): it fills itself from a filter (the Studio knows the items);
      * dropped: the items taken out of it by hand.
      */
@@ -385,13 +385,13 @@ class Analysis {
             ...this.collections.filter(c => !Analysis.ofPlayer(c.id)),
             ...players.map(id => this.collections.find(c => c.id === id) || { id, name: '', events: [] }).filter(c => !c.hidden)
         ].map(({ id, name, events, rule, dropped }) => ({
-            id, name: name || this.playerLabel(id, this.teams.length > 1), events: events.filter(e => this.event(e) || Analysis.isTag(e)),
+            id, name: name || this.playerLabel(id, this.teams.length > 1), events: events.filter(e => this.event(e) || Analysis.isScene(e)),
             ...(rule && { rule, dropped })
         }));
     }
 
-    /** Is it the id of a tag in a collection? */
-    static isTag(id) { return id.startsWith('tag:'); }
+    /** Is it the id of a scene in a collection? */
+    static isScene(id) { return id.startsWith('scene:'); }
 
     /** Is it the collection of a player? */
     static ofPlayer(id) { return id.includes(':'); }
