@@ -73,7 +73,9 @@ const link = async (shows, scans) => {
         await page.locator('#closeSettings').click();
     }
 };
+const connected = (page) => expect.poll(() => page.evaluate(() => window.sportsDashcamApp.deviceSync.links.connections.size), { timeout: 10000 }).toBeGreaterThan(0);
 const importMatch = async (page) => {
+    await connected(page);
     await page.locator('#fullVideosTab').click();
     await page.locator('#importFullVideosBtn').click();
     await page.locator('.context-menu').getByText('From linked device').click({ timeout: 5000 });
@@ -82,8 +84,14 @@ const importMatch = async (page) => {
     await page.locator('#cancelDeviceImport').click();
 };
 const records = (page) => page.evaluate(() => window.sportsDashcamApp.deviceSync.records('fv'));
-const status = (page) => page.evaluate(async () => (await window.sportsDashcamApp.deviceSync.status('fv'))?.text);
-const conflicts = (page) => page.evaluate(() => window.sportsDashcamApp.deviceSync.syncs.get('fv')?.conflicts.length);
+// With the first device
+const status = (page) => page.evaluate(async () => {
+    const { deviceSync } = window.sportsDashcamApp;
+    return (await deviceSync.status('fv', deviceSync.links.list()[0].id))?.text;
+});
+const conflicts = (page) => page.evaluate(() => window.sportsDashcamApp.deviceSync.pairs('fv')[0]?.conflicts.length);
+// Video Settings → Sync with: the button of a device
+const syncButton = (page, name) => page.locator('.sync-device', { hasText: name });
 // Both have the same: the list of what differs is empty
 const equal = async (pc, tablet) => {
     await expect.poll(async () => {
@@ -379,22 +387,25 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         await linked(page, tablet);
         const settings = (p) => p.evaluate(() => { const app = window.sportsDashcamApp; app.itemSettings.open(app.deviceSync.video('fv'), true); });
         await settings(tablet);
-        await expect(tablet.locator('#itemSyncState')).toHaveText('In sync with PC');
-        await tablet.locator('#itemSyncDevice').selectOption({ label: 'Off' });
-        await expect(tablet.locator('#itemSyncState')).toHaveText('');
+        await expect(syncButton(tablet, 'PC')).toContainText('In sync with PC');
+        await expect(syncButton(tablet, 'PC')).toHaveAttribute('aria-pressed', 'true');
+        await syncButton(tablet, 'PC').click();
+        await expect(syncButton(tablet, 'PC')).toHaveAttribute('aria-pressed', 'false');
+        await expect(syncButton(tablet, 'PC')).toContainText('Off');
         await tablet.locator('#cancelItemSettings').click();
         await edit(page, { add: { type: 'foul', time: 7, id: 'ev-pc' } });
         await edit(tablet, { remove: 'ev-goal' });
         await tablet.waitForTimeout(600);
         expect(Object.keys(await records(tablet))).not.toContain('events/ev-pc');
         await settings(tablet);
-        await tablet.locator('#itemSyncDevice').selectOption({ label: 'PC' });
+        await syncButton(tablet, 'PC').click();
+        await expect(syncButton(tablet, 'PC')).toHaveAttribute('aria-pressed', 'true');
         await tablet.locator('#cancelItemSettings').click();
         await expect.poll(async () => Object.keys(await records(tablet)).includes('events/ev-pc'), { timeout: 10000 }).toBe(true);
         await equal(page, tablet);
         expect(Object.keys(await records(page))).not.toContain('events/ev-goal');
         // The PC wants its state from before back
-        await expect.poll(() => page.evaluate(() => Boolean(window.sportsDashcamApp.deviceSync.syncs.get('fv').before))).toBe(true);
+        await expect.poll(() => page.evaluate(() => Boolean(window.sportsDashcamApp.deviceSync.lastMerge('fv')))).toBe(true);
         await settings(page);
         await page.locator('#itemSyncBack').click();
         await page.locator('#modalOk').click();
@@ -406,7 +417,7 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         await addMatch(page);
         await link(page, tablet);
         await page.evaluate(() => { const app = window.sportsDashcamApp; app.itemSettings.open(app.deviceSync.video('fv'), true); });
-        await page.locator('#itemSyncDevice').selectOption({ label: 'Tablet' });
+        await syncButton(page, 'Tablet').click();
         await expect(tablet.locator('#modalMessage')).toContainText('"PC" wants to sync the video "Match"');
         await tablet.locator('#modalOk').click();
         await expect(tablet.locator('#toast')).toContainText('is copied');
@@ -561,7 +572,7 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         });
         await tablet.locator('#fullVideosTab').click();
         await importMatch(tablet);
-        await page.evaluate(() => window.sportsDashcamApp.deviceSync.sync('fv'));
+        await page.evaluate(() => { const { deviceSync } = window.sportsDashcamApp; return deviceSync.sync('fv', deviceSync.links.list()[0].id); });
         await equal(page, tablet);
         expect(await all(page)).toEqual(before);
         expect(await conflicts(page)).toBe(0);
@@ -595,7 +606,7 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
                 const answer = await ask.call(this, id, type, data);
                 if (type === 'state' && !window.__again) {
                     window.__again = true;
-                    await deviceSync.store({ ...deviceSync.syncs.get('fv') });
+                    await deviceSync.store({ ...deviceSync.pairs('fv')[0] });
                 }
                 return answer;
             };
@@ -691,9 +702,22 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
             await tablet.evaluate(() => window.sportsDashcamApp.deviceUI.openImport());
             return tablet.locator('#deviceImportList');
         };
+        // Import ...: grey until a device is connected
+        const entry = async () => {
+            await tablet.locator('#fullVideosTab').click();
+            await tablet.locator('#importFullVideosBtn').click();
+            return tablet.locator('.context-menu-item', { hasText: 'From linked device' });
+        };
+        await expect(await entry()).toBeDisabled();
+        await tablet.keyboard.press('ArrowUp'); // the keys skip it
+        await expect(tablet.locator('.context-menu-item:focus')).toContainText('From file (link)');
+        await tablet.keyboard.press('Escape');
         await expect(await openImport()).toContainText('No device is linked');
+        await expect(tablet.locator('#deviceImportPick')).toBeHidden();
         await tablet.locator('#closeDeviceImport').click();
         await link(page, tablet);
+        await expect(await entry()).toBeEnabled();
+        await tablet.keyboard.press('Escape');
         await expect(await openImport()).toContainText('PC has no full videos');
         await page.evaluate(() => { window.sportsDashcamApp.deviceSync.links.handlers.videos = () => { throw new Error('Broken there'); }; });
         await expect(await openImport()).toContainText('PC: Broken there');
@@ -718,10 +742,10 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         await link(page, tablet);
         await apart(net, page, tablet);
         await page.evaluate(() => { const app = window.sportsDashcamApp; app.itemSettings.open(app.deviceSync.video('fv'), true); });
-        await page.locator('#itemSyncDevice').selectOption({ label: 'Tablet' });
+        await syncButton(page, 'Tablet').click();
         await expect(page.locator('#modalMessage')).toHaveText('Tablet is not connected');
         await page.locator('#modalOk').click();
-        await expect(page.locator('#itemSyncDevice')).toHaveValue('');
+        await expect(syncButton(page, 'Tablet')).toHaveAttribute('aria-pressed', 'false');
         expect(await status(page)).toBeUndefined();
     });
 
@@ -744,7 +768,7 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         await edit(tablet, { update: { time: 7 } });
         net.join();
         await expect.poll(() => conflicts(page), { timeout: 10000 }).toBe(1);
-        const openConflicts = () => page.evaluate(() => window.sportsDashcamApp.deviceUI.openConflicts('fv'));
+        const openConflicts = () => page.evaluate(() => window.sportsDashcamApp.deviceUI.openConflicts('fv', window.sportsDashcamApp.deviceSync.links.list()[0].id));
         const editorTime = () => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time);
         await openConflicts();
         await page.locator('.sync-show').click();
@@ -860,4 +884,170 @@ test('German on a phone: the Import menu is inside of the window', async ({ page
     await expect(page.locator('.context-menu')).toContainText('Von verknüpftem Gerät');
     const { x, width } = await page.locator('.context-menu').boundingBox();
     expect(x + width).toBeLessThanOrEqual(390);
+});
+
+test.describe('Three devices', () => {
+    test.describe.configure({ timeout: 120000 });
+    const id = (page, name) => page.evaluate((n) => window.sportsDashcamApp.deviceSync.links.list().find(d => d.name === n).id, name);
+    const openSettings = (page) => page.evaluate(() => { const app = window.sportsDashcamApp; app.itemSettings.open(app.deviceSync.video('fv'), true); });
+    const linkTwo = async (shows, scans, name) => {
+        const link = await shows.evaluate(() => { const { links } = window.sportsDashcamApp.deviceSync; links.start(); return links.newLink(); });
+        await scans.evaluate((l) => { window.sportsDashcamApp.deviceUI.link(DeviceLinks.parse(l)); }, link);
+        await expect(shows.locator('#modalMessage')).toContainText(`Link with "${name}"`);
+        await shows.locator('#modalOk').click();
+        for (const p of [shows, scans]) await expect(p.locator('#toast')).toContainText('Linked with');
+    };
+    const setUp = async (page, tablet, phone) => {
+        const net = new DeviceNet();
+        await open(net, page, 'PC', '2');
+        await open(net, tablet, 'Tablet', '1');
+        await open(net, phone, 'Phone', '3');
+        await addMatch(page);
+        await linkTwo(page, tablet, 'Tablet');
+        await linkTwo(page, phone, 'Phone');
+        // Video Settings on the PC: a button for each device, one after the other on
+        await openSettings(page);
+        for (const [name, p] of [['Tablet', tablet], ['Phone', phone]]) {
+            await expect(syncButton(page, name)).toHaveAttribute('aria-pressed', 'false');
+            await syncButton(page, name).click();
+            await p.locator('#modalOk').click();
+            await expect(p.locator('#toast')).toContainText('is copied');
+        }
+        for (const name of ['Tablet', 'Phone']) await expect(syncButton(page, name)).toHaveAttribute('aria-pressed', 'true');
+        await page.locator('#cancelItemSettings').click();
+        await equal(page, tablet);
+        await equal(page, phone);
+        return net;
+    };
+    const has = (page, key) => expect.poll(async () => Object.keys(await records(page)).includes(key), { timeout: 15000 });
+
+    test('one video with two devices at once: a change of one goes to all; one can be switched off alone', async ({ page, tablet, phone }) => {
+        await setUp(page, tablet, phone);
+        await expect(page.locator('.sync-state')).toHaveText([/In sync with Tablet/, /In sync with Phone/]);
+        await edit(tablet, { add: { type: 'foul', time: 7, id: 'ev-tablet' } });
+        await has(phone, 'events/ev-tablet').toBe(true); // over the PC
+        // All three at the same moment
+        await Promise.all([[page, 'ev-1', 1], [tablet, 'ev-2', 2], [phone, 'ev-3', 3]].map(([p, event, time]) => edit(p, { add: { type: 'foul', time, id: event } })));
+        for (const p of [page, tablet, phone]) for (const event of ['ev-1', 'ev-2', 'ev-3']) await has(p, `events/${event}`).toBe(true);
+        await equal(page, tablet);
+        await equal(page, phone);
+        expect(await page.evaluate(() => window.sportsDashcamApp.deviceSync.pairs('fv').map(s => s.conflicts.length))).toEqual([0, 0]);
+        // Only the phone off
+        await openSettings(page);
+        await syncButton(page, 'Phone').click();
+        await expect(syncButton(page, 'Phone')).toHaveAttribute('aria-pressed', 'false');
+        await expect(syncButton(page, 'Tablet')).toHaveAttribute('aria-pressed', 'true');
+        await page.locator('#cancelItemSettings').click();
+        await expect(page.locator('.sync-state')).toHaveText([/In sync with Tablet/]);
+        await edit(page, { add: { type: 'foul', time: 8, id: 'ev-pc' } });
+        await has(tablet, 'events/ev-pc').toBe(true);
+        await phone.waitForTimeout(500);
+        expect(Object.keys(await records(phone))).not.toContain('events/ev-pc');
+        // Kept after a reload, and on again
+        await page.reload();
+        await ready(page);
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.deviceSync.links.connections.size), { timeout: 15000 }).toBe(2);
+        await openSettings(page);
+        await syncButton(page, 'Phone').click();
+        await expect(syncButton(page, 'Phone')).toHaveAttribute('aria-pressed', 'true');
+        await page.locator('#cancelItemSettings').click();
+        await has(phone, 'events/ev-pc').toBe(true);
+        await equal(page, phone);
+    });
+
+    test('Import: a dropdown picks the device, the last one is picked again', async ({ page, tablet, phone }) => {
+        const net = await setUp(page, tablet, phone);
+        await phone.evaluate(() => { window.sportsDashcamApp.deviceSync.links.handlers.videos = () => []; });
+        const openImport = () => page.evaluate(() => { window.sportsDashcamApp.deviceUI.openImport(); });
+        const pick = page.locator('#deviceImportDevice');
+        const list = page.locator('#deviceImportList');
+        await openImport();
+        await expect(pick.locator('option')).toHaveText(['Tablet', 'Phone']);
+        await expect(list.locator('strong')).toHaveText(['Match']);
+        await pick.selectOption({ label: 'Phone' });
+        await expect(list).toHaveText('Phone has no full videos.');
+        await page.locator('#cancelDeviceImport').click();
+        await openImport();
+        await expect(pick.locator('option:checked')).toHaveText('Phone');
+        // The answer of the first one comes late: it does not show under the other one
+        await tablet.evaluate(() => {
+            const { handlers } = window.sportsDashcamApp.deviceSync.links;
+            const { videos } = handlers;
+            handlers.videos = async () => { await new Promise(r => { window.__answer = r; }); return videos(); };
+        });
+        await pick.selectOption({ label: 'Tablet' });
+        await expect.poll(() => tablet.evaluate(() => Boolean(window.__answer))).toBe(true);
+        await pick.selectOption({ label: 'Phone' });
+        await tablet.evaluate(() => window.__answer());
+        await page.waitForTimeout(300);
+        await expect(list).toHaveText('Phone has no full videos.');
+        // Rows of a device that is not shown any more get no thumbnails
+        const asked = await page.evaluate(async () => {
+            const { deviceUI } = window.sportsDashcamApp;
+            const row = document.createElement('div');
+            let n = 0;
+            deviceUI.links.ask = async () => { n++; };
+            await deviceUI.loadThumbnails('x', [row]);
+            return n;
+        });
+        expect(asked).toBe(0);
+        net.cut();
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.deviceSync.links.connections.size)).toBe(0);
+        await pick.selectOption({ label: 'Tablet' });
+        await expect(list).toHaveText('Tablet is not connected. Open the app there.');
+    });
+
+    test('conflicts with two devices: solved one after the other, all have the same at the end', async ({ page, tablet, phone }) => {
+        const net = await setUp(page, tablet, phone);
+        net.cut();
+        for (const p of [page, tablet, phone]) await expect.poll(() => p.evaluate(() => window.sportsDashcamApp.deviceSync.links.connections.size)).toBe(0);
+        await edit(page, { update: { time: 6 } });
+        await edit(tablet, { update: { time: 7 } });
+        await edit(phone, { update: { time: 8 } });
+        net.join();
+        const open = (name) => page.evaluate((d) => window.sportsDashcamApp.deviceSync.pair('fv', d).conflicts.length, name);
+        const [t, p] = [await id(page, 'Tablet'), await id(page, 'Phone')];
+        for (const device of [t, p]) await expect.poll(() => open(device), { timeout: 15000 }).toBe(1);
+        await openSettings(page);
+        await page.locator('.sync-device-row', { hasText: 'Phone' }).locator('[data-conflicts]').click();
+        await expect(page.locator('.sync-pick[data-side="other"] small')).toHaveText('Phone');
+        await page.locator('.sync-pick[data-side="mine"]').click();
+        await expect(page.locator('.sync-pick[data-side="other"] small')).toHaveText('Tablet'); // the next one
+        await page.locator('.sync-pick[data-side="mine"]').click();
+        await expect(page.locator('#toast')).toContainText('All conflicts are solved');
+        await equal(page, tablet);
+        await equal(page, phone);
+        expect((await records(phone))['events/ev-goal'].time).toBe(6);
+    });
+
+    test('all three linked with each other: nothing goes round in circles', async ({ page, tablet, phone }) => {
+        const net = await setUp(page, tablet, phone);
+        await linkTwo(tablet, phone, 'Phone');
+        await openSettings(tablet);
+        await syncButton(tablet, 'Phone').click();
+        await expect(syncButton(tablet, 'Phone')).toHaveAttribute('aria-pressed', 'true');
+        await tablet.locator('#cancelItemSettings').click(); // open settings hold the sync
+        await expect(tablet.locator('.sync-state')).toHaveText([/In sync with PC/, /In sync with Phone/], { timeout: 15000 });
+        await edit(phone, { add: { type: 'foul', time: 7, id: 'ev-phone' } });
+        for (const p of [page, tablet]) await has(p, 'events/ev-phone').toBe(true);
+        await equal(page, tablet);
+        await equal(page, phone);
+        await page.waitForTimeout(1500);
+        const before = net.count;
+        await page.waitForTimeout(1500);
+        expect(net.count - before).toBe(0); // quiet
+        // A live tag with a clip: it comes from two sides at once, and is whole
+        await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const picture = window.__jpeg(document.createElement('canvas'), 0.5);
+            await app.cacheManager.storeClip('clip_n', 'cam', Array.from({ length: 20 }, () => picture), { type: 'tag', startTime: Date.UTC(2026, 11, 20, 15, 0, 2), duration: 2, frameCount: 20 });
+            const tag = app.tagManager.addTag('cam', 'Cam', { filename: 'New', clipId: 'clip_n', duration: 2, preTagDuration: 1, postTagDuration: 1, isMjpeg: true, label: 'B' });
+            Object.assign(tag, { id: 'tag_n', timestamp: new Date(Date.UTC(2026, 11, 20, 15, 0, 2)).toISOString() });
+            app.tagManager.saveToStorage();
+        });
+        for (const p of [tablet, phone]) {
+            await has(p, 'tags/tag_n').toBe(true);
+            expect(await p.evaluate(async () => (await window.sportsDashcamApp.cacheManager.getClip('clip_n')).data.length)).toBe(20);
+        }
+    });
 });

@@ -117,7 +117,7 @@ Then:
 - Without a connection you can go on. The changes are merged when both meet again.
 - Both changed the same thing? Then the video shows a conflict, and you choose what to keep.
 - The app must be open on both devices. The video goes directly from one to the other.
-- Turn it on or off for each video: **Video Settings → Sync with**.
+- Turn it on or off for each video and each device: **Video Settings → Sync with**. A video can be synced with several devices at the same time.
 
 ### Phone camera by QR code (no app needed)
 

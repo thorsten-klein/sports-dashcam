@@ -3,7 +3,7 @@
  * "Keep a copy on this phone", off by default). The phone records what it
  * sends, in pieces of 1 s, into its own database. So a bad Wi-Fi link does
  * not spoil the video: the tablet can download the copy later
- * ("Import ..." → "From connected camera").
+ * ("Import ..." → "Recordings from Phone Camera").
  *
  * Database "sportsDashcamPhone":
  *   videos: { id, name, start (ms, the phone's clock), end, type, size }

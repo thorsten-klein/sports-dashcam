@@ -30,9 +30,11 @@ class DeviceUI {
         this.linkDialog = by('linkDeviceDialog');
         this.importDialog = by('deviceImportDialog');
         this.importList = by('deviceImportList');
+        this.importDevice = by('deviceImportDevice');
+        this.importDevice.addEventListener('change', () => this.showVideos());
         this.syncDialog = by('syncDialog');
         this.syncList = by('syncList');
-        this.syncSelect = by('itemSyncDevice');
+        this.syncDevices = by('itemSyncDevices');
 
         this.nameInput.addEventListener('change', () => {
             this.links.rename(this.nameInput.value);
@@ -45,9 +47,7 @@ class DeviceUI {
         ['closeSyncDialog', 'doneSyncDialog'].forEach(id => click(id, () => this.syncDialog.classList.remove('active')));
         click('syncAllMine', () => this.keepAll(true));
         click('syncAllOther', () => this.keepAll(false));
-        click('itemSyncConflicts', () => this.openConflicts(this.app.itemSettings.clipId));
         click('itemSyncBack', () => this.goBack());
-        this.syncSelect.addEventListener('change', () => this.pickDevice());
 
         this.links.onChange = () => this.render();
         this.links.onPaired = (id) => {
@@ -154,41 +154,45 @@ class DeviceUI {
 
     // ── Import ... → From linked device ────────────────────────────────────
 
-    async openImport() {
+    openImport() {
         this.importDialog.classList.add('active');
-        const note = (text) => {
-            const p = document.createElement('p');
-            p.className = 'phone-import-note';
-            p.textContent = text;
-            return p;
-        };
         const devices = this.links.list();
-        if (!devices.length) {
-            this.importList.replaceChildren(note('No device is linked. Link one in Settings → Linked devices.'));
+        // The one of the last time, else one that is connected
+        const pick = Utils.fillPick(this.importDevice, devices, devices.find(d => d.connected) || devices[0]);
+        document.getElementById('deviceImportPick').classList.toggle('hidden', !pick);
+        if (!pick) {
+            this.importList.replaceChildren(this.importNote('No device is linked. Link one in Settings → Linked devices.'));
+            return null;
+        }
+        return this.showVideos();
+    }
+
+    importNote(text) {
+        const p = document.createElement('p');
+        p.className = 'phone-import-note';
+        p.textContent = text;
+        return p;
+    }
+
+    /** The full videos of the device in the dropdown. */
+    async showVideos() {
+        const id = this.importDevice.value;
+        const { name, connected } = this.links.list().find(d => d.id === id);
+        if (!connected) {
+            this.importList.replaceChildren(this.importNote(`${name} is not connected. Open the app there.`));
             return;
         }
-        this.importList.replaceChildren(note('Asking the devices ...'));
-        const rows = [];
-        const pictures = [];
-        for (const { id, name, connected } of devices) {
-            if (!connected) {
-                rows.push(note(`${name} is not connected. Open the app there.`));
-                continue;
-            }
-            try {
-                const videos = await this.links.ask(id, 'videos');
-                if (!videos.length) rows.push(note(`${name} has no full videos.`));
-                for (const video of videos) {
-                    const row = this.importRow(id, name, video);
-                    rows.push(row);
-                    pictures.push({ device: id, clipId: video.clipId, row });
-                }
-            } catch (error) {
-                rows.push(note(`${name}: ${error.message}`));
-            }
+        this.importList.replaceChildren(this.importNote('Asking the device ...'));
+        let rows;
+        try {
+            rows = (await this.links.ask(id, 'videos')).map(video => this.importRow(id, name, video));
+            if (!rows.length) rows = [this.importNote(`${name} has no full videos.`)];
+        } catch (error) {
+            rows = [this.importNote(`${name}: ${error.message}`)];
         }
+        if (this.importDevice.value !== id) return; // another one was picked meanwhile
         this.importList.replaceChildren(...rows);
-        await this.loadThumbnails(pictures);
+        await this.loadThumbnails(id, rows.filter(row => row.dataset.clip));
     }
 
     importRow(device, deviceName, video) {
@@ -221,7 +225,7 @@ class DeviceUI {
             else label.textContent = here ? 'Here already' : 'Import';
         };
         show();
-        if (this.sync.copies.has(clipId)) this.sync.copies.get(clipId).show = show;
+        if (this.sync.copies.has(clipId)) this.sync.copies.get(clipId).shows.add(show);
         abort.addEventListener('click', () => {
             this.sync.abortImport(clipId);
             show();
@@ -229,7 +233,7 @@ class DeviceUI {
         button.addEventListener('click', async () => {
             try {
                 const copied = this.sync.importVideo(device, clipId);
-                this.sync.copies.get(clipId).show = show;
+                this.sync.copies.get(clipId).shows.add(show);
                 show();
                 await copied;
                 label.textContent = 'Done';
@@ -243,9 +247,10 @@ class DeviceUI {
     }
 
     /** The pictures come after the list, one by one. Without one (e.g. an older app there) the row stays as it is. */
-    async loadThumbnails(rows) {
-        for (const { device, clipId, row } of rows) {
-            const picture = await this.links.ask(device, 'thumbnail', { clipId }).catch(() => null);
+    async loadThumbnails(device, rows) {
+        for (const row of rows) {
+            if (!row.isConnected) return; // another device was picked
+            const picture = await this.links.ask(device, 'thumbnail', { clipId: row.dataset.clip }).catch(() => null);
             if (String(picture).startsWith('data:image/')) row.querySelector('img').src = picture;
         }
     }
@@ -257,47 +262,61 @@ class DeviceUI {
         document.getElementById('itemSync').classList.toggle('hidden', !isFullVideo);
         if (!isFullVideo) return;
         const devices = this.links.list();
-        const sync = this.sync.syncs.get(clipId);
-        this.syncSelect.replaceChildren(new Option('Off', ''), ...devices.map(({ id, name }) => {
-            const option = new Option(name, id);
-            option.dataset.noI18n = '';
-            return option;
+        this.syncDevices.replaceChildren(...devices.map(({ id, name }) => {
+            const row = document.createElement('div');
+            row.className = 'sync-device-row';
+            row.dataset.device = id;
+            row.innerHTML = `
+                <button type="button" class="sync-device">
+                    <span class="material-icons"></span>
+                    <span class="sync-device-text"><strong data-no-i18n></strong><small class="sync-settings-state"></small></span>
+                </button>
+                <button type="button" class="btn btn-primary btn-small hidden" data-conflicts>Solve conflicts</button>`;
+            row.querySelector('strong').textContent = name;
+            row.querySelector('.sync-device').addEventListener('click', () => this.toggleDevice(row, id));
+            row.querySelector('[data-conflicts]').addEventListener('click', () => this.openConflicts(clipId, id));
+            return row;
         }));
-        this.syncSelect.value = sync?.device || '';
-        this.syncSelect.disabled = !devices.length;
         document.getElementById('itemSyncNone').classList.toggle('hidden', devices.length > 0);
         await this.renderSettingsState(clipId);
     }
 
+    /** Each linked device: a button, grey when this video is not synced with it. */
     async renderSettingsState(clipId) {
-        const sync = this.sync.syncs.get(clipId);
-        const status = await this.sync.status(clipId);
-        const text = document.getElementById('itemSyncState');
-        text.textContent = status?.text || '';
-        text.dataset.state = status?.kind || '';
-        document.getElementById('itemSyncConflicts').classList.toggle('hidden', status?.kind !== 'conflict');
-        document.getElementById('itemSyncBack').classList.toggle('hidden', !sync?.before);
+        for (const row of this.syncDevices.children) {
+            const status = await this.sync.status(clipId, row.dataset.device);
+            const button = row.firstElementChild;
+            button.setAttribute('aria-pressed', String(Boolean(status)));
+            button.querySelector('.material-icons').textContent = status ? 'sync' : 'sync_disabled';
+            const text = button.querySelector('small');
+            text.textContent = status?.text || 'Off';
+            text.dataset.state = status?.kind || '';
+            row.lastElementChild.classList.toggle('hidden', status?.kind !== 'conflict');
+        }
+        document.getElementById('itemSyncBack').classList.toggle('hidden', !this.sync.lastMerge(clipId));
     }
 
-    async pickDevice() {
+    /** Sync on or off with one device. The others stay as they are. */
+    async toggleDevice(row, device) {
         const { clipId } = this.app.itemSettings;
-        const device = this.syncSelect.value;
+        const button = row.firstElementChild;
+        button.disabled = true;
         try {
-            await this.sync.disable(clipId);
-            if (device) await this.sync.enable(clipId, device);
+            if (this.sync.pair(clipId, device)?.on) await this.sync.disable(clipId, device);
+            else await this.sync.enable(clipId, device);
         } catch (error) {
-            await this.sync.disable(clipId);
-            this.syncSelect.value = '';
+            await this.sync.disable(clipId, device);
             await Modal.alert(error.message, { title: 'Sync' });
         }
+        button.disabled = false;
         await this.renderSettingsState(clipId);
     }
 
     async goBack() {
         const settings = this.app.itemSettings;
         const { clipId } = settings;
-        const { at } = this.sync.syncs.get(clipId);
-        const ok = await Modal.confirm('Go back to how this video was here before the last merge? The other device then gets this state too.', { title: 'Sync', ok: 'Go back', danger: true });
+        const { at } = this.sync.lastMerge(clipId).before;
+        const ok = await Modal.confirm('Go back to how this video was here before the last merge? The devices it is synced with then get this state too.', { title: 'Sync', ok: 'Go back', danger: true });
         if (!ok) return;
         settings.close();
         await this.sync.goBack(clipId);
@@ -308,23 +327,23 @@ class DeviceUI {
 
     /** The state of each synced video in its row; a conflict: a button. */
     async renderStates() {
-        for (const { clipId } of [...this.sync.syncs.values()]) {
+        for (const clipId of new Set([...this.sync.syncs.values()].map(s => s.clipId))) {
             const video = this.sync.video(clipId);
             const row = video && document.getElementById(`fullvideo-${video.id}`);
-            if (row) this.renderState(row, clipId, await this.sync.status(clipId));
+            if (row) await this.showState(row, clipId);
         }
         const settings = this.app.itemSettings;
         if (settings.record && settings.isFullVideo) await this.renderSettingsState(settings.clipId);
         if (this.syncDialog.classList.contains('active')) await this.renderConflicts();
     }
 
-    /** A new row for a video: with its state. */
+    /** The row of a video: one line for each device it is synced with. */
     async showState(row, clipId) {
-        if (this.sync.syncs.has(clipId)) this.renderState(row, clipId, await this.sync.status(clipId));
+        for (const { device } of this.sync.pairs(clipId)) this.renderState(row, clipId, device, await this.sync.status(clipId, device));
     }
 
-    renderState(row, clipId, status) {
-        const old = row.querySelector('.sync-state');
+    renderState(row, clipId, device, status) {
+        const old = row.querySelector(`.sync-state[data-device="${device}"]`);
         if (!status) {
             old?.remove();
             return;
@@ -333,6 +352,7 @@ class DeviceUI {
         const conflict = status.kind === 'conflict';
         const el = document.createElement(conflict ? 'button' : 'div');
         el.className = `tag-info-row sync-state${conflict ? ' btn btn-small' : ''}`;
+        el.dataset.device = device;
         el.dataset.state = status.kind;
         el.dataset.text = status.text;
         const icon = { conflict: 'sync_problem', away: 'cloud_off', error: 'sync_problem', ok: 'sync', busy: 'schedule' }[status.kind];
@@ -342,7 +362,7 @@ class DeviceUI {
             el.type = 'button';
             el.addEventListener('click', (e) => {
                 e.stopPropagation();
-                this.openConflicts(clipId);
+                this.openConflicts(clipId, device);
             });
         }
         if (old) old.replaceWith(el);
@@ -351,8 +371,8 @@ class DeviceUI {
 
     // ── Conflicts ──────────────────────────────────────────────────────────
 
-    async openConflicts(clipId) {
-        this.clipId = clipId;
+    async openConflicts(clipId, device) {
+        Object.assign(this, { clipId, device });
         // Its settings would keep the video from syncing
         if (this.app.itemSettings.clipId === clipId) this.app.itemSettings.close();
         await this.renderConflicts();
@@ -361,13 +381,12 @@ class DeviceUI {
     }
 
     async renderConflicts() {
-        const { clipId } = this;
-        const sync = this.sync.syncs.get(clipId);
-        const conflicts = sync.conflicts;
-        const name = this.links.name(sync.device);
-        const connected = this.links.connections.has(sync.device);
+        const { clipId, device } = this;
+        const { conflicts } = this.sync.pair(clipId, device);
+        const name = this.links.name(device);
+        const connected = this.links.connections.has(device);
         const records = this.sync.video(clipId) ? await this.sync.records(clipId) : {};
-        const mine = this.sync.side(clipId);
+        const mine = this.sync.side(device);
         const theirs = mine === 'a' ? 'b' : 'a';
         document.getElementById('syncTitle').textContent = this.sync.video(clipId)?.filename || '';
         document.getElementById('syncAway').classList.toggle('hidden', connected || !conflicts.length);
@@ -412,19 +431,22 @@ class DeviceUI {
     async keep(conflicts, mine) {
         this.syncList.querySelectorAll('.sync-pick').forEach(b => { b.disabled = true; });
         try {
-            await this.sync.resolve(this.clipId, conflicts, mine);
+            await this.sync.resolve(this.clipId, this.device, conflicts, mine);
         } catch (error) {
             this.app.showToast(error.message, 6000);
         }
+        // Conflicts with another device: they are next
+        const open = [this.sync.pair(this.clipId, this.device), ...this.sync.active(this.clipId)].find(s => s.conflicts.length);
+        if (open) this.device = open.device;
         await this.renderConflicts();
-        if (this.sync.syncs.get(this.clipId).conflicts.length) return;
+        if (open) return;
         this.syncDialog.classList.remove('active');
         this.app.showToast('All conflicts are solved');
     }
 
     async keepAll(mine) {
-        const { conflicts, device } = this.sync.syncs.get(this.clipId);
-        const from = mine ? 'this device' : `"${this.links.name(device)}"`;
+        const { conflicts } = this.sync.pair(this.clipId, this.device);
+        const from = mine ? 'this device' : `"${this.links.name(this.device)}"`;
         if (await Modal.confirm(`Keep all ${conflicts.length} changes of ${from}? Those of the other device are lost.`, { title: 'Conflicts', ok: 'Keep all' })) await this.keep(conflicts, mine);
     }
 

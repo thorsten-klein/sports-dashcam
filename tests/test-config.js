@@ -63,6 +63,21 @@ async function withWebkit(playwright, launchOptions, use) {
     fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
 }
 
+const otherDevice = () => async ({ browser, browserName, playwright }, use, testInfo) => {
+    const run = async (context) => {
+        const page = await context.newPage();
+        await withCoverage(page, browserName, use);
+    };
+    if (browserName === 'webkit') {
+        await withWebkit(playwright, testInfo.project.use.launchOptions, run);
+        return;
+    }
+    const context = await browser.newContext();
+    await context.addInitScript(JPEG);
+    await run(context);
+    await context.close();
+};
+
 const test = base.extend({
     // WebKit: the usual window is like a private one, and there Safari cannot
     // store a Blob in IndexedDB (no videos). So: a window with its own profile folder.
@@ -79,21 +94,9 @@ const test = base.extend({
         await withCoverage(page, browserName, use);
     },
 
-    // A second device: a window with its own storage. Only for tests that ask for it.
-    tablet: async ({ browser, browserName, playwright }, use, testInfo) => {
-        const run = async (context) => {
-            const page = await context.newPage();
-            await withCoverage(page, browserName, use);
-        };
-        if (browserName === 'webkit') {
-            await withWebkit(playwright, testInfo.project.use.launchOptions, run);
-            return;
-        }
-        const context = await browser.newContext();
-        await context.addInitScript(JPEG);
-        await run(context);
-        await context.close();
-    },
+    // A second and a third device: windows with their own storage. Only for tests that ask for them.
+    tablet: otherDevice(),
+    phone: otherDevice(),
 });
 
 async function saveCoverage(coverageData) {

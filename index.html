@@ -1303,16 +1303,20 @@
         </div>
     </div>
 
-    <!-- Import ... → From connected camera: the copies kept on the phones -->
+    <!-- Import ... → Recordings from Phone Camera: the copies kept on the phones -->
     <div class="dialog-overlay" id="phoneImportDialog">
         <div class="dialog dialog-small">
             <div class="dialog-header">
-                <h2>From connected camera</h2>
+                <h2>Recordings from Phone Camera</h2>
                 <button class="icon-button" id="closePhoneImport">
                     <span class="material-icons">close</span>
                 </button>
             </div>
             <div class="dialog-content">
+                <div class="form-group" id="phoneImportPick">
+                    <label for="phoneImportCamera">Phone camera</label>
+                    <select id="phoneImportCamera"></select>
+                </div>
                 <div id="phoneImportList" class="phone-import-list"></div>
                 <small class="form-hint">The phone keeps a copy when "Keep a copy on this phone" is on in its settings. The download goes over Wi-Fi.</small>
             </div>
@@ -1349,7 +1353,7 @@
                         <input type="checkbox" id="phoneKeepCopy">
                         Keep a copy on this phone
                     </label>
-                    <small class="form-hint">The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → From connected camera.</small>
+                    <small class="form-hint">The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → Recordings from Phone Camera.</small>
                     <div class="phone-store-info" id="phoneStoreInfo"></div>
                     <div class="phone-store-row">
                         <button type="button" class="btn btn-secondary btn-small" id="phoneShowVideos">
@@ -1562,14 +1566,9 @@
                 </div>
                 <!-- Keep this full video the same on a linked device (js/device-ui.js) -->
                 <div class="form-group" id="itemSync">
-                    <label for="itemSyncDevice">Sync with</label>
-                    <select id="itemSyncDevice"></select>
-                    <div class="sync-settings-state" id="itemSyncState"></div>
+                    <label>Sync with</label>
+                    <div class="sync-devices" id="itemSyncDevices"></div>
                     <div class="item-downloads">
-                        <button type="button" class="btn btn-primary hidden" id="itemSyncConflicts">
-                            <span class="material-icons">sync_problem</span>
-                            Solve conflicts
-                        </button>
                         <button type="button" class="btn btn-secondary hidden" id="itemSyncBack">
                             <span class="material-icons">history</span>
                             Undo the last merge
@@ -1696,6 +1695,10 @@
                 </button>
             </div>
             <div class="dialog-content">
+                <div class="form-group" id="deviceImportPick">
+                    <label for="deviceImportDevice">Device</label>
+                    <select id="deviceImportDevice"></select>
+                </div>
                 <div id="deviceImportList" class="phone-import-list"></div>
                 <small class="form-hint">The video is copied with all its data and stays in sync.</small>
             </div>

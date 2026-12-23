@@ -8130,6 +8130,11 @@ span.analysis-player {
     cursor: pointer;
 }
 
+.context-menu-item:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
 .context-menu-speed {
     display: flex;
     align-items: center;
@@ -10763,9 +10768,66 @@ html:not(.debug-mode) .camera-codec {
 }
 
 .sync-settings-state {
-    margin: 6px 0;
     font-size: 13px;
     color: var(--on-surface-variant);
+}
+
+/* Video Settings → Sync with: a button for each device, grey when off */
+.sync-devices {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.sync-device-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.sync-device {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    min-width: 200px;
+    padding: 10px 14px;
+    border: 1px solid var(--outline);
+    border-radius: var(--border-radius-sm);
+    background: transparent;
+    color: var(--on-surface-variant);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sync-device-row [data-conflicts] {
+    flex: none;
+    width: auto;
+    min-height: 36px;
+}
+
+.sync-device[aria-pressed="false"] {
+    opacity: 0.6;
+}
+
+.sync-device[aria-pressed="true"] {
+    border-color: var(--primary-color);
+    background: rgba(14, 165, 233, 0.12);
+    color: var(--on-surface);
+}
+
+.sync-device:disabled {
+    cursor: progress;
+}
+
+.sync-device-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 /* In the list: a button, it opens the conflicts */

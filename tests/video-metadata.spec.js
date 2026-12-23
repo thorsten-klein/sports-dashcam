@@ -74,7 +74,7 @@ const saveFile = async (page, testInfo) => {
     return file;
 };
 
-// The video comes in by "Import as copy" (as on another device)
+// The video comes in by "From file (copy)" (as on another device)
 const importCopy = (page) => page.evaluate(async () => {
     const app = window.sportsDashcamApp;
     await app.fullVideoUI.importVideos([new File([window.__blob], 'match.webm', { type: 'video/webm' })]);

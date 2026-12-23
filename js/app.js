@@ -285,7 +285,7 @@ class SportsDashcamApp {
             const button = document.getElementById(buttonId);
             const asLink = async () => {
                 if (!CacheManager.canLink) {
-                    await Modal.alert('This browser cannot link to files. Chrome and Edge on a computer can. Import as a copy instead.', { title: 'Import as link' });
+                    await Modal.alert('This browser cannot link to files. Chrome and Edge on a computer can. Use "From file (copy)" instead.', { title: 'From file (link)' });
                     return;
                 }
                 const picked = await Utils.pickVideoFiles().catch(error => {
@@ -297,10 +297,10 @@ class SportsDashcamApp {
             button.addEventListener('click', () => {
                 const r = button.getBoundingClientRect();
                 ContextMenu.open([
-                    { icon: 'content_copy', text: 'Import as copy', run: () => input.click() },
-                    { icon: 'link', text: 'Import as link', run: asLink },
-                    ...(fromCamera ? [{ icon: 'phone_android', text: 'From connected camera', run: () => this.phoneImport.open() },
-                        { icon: 'devices', text: 'From linked device', run: () => this.deviceUI.openImport() }] : [])
+                    { icon: 'content_copy', text: 'From file (copy)', run: () => input.click() },
+                    { icon: 'link', text: 'From file (link)', run: asLink },
+                    ...(fromCamera ? [{ icon: 'phone_android', text: 'Recordings from Phone Camera', run: () => this.phoneImport.open(), disabled: !this.phoneImport.phones().length },
+                        { icon: 'devices', text: 'From linked device', run: () => this.deviceUI.openImport(), disabled: !this.deviceSync.links.connections.size }] : [])
                 ], r.left, r.bottom);
             });
             input.addEventListener('change', async () => {

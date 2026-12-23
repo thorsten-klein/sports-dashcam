@@ -1,5 +1,5 @@
 /**
- * PhoneImport - "Import ..." → "From connected camera": the copies kept on
+ * PhoneImport - "Import ..." → "Recordings from Phone Camera": the copies kept on
  * the connected phones (PhoneStore, "Keep a copy on this phone"). Pick one
  * to download it over Wi-Fi; it then is a full video here.
  */
@@ -8,6 +8,8 @@ class PhoneImport {
         this.app = app;
         this.dialog = document.getElementById('phoneImportDialog');
         this.list = document.getElementById('phoneImportList');
+        this.select = document.getElementById('phoneImportCamera');
+        this.select.addEventListener('change', () => this.showVideos());
         document.getElementById('closePhoneImport').addEventListener('click', () => this.close());
         document.getElementById('cancelPhoneImport').addEventListener('click', () => this.close());
     }
@@ -20,25 +22,34 @@ class PhoneImport {
             .filter(({ receiver }) => receiver && receiver.linked);
     }
 
-    async open() {
+    open() {
         this.dialog.classList.add('active');
-        const phones = this.phones();
-        if (!phones.length) {
-            this.message('No phone camera is connected. Connect it first, then try again.');
+        const cameras = this.phones().map(({ camera }) => camera);
+        const pick = Utils.fillPick(this.select, cameras); // the one of the last time
+        document.getElementById('phoneImportPick').classList.toggle('hidden', !pick);
+        if (pick) return this.showVideos();
+        this.message('No phone camera is connected. Connect it first, then try again.');
+        return null;
+    }
+
+    /** The copies on the phone in the dropdown. */
+    async showVideos() {
+        const id = this.select.value;
+        const phone = this.phones().find(({ camera }) => camera.id === id);
+        if (!phone) {
+            this.message('This phone camera is not connected any more.');
             return;
         }
-        this.message('Asking the phones ...');
-        const rows = [];
-        for (const { camera, receiver } of phones) {
-            try {
-                const videos = await receiver.phoneVideos();
-                if (!videos.length) rows.push(this.note(`${camera.name}: no copies. Turn on "Keep a copy on this phone" in the phone's settings.`));
-                videos.forEach(video => rows.push(this.row(camera, receiver, video)));
-            } catch (error) {
-                rows.push(this.note(`${camera.name}: ${error.message}`));
-            }
+        const { camera, receiver } = phone;
+        this.message('Asking the phone ...');
+        let rows;
+        try {
+            rows = (await receiver.phoneVideos()).map(video => this.row(camera, receiver, video));
+            if (!rows.length) rows = [this.note(`${camera.name}: no copies. Turn on "Keep a copy on this phone" in the phone's settings.`)];
+        } catch (error) {
+            rows = [this.note(`${camera.name}: ${error.message}`)];
         }
-        if (this.dialog.classList.contains('active')) this.list.replaceChildren(...rows);
+        if (this.select.value === id) this.list.replaceChildren(...rows); // else another one was picked meanwhile
     }
 
     close() {

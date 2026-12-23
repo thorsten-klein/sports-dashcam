@@ -308,6 +308,23 @@ const Utils = {
         });
     },
 
+    /**
+     * Fill a dropdown with [{ id, name }] (names of the user, not translated).
+     * What was picked stays, else `first`. Returns the id, or null if there is nothing.
+     */
+    fillPick(select, items, first = items[0]) {
+        const before = select.value;
+        select.replaceChildren(...items.map(({ id, name }) => {
+            const option = new Option(name, id);
+            option.dataset.noI18n = '';
+            return option;
+        }));
+        const pick = items.find(item => item.id === before) || first;
+        if (!pick) return null;
+        select.value = pick.id;
+        return pick.id;
+    },
+
     /** Format a byte count as a human-readable string. */
     formatBytes(bytes) {
         if (bytes === 0) return '0 Bytes';

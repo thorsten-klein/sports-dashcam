@@ -1,6 +1,6 @@
 const { test, expect } = require('./test-config');
 
-// "Import ..." → "Import as link": the video stays where it is (e.g. an
+// "Import ..." → "From file (link)": the video stays where it is (e.g. an
 // external drive). Only a link to the file is kept. A file that is gone
 // shows a clear message; Video Settings can choose it again.
 // The file picker is replaced: it gives files of the browser's own storage.
@@ -46,8 +46,8 @@ const setup = async (page) => {
 const importAsLink = async (page) => {
     await page.locator('#fullVideosTab').click();
     await page.locator('#importFullVideosBtn').click();
-    await expect(page.locator('.context-menu-item')).toHaveText([/Import as copy/, /Import as link/, /From connected camera/, /From linked device/]);
-    await page.locator('.context-menu-item', { hasText: 'Import as link' }).click();
+    await expect(page.locator('.context-menu-item')).toHaveText([/From file \(copy\)/, /From file \(link\)/, /Recordings from Phone Camera/, /From linked device/]);
+    await page.locator('.context-menu-item', { hasText: 'From file (link)' }).click();
     await expect(page.locator('#fullVideosList .tag-item')).toHaveCount(1);
     return page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()[0].sessionId);
 };
@@ -65,7 +65,7 @@ const settings = (page) => page.evaluate(() => {
 
 const remove = (page, name) => page.evaluate(async (name) => (await navigator.storage.getDirectory()).removeEntry(name), name);
 
-test.describe('Import as link', () => {
+test.describe('From file (link)', () => {
     test.beforeEach(async ({ page }) => setup(page));
 
     test('only a link is kept; the video plays from its file', { tag: '@records' }, async ({ page }) => {
@@ -178,11 +178,11 @@ test.describe('Import as link', () => {
         expect(project).toEqual([2, 1]);
     });
 
-    test('a browser that cannot link: it says so; Import as copy opens the file input', { tag: '@records' }, async ({ page }) => {
+    test('a browser that cannot link: it says so; From file (copy) opens the file input', { tag: '@records' }, async ({ page }) => {
         await page.evaluate(() => { delete window.showOpenFilePicker; });
         await page.locator('#fullVideosTab').click();
         await page.locator('#importFullVideosBtn').click();
-        await page.locator('.context-menu-item', { hasText: 'Import as link' }).click();
+        await page.locator('.context-menu-item', { hasText: 'From file (link)' }).click();
         await expect(page.locator('#modalMessage')).toContainText('This browser cannot link to files.');
         await page.locator('#modalOk').click();
         await page.locator('#tagsTab').click();
@@ -192,7 +192,7 @@ test.describe('Import as link', () => {
             const input = document.getElementById('importTagsInput');
             input.click = () => { window.__picked = input.multiple; };
         });
-        await page.locator('.context-menu-item', { hasText: 'Import as copy' }).click();
+        await page.locator('.context-menu-item', { hasText: 'From file (copy)' }).click();
         await expect.poll(() => page.evaluate(() => window.__picked)).toBe(true);
     });
 
@@ -200,11 +200,11 @@ test.describe('Import as link', () => {
         await page.evaluate(() => { window.showOpenFilePicker = async () => { throw new Error('broken'); }; });
         await page.locator('#fullVideosTab').click();
         await page.locator('#importFullVideosBtn').click();
-        await page.locator('.context-menu-item', { hasText: 'Import as link' }).click();
+        await page.locator('.context-menu-item', { hasText: 'From file (link)' }).click();
         await expect(page.locator('#toast')).toHaveText('Import failed: broken');
         await page.evaluate(() => { window.showOpenFilePicker = async () => { throw new DOMException('closed', 'AbortError'); }; });
         await page.locator('#importFullVideosBtn').click();
-        await page.locator('.context-menu-item', { hasText: 'Import as link' }).click();
+        await page.locator('.context-menu-item', { hasText: 'From file (link)' }).click();
         await page.waitForTimeout(300);
         await expect(page.locator('#fullVideosList .tag-item')).toHaveCount(0);
     });
