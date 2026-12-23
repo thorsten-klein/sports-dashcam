@@ -130,6 +130,14 @@ test('a slow database: the loading page asks to wait; much later it has a Reload
     await start(page);
     await expect(page.locator('#loadingSlow')).toBeVisible();
     await expect(page.locator('#loadingDetails')).toContainText('update X from 2 · ');
+    // The seconds count up one by one
+    const seconds = await page.evaluate(() => new Promise(resolve => {
+        const el = document.getElementById('loadingDetails');
+        const seen = [];
+        new MutationObserver(() => { seen.push(Number(/(\d+) s/.exec(el.textContent)[1])); if (seen.length === 3) resolve(seen); }).observe(el, { childList: true });
+    }));
+    expect(seconds[2] - seconds[0]).toBeGreaterThanOrEqual(1);
+    expect(seconds[2] - seconds[0]).toBeLessThanOrEqual(4); // a busy computer may skip one
     await expect(page.locator('#modalDialog')).not.toHaveClass(/active/);
     await countReloads(page);
     await page.locator('#loadingReload').click();

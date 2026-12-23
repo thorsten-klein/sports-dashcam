@@ -19,7 +19,7 @@ class DatabaseNotice {
         this.waiting = false; // for another tab
         this.from = Date.now();
         this.timers = [
-            setInterval(() => this.slow(), DatabaseNotice.SLOW_MS),
+            setInterval(() => this.slow(), 1000), // the seconds count up
             setTimeout(() => document.getElementById('loadingReload').classList.remove('hidden'), DatabaseNotice.STUCK_MS)
         ];
         document.getElementById('loadingReload').addEventListener('click', () => this.app.settingsController.reloadApp());
@@ -28,6 +28,7 @@ class DatabaseNotice {
     }
 
     slow() {
+        if (Date.now() - this.from < DatabaseNotice.SLOW_MS) return;
         document.getElementById('loadingSlow').classList.remove('hidden');
         document.getElementById('loadingDetails').textContent = this.details();
     }
