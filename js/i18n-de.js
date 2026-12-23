@@ -1211,7 +1211,7 @@ I18n.add('de', {
     "Back up settings": "Einstellungen sichern",
     "Restore settings": "Einstellungen wiederherstellen",
     "A small file with your settings and cameras, no videos.": "Eine kleine Datei mit deinen Einstellungen und Kameras, ohne Videos.",
-    "Changes are saved at once.": "Änderungen werden sofort gespeichert.",
+    "Changes are saved in time.": "Änderungen werden rechtzeitig gespeichert.",
     "Tag all recording cameras with {0}. Long press: add details": "Alle aufnehmenden Kameras mit {0} taggen. Lange drücken: Details hinzufügen",
     "Open in QuickDraw": "In QuickDraw öffnen",
     "Add details": "Details hinzufügen",

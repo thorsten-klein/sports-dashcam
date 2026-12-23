@@ -2323,6 +2323,16 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 /* Settings: many tabs and long hints, so wider */
+.settings-history {
+    display: flex;
+    gap: 8px;
+}
+
+.settings-history .icon-button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
 .dialog-settings {
     max-width: 900px;
     /* One size for all tabs: it does not jump when another tab opens */

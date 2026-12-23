@@ -102,6 +102,61 @@ test.describe('Simpler pages', () => {
         await expect(page.locator('#debugMode')).toBeVisible();
     });
 
+    test('settings: undo and redo of numbers, scene buttons, teams, presets and keys', async ({ page }) => {
+        const undo = page.locator('#settingsUndo');
+        const redo = page.locator('#settingsRedo');
+        const teams = () => page.evaluate(() => TeamLibrary.load().map(t => t.name));
+        await page.locator('#settingsBtn').click();
+        await expect(undo).toBeDisabled();
+        await expect(redo).toBeDisabled();
+        await page.locator('#generalSettingsTab').click();
+        await page.locator('#preTagIncrease').click();
+        await expect(undo).toBeEnabled();
+        await page.locator('[data-tag="E"]').click();
+        await page.waitForTimeout(500); // the next step
+        await page.locator('#preTagDuration').fill('30'); // still being typed
+        await undo.click();
+        await expect(page.locator('#preTagDuration')).toHaveValue('11');
+        await undo.click();
+        await expect(page.locator('[data-tag="E"]')).toHaveAttribute('aria-pressed', 'false');
+        expect((await saved(page)).enabledTags).toEqual(['A', 'B', 'C', 'D']);
+        await redo.click();
+        await redo.click();
+        await expect(redo).toBeDisabled();
+        await expect(page.locator('#preTagDuration')).toHaveValue('30');
+        expect(await saved(page)).toMatchObject({ preTagDuration: 30, enabledTags: ['A', 'B', 'C', 'D', 'E'] });
+
+        // The tab stays; a new change ends redo
+        await page.locator('#teamsSettingsTab').click();
+        await page.locator('#teamLibAdd').click();
+        await expect.poll(teams).toHaveLength(1);
+        await expect(undo).toBeEnabled();
+        await undo.click();
+        await expect(page.locator('.team-lib-card')).toHaveCount(0);
+        await expect(page.locator('#teamsSettingsTab')).toHaveClass(/active/);
+        await expect(redo).toBeEnabled();
+        await page.evaluate(() => { window.sportsDashcamApp.settings.preTagDuration = 40; });
+        await redo.click(); // changed just now: nothing to redo
+        expect(await teams()).toEqual([]);
+        await expect(redo).toBeDisabled();
+        await undo.click();
+        await expect(redo).toBeEnabled();
+
+        // Hotkeys: the part stays open
+        await page.locator('#hotkeySettingsTab').click();
+        await page.locator('[data-hotkey-part="quickdraw"]').click();
+        await page.evaluate(() => { EditorDrawing.setToolKey(false, 'arrow', 'y'); });
+        await undo.click();
+        expect(await page.evaluate(() => EditorDrawing.toolKeys(false).arrow)).not.toBe('y');
+        await expect(page.locator('[data-hotkey-part="quickdraw"]')).toHaveClass(/active/);
+
+        // Opened again: nothing to undo
+        await page.locator('#closeSettings').click();
+        await page.locator('#settingsBtn').click();
+        await expect(undo).toBeDisabled();
+        await expect(redo).toBeDisabled();
+    });
+
     for (const [tab, list] of [['#editorTab', '#editorRecent'], ['#studioTab', '#studioRecent']]) {
         test(`${tab} without a video: the newest videos, one click opens one`, async ({ page }) => {
             await page.locator(tab).click();

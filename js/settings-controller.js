@@ -83,6 +83,8 @@ class SettingsController {
         this.hotkeyParts = [...document.querySelectorAll('[data-hotkey-part]')];
         this.hotkeyParts.forEach(button => button.addEventListener('click', () => this.showHotkeys(button.dataset.hotkeyPart)));
         document.getElementById('showDeveloperSettings').addEventListener('click', () => this.switchTab('developer'));
+        this.tab = 'app';
+        this.history = new SettingsHistory(app);
         // Each change is saved at once
         this.dialog.addEventListener('change', (e) => {
             if (e.target.closest('.remote-row')) this.saveRemotes();
@@ -217,6 +219,24 @@ class SettingsController {
     // ── Dialog ────────────────────────────────────────────────────────────────
 
     open() {
+        this.fill();
+        this.switchTab('app');
+        this.dialog.classList.add('active');
+        this.history.start();
+    }
+
+    /** After undo or redo: the same tab with the settings of now, and all parts use them. */
+    showAgain() {
+        this.fill();
+        this.use();
+        this.saveToStorage();
+        const part = this.hotkeyPart;
+        this.switchTab(this.tab);
+        if (this.tab === 'hotkey') this.showHotkeys(part);
+    }
+
+    /** The settings into the fields. */
+    fill() {
         this.preTagInput.value = this.app.settings.preTagDuration;
         this.timeshiftInput.value = this.app.settings.timeshiftMinutes;
         this.fullVideoInput.value = this.app.settings.fullVideoMinutes;
@@ -244,13 +264,12 @@ class SettingsController {
         this.renderAnglePreview();
         this.app.hotkeyController.renderHotkeysList();
         // Developer: only for those who ask for it, or use it
-        document.getElementById('developerSettingsTab').classList.toggle('hidden', !s.debug && !s.errorLogOnScreen);
-        this.switchTab('app');
-        this.dialog.classList.add('active');
+        document.getElementById('developerSettingsTab').classList.toggle('hidden', !s.debug && !s.errorLogOnScreen && this.tab !== 'developer');
     }
 
     close() {
         document.activeElement.blur(); // a number still being typed: saved now
+        this.history.stop();
         this.dialog.classList.remove('active');
         this.selectedTags = null;
         this.app.itemSettings.teamsChanged(); // Video Settings below: the new teams
@@ -361,13 +380,19 @@ class SettingsController {
         s.debug = this.debugInput.checked;
         // Like the device: back to automatic
         s.tabletMode = this.tabletInput.checked === SettingsController.isTablet() ? null : this.tabletInput.checked;
-        SettingsController.applyTabletMode(s);
         s.debugHiddenEvents = this.eventInputs().filter(input => !input.checked).map(input => input.dataset.event);
         s.keepScreenFast = this.keepScreenFastInput.checked;
         s.liveBufferMs = Number(this.liveBufferInput.value);
         s.keyFrameEvery = Number(this.keyFrameInput.value);
         s.errorLogOnScreen = this.errorLogInput.checked;
         this.saveToStorage();
+        this.use();
+    }
+
+    /** All parts of the app take the settings of now. */
+    use() {
+        const s = this.app.settings;
+        SettingsController.applyTabletMode(s);
         this.app.editorUI.detection.follow(); // a longer default duration: follow the players further
         DevLog.show(s.errorLogOnScreen);
         this.app.cameraController.setLiveBuffer(s.liveBufferMs);
@@ -575,6 +600,7 @@ class SettingsController {
 
     /** The tabs of Hotkeys: 'recording' (the tags), 'quickdraw' or 'studio'. */
     showHotkeys(part) {
+        this.hotkeyPart = part;
         this.hotkeyParts.forEach(button => {
             const on = button.dataset.hotkeyPart === part;
             button.classList.toggle('active', on);
@@ -586,6 +612,7 @@ class SettingsController {
     }
 
     switchTab(tab) {
+        this.tab = tab;
         document.getElementById('generalSettingsTab').classList.toggle('active', tab === 'general');
         document.getElementById('appSettingsTab').classList.toggle('active', tab === 'app');
         document.getElementById('appSettingsContent').classList.toggle('hidden', tab !== 'app');

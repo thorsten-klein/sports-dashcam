@@ -91,6 +91,7 @@
     <script defer src="js/gamepad-controller.js"></script>
     <script defer src="js/remote-control.js"></script>
     <script defer src="js/toast-controller.js"></script>
+    <script defer src="js/settings-history.js"></script>
     <script defer src="js/settings-controller.js"></script>
     <script defer src="js/tag-ui.js"></script>
     <script defer src="js/fullvideo-ui.js"></script>
@@ -1999,6 +2000,14 @@
         <div class="dialog dialog-settings">
             <div class="dialog-header">
                 <h2>Settings</h2>
+                <div class="settings-history">
+                    <button type="button" class="icon-button" id="settingsUndo" title="Undo" disabled>
+                        <span class="material-icons">undo</span>
+                    </button>
+                    <button type="button" class="icon-button" id="settingsRedo" title="Redo" disabled>
+                        <span class="material-icons">redo</span>
+                    </button>
+                </div>
             </div>
             <div class="scroll-row-wrap settings-tabs-wrap">
             <div class="settings-tabs scroll-row">
@@ -2481,7 +2490,7 @@
                 </div>
             </div>
             <div class="dialog-actions">
-                <small class="settings-saved-hint">Changes are saved at once.</small>
+                <small class="settings-saved-hint">Changes are saved in time.</small>
                 <button class="btn btn-primary" id="closeSettings">Close</button>
             </div>
         </div>
