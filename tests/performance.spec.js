@@ -68,9 +68,10 @@ test.describe('Performance', () => {
         expect(result).toEqual({ waited: null, writes: 0, most: 1, made: true });
     });
 
-    test('long lists: what is not on the screen is not drawn', async ({ page }) => {
+    test('long lists: what is not on the screen is not drawn', async ({ page, browserName }) => {
         await addTag(page, 'mjpeg');
-        expect(await page.locator('#tagsList .tag-item').evaluate(el => getComputedStyle(el).contentVisibility)).toBe('auto');
+        // Safari and Firefox draw all: else the list jumps
+        expect(await page.locator('#tagsList .tag-item').evaluate(el => getComputedStyle(el).contentVisibility)).toBe(browserName === 'chromium' ? 'auto' : 'visible');
     });
 
     test('undo in the drawings: the last 50 steps', async ({ page }) => {

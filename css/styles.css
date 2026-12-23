@@ -722,6 +722,13 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     contain-intrinsic-size: auto 210px;
 }
 
+/* Not in Safari (first check) and Firefox (second): they set the real height too late, so the list jumps under the finger */
+@supports (background: -webkit-named-image(i)) or (-moz-appearance: none) {
+    .tag-item {
+        content-visibility: visible;
+    }
+}
+
 .tag-item-actions {
     position: absolute;
     right: 8px;
