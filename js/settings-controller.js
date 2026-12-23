@@ -526,11 +526,11 @@ class SettingsController {
         return [...document.querySelectorAll('#debugEventToggles input')];
     }
 
-    /** Get all script and style files new from the server (not from the cache), then reload. Asked first while recording. */
+    /** Get the page and all script and style files new from the server (not from the cache), then reload. Asked first while recording. */
     async reloadApp() {
         const recording = [...this.app.videoRecorders.values()].some(r => r.isRecording);
         if (recording && !(await Modal.confirm('A recording is running. It stops when the app reloads.', { ok: 'Reload', danger: true }))) return;
-        const urls = [...document.querySelectorAll('script[src], link[rel="stylesheet"][href]')].map(el => el.src || el.href);
+        const urls = [location.href, ...[...document.querySelectorAll('script[src], link[rel="stylesheet"][href]')].map(el => el.src || el.href)];
         const status = document.getElementById('reloadAppStatus');
         const button = document.getElementById('reloadApp');
         button.disabled = true;

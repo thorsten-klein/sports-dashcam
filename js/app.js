@@ -83,6 +83,7 @@ class SportsDashcamApp {
         this.remoteHub = new RemoteHub(this);
         this.deviceSync = new DeviceSync(this);
         this.deviceUI = new DeviceUI(this, this.deviceSync);
+        this.databaseNotice = new DatabaseNotice(this);
         this.remoteControl = new RemoteControlSettings(this);
         this.gamepads = new GamepadController(this);
         KeyNames.start();
@@ -100,6 +101,7 @@ class SportsDashcamApp {
             // Initialize cache
             const pageStart = Date.now();
             await this.cacheManager.init();
+            this.databaseNotice.opened();
             await this.saveFolder.load().catch(error => console.warn('Could not load the save folder:', error));
             // Thumbnails live in IndexedDB: load them before the lists are shown
             await this.tagManager.useThumbnailStore(this.cacheManager);
@@ -125,6 +127,7 @@ class SportsDashcamApp {
             this.requestWakeLock();
         } catch (error) {
             console.error('Error initializing app:', error);
+            this.databaseNotice.failed(error);
         }
     }
 

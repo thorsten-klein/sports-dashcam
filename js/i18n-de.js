@@ -1308,5 +1308,12 @@ I18n.add('de', {
     "Not enough space on this device. The copy needs {0} free.": "Nicht genug Platz auf diesem Gerät. Zum Kopieren müssen {0} frei sein.",
     "{0} is not connected": "{0} ist nicht verbunden",
     "Delete video": "Video löschen",
-    "Delete all from {0}": "Alle vom {0} löschen"
+    "Delete all from {0}": "Alle vom {0} löschen",
+    "Load the app again": "App neu laden",
+    "This is an old version of the app. Your data was saved with a newer one. Reload to get the newest version. Your videos are safe.": "Das ist eine alte Version der App. Deine Daten wurden mit einer neueren gespeichert. Lade neu, um die neueste Version zu holen. Deine Videos sind sicher.",
+    "This is still an old version of the app. The server at this address has no newer one, or cannot be reached. Start the newest version there, then reload. Your videos are safe.": "Das ist immer noch eine alte Version der App. Der Server an dieser Adresse hat keine neuere, oder er ist nicht erreichbar. Starte dort die neueste Version und lade dann neu. Deine Videos sind sicher.",
+    "An old version of this app is still open in another tab or window. Close it. Then the app goes on here by itself.": "Eine alte Version dieser App ist noch in einem anderen Tab oder Fenster offen. Schließe sie. Dann geht es hier von selbst weiter.",
+    "A newer version of this app was opened in another tab. This one is old now. Reload it.": "Eine neuere Version dieser App wurde in einem anderen Tab geöffnet. Diese hier ist jetzt alt. Lade sie neu.",
+    "The app could not start. Reload it. Your videos are safe. ({0})": "Die App konnte nicht starten. Lade sie neu. Deine Videos sind sicher. ({0})",
+    "The app does not start: its database does not answer. Close other tabs of this app, then reload. Your videos are safe.": "Die App startet nicht: Ihre Datenbank antwortet nicht. Schließe andere Tabs dieser App und lade dann neu. Deine Videos sind sicher."
 });

@@ -21,6 +21,7 @@
     <script defer src="js/context-menu.js"></script>
     <script defer src="js/local-storage-repository.js"></script>
     <script defer src="js/cache-manager.js"></script>
+    <script defer src="js/database-notice.js"></script>
     <script defer src="js/save-folder.js"></script>
     <script defer src="js/camera-manager.js"></script>
     <script defer src="js/tag-manager.js"></script>
@@ -46,13 +47,33 @@
                 sessionStorage.removeItem('sportsDashcam_reloaded');
                 return;
             }
-            if (sessionStorage.getItem('sportsDashcam_reloaded')) return; // tried already: no endless loop
+            // Tried already: no endless loop. Say so, without any script of the app.
+            if (sessionStorage.getItem('sportsDashcam_reloaded')) {
+                const german = localStorage.getItem('sportsDashcam_language') === 'de';
+                const box = document.createElement('div');
+                box.id = 'startProblem';
+                box.setAttribute('role', 'alertdialog');
+                box.setAttribute('data-no-i18n', '');
+                box.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;background:#0f172a;color:#fff;font:16px sans-serif;text-align:center';
+                const text = document.createElement('p');
+                text.textContent = german ? 'Die App konnte nicht starten. Lade sie neu. Deine Videos sind sicher.' : 'The app could not start. Reload it. Your videos are safe.';
+                const button = document.createElement('button');
+                button.className = 'btn btn-primary';
+                button.textContent = german ? 'Neu laden' : 'Reload';
+                button.addEventListener('click', () => { button.disabled = true; loadFresh(); });
+                box.append(text, button);
+                document.body.append(box);
+                return;
+            }
             sessionStorage.setItem('sportsDashcam_reloaded', '1');
+            loadFresh();
+        }, 3000));
+        async function loadFresh() {
             const files = [location.href, ...[...document.querySelectorAll('script[src], link[rel=stylesheet]')].map(el => el.src || el.href)];
             await Promise.all(files.map(url => fetch(url, { cache: 'reload' }).catch(() => {})));
-            if (window.caches) await Promise.all((await caches.keys()).map(key => caches.delete(key)));
+            if (window.caches && navigator.onLine) await Promise.all((await caches.keys()).map(key => caches.delete(key)));
             location.reload();
-        }, 3000));
+        }
     </script>
     <script defer src="js/phone-store.js"></script>
     <script defer src="js/phone-offline.js"></script>

@@ -6,6 +6,8 @@ class CacheManager {
         this.dbName = 'SportsDashcamDB';
         this.version = 8; // 2: thumbnails; 3: cameraTime; 4: handles; 5: voices; 6: frames; 7: indices; 8: sync
         this.db = null;
+        this.onBlocked = null; // see DatabaseNotice: another tab still has the old version open
+        this.onNewer = null; // another tab wants to update it
         this.voiceChanges = 0; // for DeviceSync: a voice was saved or deleted
     }
 
@@ -23,8 +25,11 @@ class CacheManager {
 
             request.onsuccess = () => {
                 this.db = request.result;
+                this.db.onversionchange = (event) => { if (event.newVersion) this.onNewer?.(); }; // null: it is deleted
                 resolve(this.db);
             };
+
+            request.onblocked = () => this.onBlocked?.();
 
             request.onupgradeneeded = (event) => {
                 const db = event.target.result;
