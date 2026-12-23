@@ -130,6 +130,15 @@
     <script defer src="js/app.js"></script>
 </head>
 <body>
+    <!-- Until the app is ready (js/app.js): it would not react yet. If the start fails, the message is over it. -->
+    <div class="loading-page" id="loadingPage" role="status">
+        <img src="assets/logo.svg" alt="">
+        <div class="loading-spinner"></div>
+        <span>Loading the app ...</span>
+        <span class="hidden" id="loadingSlow">This takes longer than usual. Please wait and do not reload. Your videos are safe.</span>
+        <small id="loadingDetails" data-no-i18n></small>
+        <button type="button" class="btn btn-secondary hidden" id="loadingReload">Reload</button>
+    </div>
     <!-- App Container -->
     <div class="app">
         <!-- Header -->

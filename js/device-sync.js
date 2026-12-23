@@ -54,6 +54,7 @@ class DeviceSync {
     }
 
     async init() {
+        await this.cache.openSync();
         for (const sync of await this.cache.getSyncs()) this.syncs.set(sync.clipId, sync);
         ['pointerdown', 'pointerup', 'pointercancel'].forEach(name => window.addEventListener(name, (e) => {
             if (name === 'pointerdown') this.pointers.add(e.pointerId);

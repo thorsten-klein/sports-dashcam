@@ -4,8 +4,13 @@
 class CacheManager {
     constructor() {
         this.dbName = 'SportsDashcamDB';
-        this.version = 8; // 2: thumbnails; 3: cameraTime; 4: handles; 5: voices; 6: frames; 7: indices; 8: sync
+        // 2: thumbnails; 3: cameraTime; 4: handles; 5: voices; 6: frames; 7: indices.
+        // Better do not raise it: the update waits for all old tabs, and older app
+        // files cannot open it any more. New data: an own database, like the sync.
+        this.version = 7;
         this.db = null;
+        this.syncDb = null; // videos synced with other devices (DeviceSync)
+        this.step = ''; // what it does right now
         this.onBlocked = null; // see DatabaseNotice: another tab still has the old version open
         this.onNewer = null; // another tab wants to update it
         this.voiceChanges = 0; // for DeviceSync: a voice was saved or deleted
@@ -15,78 +20,97 @@ class CacheManager {
      * Initialize the database
      */
     async init() {
-        return new Promise((resolve, reject) => {
-            const request = indexedDB.open(this.dbName, this.version);
+        const upgrade = (event) => this.upgrade(event);
+        try {
+            this.db = await this.open(this.dbName, this.version, upgrade);
+        } catch (error) {
+            if (error.name !== 'VersionError') throw error;
+            // A newer app version was here. It only adds stores: take it as it is.
+            this.db = await this.open(this.dbName, undefined, upgrade);
+        }
+        return this.db;
+    }
 
+    /** The own database of the sync. Without it (e.g. no space left) the rest of the app works. */
+    async openSync() {
+        this.syncDb = await this.open(`${this.dbName}Sync`, 1, (event) => {
+            const db = event.target.result;
+            db.createObjectStore('sync', { keyPath: 'clipId' });
+            // The pieces of a download that still runs
+            db.createObjectStore('syncPieces', { keyPath: ['clipId', 'offset'] });
+        });
+    }
+
+    open(name, version, upgrade) {
+        return new Promise((resolve, reject) => {
+            this.step = `open ${name}`; // shown when it does not go on
+            const request = indexedDB.open(name, version);
             request.onerror = () => {
                 console.error('IndexedDB error:', request.error);
                 reject(request.error);
             };
-
             request.onsuccess = () => {
-                this.db = request.result;
-                this.db.onversionchange = (event) => { if (event.newVersion) this.onNewer?.(); }; // null: it is deleted
-                resolve(this.db);
+                const db = request.result;
+                db.onversionchange = (event) => { if (event.newVersion) this.onNewer?.(); }; // null: it is deleted
+                resolve(db);
             };
-
             request.onblocked = () => this.onBlocked?.();
-
             request.onupgradeneeded = (event) => {
-                const db = event.target.result;
-
-                // Store for continuous recordings
-                if (!db.objectStoreNames.contains('recordings')) {
-                    const recordingStore = db.createObjectStore('recordings', { keyPath: 'id', autoIncrement: true });
-                    recordingStore.createIndex('cameraId', 'cameraId', { unique: false });
-                    recordingStore.createIndex('timestamp', 'timestamp', { unique: false });
-                }
-                const recordings = event.target.transaction.objectStore('recordings');
-                if (!recordings.indexNames.contains('cameraTime')) {
-                    // Old recordings are 2-second files; the new ones are pieces of one
-                    // file. They do not mix. It is only a cache: start empty.
-                    recordings.clear();
-                    recordings.createIndex('cameraTime', ['cameraId', 'timestamp'], { unique: false });
-                }
-
-                // Store for tagged clips
-                if (!db.objectStoreNames.contains('clips')) {
-                    const clipStore = db.createObjectStore('clips', { keyPath: 'id' });
-                    clipStore.createIndex('cameraId', 'cameraId', { unique: false });
-                    clipStore.createIndex('timestamp', 'timestamp', { unique: false });
-                }
-
-                // Thumbnails of tags and full videos (too big for localStorage)
-                if (!db.objectStoreNames.contains('thumbnails')) {
-                    db.createObjectStore('thumbnails', { keyPath: 'key' });
-                }
-
-                // Folders the user picked (they cannot go into localStorage)
-                if (!db.objectStoreNames.contains('handles')) {
-                    db.createObjectStore('handles', { keyPath: 'key' });
-                }
-
-                // Voice overlays of the Studio: { id, clipId, time, duration, freeze, blob }
-                if (!db.objectStoreNames.contains('voices')) {
-                    db.createObjectStore('voices', { keyPath: 'id' }).createIndex('clipId', 'clipId', { unique: false });
-                }
-
-                // Pictures for dragging through a video (ScrubFrames): { clipId, time, blob }
-                if (!db.objectStoreNames.contains('frames')) {
-                    db.createObjectStore('frames', { keyPath: ['clipId', 'time'] });
-                }
-
-                // Sidecar fragment indices (sidx) for old MP4s: { clipId, header, sidx, moofStart }
-                if (!db.objectStoreNames.contains('indices')) {
-                    db.createObjectStore('indices', { keyPath: 'clipId' });
-                }
-
-                // Videos synced with another device (DeviceSync), and the pieces of a download that still runs
-                if (!db.objectStoreNames.contains('sync')) {
-                    db.createObjectStore('sync', { keyPath: 'clipId' });
-                    db.createObjectStore('syncPieces', { keyPath: ['clipId', 'offset'] });
-                }
+                this.step = `update ${name} from ${event.oldVersion}`;
+                upgrade(event);
             };
         });
+    }
+
+    /** Create what is missing, or update an old database. */
+    upgrade(event) {
+        const db = event.target.result;
+
+        // Store for continuous recordings
+        if (!db.objectStoreNames.contains('recordings')) {
+            const recordingStore = db.createObjectStore('recordings', { keyPath: 'id', autoIncrement: true });
+            recordingStore.createIndex('cameraId', 'cameraId', { unique: false });
+            recordingStore.createIndex('timestamp', 'timestamp', { unique: false });
+        }
+        const recordings = event.target.transaction.objectStore('recordings');
+        if (!recordings.indexNames.contains('cameraTime')) {
+            // Old recordings are 2-second files; the new ones are pieces of one
+            // file. They do not mix. It is only a cache: start empty.
+            recordings.clear();
+            recordings.createIndex('cameraTime', ['cameraId', 'timestamp'], { unique: false });
+        }
+
+        // Store for tagged clips
+        if (!db.objectStoreNames.contains('clips')) {
+            const clipStore = db.createObjectStore('clips', { keyPath: 'id' });
+            clipStore.createIndex('cameraId', 'cameraId', { unique: false });
+            clipStore.createIndex('timestamp', 'timestamp', { unique: false });
+        }
+
+        // Thumbnails of tags and full videos (too big for localStorage)
+        if (!db.objectStoreNames.contains('thumbnails')) {
+            db.createObjectStore('thumbnails', { keyPath: 'key' });
+        }
+
+        // Folders the user picked (they cannot go into localStorage)
+        if (!db.objectStoreNames.contains('handles')) {
+            db.createObjectStore('handles', { keyPath: 'key' });
+        }
+
+        // Voice overlays of the Studio: { id, clipId, time, duration, freeze, blob }
+        if (!db.objectStoreNames.contains('voices')) {
+            db.createObjectStore('voices', { keyPath: 'id' }).createIndex('clipId', 'clipId', { unique: false });
+        }
+
+        // Pictures for dragging through a video (ScrubFrames): { clipId, time, blob }
+        if (!db.objectStoreNames.contains('frames')) {
+            db.createObjectStore('frames', { keyPath: ['clipId', 'time'] });
+        }
+
+        // Sidecar fragment indices (sidx) for old MP4s: { clipId, header, sidx, moofStart }
+        if (!db.objectStoreNames.contains('indices')) {
+            db.createObjectStore('indices', { keyPath: 'clipId' });
+        }
     }
 
     /**
@@ -406,8 +430,7 @@ class CacheManager {
 
     async clearClips() {
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').clear());
-        await this._req(this.db.transaction(['sync'], 'readwrite').objectStore('sync').clear());
-        await this._req(this.db.transaction(['syncPieces'], 'readwrite').objectStore('syncPieces').clear());
+        for (const store of this.syncDb ? ['sync', 'syncPieces'] : []) await this._req(this.syncDb.transaction([store], 'readwrite').objectStore(store).clear());
         await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').clear()); // they belong to the clips
         await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').clear());
         await this._req(this.db.transaction(['indices'], 'readwrite').objectStore('indices').clear());
@@ -495,15 +518,16 @@ class CacheManager {
 
     /** All synced videos (see DeviceSync). */
     getSyncs() {
-        return this._req(this.db.transaction(['sync'], 'readonly').objectStore('sync').getAll());
+        return this._req(this.syncDb.transaction(['sync'], 'readonly').objectStore('sync').getAll());
     }
 
     putSync(record) {
-        return this._req(this.db.transaction(['sync'], 'readwrite').objectStore('sync').put(record));
+        return this._req(this.syncDb.transaction(['sync'], 'readwrite').objectStore('sync').put(record));
     }
 
-    deleteSync(clipId) {
-        return this._req(this.db.transaction(['sync'], 'readwrite').objectStore('sync').delete(clipId));
+    async deleteSync(clipId) {
+        if (!this.syncDb) return;
+        await this._req(this.syncDb.transaction(['sync'], 'readwrite').objectStore('sync').delete(clipId));
     }
 
     static piecesOf(clipId) {
@@ -512,15 +536,16 @@ class CacheManager {
 
     /** The pieces of a video that are here already, in order: [{ offset, blob }]. */
     getPieces(clipId) {
-        return this._req(this.db.transaction(['syncPieces'], 'readonly').objectStore('syncPieces').getAll(CacheManager.piecesOf(clipId)));
+        return this._req(this.syncDb.transaction(['syncPieces'], 'readonly').objectStore('syncPieces').getAll(CacheManager.piecesOf(clipId)));
     }
 
     putPiece(clipId, offset, total, blob) {
-        return this._req(this.db.transaction(['syncPieces'], 'readwrite').objectStore('syncPieces').put({ clipId, offset, total, blob }));
+        return this._req(this.syncDb.transaction(['syncPieces'], 'readwrite').objectStore('syncPieces').put({ clipId, offset, total, blob }));
     }
 
-    deletePieces(clipId) {
-        return this._req(this.db.transaction(['syncPieces'], 'readwrite').objectStore('syncPieces').delete(CacheManager.piecesOf(clipId)));
+    async deletePieces(clipId) {
+        if (!this.syncDb) return;
+        await this._req(this.syncDb.transaction(['syncPieces'], 'readwrite').objectStore('syncPieces').delete(CacheManager.piecesOf(clipId)));
     }
 
     /** The voice overlays of a video, by time. */

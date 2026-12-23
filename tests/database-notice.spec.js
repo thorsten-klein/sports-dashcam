@@ -29,24 +29,37 @@ const openAs = (tab, version) => tab.evaluate(([name, v]) => new Promise((resolv
     request.onerror = () => reject(request.error);
 }), [DB, version]);
 
-test('old app files, newer database: says so, Reload gets the files new; still old: another text', async ({ page, context }) => {
-    const tab = await otherTab(context);
-    expect(await openAs(tab, 99)).toBe('open');
-    await tab.close();
+const works = (page) => page.evaluate(async () => {
+    const { cacheManager } = window.sportsDashcamApp;
+    await cacheManager.putSync({ clipId: 'x' });
+    await cacheManager.storeClip('x', 'cam', new Blob(['video']), { duration: 1 });
+    return { version: cacheManager.db.version, syncs: (await cacheManager.getSyncs()).length, clip: Boolean(await cacheManager.getClip('x')) };
+});
+
+test('the database of the last version, held open by an old tab: the app starts, nothing has to wait', async ({ page, context }) => {
     await start(page);
-    await expect(message(page)).toContainText('This is an old version of the app');
-    await countReloads(page);
-    await page.locator('#modalOk').click();
-    await expect.poll(() => page.evaluate(() => window.__reloads)).toBe(1);
-    // The server has no newer one
+    await ready(page);
+    const tab = await otherTab(context);
+    expect(await openAs(tab, 7)).toBe('open'); // as the old app does; it stays open
     await page.reload();
-    await expect(message(page)).toContainText('This is still an old version of the app');
-    // The newest version: all is fine, the next time starts from the first text
-    await page.evaluate((name) => new Promise(r => { indexedDB.deleteDatabase(name).onsuccess = r; }), DB);
+    await ready(page);
+    await expect(page.locator('#modalDialog')).not.toHaveClass(/active/);
+    expect(await works(page)).toEqual({ version: 7, syncs: 1, clip: true });
+});
+
+test('a newer version was here: the app opens its database as it is; the videos are there', async ({ page, context }) => {
+    await start(page);
+    await ready(page);
+    await works(page);
+    const tab = await otherTab(context);
+    await page.goto('about:blank'); // the app is closed
+    expect(await openAs(tab, 8)).toBe('open');
+    await tab.close();
     await start(page);
     await ready(page);
     await expect(page.locator('#modalDialog')).not.toHaveClass(/active/);
-    expect(await page.evaluate(() => sessionStorage.getItem('sportsDashcam_oldFiles'))).toBeNull();
+    expect(await page.evaluate(async () => Boolean(await window.sportsDashcamApp.cacheManager.getClip('x')))).toBe(true);
+    expect(await works(page)).toEqual({ version: 8, syncs: 1, clip: true });
 });
 
 test('an old tab holds the old database: says so; closed: the app goes on by itself', async ({ page, context }) => {
@@ -96,26 +109,57 @@ test('any other error at the start: a message, and Reload works although nothing
         CacheManager.prototype.init = async () => { throw new Error('Disk is broken'); };
     }));
     await start(page);
-    await expect(message(page)).toContainText('The app could not start. Reload it. Your videos are safe. (Disk is broken)');
+    await expect(message(page)).toContainText('The app could not start. Reload it. Your videos are safe.');
+    await expect(message(page)).toContainText('Error: Disk is broken');
     await countReloads(page);
     await page.locator('#modalOk').click();
     await expect.poll(() => page.evaluate(() => window.__reloads)).toBe(1);
 });
 
-test('the database does not answer: a message; it goes away when the database opens', async ({ page }) => {
+test('a slow database: the loading page asks to wait; much later it has a Reload button; then the app starts', async ({ page }) => {
     await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
         DatabaseNotice.SLOW_MS = 300;
+        DatabaseNotice.STUCK_MS = 1500;
         const { init } = CacheManager.prototype;
         CacheManager.prototype.init = async function () {
+            this.step = 'update X from 2';
             await new Promise(r => { window.__answer = r; });
             return init.call(this);
         };
     }));
     await start(page);
-    await expect(message(page)).toContainText('its database does not answer');
-    await page.evaluate(() => window.__answer());
+    await expect(page.locator('#loadingSlow')).toBeVisible();
+    await expect(page.locator('#loadingDetails')).toContainText('update X from 2 · ');
     await expect(page.locator('#modalDialog')).not.toHaveClass(/active/);
+    await countReloads(page);
+    await page.locator('#loadingReload').click();
+    await expect.poll(() => page.evaluate(() => window.__reloads)).toBe(1);
+    await page.evaluate(() => window.__answer());
     await ready(page);
+    await expect(page.locator('#loadingPage')).toBeHidden();
+});
+
+test('no space for the database of the sync: the app works, only without sync', async ({ page }) => {
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+        const { open } = CacheManager.prototype;
+        CacheManager.prototype.open = function (name, ...rest) {
+            return name.endsWith('Sync') ? Promise.reject(new DOMException('Full', 'QuotaExceededError')) : open.call(this, name, ...rest);
+        };
+    }));
+    await start(page);
+    await ready(page);
+    await expect(page.locator('#loadingPage')).toBeHidden();
+    await expect(page.locator('#modalDialog')).not.toHaveClass(/active/);
+    const left = await page.evaluate(async () => {
+        const { cacheManager } = window.sportsDashcamApp;
+        await cacheManager.storeClip('x', 'cam', new Blob(['video']), { duration: 1 });
+        await cacheManager.deleteClip('x');
+        await cacheManager.clearClips();
+        return Boolean(await cacheManager.getClip('x'));
+    });
+    expect(left).toBe(false);
+    await page.locator('#settingsBtn').click();
+    await expect(page.locator('#settingsDialog')).toHaveClass(/active/);
 });
 
 test('a program file is broken: loaded new once, then the page itself says so', async ({ page }) => {
@@ -130,4 +174,11 @@ test('a program file is broken: loaded new once, then the page itself says so', 
     await page.waitForFunction(() => window.sportsDashcamApp?.cacheManager.db);
     await ready(page);
     await expect(page.locator('#startProblem')).toHaveCount(0);
+});
+
+test('the pages of a phone have no loading page left', async ({ page }) => {
+    for (const what of ['send', 'remote']) {
+        await page.goto(`/?${what}=sdc-0123456789abcdef`);
+        await expect(page.locator('#loadingPage')).toBeHidden();
+    }
 });

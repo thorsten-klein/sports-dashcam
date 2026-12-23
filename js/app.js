@@ -102,11 +102,14 @@ class SportsDashcamApp {
             const pageStart = Date.now();
             await this.cacheManager.init();
             this.databaseNotice.opened();
+            this.cacheManager.step = 'save folder';
             await this.saveFolder.load().catch(error => console.warn('Could not load the save folder:', error));
             // Thumbnails live in IndexedDB: load them before the lists are shown
+            this.cacheManager.step = 'thumbnails';
             await this.tagManager.useThumbnailStore(this.cacheManager);
             await this.fullVideoManager.useThumbnailStore(this.cacheManager);
 
+            this.cacheManager.step = 'lists';
             this.initializeElements();
             this.attachEventListeners();
             this.tagUI.setupDateDeleteHandlers();
@@ -121,14 +124,27 @@ class SportsDashcamApp {
             this.gamepads.update(); // pads connected before the page loaded
             this.editorUI.init();
             this.itemSettings.init();
-            await this.deviceSync.init();
-            this.deviceUI.render();
             this.restoreTab();
             this.requestWakeLock();
+            this.databaseNotice.started();
+            SportsDashcamApp.loaded();
         } catch (error) {
             console.error('Error initializing app:', error);
             this.databaseNotice.failed(error);
+            return;
         }
+        // The app works already: a problem of the sync must not stop it
+        try {
+            await this.deviceSync.init();
+            this.deviceUI.render();
+        } catch (error) {
+            console.error('Sync with other devices does not work:', error);
+        }
+    }
+
+    /** All works now: the loading page goes away. */
+    static loaded() {
+        document.getElementById('loadingPage').classList.add('hidden');
     }
 
     initializeElements() {
@@ -1407,11 +1423,13 @@ const startApp = async () => {
     const sendTo = params.get('send');
     if (sendTo) {
         window.phoneSenderPage = new PhoneSenderPage(sendTo);
+        SportsDashcamApp.loaded();
         return;
     }
     const remoteOf = params.get('remote');
     if (remoteOf) {
         window.phoneRemotePage = new PhoneRemotePage(remoteOf);
+        SportsDashcamApp.loaded();
         return;
     }
     const app = new SportsDashcamApp();
