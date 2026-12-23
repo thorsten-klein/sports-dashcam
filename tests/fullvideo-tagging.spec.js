@@ -489,6 +489,12 @@ test.describe('Full video player: tag markers', () => {
         await page.locator('#tagDetailsOk').click();
         await page.locator('#analysisAdjustSave').click();
         expect(await page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id).details.typeId, id)).toBe('goal');
+        // "Open in ..." of the menu: the same choice as in Adjust
+        await marker.click({ button: 'right' });
+        await page.locator('.context-menu-item', { hasText: 'Open in ...' }).click();
+        await expect(page.locator('.context-menu-item')).toHaveText([/QuickDraw$/, /Studio$/]);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.context-menu')).toBeHidden();
         // Moved, then "Open in ..."
         await marker.click({ button: 'right' });
         await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
