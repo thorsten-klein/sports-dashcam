@@ -62,7 +62,7 @@ test.describe('Thumbnails in IndexedDB', () => {
         await page.reload();
         await start(page);
         expect((await stored(page)).map(t => t.thumbnail)).toEqual([undefined, undefined]);
-        await expect.poll(() => inDb(page)).toEqual({ scene_old: PIXEL });
+        await expect.poll(() => inDb(page)).toEqual({ tag_old: PIXEL });
         await page.locator('#scenesTab').click();
         await expect(page.locator('#scene-tag_old .scene-thumbnail img')).toHaveAttribute('src', PIXEL);
     });
