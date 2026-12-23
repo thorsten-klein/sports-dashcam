@@ -40,6 +40,12 @@ class ItemSettingsDialog {
         }, { passive: false });
         document.getElementById('metadataOffsetLess').addEventListener('click', () => this.stepOffset(-1));
         document.getElementById('metadataOffsetMore').addEventListener('click', () => this.stepOffset(1));
+        this.sourceDialog = document.getElementById('metadataSourceDialog');
+        this.sourceList = document.getElementById('metadataSourceList');
+        this.sourceSearch = document.getElementById('metadataSourceSearch');
+        this.sourceSearch.addEventListener('input', () => this.renderSources());
+        document.getElementById('importMetadata').addEventListener('click', () => this.importMetadata());
+        ['closeMetadataSource', 'cancelMetadataSource'].forEach(id => document.getElementById(id).addEventListener('click', () => this.sourceDialog.classList.remove('active')));
         const metadataInput = document.getElementById('loadMetadataInput');
         document.getElementById('loadMetadata').addEventListener('click', () => metadataInput.click());
         metadataInput.addEventListener('change', async () => {
@@ -410,6 +416,68 @@ class ItemSettingsDialog {
             await Modal.alert(error.message, { title: 'Load metadata' });
             return;
         }
+        await this.putMetadata(data, offset, { title: 'Load metadata', ok: 'Load', from: file.name });
+    }
+
+    /** The other videos with metadata, newest first: [{ record, isFullVideo, clipId }]. */
+    otherVideos() {
+        const { app } = this;
+        const entry = (record, isFullVideo) => ({ record, isFullVideo, clipId: isFullVideo ? record.sessionId : record.clipId });
+        const time = ({ record }) => new Date(record.timestamp).getTime();
+        const [analyses, drawings] = [Analysis.readAll(), EditorDrawing.readStored()];
+        const tagged = ({ cameraId, timestamp, duration }) => VideoMetadata.liveTags(app, cameraId, Number(timestamp), duration).length > 0;
+        return [
+            ...app.fullVideoManager.getAllFullVideos().filter(v => !v.isRecording).map(v => entry(v, true)),
+            ...app.tagManager.getAllTags().map(t => entry(t, false))
+        ].filter(({ clipId, record, isFullVideo }) => clipId && clipId !== this.clipId && (analyses[clipId] || drawings[clipId] || record.notes || (isFullVideo && tagged(record))))
+            .sort((a, b) => time(b) - time(a));
+    }
+
+    /** Pick another video of this app: its metadata comes into this one. */
+    importMetadata() {
+        this.sourceSearch.value = '';
+        this.renderSources();
+        this.sourceDialog.classList.add('active');
+    }
+
+    renderSources() {
+        const find = this.sourceSearch.value.trim().toLowerCase();
+        const all = this.otherVideos();
+        const rows = all.filter(({ record }) => (record.filename || record.cameraName || '').toLowerCase().includes(find)).map(video => {
+            const { record, isFullVideo, clipId } = video;
+            const row = document.createElement('div');
+            row.className = 'phone-import-row';
+            row.innerHTML = `
+                <div class="phone-import-info"><strong data-no-i18n></strong><small></small></div>
+                <button type="button" class="btn btn-primary btn-small">Import</button>`;
+            const date = new Date(record.timestamp);
+            const events = Analysis.readAll()[clipId]?.events?.length || 0;
+            row.querySelector('strong').textContent = record.filename || record.cameraName;
+            row.querySelector('small').textContent = [isFullVideo ? 'Full video' : 'Scene', `${Utils.formatDate(date)} ${Utils.formatTime(date)}`,
+                events && `${events} event${events === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
+            row.querySelector('button').addEventListener('click', () => this.importFrom(video));
+            return row;
+        });
+        if (!rows.length) {
+            const note = document.createElement('p');
+            note.className = 'phone-import-note';
+            note.textContent = all.length ? 'No video with this name.' : 'No other video has metadata yet.';
+            rows.push(note);
+        }
+        this.sourceSearch.classList.toggle('hidden', !all.length);
+        this.sourceList.replaceChildren(...rows);
+    }
+
+    async importFrom({ record, clipId }) {
+        this.sourceDialog.classList.remove('active');
+        const { offset } = this; // a click left the field: always a time
+        const data = await VideoMetadata.collect(this.app, record, clipId, Number(record.duration) || null);
+        data.video.filename = ''; // this video keeps its own name
+        await this.putMetadata(data, offset, { title: 'Import metadata', ok: 'Import', from: record.filename || record.cameraName, keepName: true });
+    }
+
+    /** Put metadata into this video (asked first). `from`: the file or the video it comes from. */
+    async putMetadata(data, offset, { title, ok, from, keepName = false }) {
         const name = this.nameInput.value.trim() || this.record.filename;
         const notes = [];
         if (data.video?.filename && data.video.filename !== name) notes.push(`The file is for "${data.video.filename}".`);
@@ -418,9 +486,10 @@ class ItemSettingsDialog {
         else if (other && this.duration && Math.abs(other - this.duration) > 1) {
             notes.push(`That video is ${EditorUI.clock(other)} long, this one ${EditorUI.clock(this.duration)}: the events may not fit.`);
         }
-        notes.push('It replaces the Studio, drawings, voice overlays, name and notes of this video.');
+        notes.push(keepName ? 'It replaces the Studio, drawings, voice overlays and notes of this video.' : 'It replaces the Studio, drawings, voice overlays, name and notes of this video.');
         if (data.tags?.length) notes.push(`Its ${data.tags.length} live tag${data.tags.length === 1 ? ' is' : 's are'} cut out of this video again.`);
-        if (!(await Modal.confirm(`${notes.join(' ')} Load it into "${name}"?`, { ok: 'Load', title: 'Load metadata' }))) return;
+        const question = keepName ? `Import it from "${from}" into "${name}"?` : `Load it into "${name}"?`;
+        if (!(await Modal.confirm(`${notes.join(' ')} ${question}`, { ok, title }))) return;
         const { teamsAdded } = await VideoMetadata.apply(this.app, data, this.clipId, offset, this.duration);
         // The live tags: cut out of this video again (can take a moment)
         const tags = data.tags?.length || 0;
@@ -440,7 +509,7 @@ class ItemSettingsDialog {
             live.failed && `${live.failed} live tag${live.failed === 1 ? '' : 's'} could not be cut`,
             live.outside && `${live.outside} live tag${live.outside === 1 ? ' is' : 's are'} not in this video`
         ].filter(Boolean);
-        this.app.showToast(`Loaded ${file.name}${more.length ? ` (${more.join(', ')})` : ''}`, more.length ? 6000 : undefined);
+        this.app.showToast(`${keepName ? 'Imported from' : 'Loaded'} ${from}${more.length ? ` (${more.join(', ')})` : ''}`, more.length ? 6000 : undefined);
     }
 
     /** Save the name and notes (and the category of a tag) and show them in the list. */

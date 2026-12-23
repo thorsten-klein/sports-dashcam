@@ -1566,6 +1566,10 @@
                             <span class="material-icons">upload_file</span>
                             Load metadata
                         </button>
+                        <button type="button" class="btn btn-secondary" id="importMetadata" title="Take the metadata of another video in this app: it replaces what the video has">
+                            <span class="material-icons">move_down</span>
+                            Import metadata from other video
+                        </button>
                         <input type="file" id="loadMetadataInput" accept=".json,application/json" hidden>
                     </div>
                     <!-- Another video of the same game: its times are shifted on loading -->
@@ -1596,6 +1600,27 @@
                     <div class="progress-bar" id="progressBar"></div>
                 </div>
                 <div class="progress-text" id="progressText">Preparing download...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Video Settings → Import metadata from other video: pick the video -->
+    <div class="dialog-overlay" id="metadataSourceDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Import metadata from other video</h2>
+                <button class="icon-button" id="closeMetadataSource">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="form-group">
+                    <input type="text" id="metadataSourceSearch" placeholder="Search a video" aria-label="Search a video" autocomplete="off">
+                </div>
+                <div id="metadataSourceList" class="phone-import-list"></div>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelMetadataSource">Cancel</button>
             </div>
         </div>
     </div>
