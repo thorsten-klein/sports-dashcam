@@ -46,7 +46,7 @@ const setup = async (page) => {
         a.addEvent(type.id, a.teams[0].id, 2).players = [`${a.teams[0].id}:7`];
         a.save('fv_src');
         const drawings = EditorDrawing.readStored();
-        drawings.fv_src = { freezes: [{ time: 2.5, duration: 1 }], drawings: [{ id: 'd1', tool: 'arrow', time: 2.5, color: '#FFFFFF', width: 4, points: [[0.1, 0.1], [0.5, 0.5]] }], calibration: null };
+        drawings.fv_src = { freezes: [{ id: 'f1', time: 2.5, duration: 1 }], drawings: [{ id: 'd1', tool: 'arrow', time: 2.5, color: '#FFFFFF', width: 4, points: [[0.1, 0.1], [0.5, 0.5]] }], calibration: null };
         // The live tag at 1.5 s, with its own drawing
         const tag = app.tagManager.addTag('cam2', 'Cam 2', { filename: 'Goal', clipId: 'clip_t', duration: 1, preTagDuration: 0.5, postTagDuration: 0.5, label: 'B', details: { typeId: type.id, teamId: a.teams[0].id, players: [] } });
         tag.timestamp = new Date(START + 1000).toISOString();

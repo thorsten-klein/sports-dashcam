@@ -252,10 +252,30 @@ class EditorDrawing {
         }
     }
 
+    static newId() {
+        return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    }
+
+    /**
+     * The saved { freezes, drawings, calibration } of a video, or null. Drawings
+     * and shapes saved before they had ids get them now, and keep them: a sync needs them.
+     */
+    static stored(clipId) {
+        const all = EditorDrawing.readStored();
+        const entry = all[clipId];
+        if (!entry) return null;
+        const without = [...(entry.freezes || []), ...(entry.drawings || [])].filter(d => !d.id);
+        if (without.length) {
+            without.forEach(d => { d.id = EditorDrawing.newId(); });
+            localStorage.setItem(EditorDrawing.STORAGE_KEY, JSON.stringify(all));
+        }
+        return entry;
+    }
+
     /** Show the drawings of this video (null: no video). */
     load(clipId) {
         this.clipId = clipId;
-        const saved = (clipId && this.readAll()[clipId]) || {};
+        const saved = (clipId && EditorDrawing.stored(clipId)) || {};
         this.shapes = saved.drawings || []; // the saved names are older: see the top
         this.drawings = saved.freezes || [];
         this.calibration = saved.calibration || null;
@@ -267,6 +287,17 @@ class EditorDrawing {
         this.render();
         this.onChange();
         if (clipId) this.editor.detection.follow(); // not finished the last time
+    }
+
+    /** Another device changed the drawings of this video (saved already): show them. Undo stays. */
+    show(saved) {
+        this.shapes = saved?.drawings || [];
+        this.drawings = saved?.freezes || [];
+        this.calibration = saved?.calibration || null;
+        this.field = this.calibration ? PitchField.create(this.calibration) : null;
+        this.selected = null;
+        this.render();
+        this.onChange();
     }
 
     save() {
@@ -385,7 +416,7 @@ class EditorDrawing {
         const existing = this.drawingAt(time);
         if (existing) return existing;
         return this.change(() => {
-            const drawing = { time, duration: null }; // null: use the default time
+            const drawing = { id: EditorDrawing.newId(), time, duration: null }; // null: use the default time
             this.drawings.push(drawing);
             this.drawings.sort((a, b) => a.time - b.time);
             return drawing;
@@ -683,7 +714,7 @@ class EditorDrawing {
         delete d.players;
         if (!players.some(Boolean)) return;
         d.players = players;
-        d.id = d.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        d.id = d.id || EditorDrawing.newId();
     }
 
     /** Keys while a polygon is in progress. Returns true if used. */
@@ -930,6 +961,7 @@ class EditorDrawing {
         this.change(() => {
             // Shapes belong to a drawing: use the one here or add one
             shape.time = this.addDrawing(shape.time).time;
+            shape.id = shape.id || EditorDrawing.newId();
             this.shapes.push(shape);
         });
     }

@@ -238,7 +238,7 @@ class Analysis {
             });
         this.lineups = (data.lineups || [])
             .filter(l => Number.isFinite(Number(l.time)) && teamIds.has(l.teamId))
-            .map(l => ({ teamId: String(l.teamId), time: Number(l.time), players: (l.players || []).map(String), ...(l.full && { full: true }), ...(l.wrong && { wrong: { out: l.wrong.out.map(String), into: l.wrong.into.map(String) } }) }));
+            .map(l => ({ id: String(l.id || Analysis.newId('lu')), teamId: String(l.teamId), time: Number(l.time), players: (l.players || []).map(String), ...(l.full && { full: true }), ...(l.wrong && { wrong: { out: l.wrong.out.map(String), into: l.wrong.into.map(String) } }) }));
         // Only what was filled, created or changed: see allCollections(). hidden: one of a player that was deleted
         this.collections = (data.collections || []).map(c => ({
             id: String(c.id), name: String(c.name || '').slice(0, Analysis.NAME_MAX), events: (c.events || []).map(String), ...(c.hidden && { hidden: true }),
@@ -557,7 +557,7 @@ class Analysis {
         const before = this.onCourt(teamId, time);
         const list = [...new Set(players.map(String))];
         const same = before.length === list.length && before.every(p => list.includes(p));
-        if (!same) this.lineups.push({ teamId, time, players: list, ...(full && { full: true }) });
+        if (!same) this.lineups.push({ id: Analysis.newId('lu'), teamId, time, players: list, ...(full && { full: true }) });
         this.sort();
     }
 
@@ -953,7 +953,14 @@ class Analysis {
 
     /** The analysis of a video, or a new one with the last setup. */
     static load(clipId) {
-        return new Analysis(Analysis.readAll()[clipId] || {});
+        const all = Analysis.readAll();
+        const analysis = new Analysis(all[clipId] || {});
+        // Saved before the changes of players had ids: keep the new ids, a sync needs them
+        if (all[clipId]?.lineups?.some(l => !l.id)) {
+            all[clipId] = analysis.toJSON();
+            localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(all));
+        }
+        return analysis;
     }
 
     save(clipId) {
