@@ -136,7 +136,8 @@ test.describe('Field settings', () => {
             d.onSize();
             const before = d.aspect;
             picture = true;
-            await new Promise(r => setTimeout(r, 200));
+            // It draws the picture again and again: wait for the new shape, at most 5 s
+            for (let i = 0; i < 100 && d.aspect === before; i++) await new Promise(r => setTimeout(r, 50));
             const after = d.aspect;
             d.close();
             await placing;
