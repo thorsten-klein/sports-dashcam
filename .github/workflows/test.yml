@@ -22,8 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]    # webkit: Safari
-        shard: [1, 2, 3, 4]    # each browser's tests in 4 parts, at the same time
-    name: Tests (${{ matrix.browser }} ${{ matrix.shard }}/4)
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]    # each browser's tests in 8 parts, at the same time
+    name: Tests (${{ matrix.browser }} ${{ matrix.shard }}/8)
     steps:
       - uses: actions/checkout@v4
 
@@ -57,18 +57,22 @@ jobs:
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Run tests
-        run: ./test.sh --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
+        run: ./test.sh --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/8
+
+      # Only Chromium has coverage. Each test writes a file of about 4 MB.
+      # Made into one file here: the coverage job then has only one small file per part to read.
+      - name: Merge the coverage of this part
+        if: ${{ !cancelled() && matrix.browser == 'chromium' }}
+        run: node scripts/merge-coverage.js .nyc_output coverage-part/coverage-${{ matrix.shard }}.json
 
       - name: Upload coverage data
-        if: always()
+        if: ${{ !cancelled() && matrix.browser == 'chromium' }}
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-shard-${{ matrix.browser }}-${{ matrix.shard }}
-          path: .nyc_output/
-          # Chromium MUST produce coverage data; firefox/webkit don't (page.coverage is Chromium-only)
-          if-no-files-found: ${{ matrix.browser == 'chromium' && 'error' || 'ignore' }}
+          name: coverage-shard-${{ matrix.shard }}
+          path: coverage-part/
+          if-no-files-found: error
           retention-days: 1
-          include-hidden-files: true        # .nyc_output is a dot-dir; v4 excludes it by default
 
   coverage:
     name: Merge coverage and upload to Codecov
@@ -94,19 +98,21 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: coverage-shard-*
-          path: .nyc_output
-          merge-multiple: true    # flatten all artifacts into one .nyc_output directory
+          path: coverage-parts
+          merge-multiple: true    # the files of all parts in one directory
 
-      - name: Show merged coverage summary
-        # Files below 100%, with their uncovered lines, then the totals
-        run: npx nyc report --reporter=text --skip-full --reporter=text-summary
+      - name: Merge the parts
+        run: node scripts/merge-coverage.js coverage-parts .nyc_output/coverage.json
 
-      # All shards together must cover every line, branch and function
-      - name: Require 100% coverage
-        run: npx nyc check-coverage --lines 100 --functions 100 --branches 100 --statements 100
-
-      - name: Generate lcov report
-        run: npx nyc report --reporter=lcov --report-dir=coverage
+      # One call for all three: each call reads all the data again.
+      # - the files below 100%, with their uncovered lines, then the totals
+      # - the lcov report for Codecov
+      # - all parts together must cover every line, branch and function
+      - name: Coverage summary and report, require 100%
+        run: >
+          npx nyc report --reporter=text --skip-full --reporter=text-summary
+          --reporter=lcov --report-dir=coverage
+          --check-coverage --lines 100 --functions 100 --branches 100 --statements 100
 
       - name: Upload to Codecov
         uses: codecov/codecov-action@v4
