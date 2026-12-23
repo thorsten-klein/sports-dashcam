@@ -94,7 +94,8 @@ test.describe('Scrubbing an MP4', () => {
             const made = player.frames.times.length;
             const stored = (await app.cacheManager.getFrames('scrub')).length;
             player.preview(2.2);
-            await new Promise(r => setTimeout(r, 50));
+            clearTimeout(player.settle); // still moving, also when the drawing is slow
+            while (player.drawing) await new Promise(r => setTimeout(r, 5));
             const canvas = document.querySelector('#editorStage .scrub-picture');
             const during = { shown: !canvas.hidden, time: player.time, video: v.currentTime };
             player.preview(2.3); // still moving: shown
