@@ -108,4 +108,14 @@ test.describe('Import metadata from other video', () => {
         await expect(page.locator('#metadataSourceList')).toHaveText('No other video has metadata yet.');
         await expect(page.locator('#metadataSourceSearch')).toBeHidden();
     });
+
+    test('Close: nothing is imported', async ({ page }) => {
+        const before = await state(page);
+        await openSettings(page, 'fv_b');
+        await page.locator('#importMetadata').click();
+        await expect(page.locator('#metadataSourceDialog')).toHaveClass(/active/);
+        await page.locator('#cancelMetadataSource').click();
+        await expect(page.locator('#metadataSourceDialog')).not.toHaveClass(/active/);
+        expect(await state(page)).toEqual(before);
+    });
 });

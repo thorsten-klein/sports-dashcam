@@ -138,3 +138,17 @@ test('random edits on both sides: nothing gets lost, both are equal at the end',
     expect(problems).toEqual([]);
     expect(conflicts).toBeGreaterThan(500); // the edits do meet
 });
+
+test('old data without ids: lineups, drawings and shapes get ids once, and keep them', async ({ page }) => {
+    const [first, second] = await page.evaluate(() => {
+        const a = Analysis.load('old');
+        const saved = a.toJSON();
+        saved.lineups = [{ teamId: a.teams[0].id, time: 0, players: ['1'] }];
+        localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify({ old: saved }));
+        localStorage.setItem(EditorDrawing.STORAGE_KEY, JSON.stringify({ old: { freezes: [{ time: 3, duration: 1 }], drawings: [{ tool: 'arrow', time: 3, points: [[0, 0], [1, 1]] }], calibration: null } }));
+        const ids = () => [Analysis.load('old').lineups[0].id, EditorDrawing.stored('old').freezes[0].id, EditorDrawing.stored('old').drawings[0].id];
+        return [ids(), ids()];
+    });
+    expect(first.every(Boolean)).toBe(true);
+    expect(second).toEqual(first);
+});
