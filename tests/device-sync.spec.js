@@ -499,7 +499,7 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
             'Event Goal · 0:05.00 · Players | none | #7 Ann | #9',
             'Event Goal · 0:05.00 · Event | none | Goal | End of the phase',
             'Event Goal · 0:05.00 · Team | none | Eagles | ',
-            'Event Event · 0:05.00 · Note | none | left | none',
+            'Event · 0:05.00 · Note | none | left | none',
             'Event Goal · 0:05.00 · Other | none | 1 | changed',
             'Players on the court Eagles: #7 Ann · 0:00.00 · Players | none | #7 Ann | none',
             'Shape · 0:03.00 · Position | none | changed | changed',
@@ -636,9 +636,39 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         expect(got).toEqual({ devices: [], names: ['Tablet', 'Tablet', 'Tablet', 'Phone', 'Computer'] });
     });
 
+    test('a video without Studio data: the copy gets the same bars and teams, so no needless conflicts', async ({ page, tablet }) => {
+        await addMatch(page);
+        await page.evaluate(() => Analysis.remove('fv'));
+        // Its own teams: they would differ
+        await tablet.evaluate(() => TeamLibrary.save([{ id: 'other', name: 'Tigers', color: '#ff0000', squad: [] }]));
+        await link(page, tablet);
+        await importMatch(tablet);
+        await equal(page, tablet);
+        await apart(net, page, tablet);
+        await edit(page, { add: { type: 'foul', time: 7, id: 'ev-pc' } });
+        await edit(tablet, { add: { type: 'goal', time: 8, id: 'ev-tab' } });
+        await expect.poll(() => status(tablet)).toMatch(/· 1 change waiting/);
+        net.join();
+        await expect.poll(async () => Object.keys(await records(page)).filter(k => k.startsWith('events/')).sort(), { timeout: 10000 }).toEqual(['events/ev-pc', 'events/ev-tab']);
+        await equal(page, tablet);
+        expect(await conflicts(page)).toBe(0);
+    });
+
     test('no internet: the settings say so', async ({ page }) => {
         await page.route(/peerjs@/, route => route.abort());
         await openDevices(page);
         await expect(page.locator('#linkDeviceStatus')).toContainText('Could not load PeerJS');
     });
+});
+
+test('German on a phone: the Import menu is inside of the window', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.addInitScript(() => localStorage.setItem('sportsDashcam_language', 'de'));
+    await page.goto('/');
+    await ready(page);
+    await page.locator('#fullVideosTab').click();
+    await page.locator('#importFullVideosBtn').click();
+    await expect(page.locator('.context-menu')).toContainText('Von verknüpftem Gerät');
+    const { x, width } = await page.locator('.context-menu').boundingBox();
+    expect(x + width).toBeLessThanOrEqual(390);
 });

@@ -17,7 +17,7 @@
  */
 class DeviceSync {
     static LOOK_MS = 1000;
-    static PIECE_BYTES = 1024 * 1024;
+    static PIECE_BYTES = 512 * 1024; // small enough for a slow Wi-Fi (see DeviceLinks.ANSWER_MS)
     static BUSY = 'The other device is editing this video right now. Try it again.';
     static AT_ONCE = 3; // pieces asked for at the same time
     static KEYS = ['sportsDashcam_analysis', 'sportsDashcam_editor', 'sportsDashcam_tags', 'sportsDashcam_fullVideos'];
@@ -43,7 +43,7 @@ class DeviceSync {
             apply: (data, device) => this.answerApply(data, device),
             same: (data, device) => this.answerSame(data, device),
             resolve: ({ clipId, conflict, side }, device) => this.answerResolve(clipId, conflict, side, device),
-            enable: ({ clipId }, device) => this.enable(clipId, device, false),
+            enable: ({ clipId, copy }, device) => this.answerEnable(clipId, copy, device),
             offer: ({ clipId, name }, device) => this.offered(clipId, name, device),
             changed: ({ clipId }, device) => this.answerChanged(clipId, device)
         });
@@ -178,7 +178,7 @@ class DeviceSync {
     async importVideo(device, clipId, onProgress) {
         const { app } = this;
         const info = await this.download(device, clipId, onProgress);
-        await this.links.ask(device, 'enable', { clipId });
+        await this.links.ask(device, 'enable', { clipId, copy: true });
         app.fullVideoManager.fullVideos.push(info.video);
         app.fullVideoManager.fullVideos.sort((a, b) => Number(b.timestamp) - Number(a.timestamp));
         app.fullVideoManager.saveToStorage();
@@ -229,6 +229,12 @@ class DeviceSync {
         if (!has) return this.links.ask(device, 'offer', { clipId, name: this.video(clipId).filename });
         await this.links.ask(device, 'enable', { clipId });
         return this.sync(clipId);
+    }
+
+    answerEnable(clipId, copy, device) {
+        // The copy starts with the same bars and teams. Else each device makes its own ones: many conflicts.
+        if (copy && this.video(clipId) && !Analysis.has(clipId)) Analysis.load(clipId).save(clipId);
+        return this.enable(clipId, device, false);
     }
 
     /** Off, here only. The video and its data stay on both devices. */

@@ -10802,7 +10802,24 @@ button.sync-state {
     cursor: pointer;
 }
 
-.sync-pick:hover:not(:disabled),
+.is-color .sync-pick > span::before {
+    content: '';
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--swatch);
+    vertical-align: -2px;
+}
+
+/* Touch: no highlight stays after a tap, it would look like a choice */
+@media (hover: hover) {
+    .sync-pick:hover:not(:disabled) {
+        border-color: var(--primary-color);
+    }
+}
+
 .sync-pick:focus-visible {
     border-color: var(--primary-color);
     background: rgba(14, 165, 233, 0.15);
@@ -10815,4 +10832,25 @@ button.sync-state {
 
 .sync-pick small {
     color: var(--on-surface-variant);
+}
+
+#syncAll {
+    margin-top: 12px;
+}
+
+.device-row .btn-small,
+.sync-show {
+    flex: 0 0 auto;
+}
+
+#devicesSettingsContent .form-hint + .item-downloads {
+    margin-top: 10px;
+}
+
+/* Phone: the button below the text */
+@media (max-width: 600px) {
+    #deviceImportList .phone-import-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
 }

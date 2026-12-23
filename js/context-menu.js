@@ -69,7 +69,7 @@ const ContextMenu = {
             button.className = 'context-menu-item';
             button.setAttribute('role', 'menuitem');
             button.innerHTML = icon.startsWith('<svg') ? icon : `<span class="material-icons">${icon}</span>`;
-            button.append(text);
+            button.append(I18n.t(text)); // now, not later: the place depends on the width
             button.addEventListener('click', () => {
                 this.close();
                 run();

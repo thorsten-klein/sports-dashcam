@@ -130,7 +130,7 @@ class DeviceUI {
             const id = await this.links.link(target);
             this.app.showToast(`Linked with "${this.links.name(id)}"`);
         } catch (error) {
-            this.app.showToast('');
+            this.app.toastController.hide();
             await Modal.alert(error.message, { title: 'Link device' });
         }
     }
@@ -313,6 +313,7 @@ class DeviceUI {
         // Its settings would keep the video from syncing
         if (this.app.itemSettings.clipId === clipId) this.app.itemSettings.close();
         await this.renderConflicts();
+        this.app.toastController.hide(); // it would cover the choices
         this.syncDialog.classList.add('active');
     }
 
@@ -347,6 +348,9 @@ class DeviceUI {
             box.querySelector('strong').textContent = about.title;
             box.querySelector('.sync-before').textContent = about.before === null ? '' : `Before: ${about.before}`;
             const [first, second] = box.querySelectorAll('.sync-pick');
+            // A color: also shown, its number says little
+            [first, second].forEach((button, i) => button.lastChild.style.setProperty('--swatch', conflict[i ? theirs : mine]));
+            box.classList.toggle('is-color', conflict.field === 'color');
             first.lastChild.textContent = about[mine];
             second.firstChild.textContent = name;
             second.lastChild.textContent = about[theirs];
@@ -417,7 +421,9 @@ class DeviceUI {
         };
         const time = at === null ? '' : EditorUI.clock(at);
         if (other) return { title: `${t('Two at the same moment')} · ${time}`, before: null, a: what(a), b: what(b), time: at };
-        const title = [`${t(DeviceUI.KINDS[kind])} ${what(record)}`.trim(), time, field && t(DeviceUI.FIELDS[field] || 'Other')].filter(Boolean).join(' · ');
+        const [kindName, name] = [t(DeviceUI.KINDS[kind]), what(record)];
+        // Not "Team Team A"
+        const title = [name.startsWith(kindName) ? name : `${kindName} ${name}`.trim(), time, field && t(DeviceUI.FIELDS[field] || 'Other')].filter(Boolean).join(' · ');
         if (field !== null) return { title, before: value(base), a: value(a), b: value(b), time: at };
         const choice = (r) => t(r ? 'Keep it' : 'Delete it');
         return { title, before: null, a: choice(a), b: choice(b), time: at };
