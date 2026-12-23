@@ -437,7 +437,7 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
     test('not enough space: says so, nothing is half there', async ({ page, tablet }) => {
         await addMatch(page);
         await link(page, tablet);
-        await tablet.evaluate(() => { navigator.storage.estimate = async () => ({ quota: window.__quota, usage: 900 }); });
+        await tablet.evaluate(() => { Object.defineProperty(navigator, 'storage', { configurable: true, value: { estimate: async () => ({ quota: window.__quota, usage: 900 }) } }); });
         // Enough for the video, but not for its pieces too
         const size = await page.evaluate(async () => (await window.sportsDashcamApp.deviceSync.clipInfo('fv')).size);
         await tablet.evaluate((s) => { window.__quota = 900 + s * 1.5; }, size);
