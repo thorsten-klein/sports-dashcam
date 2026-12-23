@@ -1,10 +1,10 @@
 class RecordingController {
     static CHECK_MS = 10000; // how often the length of a full video is checked
-    static DOUBLE_MS = 1000; // the same tag again within this time: a double press
+    static DOUBLE_MS = 1000; // the same scene again within this time: a double press
 
     constructor(app) {
         this.app = app;
-        this.pendingClips = new Set(); // tags whose clip is still being cut
+        this.pendingClips = new Set(); // scenes whose clip is still being cut
         this.splits = new Map(); // cameraId -> the split being saved
         this.kept = new Map(); // cameraId -> keep its pieces up to here: a video could not be saved
     }
@@ -86,7 +86,7 @@ class RecordingController {
             ui.updateFullVideoItem(saved);
             // Try missing thumbnails again: the app may be back from the background,
             // and after the recording the device has video decoders free (earlier parts)
-            if (!saved.thumbnail || !recorder?.isRecording) this.app.tagUI.fillThumbnails();
+            if (!saved.thumbnail || !recorder?.isRecording) this.app.sceneUI.fillThumbnails();
             await this.saveToFolder(saved);
         } else {
             console.error(`"${video.filename}" is lost: no video was stored`);
@@ -105,14 +105,14 @@ class RecordingController {
         ui.updateFullVideoItem(video);
     }
 
-    /** Keep track of a tag's clip until it is cut. */
+    /** Keep track of a scene's clip until it is cut. */
     trackClip(work) {
         this.pendingClips.add(work);
         work.finally(() => this.pendingClips.delete(work));
     }
 
     /**
-     * The recording is saved (or failed): delete its pieces. Tags still
+     * The recording is saved (or failed): delete its pieces. Scenes still
      * being cut need them, so wait for those first.
      */
     async dropPieces(cameraId, upTo) {
@@ -320,45 +320,45 @@ class RecordingController {
             this.app.fullVideoUI.updateFullVideosEmptyState();
         }
 
-        // Update tag button visibility
-        this.updateTagButtonVisibility();
+        // Update scene button visibility
+        this.updateSceneButtonVisibility();
     }
 
-    /** The tag bar: a button for each letter A to J (Settings shows only the ones on). */
-    renderTagButtons() {
-        const bar = document.getElementById('tagButtonsContainer');
+    /** The scene bar: a button for each letter A to J (Settings shows only the ones on). */
+    renderSceneButtons() {
+        const bar = document.getElementById('sceneButtonsContainer');
         bar.innerHTML = '';
-        SportsDashcamApp.TAG_LETTERS.forEach(label => {
+        SportsDashcamApp.SCENE_LETTERS.forEach(label => {
             const button = document.createElement('button');
-            button.className = 'tag-button';
-            button.id = `tagButton${label}`;
+            button.className = 'scene-button';
+            button.id = `sceneButton${label}`;
             button.dataset.tagLabel = label;
-            button.title = `Tag all recording cameras with ${label}. Long press: add details`;
-            button.innerHTML = '<span class="material-icons">bookmark</span><span class="tag-label"></span>';
-            SportsDashcamApp.paintTag(button, label);
-            button.addEventListener('click', () => this.tagAllRecordingCameras(label));
+            button.title = `Save scene ${label} of all recording cameras. Long press: add details`;
+            button.innerHTML = '<span class="material-icons">bookmark</span><span class="scene-label"></span>';
+            SportsDashcamApp.paintScene(button, label);
+            button.addEventListener('click', () => this.addSceneToAllCameras(label));
             // Long press: pick event type, phase, team and players first
-            TagDetails.attach(this.app, button, label, (at, details) => this.tagAllRecordingCameras(label, at, { details }));
+            SceneDetails.attach(this.app, button, label, (at, details) => this.addSceneToAllCameras(label, at, { details }));
             bar.appendChild(button);
         });
     }
 
-    /** The names of the letters on the tag buttons (Settings → Recording). */
-    nameTagButtons() {
-        document.querySelectorAll('#tagButtonsContainer .tag-label').forEach(el => {
-            const text = this.app.tagTitle(el.parentElement.dataset.tagLabel);
-            el.toggleAttribute('data-no-i18n', !text.startsWith('Tag '));
-            if (el.dataset.text === text) return; // "Tag A" may be shown in German
+    /** The names of the letters on the scene buttons (Settings → Recording). */
+    nameSceneButtons() {
+        document.querySelectorAll('#sceneButtonsContainer .scene-label').forEach(el => {
+            const text = this.app.sceneTitle(el.parentElement.dataset.tagLabel);
+            el.toggleAttribute('data-no-i18n', !text.startsWith('Scene '));
+            if (el.dataset.text === text) return; // "Scene A" may be shown in German
             el.dataset.text = text;
             el.textContent = text;
         });
     }
 
-    updateTagButtonVisibility() {
-        this.nameTagButtons();
+    updateSceneButtonVisibility() {
+        this.nameSceneButtons();
         this.app.remoteHub.sendRecording();
         const startRecordingBtn = document.getElementById('startRecordingBtn');
-        const tagButtonsContainer = document.getElementById('tagButtonsContainer');
+        const sceneButtonsContainer = document.getElementById('sceneButtonsContainer');
         let recordingCount = 0;
         let totalCameras = 0;
         let allReady = true;
@@ -380,10 +380,10 @@ class RecordingController {
             }
         });
 
-        // Only the tag letters switched on in Settings
-        SportsDashcamApp.TAG_LETTERS.forEach(label => {
-            const button = document.getElementById(`tagButton${label}`);
-            if (button) button.classList.toggle('hidden', !this.app.isTagEnabled(label));
+        // Only the scene letters switched on in Settings
+        SportsDashcamApp.SCENE_LETTERS.forEach(label => {
+            const button = document.getElementById(`sceneButton${label}`);
+            if (button) button.classList.toggle('hidden', !this.app.isSceneEnabled(label));
         });
 
         if (recordingCount > 0) {
@@ -396,11 +396,11 @@ class RecordingController {
             if (icon) icon.textContent = 'stop';
             startRecordingBtn.querySelector('.record-btn-label').textContent = 'Stop';
 
-            // Show tag buttons container (not in the Editor or Studio: they would cover it)
-            tagButtonsContainer.classList.toggle('hidden', ['editor', 'studio'].includes(this.app.activeTab));
+            // Show scene buttons container (not in the Editor or Studio: they would cover it)
+            sceneButtonsContainer.classList.toggle('hidden', ['editor', 'studio'].includes(this.app.activeTab));
         } else if (totalCameras > 0) {
-            // Hide tag buttons container
-            tagButtonsContainer.classList.add('hidden');
+            // Hide scene buttons container
+            sceneButtonsContainer.classList.add('hidden');
 
             // Update record button to record mode
             startRecordingBtn.classList.remove('recording');
@@ -418,62 +418,62 @@ class RecordingController {
                 startRecordingBtn.disabled = false;
             }
         } else {
-            // No cameras, disable record button and hide tag buttons
+            // No cameras, disable record button and hide scene buttons
             startRecordingBtn.disabled = true;
             startRecordingBtn.classList.remove('recording');
             startRecordingBtn.title = 'Start Recording';
             const icon = startRecordingBtn.querySelector('.material-icons');
             if (icon) icon.textContent = 'fiber_manual_record';
             startRecordingBtn.querySelector('.record-btn-label').textContent = 'Record';
-            tagButtonsContainer.classList.add('hidden');
+            sceneButtonsContainer.classList.add('hidden');
         }
 
-        this.keepRoomForTagBar(tagButtonsContainer);
+        this.keepRoomForSceneBar(sceneButtonsContainer);
 
         // Update filter visibility
-        this.app.tagUI.updateTagFilterVisibility();
+        this.app.sceneUI.updateSceneFilterVisibility();
     }
 
     /**
-     * The tag buttons float over the bottom of the page. While they show, the
+     * The scene buttons float over the bottom of the page. While they show, the
      * camera list gets that much room at its end, so each camera can be
      * scrolled up above them (e.g. to reach its fullscreen button).
      */
-    keepRoomForTagBar(bar) {
+    keepRoomForSceneBar(bar) {
         const update = () => {
             const height = bar.classList.contains('hidden') ? 0 : bar.offsetHeight;
-            document.documentElement.style.setProperty('--tag-bar-height', `${height}px`);
+            document.documentElement.style.setProperty('--scene-bar-height', `${height}px`);
         };
-        if (!this.tagBarObserver) {
+        if (!this.sceneBarObserver) {
             // Its height changes when the buttons wrap (narrow screen, more labels)
-            this.tagBarObserver = new ResizeObserver(update);
-            this.tagBarObserver.observe(bar);
+            this.sceneBarObserver = new ResizeObserver(update);
+            this.sceneBarObserver.observe(bar);
         }
         update();
     }
 
-    /** Tag the scene at `at` (ms): now, or an earlier moment (rewound in the timeshift). */
+    /** Save the scene at `at` (ms): now, or an earlier moment (rewound in the timeshift). */
     async saveVideoClip(cameraId, label = 'A', at = Date.now(), by = null, details = null) {
         const recorder = this.app.videoRecorders.get(cameraId);
         const camera = this.app.cameraManager.getCamera(cameraId);
 
         if (!recorder || !camera) return;
 
-        // Compute tag timing up front so the catch path can reuse the same values.
+        // Compute scene timing up front so the catch path can reuse the same values.
         const tagTimestamp = at;
         // The recorder's start: also before a split, the pieces are still there
         const recordingStartTime = recorder.startedAt;
-        const requestedPreTagDuration = this.app.settings.preTagDuration * 1000;
-        const actualPreTagDuration = Math.min(requestedPreTagDuration, tagTimestamp - recordingStartTime);
-        const videoStartTime = tagTimestamp - actualPreTagDuration;
-        const tagOffsetSeconds = Math.round(actualPreTagDuration / 1000);
-        const baseName = `${camera.name}-${Utils.formatTimestamp(new Date(videoStartTime))}-at-${tagOffsetSeconds}s`;
+        const requestedPreSceneDuration = this.app.settings.preTagDuration * 1000;
+        const actualPreSceneDuration = Math.min(requestedPreSceneDuration, tagTimestamp - recordingStartTime);
+        const videoStartTime = tagTimestamp - actualPreSceneDuration;
+        const sceneOffsetSeconds = Math.round(actualPreSceneDuration / 1000);
+        const baseName = `${camera.name}-${Utils.formatTimestamp(new Date(videoStartTime))}-at-${sceneOffsetSeconds}s`;
         const totalDuration = this.app.settings.preTagDuration + this.app.settings.postTagDuration;
         const clipId = `clip_${cameraId}_${tagTimestamp}`;
 
         // The same letter from the same source less than 1 s apart: a double
-        // press, ignored. Any other tag with the same name gets a number.
-        const others = this.app.tagManager.getAllTags().filter(t => t.cameraId === cameraId);
+        // press, ignored. Any other scene with the same name gets a number.
+        const others = this.app.sceneManager.getAllScenes().filter(t => t.cameraId === cameraId);
         if (others.some(t => t.label === label && (t.taggedBy || null) === (by || null)
             && Math.abs(t.tagTimestamp - tagTimestamp) < RecordingController.DOUBLE_MS)) {
             return { success: false, cameraName: camera.name, duplicate: true };
@@ -484,15 +484,15 @@ class RecordingController {
 
         try {
 
-            // Create tag with metadata first
-            const tagData = {
+            // Create scene with metadata first
+            const sceneData = {
                 filename,
                 // Until the clip is made: the video there can be (less right after the start)
-                duration: actualPreTagDuration / 1000 + this.app.settings.postTagDuration,
+                duration: actualPreSceneDuration / 1000 + this.app.settings.postTagDuration,
                 segments: recorder.segments.length,
                 size: 0,
-                // The real time before the tag: where it is in the clip
-                preTagDuration: Math.round(actualPreTagDuration / 100) / 10,
+                // The real time before the scene: where it is in the clip
+                preTagDuration: Math.round(actualPreSceneDuration / 100) / 10,
                 postTagDuration: this.app.settings.postTagDuration,
                 clipId,
                 tagTimestamp,
@@ -503,47 +503,47 @@ class RecordingController {
                 details: details || undefined // picked after a long press: for the Studio
             };
 
-            const tag = this.app.tagManager.addTag(cameraId, camera.name, tagData);
+            const scene = this.app.sceneManager.addScene(cameraId, camera.name, sceneData);
             this.app.inheritField(cameraId, clipId);
-            this.app.tagUI.renderTag(tag);
-            this.app.tagUI.updateTagsEmptyState();
-            this.updateTagButtonVisibility();
+            this.app.sceneUI.renderScene(scene);
+            this.app.sceneUI.updateScenesEmptyState();
+            this.updateSceneButtonVisibility();
 
-            // Wait for postTag duration before creating clip
-            // Wait until the time after the tag is recorded (not at all for an earlier moment)
+            // Wait for postScene duration before creating clip
+            // Wait until the time after the scene is recorded (not at all for an earlier moment)
             const wait = Math.max(0, tagTimestamp + this.app.settings.postTagDuration * 1000 - Date.now());
             const made = new Promise(resolve => setTimeout(resolve, wait)).then(async () => {
                 try {
                     const result = await recorder.createClipFromCache(tagTimestamp, clipId);
 
-                    // Update tag with actual duration, frame count, and thumbnail if available
+                    // Update scene with actual duration, frame count, and thumbnail if available
                     if (result.success) {
                         if (result.duration !== undefined) {
-                            tag.duration = result.duration;
+                            scene.duration = result.duration;
                         }
                         if (result.frameCount) {
-                            tag.frameCount = result.frameCount;
+                            scene.frameCount = result.frameCount;
                         }
                         if (result.thumbnail) {
-                            tag.thumbnail = result.thumbnail;
+                            scene.thumbnail = result.thumbnail;
                         }
-                        this.app.tagManager.saveToStorage();
+                        this.app.sceneManager.saveToStorage();
 
-                        // Update the rendered tag
-                        const tagElement = document.getElementById(`tag-${tag.id}`);
-                        if (tagElement) {
-                            const sizeElement = tagElement.querySelector('.tag-info-row:nth-child(3) span:nth-child(2)');
+                        // Update the rendered scene
+                        const sceneElement = document.getElementById(`scene-${scene.id}`);
+                        if (sceneElement) {
+                            const sizeElement = sceneElement.querySelector('.scene-info-row:nth-child(3) span:nth-child(2)');
                             if (sizeElement) {
                                 if (recorder.isMjpeg && result.frameCount) {
-                                    sizeElement.textContent = `${tag.duration.toFixed(1)}s (${result.frameCount} frames)`;
+                                    sizeElement.textContent = `${scene.duration.toFixed(1)}s (${result.frameCount} frames)`;
                                 } else {
-                                    sizeElement.textContent = `${tag.duration.toFixed(1)}s`;
+                                    sizeElement.textContent = `${scene.duration.toFixed(1)}s`;
                                 }
                             }
 
                             // Update thumbnail if available
                             if (result.thumbnail) {
-                                const thumbnailElement = tagElement.querySelector('.tag-thumbnail img');
+                                const thumbnailElement = sceneElement.querySelector('.scene-thumbnail img');
                                 if (thumbnailElement) {
                                     thumbnailElement.src = result.thumbnail;
                                 }
@@ -556,12 +556,12 @@ class RecordingController {
             });
             this.trackClip(made);
 
-            return { success: true, cameraName: camera.name, filename, tag, made };
+            return { success: true, cameraName: camera.name, filename, scene, made };
         } catch (error) {
             console.error('Error saving clip:', error);
 
-            // Still create a minimal tag entry even when video save fails.
-            const tagData = {
+            // Still create a minimal scene entry even when video save fails.
+            const sceneData = {
                 filename,
                 duration: totalDuration,
                 segments: 0,
@@ -571,10 +571,10 @@ class RecordingController {
                 videoUrl: null
             };
 
-            const tag = this.app.tagManager.addTag(cameraId, camera.name, tagData);
-            this.app.tagUI.renderTag(tag);
-            this.app.tagUI.updateTagsEmptyState();
-            this.updateTagButtonVisibility();
+            const scene = this.app.sceneManager.addScene(cameraId, camera.name, sceneData);
+            this.app.sceneUI.renderScene(scene);
+            this.app.sceneUI.updateScenesEmptyState();
+            this.updateSceneButtonVisibility();
 
             return { success: true, cameraName: camera.name, error: error.message };
         }
@@ -642,7 +642,7 @@ class RecordingController {
         if (camerasToRecord.length === 0) {
             startRecordingBtn.disabled = false;
 
-            // If cameras are not ready, button will already be in disabled state from updateTagButtonVisibility
+            // If cameras are not ready, button will already be in disabled state from updateSceneButtonVisibility
             if (notReady) {
                 this.app.showToast('Cannot start recording: One or more cameras are not ready');
             }
@@ -665,13 +665,13 @@ class RecordingController {
     }
 
     /**
-     * Tag all recording cameras. `at`: the moment (ms); default now.
-     * `from`: a remote control: `by` (its name, kept on the tag) and
-     * `cameraId` (it tags only this camera; null: all). `details`: event
-     * type, phase, team and players for the Studio (see TagDetails).
-     * Returns how many cameras were tagged.
+     * Scene all recording cameras. `at`: the moment (ms); default now.
+     * `from`: a remote control: `by` (its name, kept on the scene) and
+     * `cameraId` (it scenes only this camera; null: all). `details`: event
+     * type, phase, team and players for the Studio (see SceneDetails).
+     * Returns how many cameras were saved.
      */
-    async tagAllRecordingCameras(label = 'A', at = Date.now(), { by = null, cameraId: only = null, details = null } = {}) {
+    async addSceneToAllCameras(label = 'A', at = Date.now(), { by = null, cameraId: only = null, details = null } = {}) {
         // Find all cameras that are currently recording
         const recordingCameras = [];
         this.app.videoRecorders.forEach((recorder, cameraId) => {
@@ -688,43 +688,43 @@ class RecordingController {
         const results = await Promise.all(
             recordingCameras.map(cameraId => this.saveVideoClip(cameraId, label, at, by, details))
         );
-        // A toast with a button: open the new tag in the Editor. The camera in
-        // fullscreen first, if it was tagged.
+        // A toast with a button: open the new scene in the Editor. The camera in
+        // fullscreen first, if it was saved.
         const fullscreenId = this.app.cameraController.videoFullscreenId;
-        const done = results.filter(r => r && r.tag);
-        const shown = done.find(r => r.tag.cameraId === fullscreenId) || done[0];
+        const done = results.filter(r => r && r.scene);
+        const shown = done.find(r => r.scene.cameraId === fullscreenId) || done[0];
         if (shown) {
-            const open = { label: 'Open in QuickDraw', run: () => this.openTagInEditor(shown.tag, shown.made) };
-            const add = { label: 'Add details', run: () => this.addDetails(label, done.map(r => r.tag)) };
-            this.app.showToast(`Tagged ${this.app.tagName(label) || label}${by ? ` by ${by}` : ''}`, 6000, open, details ? null : add);
+            const open = { label: 'Open in QuickDraw', run: () => this.openSceneInEditor(shown.scene, shown.made) };
+            const add = { label: 'Add details', run: () => this.addDetails(label, done.map(r => r.scene)) };
+            this.app.showToast(`Scene saved: ${this.app.sceneName(label) || label}${by ? ` by ${by}` : ''}`, 6000, open, details ? null : add);
         }
         return done.length;
     }
 
-    /** "Add details" in the toast: event, team and players for tags just made. */
-    async addDetails(label, tags) {
-        const details = await this.app.tagDetails.open(label, { ok: 'Save' });
+    /** "Add details" in the toast: event, team and players for scenes just made. */
+    async addDetails(label, scenes) {
+        const details = await this.app.sceneDetails.open(label, { ok: 'Save' });
         if (!details) return;
-        const { tagManager } = this.app;
-        // Changed in place: the clip may still be in the making, it writes into the same tag
-        tags.forEach(({ id }) => {
-            const tag = tagManager.getTag(id);
-            if (tag) tag.details = details;
+        const { sceneManager } = this.app;
+        // Changed in place: the clip may still be in the making, it writes into the same scene
+        scenes.forEach(({ id }) => {
+            const scene = sceneManager.getScene(id);
+            if (scene) scene.details = details;
         });
-        tagManager.saveToStorage();
+        sceneManager.saveToStorage();
     }
 
     /**
-     * Open a new tag in the Editor (once its clip is cut). Closing the Editor
-     * goes back: to the camera in fullscreen at the tag's start, or to the tab.
+     * Open a new scene in the Editor (once its clip is cut). Closing the Editor
+     * goes back: to the camera in fullscreen at the scene's start, or to the tab.
      * `view`: 'editor' (QuickDraw) or 'studio'.
      */
-    async openTagInEditor(tag, made = null, view = 'editor') {
+    async openSceneInEditor(scene, made = null, view = 'editor') {
         const cameras = this.app.cameraController;
-        const back = { tab: this.app.activeTab || 'cameras', cameraId: cameras.videoFullscreenId, time: TimeshiftPlayer.tagStart(tag, this.app.settings) };
+        const back = { tab: this.app.activeTab || 'cameras', cameraId: cameras.videoFullscreenId, time: TimeshiftPlayer.savedSceneStart(scene, this.app.settings) };
         // The Editor cannot show over the camera view
         if (back.cameraId) cameras.leaveVideoFullscreen();
-        await this.app.editorUI.openFrom(tag, back.tab, () => {
+        await this.app.editorUI.openFrom(scene, back.tab, () => {
             if (!back.cameraId || !this.app.videoRecorders.has(back.cameraId)) return;
             cameras.enterVideoFullscreen(back.cameraId);
             cameras.timeshift.seekTo(back.time);

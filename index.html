@@ -21,9 +21,10 @@
     <script defer src="js/context-menu.js"></script>
     <script defer src="js/local-storage-repository.js"></script>
     <script defer src="js/cache-manager.js"></script>
+    <script defer src="js/database-notice.js"></script>
     <script defer src="js/save-folder.js"></script>
     <script defer src="js/camera-manager.js"></script>
-    <script defer src="js/tag-manager.js"></script>
+    <script defer src="js/scene-manager.js"></script>
     <script defer src="js/fullvideo-manager.js"></script>
     <script defer src="js/webm-join.js"></script>
     <script defer src="js/mp4-frag.js"></script>
@@ -46,18 +47,43 @@
                 sessionStorage.removeItem('sportsDashcam_reloaded');
                 return;
             }
-            if (sessionStorage.getItem('sportsDashcam_reloaded')) return; // tried already: no endless loop
+            // Tried already: no endless loop. Say so, without any script of the app.
+            if (sessionStorage.getItem('sportsDashcam_reloaded')) {
+                const german = localStorage.getItem('sportsDashcam_language') === 'de';
+                const box = document.createElement('div');
+                box.id = 'startProblem';
+                box.setAttribute('role', 'alertdialog');
+                box.setAttribute('data-no-i18n', '');
+                box.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;background:#0f172a;color:#fff;font:16px sans-serif;text-align:center';
+                const text = document.createElement('p');
+                text.textContent = german ? 'Die App konnte nicht starten. Lade sie neu. Deine Videos sind sicher.' : 'The app could not start. Reload it. Your videos are safe.';
+                const button = document.createElement('button');
+                button.className = 'btn btn-primary';
+                button.textContent = german ? 'Neu laden' : 'Reload';
+                button.addEventListener('click', () => { button.disabled = true; loadFresh(); });
+                box.append(text, button);
+                document.body.append(box);
+                return;
+            }
             sessionStorage.setItem('sportsDashcam_reloaded', '1');
+            loadFresh();
+        }, 3000));
+        async function loadFresh() {
             const files = [location.href, ...[...document.querySelectorAll('script[src], link[rel=stylesheet]')].map(el => el.src || el.href)];
             await Promise.all(files.map(url => fetch(url, { cache: 'reload' }).catch(() => {})));
-            if (window.caches) await Promise.all((await caches.keys()).map(key => caches.delete(key)));
+            if (window.caches && navigator.onLine) await Promise.all((await caches.keys()).map(key => caches.delete(key)));
             location.reload();
-        }, 3000));
+        }
     </script>
     <script defer src="js/phone-store.js"></script>
     <script defer src="js/phone-offline.js"></script>
     <script defer src="js/qr-scanner.js"></script>
     <script defer src="js/phone-import.js"></script>
+    <script defer src="js/sync-merge.js"></script>
+    <script defer src="js/sync-records.js"></script>
+    <script defer src="js/device-link.js"></script>
+    <script defer src="js/device-sync.js"></script>
+    <script defer src="js/device-ui.js"></script>
     <script defer src="js/phone-camera.js"></script>
     <script defer src="js/local-camera.js"></script>
     <script defer src="js/remote-layout.js"></script>
@@ -65,8 +91,10 @@
     <script defer src="js/gamepad-controller.js"></script>
     <script defer src="js/remote-control.js"></script>
     <script defer src="js/toast-controller.js"></script>
+    <script defer src="js/settings-history.js"></script>
     <script defer src="js/settings-controller.js"></script>
-    <script defer src="js/tag-ui.js"></script>
+    <script defer src="js/last-played.js"></script>
+    <script defer src="js/scene-ui.js"></script>
     <script defer src="js/fullvideo-ui.js"></script>
     <script defer src="js/timeshift-player.js"></script>
     <script defer src="js/live-stats.js"></script>
@@ -77,7 +105,7 @@
     <script defer src="js/camera-controller.js"></script>
     <script defer src="js/key-recorder.js"></script>
     <script defer src="js/hotkey-controller.js"></script>
-    <script defer src="js/tag-details.js"></script>
+    <script defer src="js/scene-details.js"></script>
     <script defer src="js/recording-controller.js"></script>
     <script defer src="js/editor-field.js"></script>
     <script defer src="js/player-finder.js"></script>
@@ -104,6 +132,19 @@
     <script defer src="js/app.js"></script>
 </head>
 <body>
+    <!-- Until the app is ready (js/app.js): it would not react yet. If the start fails, the message is over it. -->
+    <div class="loading-page" id="loadingPage" role="status">
+        <img src="assets/logo.svg" alt="">
+        <div class="loading-spinner"></div>
+        <span id="loadingText">Loading the app ...</span>
+        <div class="loading-other-tab hidden" id="loadingOtherTab">
+            <strong>Cannot update app</strong>
+            <span>Close all other open tabs and windows of this app. Alternatively restart your browser or your device. Your videos are safe.</span>
+        </div>
+        <span class="hidden" id="loadingSlow">This takes longer than usual. Please wait. Your videos are safe.</span>
+        <small id="loadingDetails" data-no-i18n></small>
+        <button type="button" class="btn btn-secondary hidden" id="loadingReload">Reload</button>
+    </div>
     <!-- App Container -->
     <div class="app">
         <!-- Header -->
@@ -180,11 +221,11 @@
         <!-- Phone remote page (opened by scanning the code in Settings → Remote control) -->
         <div class="phone-remote hidden" id="phoneRemote">
             <div class="phone-remote-status" id="phoneRemoteStatus" role="status"></div>
-            <div class="phone-remote-team-note hidden" id="phoneRemoteTeamNote"><strong>Team for the tags</strong><small></small></div>
+            <div class="phone-remote-team-note hidden" id="phoneRemoteTeamNote"><strong>Team for the events</strong><small></small></div>
             <div class="phone-remote-teams hidden" id="phoneRemoteTeams" role="group" aria-label="Team"></div>
             <div class="phone-remote-tabs">
                 <button type="button" class="phone-remote-tab" data-tab="scenes"><span class="material-icons">movie</span><span>Scenes</span></button>
-                <button type="button" class="phone-remote-tab" data-tab="tags"><span class="material-icons">sell</span><span>Tags</span></button>
+                <button type="button" class="phone-remote-tab" data-tab="tags"><span class="material-icons">sell</span><span>Events</span></button>
                 <button type="button" class="icon-button" id="phoneRemoteEdit" title="Edit the layout"><span class="material-icons">edit</span></button>
             </div>
             <div class="phone-remote-edit hidden" id="phoneRemoteEditBar">
@@ -206,7 +247,7 @@
                             <span class="material-icons">videocam</span>
                             <span>Cameras</span>
                         </button>
-                        <button class="main-tab" id="tagsTab">
+                        <button class="main-tab" id="scenesTab">
                             <span class="material-icons">theaters</span>
                             <span>Scenes</span>
                         </button>
@@ -236,7 +277,7 @@
                     <!-- Cameras Tab Content -->
                     <div class="tab-content" id="camerasTabContent">
                         <!-- Scrollable Cameras Content -->
-                        <div class="tags-content-scrollable">
+                        <div class="scenes-content-scrollable">
                             <!-- Empty State -->
                             <div class="empty-state" id="emptyState">
                                 <span class="material-icons empty-icon">videocam_off</span>
@@ -260,39 +301,39 @@
                         </div>
                     </div>
 
-                    <!-- Tags Tab Content -->
-                    <div class="tab-content hidden" id="tagsTabContent">
-                        <!-- Tag Category Filters -->
-                        <div class="tag-filters" id="tagFilters">
+                    <!-- Scenes Tab Content -->
+                    <div class="tab-content hidden" id="scenesTabContent">
+                        <!-- Scene Category Filters -->
+                        <div class="scene-filters" id="sceneFilters">
                             <span class="filter-label-text">Filter:</span>
-                            <span class="label-filters device-filters" id="tagDeviceFilters" title="Who tagged"></span>
-                            <button class="btn btn-secondary btn-small tags-import-btn" id="importTagsBtn" title="Import videos: as a copy, or as a link to the file">
+                            <span class="label-filters device-filters" id="sceneDeviceFilters" title="Who made the scene"></span>
+                            <button class="btn btn-secondary btn-small scenes-import-btn" id="importScenesBtn" title="Import videos: as a copy, or as a link to the file">
                                 <span class="material-icons">upload</span>
                                 Import ...
                             </button>
-                            <input type="file" id="importTagsInput" accept="video/*" multiple hidden>
+                            <input type="file" id="importScenesInput" accept="video/*" multiple hidden>
                         </div>
 
-                        <!-- Scrollable Tags Content -->
-                        <div class="tags-content-scrollable">
+                        <!-- Scrollable Scenes Content -->
+                        <div class="scenes-content-scrollable">
                             <!-- Clear All Button (hidden - using date delete instead) -->
-                            <div class="clear-all-container hidden" id="clearAllTagsContainer" style="display: none;">
-                                <button class="btn btn-secondary btn-small" id="clearAllTags">
+                            <div class="clear-all-container hidden" id="clearAllScenesContainer" style="display: none;">
+                                <button class="btn btn-secondary btn-small" id="clearAllScenes">
                                     <span class="material-icons">delete_sweep</span>
                                     Clear all
                                 </button>
                             </div>
 
-                            <!-- Empty State for Tags -->
-                            <div class="tags-empty" id="tagsEmpty">
+                            <!-- Empty State for Scenes -->
+                            <div class="scenes-empty" id="scenesEmpty">
                                 <span class="material-icons">bookmark_border</span>
                                 <p>No saved clips yet</p>
-                                <small>Press a tag button while recording. The scene shows up here.</small>
+                                <small>Press a scene button while recording. The scene shows up here.</small>
                             </div>
 
-                            <!-- Tags List -->
-                            <div class="tags-list" id="tagsList">
-                                <!-- Tag items will be inserted here dynamically -->
+                            <!-- Scenes List -->
+                            <div class="scenes-list" id="scenesList">
+                                <!-- Scene items will be inserted here dynamically -->
                             </div>
                         </div>
                     </div>
@@ -300,14 +341,14 @@
                     <!-- Full Videos Tab Content -->
                     <div class="tab-content hidden" id="fullVideosTabContent">
                         <div class="list-toolbar">
-                            <button class="btn btn-secondary btn-small tags-import-btn" id="importFullVideosBtn" title="Import videos: as a copy, or as a link to the file">
+                            <button class="btn btn-secondary btn-small scenes-import-btn" id="importFullVideosBtn" title="Import videos: as a copy, or as a link to the file">
                                 <span class="material-icons">upload</span>
                                 Import ...
                             </button>
                             <input type="file" id="importFullVideosInput" accept="video/*" multiple hidden>
                         </div>
                         <!-- Scrollable Full Videos Content -->
-                        <div class="tags-content-scrollable">
+                        <div class="scenes-content-scrollable">
                             <!-- Clear All Button (hidden - using date delete instead) -->
                             <div class="clear-all-container hidden" id="clearAllFullVideosContainer" style="display: none;">
                                 <button class="btn btn-secondary btn-small" id="clearAllFullVideos">
@@ -317,14 +358,14 @@
                             </div>
 
                             <!-- Empty State for Full Videos -->
-                            <div class="tags-empty" id="fullVideosEmpty">
+                            <div class="scenes-empty" id="fullVideosEmpty">
                                 <span class="material-icons">video_library</span>
                                 <p>No full videos yet</p>
                                 <small>Start recording to capture full videos</small>
                             </div>
 
                             <!-- Full Videos List -->
-                            <div class="tags-list" id="fullVideosList">
+                            <div class="scenes-list" id="fullVideosList">
                                 <!-- Full video items will be inserted here dynamically -->
                             </div>
                         </div>
@@ -333,7 +374,7 @@
                     <!-- Editor Tab Content: look at one video closely -->
                     <div class="tab-content hidden" id="editorTabContent">
                         <div class="editor">
-                            <div class="tags-empty" id="editorEmpty">
+                            <div class="scenes-empty" id="editorEmpty">
                                 <span class="material-icons">draw</span>
                                 <p>No video open</p>
                                 <small id="editorEmptyText">Pick a video here, or record one first.</small>
@@ -398,7 +439,7 @@
                                             </div>
                                         </div>
                                         <!-- Always in the row, left of Hide drawing -->
-                                        <button type="button" class="quick-field" id="quickAdjust" title="Adjust the drawing or tag here">
+                                        <button type="button" class="quick-field" id="quickAdjust" title="Adjust the drawing or scene here">
                                             <small>Adjust</small>
                                             <span class="material-icons">compress</span>
                                         </button>
@@ -618,7 +659,7 @@
                                             <div class="studio-drawing-fields" id="studioDrawingFields"></div>
                                         </section>
                                     </div>
-                                    <div class="analysis-panel-tag" id="analysisPanelTag" role="tabpanel">
+                                    <div class="analysis-panel-events" id="analysisPanelEvents" role="tabpanel">
                                         <!-- Sections, each with a title -->
                                         <!-- A section for each bar: Phases, Events, ... -->
                                         <!-- Sticks to the bottom: Phases, Events, ... and who is on the court -->
@@ -728,7 +769,7 @@
                     <!-- Studio Tab Content: the Editor (moved here while open) and the event timeline -->
                     <div class="tab-content hidden" id="studioTabContent">
                         <div class="editor" id="studioHost">
-                            <div class="tags-empty" id="studioEmpty">
+                            <div class="scenes-empty" id="studioEmpty">
                                 <span class="material-icons">analytics</span>
                                 <p>No video open</p>
                                 <small>Pick a video here, or record one first.</small>
@@ -749,9 +790,9 @@
             </a>
         </footer>
 
-        <!-- Tag Buttons (Bottom Center) -->
-        <div class="tag-buttons-container hidden" id="tagButtonsContainer">
-            <!-- A button for each tag letter (RecordingController.renderTagButtons) -->
+        <!-- Scene Buttons (Bottom Center) -->
+        <div class="scene-buttons-container hidden" id="sceneButtonsContainer">
+            <!-- A button for each scene letter (RecordingController.renderSceneButtons) -->
         </div>
     </div>
 
@@ -766,7 +807,7 @@
             </div>
             <div class="dialog-content">
                 <img class="info-logo" src="assets/logo.svg" alt="SportsCam logo">
-                <p>Record, tag and analyze your team's games.</p>
+                <p>Record your team's games, save scenes and analyze them.</p>
                 <a class="btn btn-primary info-coffee" id="infoCoffee" href="https://buymeacoffee.com/thorsten.klein" target="_blank" rel="noopener noreferrer">
                     <span class="material-icons">local_cafe</span>Buy me a coffee
                 </a>
@@ -842,22 +883,22 @@
     </div>
 
     <!-- Studio: pick players (substitution, lineup, involved) -->
-    <!-- Long press on a tag button while recording: details for the Studio (js/tag-details.js) -->
-    <div class="dialog-overlay" id="tagDetailsDialog">
-        <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="tagDetailsTitle">
+    <!-- Long press on a scene button while recording: details for the Studio (js/scene-details.js) -->
+    <div class="dialog-overlay" id="sceneDetailsDialog">
+        <div class="dialog dialog-medium" role="dialog" aria-modal="true" aria-labelledby="sceneDetailsTitle">
             <div class="dialog-header">
-                <h2 id="tagDetailsTitle" class="tag-details-title"></h2>
-                <button class="icon-button" id="tagDetailsClose" title="Cancel (Esc)">
+                <h2 id="sceneDetailsTitle" class="scene-details-title"></h2>
+                <button class="icon-button" id="sceneDetailsClose" title="Cancel (Esc)">
                     <span class="material-icons">close</span>
                 </button>
             </div>
             <div class="dialog-content">
-                <p class="tag-details-hint">All optional. The Studio makes events of them when it opens the video.</p>
-                <div id="tagDetailsBody"></div>
+                <p class="scene-details-hint">All optional. The Studio makes events of them when it opens the video.</p>
+                <div id="sceneDetailsBody"></div>
             </div>
             <div class="dialog-actions">
-                <button class="btn btn-secondary" id="tagDetailsCancel">Cancel</button>
-                <button class="btn btn-primary" id="tagDetailsOk">Tag</button>
+                <button class="btn btn-secondary" id="sceneDetailsCancel">Cancel</button>
+                <button class="btn btn-primary" id="sceneDetailsOk">Save</button>
             </div>
         </div>
     </div>
@@ -1150,7 +1191,7 @@
             <div class="dialog-actions">
                 <button class="btn btn-danger analysis-adjust-delete hidden" id="analysisAdjustDelete">Delete</button>
                 <button class="btn btn-secondary" id="analysisAdjustCancel">Cancel</button>
-                <!-- Only for a tag in a player: save, then open in QuickDraw or Studio -->
+                <!-- Only for a scene in a player: save, then open in QuickDraw or Studio -->
                 <button class="btn btn-secondary hidden" id="analysisAdjustSaveOpen" aria-haspopup="menu" title="Save, then open in QuickDraw or Studio">Open in ...</button>
                 <button class="btn btn-primary" id="analysisAdjustSave">Save</button>
             </div>
@@ -1264,16 +1305,20 @@
         </div>
     </div>
 
-    <!-- Import ... → From connected camera: the copies kept on the phones -->
+    <!-- Import ... → Recordings from Phone Camera: the copies kept on the phones -->
     <div class="dialog-overlay" id="phoneImportDialog">
         <div class="dialog dialog-small">
             <div class="dialog-header">
-                <h2>From connected camera</h2>
+                <h2>Recordings from Phone Camera</h2>
                 <button class="icon-button" id="closePhoneImport">
                     <span class="material-icons">close</span>
                 </button>
             </div>
             <div class="dialog-content">
+                <div class="form-group" id="phoneImportPick">
+                    <label for="phoneImportCamera">Phone camera</label>
+                    <select id="phoneImportCamera"></select>
+                </div>
                 <div id="phoneImportList" class="phone-import-list"></div>
                 <small class="form-hint">The phone keeps a copy when "Keep a copy on this phone" is on in its settings. The download goes over Wi-Fi.</small>
             </div>
@@ -1310,7 +1355,7 @@
                         <input type="checkbox" id="phoneKeepCopy">
                         Keep a copy on this phone
                     </label>
-                    <small class="form-hint">The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → From connected camera.</small>
+                    <small class="form-hint">The phone also records what it sends. If the Wi-Fi was bad, the tablet can download this copy later: Full Videos → Import ... → Recordings from Phone Camera.</small>
                     <div class="phone-store-info" id="phoneStoreInfo"></div>
                     <div class="phone-store-row">
                         <button type="button" class="btn btn-secondary btn-small" id="phoneShowVideos">
@@ -1482,7 +1527,7 @@
         </div>
     </div>
 
-    <!-- Settings of one tag or full video -->
+    <!-- Settings of one scene or full video -->
     <div class="dialog-overlay" id="itemSettingsDialog">
         <div class="dialog dialog-medium">
             <div class="dialog-header">
@@ -1496,11 +1541,11 @@
                     <label for="itemSettingsName">Name</label>
                     <input type="text" id="itemSettingsName">
                 </div>
-                <!-- The teams of this video in the Studio: from Settings → Teams -->
+                <!-- The teams of this video in the Studio: from Settings → My Teams -->
                 <div class="form-group">
                     <label>Teams</label>
                     <div class="item-settings-teams" id="itemSettingsTeams"></div>
-                    <small class="form-hint">The teams of this video, from Settings → Teams, in their order. The Studio uses them.</small>
+                    <small class="form-hint">The teams of this video, from Settings → My Teams, in their order. The Studio uses them.</small>
                 </div>
                 <div class="form-group" id="itemSettingsCategoryGroup">
                     <label>Category</label>
@@ -1520,6 +1565,18 @@
                 <div class="form-group">
                     <label for="itemSettingsNotes">Notes</label>
                     <textarea id="itemSettingsNotes" rows="3" placeholder="e.g. opponent, score, what to look at"></textarea>
+                </div>
+                <!-- Keep this full video the same on a linked device (js/device-ui.js) -->
+                <div class="form-group" id="itemSync">
+                    <label>Sync with</label>
+                    <div class="sync-devices" id="itemSyncDevices"></div>
+                    <div class="item-downloads">
+                        <button type="button" class="btn btn-secondary hidden" id="itemSyncBack">
+                            <span class="material-icons">history</span>
+                            Undo the last merge
+                        </button>
+                    </div>
+                    <small class="form-hint hidden" id="itemSyncNone">First link a device in Settings → Linked devices.</small>
                 </div>
                 <div class="form-group">
                     <label>Download</label>
@@ -1566,6 +1623,10 @@
                             <span class="material-icons">upload_file</span>
                             Load metadata
                         </button>
+                        <button type="button" class="btn btn-secondary" id="importMetadata" title="Take the metadata of another video in this app: it replaces what the video has">
+                            <span class="material-icons">move_down</span>
+                            Import metadata from other video
+                        </button>
                         <input type="file" id="loadMetadataInput" accept=".json,application/json" hidden>
                     </div>
                     <!-- Another video of the same game: its times are shifted on loading -->
@@ -1596,6 +1657,76 @@
                     <div class="progress-bar" id="progressBar"></div>
                 </div>
                 <div class="progress-text" id="progressText">Preparing download...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Conflicts of a synced video: what to keep -->
+    <div class="dialog-overlay" id="syncDialog">
+        <div class="dialog dialog-medium">
+            <div class="dialog-header">
+                <h2>Conflicts</h2>
+                <button class="icon-button" id="closeSyncDialog">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <strong id="syncTitle" data-no-i18n></strong>
+                <small class="form-hint">Both devices changed the same thing. Tap what you want to keep. It then is the same on both devices.</small>
+                <small class="form-hint form-warning hidden" id="syncAway">The other device is not connected. Open the app there to solve the conflicts.</small>
+                <p class="phone-import-note hidden" id="syncEmpty">No conflicts.</p>
+                <div class="item-downloads" id="syncAll">
+                    <button type="button" class="btn btn-secondary" id="syncAllMine"><span>All from this device</span></button>
+                    <button type="button" class="btn btn-secondary" id="syncAllOther"><span></span></button>
+                </div>
+                <div id="syncList"></div>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="doneSyncDialog">Later</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import ... → From linked device: its full videos -->
+    <div class="dialog-overlay" id="deviceImportDialog">
+        <div class="dialog dialog-large">
+            <div class="dialog-header">
+                <h2>From linked device</h2>
+                <button class="icon-button" id="closeDeviceImport">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="form-group" id="deviceImportPick">
+                    <label for="deviceImportDevice">Device</label>
+                    <select id="deviceImportDevice"></select>
+                </div>
+                <div id="deviceImportList" class="phone-import-list"></div>
+                <small class="form-hint">The video is copied with all its data and stays in sync.</small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelDeviceImport">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Video Settings → Import metadata from other video: pick the video -->
+    <div class="dialog-overlay" id="metadataSourceDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Import metadata from other video</h2>
+                <button class="icon-button" id="closeMetadataSource">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="form-group">
+                    <input type="text" id="metadataSourceSearch" placeholder="Search a video" aria-label="Search a video" autocomplete="off">
+                </div>
+                <div id="metadataSourceList" class="phone-import-list"></div>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelMetadataSource">Cancel</button>
             </div>
         </div>
     </div>
@@ -1632,7 +1763,7 @@
                 <div class="form-group">
                     <label for="phoneRemoteName">Name of this remote control</label>
                     <input type="text" id="phoneRemoteName" maxlength="40">
-                    <small class="form-hint">Shown on the base and on the tags of this phone.</small>
+                    <small class="form-hint">Shown on the base and on the scenes of this phone.</small>
                 </div>
                 <div class="form-group">
                     <label class="checkbox-label">
@@ -1644,7 +1775,7 @@
                 <div class="form-group">
                     <label class="checkbox-label">
                         <input type="checkbox" id="phoneRemoteGrouped">
-                        <span>Group the tags</span>
+                        <span>Group the events</span>
                     </label>
                     <small class="form-hint">On: phases and events each in their own box. Off: all buttons in one grid. Each way has its own layout.</small>
                 </div>
@@ -1840,7 +1971,7 @@
                             Place field
                         </button>
                     </div>
-                    <small class="form-hint">Place it on the live picture. New tags and full videos of this camera get this field, so QuickDraw has it at once.</small>
+                    <small class="form-hint">Place it on the live picture. New scenes and full videos of this camera get this field, so QuickDraw has it at once.</small>
                 </div>
                 <details class="advanced-settings">
                     <summary>Advanced</summary>
@@ -1870,18 +2001,27 @@
         <div class="dialog dialog-settings">
             <div class="dialog-header">
                 <h2>Settings</h2>
+                <div class="settings-history">
+                    <button type="button" class="icon-button" id="settingsUndo" title="Undo" disabled>
+                        <span class="material-icons">undo</span>
+                    </button>
+                    <button type="button" class="icon-button" id="settingsRedo" title="Redo" disabled>
+                        <span class="material-icons">redo</span>
+                    </button>
+                </div>
             </div>
             <div class="scroll-row-wrap settings-tabs-wrap">
             <div class="settings-tabs scroll-row">
                 <button class="settings-tab active" id="appSettingsTab">General</button>
-                <button class="settings-tab" id="generalSettingsTab">Recording</button>
-                <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
+                <button class="settings-tab" id="teamsSettingsTab">My Teams</button>
+                <button class="settings-tab" id="generalSettingsTab">Recording and Scenes</button>
                 <button class="settings-tab" id="remoteSettingsTab">Remote control</button>
-                <button class="settings-tab" id="teamsSettingsTab">Teams</button>
+                <button class="settings-tab" id="devicesSettingsTab">Linked devices</button>
                 <button class="settings-tab" id="presetsSettingsTab">Presets</button>
                 <button class="settings-tab" id="editorSettingsTab">QuickDraw</button>
                 <button class="settings-tab" id="studioSettingsTab">Studio</button>
                 <button class="settings-tab" id="projectSettingsTab">Backup and data</button>
+                <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
                 <button class="settings-tab hidden" id="developerSettingsTab">Developer</button>
             </div>
             <!-- Arrows show when more tabs are hidden on that side -->
@@ -1902,12 +2042,12 @@
                 </div>
             </div>
 
-            <!-- Tag Selection and Detect Buttons (anchored below tabs) -->
+            <!-- Scene Selection and Detect Buttons (anchored below tabs) -->
             <div class="hotkey-controls-bar hidden" id="hotkeyControlsBar">
                 <div class="form-group" style="margin-bottom: 12px;">
                     <label style="font-size: 14px; margin-bottom: 8px; display: block;">Add Hotkey:</label>
-                    <div id="tagSelector" class="tag-selector">
-                        <!-- Tag badges will be populated dynamically -->
+                    <div id="sceneSelector" class="scene-selector">
+                        <!-- Scene badges will be populated dynamically -->
                     </div>
                 </div>
                 <div class="hotkey-add-controls" style="display: flex; gap: 12px;">
@@ -1959,7 +2099,7 @@
                     <div class="form-group">
                         <label for="presetActive">Preset for new recordings</label>
                         <select id="presetActive"><option value="">As last used in the Studio</option></select>
-                        <small class="form-hint">A new recording starts with these bars and events, also when you tag it live. A video that has events already keeps its own.</small>
+                        <small class="form-hint">A new recording starts with these bars and events, also when you mark events live. A video that has events already keeps its own.</small>
                     </div>
                     <div class="team-lib-list" id="presetList"></div>
                     <div class="preset-actions">
@@ -1972,42 +2112,42 @@
                 <!-- Dashcam Settings Tab -->
                 <div class="settings-tab-content hidden" id="generalSettingsContent">
                     <div class="form-group">
-                        <label>Tag buttons</label>
-                        <div class="tag-toggles" id="tagToggles"></div>
+                        <label>Scene Buttons</label>
+                        <div class="scene-toggles" id="sceneToggles"></div>
                         <small class="form-hint setting-default" data-default-for="enabledTags" data-unit=""></small>
-                        <small class="form-hint">Tap a letter to switch its tag button on or off. On: with a white ring. Off: grey. At least one stays on.</small>
-                        <label class="tag-names-title">Names</label>
-                        <div class="tag-names" id="tagNames"></div>
-                        <small class="form-hint">Optional. The name shows on the tag button, e.g. "Goal".</small>
+                        <small class="form-hint">Tap a letter to switch its scene button on or off. On: with a white ring. Off: grey. At least one stays on.</small>
+                        <label class="scene-names-title">Scene Labels</label>
+                        <div class="scene-names" id="sceneNames"></div>
+                        <small class="form-hint">Optional. The label shows on the scene button, e.g. "Goal".</small>
                     </div>
                     <div class="form-row form-row-wrap">
                         <div class="form-group">
-                            <label for="preTagDuration">Time Before Tag (seconds)</label>
+                            <label for="preTagDuration">Time Before Scene (seconds)</label>
                             <div class="number-input-controls">
-                                <button class="btn btn-secondary btn-icon" id="preTagDecrease" data-step-for="preTagDuration" data-step="-1" type="button" aria-label="Less">
+                                <button class="btn btn-secondary btn-icon" id="preSceneDecrease" data-step-for="preTagDuration" data-step="-1" type="button" aria-label="Less">
                                     <span class="material-icons">remove</span>
                                 </button>
                                 <input type="number" id="preTagDuration" min="0" max="120" value="10" required>
-                                <button class="btn btn-secondary btn-icon" id="preTagIncrease" data-step-for="preTagDuration" data-step="1" type="button" aria-label="More">
+                                <button class="btn btn-secondary btn-icon" id="preSceneIncrease" data-step-for="preTagDuration" data-step="1" type="button" aria-label="More">
                                     <span class="material-icons">add</span>
                                 </button>
                             </div>
                             <small class="form-hint setting-default" data-default-for="preTagDuration" data-unit=" s"></small>
-                            <small class="form-hint">How many seconds of video before the tag moment</small>
+                            <small class="form-hint">How many seconds of video before the moment you press the button</small>
                         </div>
                         <div class="form-group">
-                            <label for="postTagDuration">Time After Tag (seconds)</label>
+                            <label for="postTagDuration">Time After Scene (seconds)</label>
                             <div class="number-input-controls">
-                                <button class="btn btn-secondary btn-icon" id="postTagDecrease" data-step-for="postTagDuration" data-step="-1" type="button" aria-label="Less">
+                                <button class="btn btn-secondary btn-icon" id="postSceneDecrease" data-step-for="postTagDuration" data-step="-1" type="button" aria-label="Less">
                                     <span class="material-icons">remove</span>
                                 </button>
                                 <input type="number" id="postTagDuration" min="0" max="120" value="2" required>
-                                <button class="btn btn-secondary btn-icon" id="postTagIncrease" data-step-for="postTagDuration" data-step="1" type="button" aria-label="More">
+                                <button class="btn btn-secondary btn-icon" id="postSceneIncrease" data-step-for="postTagDuration" data-step="1" type="button" aria-label="More">
                                     <span class="material-icons">add</span>
                                 </button>
                             </div>
                             <small class="form-hint setting-default" data-default-for="postTagDuration" data-unit=" s"></small>
-                            <small class="form-hint">How many seconds of video after the tag moment</small>
+                            <small class="form-hint">How many seconds of video after the moment you press the button</small>
                         </div>
                     </div>
                     <div class="form-row form-row-wrap">
@@ -2046,17 +2186,17 @@
                 <div class="settings-tab-content hidden" id="hotkeySettingsContent">
                     <div class="form-group" data-hotkey-content="recording">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                            <label style="margin: 0;">Tag Button Hotkeys</label>
+                            <label style="margin: 0;">Scene Button Hotkeys</label>
                             <button class="btn btn-secondary" id="resetHotkeys" style="padding: 4px 8px; font-size: 12px;">
                                 <span class="material-icons" style="font-size: 16px; margin-right: 2px;">refresh</span>
                                 Reset
                             </button>
                         </div>
-                        <small class="form-hint">Keyboard keys (also of a remote) for each tag button. In QuickDraw and the Studio only keys with Shift, Ctrl or Alt.</small>
+                        <small class="form-hint">Keyboard keys (also of a remote) for each scene button. In QuickDraw and the Studio only keys with Shift, Ctrl or Alt.</small>
 
-                        <!-- Tag Hotkeys List -->
-                        <div class="tag-hotkeys-list" id="tagHotkeysList">
-                            <!-- Tag hotkey items will be rendered here -->
+                        <!-- Scene Hotkeys List -->
+                        <div class="scene-hotkeys-list" id="sceneHotkeysList">
+                            <!-- Scene hotkey items will be rendered here -->
                         </div>
                     </div>
                     <div class="hidden" data-hotkey-content="quickdraw">
@@ -2090,10 +2230,39 @@
                 </div>
 
                 <!-- Remote Control Settings Tab -->
+                <!-- Linked devices: edit the same videos on a tablet and a PC (js/device-ui.js) -->
+                <div class="settings-tab-content hidden" id="devicesSettingsContent">
+                    <div class="form-group">
+                        <label for="deviceName">Name of this device</label>
+                        <input type="text" id="deviceName" maxlength="40" autocomplete="off">
+                    </div>
+                    <div class="form-group">
+                        <label>Link a device</label>
+                        <small class="form-hint">Edit the same videos on two devices, e.g. a tablet and a PC. One of them shows a QR code, the other one scans it. Both ways work.</small>
+                        <div class="item-downloads">
+                            <button class="btn btn-secondary" id="showLinkCode" type="button">
+                                <span class="material-icons">qr_code_2</span>
+                                Show QR code
+                            </button>
+                            <button class="btn btn-secondary" id="scanLinkCode" type="button">
+                                <span class="material-icons">qr_code_scanner</span>
+                                Scan QR code
+                            </button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Linked devices</label>
+                        <div class="phone-status" id="linkDeviceStatus"></div>
+                        <div class="remote-list" id="deviceList"></div>
+                        <small class="form-hint" id="deviceEmpty">No device linked yet.</small>
+                        <small class="form-hint">Copy a video: Full Videos → Import ... → From linked device. Sync works while the app is open on both devices.</small>
+                    </div>
+                </div>
+
                 <div class="settings-tab-content hidden" id="remoteSettingsContent">
                     <div class="form-group">
                         <label>Phone remotes</label>
-                        <small class="form-hint">A phone shows a big button for each tag letter. Each phone has a name, set on the phone or here. Its tags show who tagged.</small>
+                        <small class="form-hint">A phone shows a big button for each scene letter. Each phone has a name, set on the phone or here. Its scenes show who made them.</small>
                         <button class="btn btn-secondary" id="addPhoneRemoteBtn" type="button">
                             <span class="material-icons">qr_code_2</span>
                             Add phone remote
@@ -2103,7 +2272,7 @@
                     </div>
                     <div class="form-group">
                         <label>Gamepads</label>
-                        <small class="form-hint">Buttons 1 to 10 tag A to J (A, B, X, Y, LB, RB, LT, RT, Back, Start). The browser tells pads apart by the order they connect. Press a button on a pad to see which row is which.</small>
+                        <small class="form-hint">Buttons 1 to 10 save scenes A to J (A, B, X, Y, LB, RB, LT, RT, Back, Start). The browser tells pads apart by the order they connect. Press a button on a pad to see which row is which.</small>
                         <div class="remote-list" id="gamepadList"></div>
                         <small class="form-hint" id="gamepadEmpty">No gamepad connected. Connect one and press a button.</small>
                     </div>
@@ -2262,7 +2431,7 @@
                             </button>
                         </div>
                         <input type="file" id="openProjectInput" accept=".zip,application/zip" hidden>
-                        <small class="form-hint"><strong>New:</strong> removes all videos, tags, full videos, cameras and settings.</small>
+                        <small class="form-hint"><strong>New:</strong> removes all videos, scenes, full videos, cameras and settings.</small>
                         <small class="form-hint"><strong>Export:</strong> a ZIP file with everything, also the videos.</small>
                         <small class="form-hint"><strong>Open:</strong> loads such a ZIP. It replaces the current project.</small>
                     </div>
@@ -2300,7 +2469,7 @@
                         <table class="storage-table" id="storageTable">
                             <tbody>
                                 <tr><td>Cache (recordings, previews, indices)</td><td id="storageRecordings">…</td></tr>
-                                <tr><td>Videos (tags and full videos)</td><td id="storageClips">…</td></tr>
+                                <tr><td>Videos (scenes and full videos)</td><td id="storageClips">…</td></tr>
                                 <tr><td>Thumbnails</td><td id="storageThumbnails">…</td></tr>
                                 <tr><td>Settings and lists</td><td id="storageSettings">…</td></tr>
                                 <tr class="storage-total"><td>Used on this device</td><td id="storageTotal">…</td></tr>
@@ -2317,23 +2486,44 @@
                             </button>
                         </div>
                         <small class="form-hint"><strong>Clear cache:</strong> clears the recording buffer, scrub previews and video indices. Saved videos stay. Not while recording.</small>
-                        <small class="form-hint"><strong>Clear all data:</strong> removes everything this app stored on this device: videos, tags, full videos, cameras, settings and the cache. Export the project first to keep it.</small>
+                        <small class="form-hint"><strong>Clear all data:</strong> removes everything this app stored on this device: videos, scenes, full videos, cameras, settings and the cache. Export the project first to keep it.</small>
                     </div>
                 </div>
             </div>
             <div class="dialog-actions">
-                <small class="settings-saved-hint">Changes are saved at once.</small>
+                <small class="settings-saved-hint">Changes are saved in time.</small>
                 <button class="btn btn-primary" id="closeSettings">Close</button>
             </div>
         </div>
     </div>
 
-    <!-- Tag Change Menu — kept at body level so position:fixed works correctly in all browsers -->
-    <div class="tag-change-menu hidden" id="tagChangeMenu">
-        <div class="tag-change-content">
-            <div class="tag-change-title">Change tag:</div>
-            <div class="tag-change-badges" id="tagChangeBadges">
-                <!-- Tag badges will be populated dynamically -->
+    <!-- Settings → Linked devices → Show QR code -->
+    <div class="dialog-overlay" id="linkDeviceDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Link device</h2>
+                <button class="icon-button" id="closeLinkDevice">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="phone-qr" id="deviceQr"></div>
+                <a class="phone-link" id="deviceLink" target="_blank" rel="noopener" data-no-i18n></a>
+                <small class="form-hint">On the other device: Settings → Linked devices → Scan QR code. Or scan it with its camera app, or open this link there.</small>
+                <small class="form-hint form-warning hidden" id="deviceLinkHint">This page runs on localhost. Another device cannot open it. Use the network address of this device instead.</small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-primary" id="doneLinkDevice">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scene Change Menu — kept at body level so position:fixed works correctly in all browsers -->
+    <div class="scene-change-menu hidden" id="sceneChangeMenu">
+        <div class="scene-change-content">
+            <div class="scene-change-title">Change scene:</div>
+            <div class="scene-change-badges" id="sceneChangeBadges">
+                <!-- Scene badges will be populated dynamically -->
             </div>
         </div>
     </div>
@@ -2357,14 +2547,14 @@
     <!-- Video player: fills the screen -->
     <div class="fsc-wrapper hidden" id="videoPlayerFullscreen">
         <div class="fsc-content" id="playerContent"></div>
-        <!-- Tag a scene of a full video (filled by JS) -->
-        <div class="timeshift-tags hidden" id="playerTagButtons"></div>
+        <!-- Save a scene of a full video (filled by JS) -->
+        <div class="timeshift-scenes hidden" id="playerSceneButtons"></div>
         <button class="fsc-editor" id="playerOpenIn" title="Open in QuickDraw or Studio" aria-haspopup="menu">
             <span class="material-icons">open_in_new</span>
             <span>Open in ...</span>
         </button>
-        <!-- Opened from the Studio: the Tag sidebar over the video (AnalysisUI.tagOverPlayer) -->
-        <button class="fsc-studio-tag hidden" id="playerStudioTag" title="Events: the Events sidebar over the video. The video waits." aria-label="Tag">
+        <!-- Opened from the Studio: the Events sidebar over the video (AnalysisUI.eventsOverPlayer) -->
+        <button class="fsc-studio-events hidden" id="playerStudioEvents" title="Events: the Events sidebar over the video. The video waits." aria-label="Events">
             <span class="material-icons">local_offer</span>
         </button>
         <button class="fsc-close" id="closeVideoPlayer" title="Close">

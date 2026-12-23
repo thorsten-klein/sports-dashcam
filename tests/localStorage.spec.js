@@ -123,7 +123,7 @@ test.describe('LocalStorage Persistence', () => {
 
     // Settings should have defaults
     await page.locator('#settingsBtn').click();
-    const preTagValue = await page.locator('#preTagDuration').inputValue();
-    expect(parseInt(preTagValue)).toBeGreaterThan(0);
+    const preSceneValue = await page.locator('#preTagDuration').inputValue();
+    expect(parseInt(preSceneValue)).toBeGreaterThan(0);
   });
 });

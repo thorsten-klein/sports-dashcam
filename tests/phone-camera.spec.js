@@ -969,10 +969,14 @@ test.describe('Phone camera (PC side)', () => {
             window.__paintLeft = setInterval(() => { c.fillStyle = '#f00'; c.fillRect(0, 0, 20, 320); }, 10);
         });
         await page.locator('#rotateLeft').click();
-        const redAt = (x) => canvas.evaluate((c, px) => c.getContext('2d').getImageData(px, 160, 1, 1).data[0] > 200, x);
-        await expect.poll(() => redAt(5)).toBe(true);
+        // Looks at every frame: the test picture also has frames without red. Orange is not red.
+        const redAt = (x) => page.waitForFunction((px) => {
+            const [r, g] = document.getElementById('cameraSettingsPreview').getContext('2d').getImageData(px, 160, 1, 1).data;
+            return r > 200 && g < 100;
+        }, x, { timeout: 10000 });
+        await redAt(5);
         await page.locator('#mirrorButton').click();
-        await expect.poll(() => redAt(175)).toBe(true);
+        await redAt(175);
 
         // Closing stops the drawing
         await page.locator('#closeCameraSettingsDialog').click();
@@ -1937,7 +1941,11 @@ test.describe('Phone camera (phone side)', () => {
         expect(await page.evaluate(() => document.elementFromPoint(5, 5).closest('#blackScreen') !== null)).toBe(true);
         await expect(page.locator('#blackScreenEnd')).toBeVisible();
         // The preview pauses; the stream to the PC goes on
-        expect(await page.evaluate(() => document.getElementById('phoneSenderPreview').paused)).toBe(true);
+        const paused = () => page.evaluate(() => document.getElementById('phoneSenderPreview').paused);
+        await expect.poll(paused).toBe(true);
+        // Also when it starts by itself, e.g. with a new stream
+        await page.evaluate(() => { document.getElementById('phoneSenderPreview').play().catch(() => {}); });
+        await expect.poll(paused).toBe(true);
         expect(await page.evaluate(() => window.phoneSenderPage.sender.stream.getVideoTracks()[0].readyState)).toBe('live');
         expect(await page.evaluate(() => window.__calls[0].closed)).toBe(false);
 

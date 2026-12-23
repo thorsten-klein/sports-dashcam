@@ -5,7 +5,7 @@
 <h1 align="center">SportsCam</h1>
 
 <p align="center">
-  Record your games, tag the big moments, and analyze them. All in the browser.
+  Record your games, save the best scenes, and analyze them. All in the browser.
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
 ---
 
 SportsCam turns a laptop or tablet into a video room for your team.
-Connect one or more cameras, record the whole game, and tag the moments
+Connect one or more cameras, record the whole game, and save the scenes
 you want to see again. Then watch, draw on the video, and analyze the
 game in the Studio: phases, events, players and scenes.
 
@@ -28,30 +28,31 @@ There is no server and no account. Videos stay on your device.
 - **Many cameras at once**: IP cameras (MJPEG and video streams), the camera of
   this device, or a **phone camera by QR code** (no app needed).
 - **Record full games** from all cameras with one button. No frame is lost.
-- **Always ready**: a short buffer keeps the last seconds, so a tag can start
+- **Always ready**: a short buffer keeps the last seconds, so a scene can start
   before you pressed it.
 - **Watch back while recording**: pause and rewind the live picture, like on YouTube.
 - **Looks after the cameras**: a lost connection comes back by itself.
 - **Save to a folder**: full videos as files that other apps can open (Chrome and Edge).
 
-### Tagging
+### Scenes and events
 
-- **Tag buttons A–J** save a clip of each moment: some seconds before and after.
-- Tag by **keyboard**, **gamepads** (each pad has its own name) or
+- **Scene buttons A–J** save a clip of each moment: some seconds before and after.
+- Save scenes by **keyboard**, **gamepads** (each pad has its own name) or
   **phone remotes** (big buttons on a phone, linked by QR code). The phone has
-  two tabs: **Scenes** (the tag buttons) and **Tags** (the phases and events of the
+  two tabs: **Scenes** (the scene buttons) and **Events** (the phases and events of the
   Studio, with team and players). The pen changes the layout.
 - **Names for the letters**: "A" can be "Goal". Set them in the settings.
-- **Add details** after a tag, or by a **long press** on its button:
+- **Add details** after a scene, or by a **long press** on its button:
   the event type, team and players. The Studio uses them later.
 - **Live events**: the red button in the live fullscreen opens the events of the
   Studio. A goal or a phase is then already in the video when you open it there.
-- Each tag shows **who made it**, and you can filter by it.
+- Each scene shows **who made it**, and you can filter by it.
 
 ### Watching
 
-- A player for tags and full videos, with **tag markers** on the bar.
+- A player for scenes and full videos, with **scene markers** on the bar.
   Tap a marker to jump there. Long press it to move it or change its event.
+- A **Last played** badge in each list shows the video you watched last.
 - **Smooth scrubbing**: drag through the video and see the picture at once.
 - **Taps on the picture**: tap plays or pauses. More taps at a side jump 1, 5 or 15 s.
   A swipe moves through the video.
@@ -83,7 +84,7 @@ There is no server and no account. Videos stay on your device.
 ### Your data
 
 - Everything is stored in the browser (IndexedDB). It works offline.
-- **Export a project** as one ZIP (settings, cameras, tags, videos) and open it
+- **Export a project** as one ZIP (settings, cameras, scenes, videos) and open it
   on another device.
 
 ## Quick start
@@ -101,11 +102,23 @@ Then:
 
 1. Click **+ Add Camera** and pick a camera.
 2. Press **Record**.
-3. Press a **Tag** button when something happens.
+3. Press a **scene button** when something happens.
 4. Watch the clips in **Scenes**, the games in **Full Videos**.
 5. Open a video in **QuickDraw** to draw, or in the **Studio** to analyze it.
 
 ## Cameras
+
+### Edit on two devices (e.g. tablet and PC)
+
+1. Link them once: **Settings → Linked devices**. One device shows a QR code, the other one scans it and asks for its name. Both ways work.
+2. Copy a video: **Full Videos → Import ... → From linked device**. All its data comes along.
+3. Edit on both, also at the same time. A change shows on the other device after about a second.
+
+- Synced: name, notes, Studio, drawings, voice overlays and live scenes of that video.
+- Without a connection you can go on. The changes are merged when both meet again.
+- Both changed the same thing? Then the video shows a conflict, and you choose what to keep.
+- The app must be open on both devices. The video goes directly from one to the other.
+- Turn it on or off for each video and each device: **Video Settings → Sync with**. A video can be synced with several devices at the same time.
 
 ### Phone camera by QR code (no app needed)
 
@@ -155,18 +168,18 @@ Any MJPEG or video stream works, for example an Android phone with the
 Open them with the gear icon:
 
 - **General**: language and look.
-- **Recording**: the tag buttons and their names, the seconds before and after a tag.
-- **Hotkeys**: the keys for Recording, QuickDraw and the Studio.
-  **Shift+A … J** tag, everywhere. In the Studio **A S D Q E** are the phases, **W** ends one.
-  **Ctrl+E** there: pick an event with the arrow keys. **Ctrl+D**: a phase.
+- **My Teams**: your teams and players.
+- **Recording and Scenes**: the scene buttons and their labels, the seconds before and after a scene.
 - **Remote control**: gamepads and phone remotes, each with a name and a camera.
-- **Teams**: your teams and players.
 - **Presets**: sets of bars and event types for the Studio. Soccer / Futsal and
   Basketball are there; add your own.
 - **QuickDraw** and **Studio**: how these pages work.
 - **Backup and data**: save or load the whole project, or only the settings.
+- **Hotkeys**: the keys for Recording, QuickDraw and the Studio.
+  **Shift+A … J** save a scene, everywhere. In the Studio **A S D Q E** are the phases, **W** ends one.
+  **Ctrl+E** there: pick an event with the arrow keys. **Ctrl+D**: a phase.
 
-Changes are saved at once. **Ctrl+S** in the Studio also saves to a file (Chrome, Edge).
+Changes are saved in time. Undo and redo are at the top of the settings. **Ctrl+S** in the Studio also saves to a file (Chrome, Edge).
 Then the file is updated every 15 s.
 
 **General → Show developer settings** opens one more tab. Its **Debug** switch shows

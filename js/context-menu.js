@@ -1,7 +1,7 @@
 /**
  * ContextMenu - a small menu at the mouse or finger.
  *
- *   ContextMenu.open([{ icon, text, run }], x, y); // icon: a name or an <svg>
+ *   ContextMenu.open([{ icon, text, run, disabled }], x, y); // icon: a name or an <svg>; disabled: grey
  *   ContextMenu.attach(element, (x, y) => ...); // right click or long press
  *
  * A click beside it, Escape, scrolling or a new window size closes it.
@@ -45,7 +45,7 @@ const ContextMenu = {
             e.stopImmediatePropagation();
             if (step) {
                 e.preventDefault();
-                const items = [...this.element.querySelectorAll('button')];
+                const items = [...this.element.querySelectorAll('button:not(:disabled)')];
                 if (items.length) items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
             } else if (e.key === 'Escape') {
                 this.close();
@@ -63,13 +63,14 @@ const ContextMenu = {
         this.anchor = anchor;
         this.element.replaceChildren(...items.map(item => {
             if (item instanceof HTMLElement) return item;
-            const { icon, text, run } = item;
+            const { icon, text, run, disabled = false } = item;
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'context-menu-item';
+            button.disabled = disabled;
             button.setAttribute('role', 'menuitem');
             button.innerHTML = icon.startsWith('<svg') ? icon : `<span class="material-icons">${icon}</span>`;
-            button.append(text);
+            button.append(I18n.t(text)); // now, not later: the place depends on the width
             button.addEventListener('click', () => {
                 this.close();
                 run();
@@ -87,7 +88,7 @@ const ContextMenu = {
             ? Math.max(8, anchor.getBoundingClientRect().top - height - 4)
             : Math.max(8, Math.min(y, innerHeight - height - 8));
         this.element.style.top = `${top}px`;
-        this.element.querySelector('button')?.focus({ preventScroll: true });
+        this.element.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
     },
 
     /** The button that opened it gets the event "menuclose". */

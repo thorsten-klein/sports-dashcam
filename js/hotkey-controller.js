@@ -1,26 +1,26 @@
 /**
- * HotkeyController - keyboard hotkeys (also from a remote) that tag
+ * HotkeyController - keyboard hotkeys (also from a remote) that save scenes
  */
 class HotkeyController {
     constructor(app) {
         this.app = app;
-        this.selectedTagForHotkey = null;
-        this.currentDetectionTagLabel = null;
+        this.selectedSceneForHotkey = null;
+        this.currentDetectionSceneLabel = null;
         this.pendingHotkey = null;
         this.hotkeyDetectionHandler = null;
         this.hotkeyPreventionHandler = null;
-        this.tagChangeMenuCloseHandler = null;
-        this.tagChangeMenuScrollHandler = null;
+        this.sceneChangeMenuCloseHandler = null;
+        this.sceneChangeMenuScrollHandler = null;
     }
 
     // ========== Hotkey Management ==========
 
-    renderTagHotkeysList() {
-        const container = document.getElementById('tagHotkeysList');
+    renderSceneHotkeysList() {
+        const container = document.getElementById('sceneHotkeysList');
         container.innerHTML = '';
 
         // The letters switched on, as chosen in the dialog right now
-        const enabledTags = this.app.settingsController.currentTags();
+        const enabledTags = this.app.settingsController.currentScenes();
 
         // Remove duplicates by creating a unique key for each hotkey
         const uniqueHotkeys = [];
@@ -36,9 +36,9 @@ class HotkeyController {
 
         // Sort by tagLabel (A-J)
         uniqueHotkeys.sort((a, b) => {
-            const tagA = a.tagLabel || 'A';
-            const tagB = b.tagLabel || 'A';
-            return tagA.localeCompare(tagB);
+            const sceneA = a.tagLabel || 'A';
+            const sceneB = b.tagLabel || 'A';
+            return sceneA.localeCompare(sceneB);
         });
 
         // Create list items
@@ -64,27 +64,27 @@ class HotkeyController {
         const item = document.createElement('div');
         item.className = 'hotkey-item';
 
-        // Column 1: Tag badge with optional disabled badge
-        const tagColumn = document.createElement('div');
-        tagColumn.className = 'tag-column';
+        // Column 1: Scene badge with optional disabled badge
+        const sceneColumn = document.createElement('div');
+        sceneColumn.className = 'scene-column';
 
-        const tagBadge = document.createElement('div');
-        tagBadge.className = 'tag-badge';
-        tagBadge.textContent = hotkey.tagLabel || 'A';
-        tagBadge.style.backgroundColor = this.getTagColor(hotkey.tagLabel || 'A');
-        tagBadge.style.color = 'white';
-        tagBadge.style.cursor = 'pointer';
+        const sceneBadge = document.createElement('div');
+        sceneBadge.className = 'scene-badge';
+        sceneBadge.textContent = hotkey.tagLabel || 'A';
+        sceneBadge.style.backgroundColor = this.getSceneColor(hotkey.tagLabel || 'A');
+        sceneBadge.style.color = 'white';
+        sceneBadge.style.cursor = 'pointer';
 
-        tagColumn.appendChild(tagBadge);
+        sceneColumn.appendChild(sceneBadge);
 
-        // Its tag letter switched off: the hotkey does nothing
+        // Its scene letter switched off: the hotkey does nothing
         const isEnabled = enabledTags.includes(hotkey.tagLabel);
 
         if (!isEnabled) {
             const disabledBadge = document.createElement('span');
             disabledBadge.className = 'disabled-badge';
             disabledBadge.textContent = 'DISABLED';
-            tagColumn.appendChild(disabledBadge);
+            sceneColumn.appendChild(disabledBadge);
         }
 
         // Column 2: Hotkey info (type icon + label)
@@ -115,27 +115,27 @@ class HotkeyController {
             this.removeHotkey(hotkeyIndex);
         });
 
-        item.appendChild(tagColumn);
+        item.appendChild(sceneColumn);
         item.appendChild(hotkeyInfo);
         item.appendChild(deleteBtn);
 
-        // Add click handler to tag badge after item is constructed
-        this.addTagChangeHandlers(tagBadge, hotkey, item);
+        // Add click handler to save scenes badge after item is constructed
+        this.addSceneChangeHandlers(sceneBadge, hotkey, item);
 
         return item;
     }
 
-    /** Another key for the same tag, in the small dialog. */
+    /** Another key for the same scene, in the small dialog. */
     async changeHotkey(hotkey, label) {
         const picked = await this.app.keyRecorder.open({
-            name: `Tag ${hotkey.tagLabel}`,
+            name: `Scene ${hotkey.tagLabel}`,
             current: label,
             none: false, // the list has a delete button
             read: e => HotkeyController.fromEvent(e, hotkey.tagLabel),
             show: key => key.label,
             problem: key => {
                 const other = this.findConflictingHotkey(key);
-                return other ? `The key ${key.label} is used already: Tag ${other.tagLabel}` : null;
+                return other ? `The key ${key.label} is used already: Scene ${other.tagLabel}` : null;
             }
         });
         if (!picked) return;
@@ -145,35 +145,35 @@ class HotkeyController {
         this.renderHotkeysList();
     }
 
-    addTagChangeHandlers(element, hotkey, hotkeyItem) {
+    addSceneChangeHandlers(element, hotkey, hotkeyItem) {
         // Single click handler
         element.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            this.showTagChangeMenu(hotkeyItem, hotkey);
+            this.showSceneChangeMenu(hotkeyItem, hotkey);
         });
     }
 
-    showTagChangeMenu(hotkeyItem, hotkey) {
-        const menu = document.getElementById('tagChangeMenu');
-        const badgesContainer = document.getElementById('tagChangeBadges');
+    showSceneChangeMenu(hotkeyItem, hotkey) {
+        const menu = document.getElementById('sceneChangeMenu');
+        const badgesContainer = document.getElementById('sceneChangeBadges');
         badgesContainer.innerHTML = '';
 
         // The letters switched on, as chosen in the dialog right now
-        const allTags = this.app.settingsController.currentTags();
+        const allScenes = this.app.settingsController.currentScenes();
 
-        allTags.forEach(tag => {
+        allScenes.forEach(scene => {
             const badge = document.createElement('div');
-            badge.className = 'tag-change-badge';
-            badge.textContent = tag;
-            badge.style.backgroundColor = this.getTagColor(tag);
+            badge.className = 'scene-change-badge';
+            badge.textContent = scene;
+            badge.style.backgroundColor = this.getSceneColor(scene);
 
             badge.addEventListener('click', () => {
-                // Update the hotkey's tag
-                hotkey.tagLabel = tag;
+                // Update the hotkey's scene
+                hotkey.tagLabel = scene;
                 this.app.saveSettingsToStorage();
                 this.renderHotkeysList();
-                this.hideTagChangeMenu();
+                this.hideSceneChangeMenu();
             });
 
             badgesContainer.appendChild(badge);
@@ -202,19 +202,19 @@ class HotkeyController {
         // Close menu when clicking outside or scrolling
         const closeHandler = (e) => {
             if (!menu.contains(e.target)) {
-                this.hideTagChangeMenu();
-                this.removeTagChangeMenuListeners();
+                this.hideSceneChangeMenu();
+                this.removeSceneChangeMenuListeners();
             }
         };
 
         const scrollHandler = () => {
-            this.hideTagChangeMenu();
-            this.removeTagChangeMenuListeners();
+            this.hideSceneChangeMenu();
+            this.removeSceneChangeMenuListeners();
         };
 
         // Store handlers for cleanup
-        this.tagChangeMenuCloseHandler = closeHandler;
-        this.tagChangeMenuScrollHandler = scrollHandler;
+        this.sceneChangeMenuCloseHandler = closeHandler;
+        this.sceneChangeMenuScrollHandler = scrollHandler;
 
         // Delay to avoid immediate close from the same click
         setTimeout(() => {
@@ -224,74 +224,74 @@ class HotkeyController {
         }, 100);
     }
 
-    removeTagChangeMenuListeners() {
-        if (this.tagChangeMenuCloseHandler) {
-            document.removeEventListener('click', this.tagChangeMenuCloseHandler);
-            document.removeEventListener('mousedown', this.tagChangeMenuCloseHandler);
-            this.tagChangeMenuCloseHandler = null;
+    removeSceneChangeMenuListeners() {
+        if (this.sceneChangeMenuCloseHandler) {
+            document.removeEventListener('click', this.sceneChangeMenuCloseHandler);
+            document.removeEventListener('mousedown', this.sceneChangeMenuCloseHandler);
+            this.sceneChangeMenuCloseHandler = null;
         }
-        if (this.tagChangeMenuScrollHandler) {
-            document.removeEventListener('scroll', this.tagChangeMenuScrollHandler, true);
-            this.tagChangeMenuScrollHandler = null;
+        if (this.sceneChangeMenuScrollHandler) {
+            document.removeEventListener('scroll', this.sceneChangeMenuScrollHandler, true);
+            this.sceneChangeMenuScrollHandler = null;
         }
     }
 
-    hideTagChangeMenu() {
-        const menu = document.getElementById('tagChangeMenu');
+    hideSceneChangeMenu() {
+        const menu = document.getElementById('sceneChangeMenu');
         menu.classList.add('hidden');
-        this.removeTagChangeMenuListeners();
+        this.removeSceneChangeMenuListeners();
     }
 
-    /** A hotkey fired: tag with its letter, if that letter is on. */
-    tagWith(hotkey) {
+    /** A hotkey fired: scene with its letter, if that letter is on. */
+    addSceneWith(hotkey) {
         const label = hotkey.tagLabel || 'A';
-        if (this.app.isTagEnabled(label)) this.app.tagAllRecordingCameras(label);
+        if (this.app.isSceneEnabled(label)) this.app.addSceneToAllCameras(label);
     }
 
-    getTagColor(tagLabel) {
-        return SportsDashcamApp.TAG_COLORS[tagLabel] || '#9E9E9E';
+    getSceneColor(tagLabel) {
+        return SportsDashcamApp.SCENE_COLORS[tagLabel] || '#9E9E9E';
     }
 
     renderHotkeysList() {
         // Deprecated - redirect to new method
-        this.renderTagHotkeysList();
+        this.renderSceneHotkeysList();
     }
 
-    populateTagSelector() {
-        const tagSelector = document.getElementById('tagSelector');
-        tagSelector.innerHTML = '';
+    populateSceneSelector() {
+        const sceneSelector = document.getElementById('sceneSelector');
+        sceneSelector.innerHTML = '';
 
         // The letters chosen in the dialog right now (not the saved settings)
-        const allTags = this.app.settingsController.currentTags();
+        const allScenes = this.app.settingsController.currentScenes();
 
-        // Track selected tag (default to first tag)
-        if (!this.selectedTagForHotkey || !allTags.includes(this.selectedTagForHotkey)) {
-            this.selectedTagForHotkey = allTags[0];
+        // Track selected scene (default to first scene)
+        if (!this.selectedSceneForHotkey || !allScenes.includes(this.selectedSceneForHotkey)) {
+            this.selectedSceneForHotkey = allScenes[0];
         }
 
-        allTags.forEach(tag => {
+        allScenes.forEach(scene => {
             const badge = document.createElement('div');
-            badge.className = 'tag-selector-badge';
-            badge.textContent = tag;
-            badge.style.backgroundColor = this.getTagColor(tag);
+            badge.className = 'scene-selector-badge';
+            badge.textContent = scene;
+            badge.style.backgroundColor = this.getSceneColor(scene);
 
-            // Mark as selected if this is the selected tag
-            if (tag === this.selectedTagForHotkey) {
+            // Mark as selected if this is the selected scene
+            if (scene === this.selectedSceneForHotkey) {
                 badge.classList.add('selected');
             }
 
-            // Click handler to select this tag
+            // Click handler to select this scene
             badge.addEventListener('click', () => {
                 // Remove selected class from all badges
-                tagSelector.querySelectorAll('.tag-selector-badge').forEach(b => {
+                sceneSelector.querySelectorAll('.scene-selector-badge').forEach(b => {
                     b.classList.remove('selected');
                 });
                 // Add selected class to this badge
                 badge.classList.add('selected');
-                this.selectedTagForHotkey = tag;
+                this.selectedSceneForHotkey = scene;
             });
 
-            tagSelector.appendChild(badge);
+            sceneSelector.appendChild(badge);
         });
     }
 
@@ -308,7 +308,7 @@ class HotkeyController {
         confirmBtn.classList.add('hidden');
 
         // Store tagLabel for use in the handler
-        this.currentDetectionTagLabel = tagLabel;
+        this.currentDetectionSceneLabel = tagLabel;
         this.pendingHotkey = null;
 
         // Prevent ALL key events during detection to avoid browser shortcuts
@@ -328,7 +328,7 @@ class HotkeyController {
                 return;
             }
 
-            const hotkey = HotkeyController.fromEvent(e, this.currentDetectionTagLabel);
+            const hotkey = HotkeyController.fromEvent(e, this.currentDetectionSceneLabel);
 
             // Store the hotkey for confirmation
             this.pendingHotkey = hotkey;
@@ -389,7 +389,7 @@ class HotkeyController {
      */
     findConflictingHotkey(newHotkey) {
         return this.app.settings.hotkeys.find(existing => {
-            // Skip if same tag
+            // Skip if same scene
             if (existing.tagLabel === newHotkey.tagLabel) {
                 return false;
             }
@@ -411,7 +411,7 @@ class HotkeyController {
 
         if (conflict) {
             // Show confirmation dialog
-            const message = `The hotkey "<strong>${hotkey.label}</strong>" is already assigned to <strong>Tag ${conflict.tagLabel}</strong>.<br><br>Do you want to reassign it to <strong>Tag ${hotkey.tagLabel}</strong>?<br><br>(The hotkey will be removed from Tag ${conflict.tagLabel})`;
+            const message = `The hotkey "<strong>${hotkey.label}</strong>" is already assigned to <strong>Scene ${conflict.tagLabel}</strong>.<br><br>Do you want to reassign it to <strong>Scene ${hotkey.tagLabel}</strong>?<br><br>(The hotkey will be removed from Scene ${conflict.tagLabel})`;
 
             const confirmed = await this.showHotkeyConflictDialog(message);
 
@@ -493,36 +493,36 @@ class HotkeyController {
             const player = !this.app.playerLayer.classList.contains('hidden');
             this.pressed(e).forEach(hotkey => {
                 e.preventDefault();
-                if (player && this.tagInPlayer(hotkey.tagLabel)) return;
+                if (player && this.addSceneInPlayer(hotkey.tagLabel)) return;
                 this.app.showToast(this.app.formatHotkeyDisplay(hotkey), 1500);
-                this.tagWith(hotkey);
+                this.addSceneWith(hotkey);
             });
         });
     }
 
-    /** The hotkeys of tags for this key press. */
+    /** The hotkeys of scenes for this key press. */
     pressed(e) {
         return this.app.settings.hotkeys.filter(hotkey => hotkey.type === 'keyboard'
             && hotkey.ctrlKey === e.ctrlKey && hotkey.altKey === e.altKey && hotkey.shiftKey === e.shiftKey && hotkey.metaKey === e.metaKey
             && HotkeyController.sameKey(hotkey, e));
     }
 
-    /** The player of a full video: like a click on its tag button. False: it has none. */
-    tagInPlayer(label) {
-        const button = [...document.querySelectorAll('#playerTagButtons:not(.hidden) .timeshift-tag')].find(b => b.textContent === label);
+    /** The player of a full video: like a click on its scene button. False: it has none. */
+    addSceneInPlayer(label) {
+        const button = [...document.querySelectorAll('#playerSceneButtons:not(.hidden) .timeshift-scene')].find(b => b.textContent === label);
         button?.click();
         return Boolean(button);
     }
 
     /**
-     * QuickDraw and Studio: a tag key with Shift, Ctrl or Alt tags the scene
+     * QuickDraw and Studio: a scene key with Shift, Ctrl or Alt scenes the scene
      * here. Not a plain key: it is a tool or an event there. True if used.
      */
-    tagInEditor(e) {
+    addSceneInEditor(e) {
         const hotkey = this.pressed(e).find(h => h.ctrlKey || h.altKey || h.shiftKey || h.metaKey);
-        if (!hotkey || !this.app.isTagEnabled(hotkey.tagLabel)) return false;
-        if (this.app.playerLayer.classList.contains('hidden')) this.app.editorUI.tagScene(hotkey.tagLabel);
-        else this.tagInPlayer(hotkey.tagLabel);
+        if (!hotkey || !this.app.isSceneEnabled(hotkey.tagLabel)) return false;
+        if (this.app.playerLayer.classList.contains('hidden')) this.app.editorUI.sceneScene(hotkey.tagLabel);
+        else this.addSceneInPlayer(hotkey.tagLabel);
         return true;
     }
 
@@ -533,7 +533,7 @@ class HotkeyController {
         return KeyNames.join([ctrlKey && 'Ctrl', altKey && 'Alt', shiftKey && 'Shift', metaKey && 'Meta', name].filter(Boolean));
     }
 
-    /** The hotkey of a key press, for a tag. */
+    /** The hotkey of a key press, for a scene. */
     static fromEvent(e, tagLabel) {
         const { key, code, keyCode, ctrlKey, altKey, shiftKey, metaKey } = e;
         const label = HotkeyController.label(e);

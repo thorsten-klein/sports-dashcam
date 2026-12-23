@@ -2,7 +2,7 @@ const { test, expect } = require('./test-config');
 
 // Bugs found while building the Studio's fullscreen player:
 // - at the end it closed by itself (it shall stay open);
-// - a click on the video with the tag opener open played the video
+// - a click on the video with the scene opener open played the video
 //   (it shall only close the opener), also with a tap on a tablet;
 // - maximize icons made the browser fullscreen (they shall only fill the window).
 
@@ -50,15 +50,15 @@ test.describe('Studio: the fullscreen player', () => {
         await expect(page.locator('#videoPlayerFullscreen')).not.toHaveClass(/hidden/);
     });
 
-    test('the tag button opens the opener and pauses; a click on the video only closes it', async ({ page }) => {
+    test('the scene button opens the opener and pauses; a click on the video only closes it', async ({ page }) => {
         await openStudioPlayer(page);
-        await expect(page.locator('#playerStudioTag')).toBeVisible();
+        await expect(page.locator('#playerStudioEvents')).toBeVisible();
         await page.evaluate(() => window.sportsDashcamApp.playerControls.player.play());
-        await page.locator('#playerStudioTag').click();
-        await expect(page.locator('.player-tag-sheet')).toHaveCount(1);
+        await page.locator('#playerStudioEvents').click();
+        await expect(page.locator('.player-event-sheet')).toHaveCount(1);
         expect((await player(page)).playing).toBe(false);
         await page.mouse.click(300, 300);
-        await expect(page.locator('.player-tag-sheet')).toHaveCount(0);
+        await expect(page.locator('.player-event-sheet')).toHaveCount(0);
         await page.waitForTimeout(300);
         expect((await player(page)).playing).toBe(false);
         // The next click is the video's again
@@ -67,12 +67,12 @@ test.describe('Studio: the fullscreen player', () => {
         await expect.poll(() => player(page).then(p => p.playing)).toBe(true);
     });
 
-    test('a tag in the opener closes it and plays on', async ({ page }) => {
+    test('a scene in the opener closes it and plays on', async ({ page }) => {
         await openStudioPlayer(page);
-        await page.locator('#playerStudioTag').click();
-        await expect(page.locator('.player-tag-sheet')).toHaveCount(1);
+        await page.locator('#playerStudioEvents').click();
+        await expect(page.locator('.player-event-sheet')).toHaveCount(1);
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.playerSheet.done());
-        await expect(page.locator('.player-tag-sheet')).toHaveCount(0);
+        await expect(page.locator('.player-event-sheet')).toHaveCount(0);
         await expect.poll(() => player(page).then(p => p.playing)).toBe(true);
     });
 
@@ -111,13 +111,13 @@ test.describe('Studio: the fullscreen player', () => {
 test.describe('Studio: the fullscreen player on a tablet', () => {
     test.use({ hasTouch: true });
 
-    test('a tap on the video closes the tag opener, and does not play', async ({ page }) => {
+    test('a tap on the video closes the scene opener, and does not play', async ({ page }) => {
         await setup(page);
         await openStudioPlayer(page);
-        await page.locator('#playerStudioTag').tap();
-        await expect(page.locator('.player-tag-sheet')).toHaveCount(1);
+        await page.locator('#playerStudioEvents').tap();
+        await expect(page.locator('.player-event-sheet')).toHaveCount(1);
         await page.touchscreen.tap(300, 300);
-        await expect(page.locator('.player-tag-sheet')).toHaveCount(0);
+        await expect(page.locator('.player-event-sheet')).toHaveCount(0);
         await page.waitForTimeout(300);
         expect((await player(page)).playing).toBe(false);
     });

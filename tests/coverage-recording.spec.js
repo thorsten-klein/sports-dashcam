@@ -51,9 +51,9 @@ test.describe('Recording: rare paths', () => {
             app.cacheManager.getAllClipKeys = getAllClipKeys;
             const skipped = !item.classList.contains('video-lost');
             // No row with the length: the note is put first
-            item.querySelectorAll('.tag-info-row').forEach(row => { if (row.textContent.includes('timer')) row.remove(); });
+            item.querySelectorAll('.scene-info-row').forEach(row => { if (row.textContent.includes('timer')) row.remove(); });
             FullVideoUI.showLost(item);
-            return { skipped, first: item.querySelector('.tag-info').firstElementChild.classList.contains('video-lost-note') };
+            return { skipped, first: item.querySelector('.scene-info').firstElementChild.classList.contains('video-lost-note') };
         });
         expect(result).toEqual({ skipped: true, first: true });
     });
@@ -148,7 +148,7 @@ test.describe('Recording: rare paths', () => {
         expect(toasts).toEqual(['Could not use this folder']);
     });
 
-    test('a tag clip of a video camera: its length without frames', async ({ page }) => {
+    test('a scene clip of a video camera: its length without frames', async ({ page }) => {
         const text = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             app.settings.postTagDuration = 0;
@@ -160,7 +160,7 @@ test.describe('Recording: rare paths', () => {
             const result = await app.recordingController.saveVideoClip(camera.id, 'A');
             await result.made;
             app.videoRecorders.delete(camera.id);
-            return document.querySelector(`#tag-${result.tag.id} .tag-info-row:nth-child(3) span:nth-child(2)`).textContent;
+            return document.querySelector(`#scene-${result.scene.id} .scene-info-row:nth-child(3) span:nth-child(2)`).textContent;
         });
         expect(text).toBe('1.5s');
     });

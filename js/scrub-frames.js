@@ -14,7 +14,7 @@ class ScrubFrames {
     static WIDTH = 960;
     static QUALITY = 0.7;
     static MAX = 1200;
-    static MIN_PICTURES = 60; // short clips (e.g. tags): denser than sparse key frames
+    static MIN_PICTURES = 60; // short clips (e.g. scenes): denser than sparse key frames
     static MIN_STEP = 0.2; // s: at most 5 pictures per second
     static BATCH = 10; // pictures per write
     static YIELD_MS = 30; // ms between pictures: leaves the decoder free for playback and seeks

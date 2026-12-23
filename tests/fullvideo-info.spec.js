@@ -27,7 +27,7 @@ test.describe('Full video: resolution and frame rate', () => {
         await page.locator('#startRecordingBtn').click();
 
         await page.locator('#fullVideosTab').click();
-        const info = page.locator('#fullVideosList .tag-item .tag-video-info');
+        const info = page.locator('#fullVideosList .scene-item .scene-video-info');
         await expect(info).toHaveText(/aspect_ratio\s+\d+×\d+ · \d+ fps/, { timeout: 10000 });
         const video = await page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()[0]);
         expect(video.width).toBeGreaterThan(0);
@@ -35,7 +35,7 @@ test.describe('Full video: resolution and frame rate', () => {
         expect(video.frameRate).toBeGreaterThan(0);
 
         // Row 3: duration and size next to each other
-        const rows = page.locator('#fullVideosList .tag-item .tag-info-row');
+        const rows = page.locator('#fullVideosList .scene-item .scene-info-row');
         await expect(rows).toHaveCount(3);
         const last = rows.nth(2);
         await expect(last).toContainText('timer');
@@ -49,7 +49,7 @@ test.describe('Full video: resolution and frame rate', () => {
             const ui = window.sportsDashcamApp.fullVideoUI;
             const base = { id: 'v', timestamp: Date.now(), duration: 65, size: 2048, type: 'full-video', filename: 'Cam' };
             const text = (video, inProgress = false) => {
-                const info = ui.createFullVideoItem(video, inProgress).querySelector('.tag-video-info');
+                const info = ui.createFullVideoItem(video, inProgress).querySelector('.scene-video-info');
                 return info ? info.textContent.replace(/\s+/g, ' ').trim() : null;
             };
             return {

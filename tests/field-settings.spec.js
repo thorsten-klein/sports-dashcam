@@ -7,7 +7,7 @@ async function menu(page, text) {
 }
 
 // The field: placed in a full screen modal, for a camera (live), the
-// Editor and each tag or full video. New videos get their camera's field.
+// Editor and each scene or full video. New videos get their camera's field.
 
 const SOCCER = { corners: [[0.1, 0.3], [0.9, 0.3], [0.95, 0.9], [0.05, 0.9]], bows: [[0, 0], [0, 0], [0, 0], [0, 0]], length: 105, width: 68 };
 
@@ -136,7 +136,8 @@ test.describe('Field settings', () => {
             d.onSize();
             const before = d.aspect;
             picture = true;
-            await new Promise(r => setTimeout(r, 200));
+            // It draws the picture again and again: wait for the new shape, at most 5 s
+            for (let i = 0; i < 100 && d.aspect === before; i++) await new Promise(r => setTimeout(r, 50));
             const after = d.aspect;
             d.close();
             await placing;
@@ -286,29 +287,29 @@ test.describe('Field settings', () => {
         await page.locator('#cancelEditorField').click();
     });
 
-    test('new tags and full videos get the camera field; Video Settings change it, the name, category and notes', async ({ page, browserName }) => {
+    test('new scenes and full videos get the camera field; Video Settings change it, the name, category and notes', async ({ page, browserName }) => {
         test.skip(browserName !== 'chromium', 'Firefox and WebKit record too few frames of the test MJPEG stream');
         await page.evaluate(({ i, field }) => window.sportsDashcamApp.cameraManager.updateCamera(i, { field }), { i: id, field: SOCCER });
         await page.locator('#startRecordingBtn').click();
         await page.waitForTimeout(2500);
-        await page.evaluate(() => window.sportsDashcamApp.recordingController.tagAllRecordingCameras('A'));
+        await page.evaluate(() => window.sportsDashcamApp.recordingController.addSceneToAllCameras('A'));
         await page.waitForTimeout(2500);
         await page.locator('#startRecordingBtn').click();
         const ids = await page.evaluate(() => {
             const app = window.sportsDashcamApp;
-            return { tag: app.tagManager.getAllTags()[0], video: app.fullVideoManager.getAllFullVideos()[0] };
+            return { scene: app.sceneManager.getAllScenes()[0], video: app.fullVideoManager.getAllFullVideos()[0] };
         });
         const fieldOf = (clipId) => page.evaluate((c) => EditorDrawing.calibrationOf(c), clipId);
-        expect((await fieldOf(ids.tag.clipId)).length).toBe(105);
+        expect((await fieldOf(ids.scene.clipId)).length).toBe(105);
         expect((await fieldOf(ids.video.sessionId)).length).toBe(105);
-        // Wait for the clip (after the post-tag time)
-        await expect.poll(() => page.evaluate((c) => window.sportsDashcamApp.cacheManager.getClip(c).then(Boolean), ids.tag.clipId), { timeout: 10000 }).toBe(true);
+        // Wait for the clip (after the post-scene time)
+        await expect.poll(() => page.evaluate((c) => window.sportsDashcamApp.cacheManager.getClip(c).then(Boolean), ids.scene.clipId), { timeout: 10000 }).toBe(true);
 
-        // Video Settings of the tag
-        await page.locator('#tagsTab').click();
-        await page.locator(`#tag-${ids.tag.id} .tag-settings`).click();
+        // Video Settings of the scene
+        await page.locator('#scenesTab').click();
+        await page.locator(`#scene-${ids.scene.id} .scene-settings`).click();
         await expect(page.locator('#itemSettingsDialog')).toHaveClass(/active/);
-        await expect(page.locator('#itemSettingsName')).toHaveValue(ids.tag.filename);
+        await expect(page.locator('#itemSettingsName')).toHaveValue(ids.scene.filename);
         await expect(page.locator('#itemFieldSummary')).toHaveText('105m x 68m');
         await expect(page.locator('#itemSettingsCategoryGroup')).toBeVisible();
         // Place the field on a still of the video (MJPEG: its first frame)
@@ -318,38 +319,38 @@ test.describe('Field settings', () => {
         await page.locator('#saveEditorField').click();
         await expect(page.locator('#itemFieldSummary')).toHaveText('None');
         await page.locator('#itemSettingsName').fill('Goal');
-        await page.locator('#itemSettingsCategories .player-tag-btn', { hasText: 'B' }).click();
+        await page.locator('#itemSettingsCategories .player-scene-btn', { hasText: 'B' }).click();
         await page.locator('#itemSettingsNotes').fill('Header by 9');
         await page.locator('#saveItemSettings').click();
         await expect(page.locator('#itemSettingsDialog')).not.toHaveClass(/active/);
-        const tag = await page.evaluate((t) => window.sportsDashcamApp.tagManager.getTag(t), ids.tag.id);
-        expect([tag.filename, tag.label, tag.notes]).toEqual(['Goal', 'B', 'Header by 9']);
-        expect(await fieldOf(ids.tag.clipId)).toBe(null);
-        await expect(page.locator(`#tag-${ids.tag.id} .tag-notes span`).last()).toHaveText('Header by 9');
-        await expect(page.locator(`#tag-${ids.tag.id} .tag-category-indicator`)).toHaveText('B');
+        const scene = await page.evaluate((t) => window.sportsDashcamApp.sceneManager.getScene(t), ids.scene.id);
+        expect([scene.filename, scene.label, scene.notes]).toEqual(['Goal', 'B', 'Header by 9']);
+        expect(await fieldOf(ids.scene.clipId)).toBe(null);
+        await expect(page.locator(`#scene-${ids.scene.id} .scene-notes span`).last()).toHaveText('Header by 9');
+        await expect(page.locator(`#scene-${ids.scene.id} .scene-category-indicator`)).toHaveText('B');
 
         // Cancel, close, and a click next to it change nothing
-        await page.locator(`#tag-${ids.tag.id} .tag-settings`).click();
+        await page.locator(`#scene-${ids.scene.id} .scene-settings`).click();
         await page.locator('#itemSettingsName').fill('Nope');
         await page.locator('#cancelItemSettings').click();
-        await page.locator(`#tag-${ids.tag.id} .tag-settings`).click();
+        await page.locator(`#scene-${ids.scene.id} .scene-settings`).click();
         await page.locator('#closeItemSettings').click();
-        await page.locator(`#tag-${ids.tag.id} .tag-settings`).click();
+        await page.locator(`#scene-${ids.scene.id} .scene-settings`).click();
         await page.locator('#itemSettingsDialog').click({ position: { x: 5, y: 5 } });
         await expect(page.locator('#itemSettingsDialog')).not.toHaveClass(/active/);
         await page.evaluate(() => window.sportsDashcamApp.itemSettings.save()); // closed: nothing
-        expect((await page.evaluate((t) => window.sportsDashcamApp.tagManager.getTag(t), ids.tag.id)).filename).toBe('Goal');
+        expect((await page.evaluate((t) => window.sportsDashcamApp.sceneManager.getScene(t), ids.scene.id)).filename).toBe('Goal');
 
         // Video Settings of the full video: no category; an empty name keeps the old one
         await page.locator('#fullVideosTab').click();
-        await page.locator(`#fullvideo-${ids.video.id} .tag-settings`).click();
+        await page.locator(`#fullvideo-${ids.video.id} .scene-settings`).click();
         await expect(page.locator('#itemSettingsCategoryGroup')).toBeHidden();
         await page.locator('#itemSettingsName').fill('');
         await page.locator('#itemSettingsNotes').fill('First half');
         await page.locator('#saveItemSettings').click();
         const video = await page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()[0]);
         expect([video.filename, video.notes]).toEqual([ids.video.filename, 'First half']);
-        await expect(page.locator(`#fullvideo-${ids.video.id} .tag-notes span`).last()).toHaveText('First half');
+        await expect(page.locator(`#fullvideo-${ids.video.id} .scene-notes span`).last()).toHaveText('First half');
     });
 
     test('Video Settings: the field of a WebM video, a missing video, a video that cannot play', { tag: '@records' }, async ({ page }) => {
@@ -373,9 +374,9 @@ test.describe('Field settings', () => {
             const still = await ItemSettingsDialog.still({ data });
             const broken = await ItemSettingsDialog.still({ data: new Blob(['no video'], { type: 'video/webm' }) }).catch(e => e.message);
 
-            // A tag whose video is gone
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Gone', clipId: 'clip_gone', label: 'A' });
-            app.itemSettings.open(tag);
+            // A scene whose video is gone
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Gone', clipId: 'clip_gone', label: 'A' });
+            app.itemSettings.open(scene);
             await app.itemSettings.placeField();
             const toast = document.getElementById('toastMessage').textContent;
             app.itemSettings.close();
@@ -391,12 +392,12 @@ test.describe('Field settings', () => {
             c.width = 160; c.height = 90;
             const frames = [await new Promise(r => c.toBlob(r, 'image/jpeg'))];
             await app.cacheManager.storeClip('clip_open', 'cam1', frames, { type: 'mjpeg-sequence', frameCount: 1, duration: 0.1 });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Open', clipId: 'clip_open', label: 'A', isMjpeg: true });
-            await app.editorUI.open(tag, { show: false });
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Open', clipId: 'clip_open', label: 'A', isMjpeg: true });
+            await app.editorUI.open(scene, { show: false });
             app.setClipField('clip_open', field);
             const shown = Boolean(app.editorUI.board.field);
             // Placing the field of a video that closed meanwhile: nothing changes
-            app.itemSettings.open(tag);
+            app.itemSettings.open(scene);
             const placing = app.itemSettings.placeField();
             await new Promise(r => setTimeout(r, 200));
             app.itemSettings.close();
@@ -407,7 +408,7 @@ test.describe('Field settings', () => {
         expect(result).toEqual({ shown: true, stored: 105 });
     });
 
-    test('a scene tagged in a full video gets the field of the full video', async ({ page }) => {
+    test('a scene saved in a full video gets the field of the full video', async ({ page }) => {
         const field = await page.evaluate(async (soccer) => {
             const app = window.sportsDashcamApp;
             const c = document.createElement('canvas');
@@ -419,11 +420,11 @@ test.describe('Field settings', () => {
             const clip = await app.cacheManager.getClip('fullvideo_x');
             app.playerControls = { player: { time: 1 } };
             const source = { clipId: 'fullvideo_x', cameraName: 'Cam', timestamp: Date.now(), isFullVideo: true };
-            const tag = await app.tagFullVideoScene(source, clip, 'A');
+            const scene = await app.addFullVideoScene(source, clip, 'A');
             // Without a field: none
             EditorDrawing.storeCalibration('fullvideo_x', null);
-            const plain = await app.tagFullVideoScene(source, clip, 'B');
-            return [EditorDrawing.calibrationOf(tag.clipId)?.length, EditorDrawing.calibrationOf(plain.clipId)];
+            const plain = await app.addFullVideoScene(source, clip, 'B');
+            return [EditorDrawing.calibrationOf(scene.clipId)?.length, EditorDrawing.calibrationOf(plain.clipId)];
         }, SOCCER);
         expect(field).toEqual([105, null]);
     });
@@ -435,8 +436,8 @@ test.describe('Field settings', () => {
             c.width = 160; c.height = 90;
             const frames = [await new Promise(r => c.toBlob(r, 'image/jpeg'))];
             await app.cacheManager.storeClip('clip_ed', 'cam1', frames, { type: 'mjpeg-sequence', frameCount: 1, duration: 0.1 });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Ed', clipId: 'clip_ed', label: 'A', isMjpeg: true });
-            await app.editorUI.open(tag);
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Ed', clipId: 'clip_ed', label: 'A', isMjpeg: true });
+            await app.editorUI.open(scene);
         });
         await menu(page, 'Court setting');
         await expect(page.locator('#editorFieldTitle')).toHaveText('Field: Ed');

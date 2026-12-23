@@ -187,7 +187,7 @@ test.describe('Collections that fill themselves', () => {
         await expect(page.locator('#analysisCollectionEditName')).not.toBeFocused(); // no keyboard on a tablet
         await expect(page.locator('#analysisCollectionEditCount')).toHaveText('2 items now');
         const chips = page.locator('#analysisCollectionEditFilters');
-        await expect(chips.locator('[data-kind-chip]')).toHaveText(['All', 'Phases', 'Events', 'Labels']);
+        await expect(chips.locator('[data-kind-chip]')).toHaveText(['All', 'Phases', 'Events', 'Scenes']);
         // A chip more: Foul too (the List keeps its own filter)
         await chips.locator('.analysis-jump-chip', { hasText: 'Foul' }).first().click();
         await expect(page.locator('#analysisCollectionEditCount')).toHaveText('3 items now');
@@ -220,6 +220,8 @@ test.describe('Collections that fill themselves', () => {
         const saved = await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.analysis.toJSON().collections[0]);
         expect(saved.rule).toMatchObject({ kind: 'basic', kinds: ['event'], types: ['goal'] });
         expect(saved.dropped).toHaveLength(1);
+        // Rules of older versions: saved scenes were "label"
+        expect(await page.evaluate(() => AnalysisUI.ruleKinds({ kinds: ['event', 'label'] }))).toEqual(['event', 'scene']);
         await page.locator('#analysisCollectionManage').click();
         await expect(page.locator('#analysisManageRows .analysis-manage-auto')).toHaveCount(1);
         // Edit: another name, and Fouls instead of Goals; Cancel keeps all

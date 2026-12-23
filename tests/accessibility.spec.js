@@ -17,7 +17,7 @@ test.describe('Accessibility', () => {
     await expect(favicon).toBeDefined();
   });
 
-  test('should have proper viewport meta tag', async ({ page }) => {
+  test('should have proper viewport meta scene', async ({ page }) => {
     const viewport = page.locator('meta[name="viewport"]');
     await expect(viewport).toBeDefined();
   });

@@ -10,8 +10,8 @@ async function open(page, w, h) {
         c.getContext('2d').fillRect(0, 0, w, h);
         const f = await new Promise(r => c.toBlob(r, 'image/jpeg'));
         await app.cacheManager.storeClip('clip_fit', 'cam1', [f, f], { type: 'mjpeg-sequence', frameCount: 2, duration: 1 });
-        const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Fit', clipId: 'clip_fit', label: 'A', isMjpeg: true, frameCount: 2, duration: 1 });
-        await app.editorUI.open(tag);
+        const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Fit', clipId: 'clip_fit', label: 'A', isMjpeg: true, frameCount: 2, duration: 1 });
+        await app.editorUI.open(scene);
     }, { w, h });
     await page.locator('#editorTab').click();
     await expect.poll(() => page.evaluate(() => document.getElementById('editorImage').naturalWidth)).toBe(w);
@@ -100,7 +100,7 @@ test('Studio, more bars than room: all bars show, the page scrolls to them', asy
         const f = await new Promise(r => c.toBlob(r, 'image/jpeg'));
         const start = Date.now() - 60000;
         await app.cacheManager.storeClip('fv_bars', 'cam1', Array(20).fill(f), { type: 'mjpeg-full-video', frameCount: 20, duration: 10, startTime: start, endTime: start + 10000 });
-        app.tagManager.addTag('cam1', 'Cam', { filename: 'b', clipId: 'cb', label: 'B', preTagDuration: 2, tagTimestamp: start + 4000 }); // a Labels bar too
+        app.sceneManager.addScene('cam1', 'Cam', { filename: 'b', clipId: 'cb', label: 'B', preTagDuration: 2, tagTimestamp: start + 4000 }); // a Labels bar too
         const video = app.fullVideoManager.addFullVideo('cam1', 'Cam', { sessionId: 'fv_bars', duration: 10, type: 'mjpeg-full-video', frameCount: 20 }, start);
         await app.editorUI.open(app.fullVideoUI.playerItem(video), { tab: 'studio' });
     });

@@ -61,7 +61,7 @@ const Utils = {
 
     /**
      * Format a Date as YYYYMMDD{sep}HHMMSS.
-     * Default separator '-' matches tag/video filenames in app.js and FullVideoManager.
+     * Default separator '-' matches scene/video filenames in app.js and FullVideoManager.
      * Pass '_' for legacy VideoRecorder filenames.
      */
     formatTimestamp(date, sep = '-') {
@@ -176,7 +176,7 @@ const Utils = {
      * Some browsers have no picture ready at once: then nothing is drawn, and
      * the thumbnail would be black. So look at the picture and try again.
      * Null: no picture. Also in the background, where browsers do not load
-     * the video: TagUI.fillThumbnails makes the thumbnail later.
+     * the video: SceneUI.fillThumbnails makes the thumbnail later.
      */
     async thumbnailFromVideoBlob(videoBlob) {
         if (document.hidden) return null;
@@ -308,6 +308,23 @@ const Utils = {
         });
     },
 
+    /**
+     * Fill a dropdown with [{ id, name }] (names of the user, not translated).
+     * What was picked stays, else `first`. Returns the id, or null if there is nothing.
+     */
+    fillPick(select, items, first = items[0]) {
+        const before = select.value;
+        select.replaceChildren(...items.map(({ id, name }) => {
+            const option = new Option(name, id);
+            option.dataset.noI18n = '';
+            return option;
+        }));
+        const pick = items.find(item => item.id === before) || first;
+        if (!pick) return null;
+        select.value = pick.id;
+        return pick.id;
+    },
+
     /** Format a byte count as a human-readable string. */
     formatBytes(bytes) {
         if (bytes === 0) return '0 Bytes';
@@ -342,7 +359,7 @@ const Utils = {
     },
 
     /**
-     * Create a date-separator DOM element for use in tag/fullvideo lists.
+     * Create a date-separator DOM element for use in scene/fullvideo lists.
      */
     createDateSeparator(dateString) {
         const separator = document.createElement('div');
@@ -363,10 +380,10 @@ const Utils = {
 
     /**
      * Remove the date-separator for dateString from containerElement if no
-     * sibling tag-item / fullvideo-item remains under it.
+     * sibling scene-item / fullvideo-item remains under it.
      */
     /**
-     * Filter chips (e.g. the devices that tagged). Keeps the chips that were selected.
+     * Filter chips (e.g. the devices that saved). Keeps the chips that were selected.
      * Nothing selected: show all.
      */
     renderLabelFilters(container, labels, onToggle) {
@@ -394,7 +411,7 @@ const Utils = {
         listEl.querySelectorAll('.date-separator').forEach(separator => {
             let visible = false;
             for (let next = separator.nextElementSibling; next && !next.classList.contains('date-separator'); next = next.nextElementSibling) {
-                if (next.classList.contains('tag-item') && next.style.display !== 'none') {
+                if (next.classList.contains('scene-item') && next.style.display !== 'none') {
                     visible = true;
                     break;
                 }
@@ -418,11 +435,11 @@ const Utils = {
         return items;
     },
 
-    /** Info row with the notes of a tag or full video; empty without notes. */
+    /** Info row with the notes of a scene or full video; empty without notes. */
     notesRow(notes) {
         if (!notes) return '';
         return `
-                    <div class="tag-info-row tag-notes" title="${this.escapeHtml(notes)}">
+                    <div class="scene-info-row scene-notes" title="${this.escapeHtml(notes)}">
                         <span class="material-icons">notes</span>
                         <span>${this.escapeHtml(notes)}</span>
                     </div>`;
@@ -435,7 +452,7 @@ const Utils = {
         let next = separator.nextElementSibling;
         while (next) {
             if (next.classList.contains('date-separator')) break;
-            if (next.classList.contains('tag-item') || next.id?.startsWith('fullvideo-')) {
+            if (next.classList.contains('scene-item') || next.id?.startsWith('fullvideo-')) {
                 hasItems = true;
                 break;
             }

@@ -1,14 +1,14 @@
-const { test, expect, setTagCount } = require('./test-config');
+const { test, expect, setSceneCount } = require('./test-config');
 
-test.describe('Tag Count Change', () => {
+test.describe('Scene Count Change', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
-  test('should show correct enabled/disabled badges when changing tag count before saving', async ({ page }) => {
-    // Start with default 4 tags
+  test('should show correct enabled/disabled badges when changing scene count before saving', async ({ page }) => {
+    // Start with default 4 scenes
     await page.evaluate(() => {
       const settings = {
         preTagDuration: 10,
@@ -30,27 +30,27 @@ test.describe('Tag Count Change', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.locator('#settingsBtn').click();
 
-    // Change tag count to 8 in General Settings
+    // Change scene count to 8 in General Settings
     await page.locator('#generalSettingsTab').click();
-    await setTagCount(page, 8);
+    await setSceneCount(page, 8);
 
     // Switch to Hotkeys tab
     await page.locator('#hotkeySettingsTab').click();
 
-    // Tag selector should show 8 badges
-    const tagSelectorBadges = page.locator('#tagSelector .tag-selector-badge');
-    await expect(tagSelectorBadges).toHaveCount(8);
+    // Scene selector should show 8 badges
+    const sceneSelectorBadges = page.locator('#sceneSelector .scene-selector-badge');
+    await expect(sceneSelectorBadges).toHaveCount(8);
 
-    // Check hotkey list - find items by tag badge
+    // Check hotkey list - find items by scene badge
     const hotkeyItems = page.locator('.hotkey-item');
     const itemCount = await hotkeyItems.count();
 
     for (let i = 0; i < itemCount; i++) {
       const item = hotkeyItems.nth(i);
-      const tagBadgeText = await item.locator('.tag-badge').textContent();
+      const sceneBadgeText = await item.locator('.scene-badge').textContent();
 
       // A, B, E, F should all be enabled (within count of 8)
-      if (['A', 'B', 'E', 'F'].includes(tagBadgeText)) {
+      if (['A', 'B', 'E', 'F'].includes(sceneBadgeText)) {
         const disabledBadge = item.locator('.disabled-badge');
         const isVisible = await disabledBadge.isVisible().catch(() => false);
         expect(isVisible).toBe(false);
@@ -58,7 +58,7 @@ test.describe('Tag Count Change', () => {
     }
   });
 
-  test('should show disabled badges for tags beyond the current count', async ({ page }) => {
+  test('should show disabled badges for scenes beyond the current count', async ({ page }) => {
     await page.evaluate(() => {
       const settings = {
         preTagDuration: 10,
@@ -79,23 +79,23 @@ test.describe('Tag Count Change', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.locator('#settingsBtn').click();
 
-    // Change tag count to 4 in General Settings
+    // Change scene count to 4 in General Settings
     await page.locator('#generalSettingsTab').click();
-    await setTagCount(page, 4);
+    await setSceneCount(page, 4);
 
     // Switch to Hotkeys tab
     await page.locator('#hotkeySettingsTab').click();
 
-    // Tag selector should show only 4 badges
-    const tagSelectorBadges = page.locator('#tagSelector .tag-selector-badge');
-    await expect(tagSelectorBadges).toHaveCount(4);
+    // Scene selector should show only 4 badges
+    const sceneSelectorBadges = page.locator('#sceneSelector .scene-selector-badge');
+    await expect(sceneSelectorBadges).toHaveCount(4);
 
-    // Tag A should be enabled (within count)
+    // Scene A should be enabled (within count)
     const hotkeyItemA = page.locator('.hotkey-item').filter({ hasText: /^a$/ });
     await expect(hotkeyItemA.locator('.disabled-badge')).not.toBeVisible();
 
-    // Tags G and H should show DISABLED badge (beyond count)
-    // Find items by their tag badge content
+    // Scenes G and H should show DISABLED badge (beyond count)
+    // Find items by their scene badge content
     const hotkeyItems = page.locator('.hotkey-item');
     const itemCount = await hotkeyItems.count();
 
@@ -104,15 +104,15 @@ test.describe('Tag Count Change', () => {
 
     for (let i = 0; i < itemCount; i++) {
       const item = hotkeyItems.nth(i);
-      const tagBadgeText = await item.locator('.tag-badge').textContent();
+      const sceneBadgeText = await item.locator('.scene-badge').textContent();
 
-      if (tagBadgeText === 'G') {
+      if (sceneBadgeText === 'G') {
         foundG = true;
         await expect(item.locator('.disabled-badge')).toBeVisible();
         await expect(item.locator('.disabled-badge')).toHaveText('DISABLED');
       }
 
-      if (tagBadgeText === 'H') {
+      if (sceneBadgeText === 'H') {
         foundH = true;
         await expect(item.locator('.disabled-badge')).toBeVisible();
         await expect(item.locator('.disabled-badge')).toHaveText('DISABLED');

@@ -1,5 +1,5 @@
 const { test, expect } = require('./test-config');
-const { ready, addTag } = require('./player-helpers');
+const { ready, addScene } = require('./player-helpers');
 
 // QuickDraw: "Export video ..." downloads the video or shares it.
 
@@ -16,7 +16,7 @@ test.describe('Export video ...', () => {
     const dialog = (page) => page.locator('#exportDialog');
     const open = (page) => page.evaluate(() => {
         const app = window.sportsDashcamApp;
-        return app.editorUI.open(app.tagManager.getAllTags()[0]);
+        return app.editorUI.open(app.sceneManager.getAllScenes()[0]);
     });
     const openDialog = async (page) => {
         // In the row, or in the menu of "…" of the player when there is no room
@@ -36,7 +36,7 @@ test.describe('Export video ...', () => {
     const canRecord = (page, mp4) => page.evaluate((mp4) => { EditorExport.formats = () => (mp4 ? ['mp4', 'webm'] : ['webm']); }, mp4);
 
     test('no drawings: the stored file, at once', { tag: '@records' }, async ({ page }) => {
-        await addTag(page, 'mp4');
+        await addScene(page, 'mp4');
         await open(page);
         await openDialog(page);
         await expect(page.locator('#exportHint')).toHaveText('The video is ready.');
@@ -52,7 +52,7 @@ test.describe('Export video ...', () => {
     });
 
     test('with drawings: recorded first; Share comes back with the ready video', { tag: '@records' }, async ({ page }) => {
-        await addTag(page, 'mjpeg');
+        await addScene(page, 'mjpeg');
         await canRecord(page, false);
         await open(page);
         await page.evaluate(() => {
@@ -98,7 +98,7 @@ test.describe('Export video ...', () => {
         expect(result.all.slice(3).every(type => type.startsWith('video/webm'))).toBe(true);
         expect(result.none).toEqual([['webm'], '']);
 
-        await addTag(page, 'mjpeg');
+        await addScene(page, 'mjpeg');
         await canRecord(page, true);
         await open(page);
         // The recorder of this browser may have no MP4: record WebM, join it as "MP4"
@@ -117,7 +117,7 @@ test.describe('Export video ...', () => {
     });
 
     test('a browser without sharing; a failed or cancelled share; closing', { tag: '@records' }, async ({ page }) => {
-        await addTag(page, 'mp4');
+        await addScene(page, 'mp4');
         await open(page);
         for (const known of [false, true]) {
             await page.evaluate((known) => { navigator.canShare = known ? () => false : undefined; }, known);

@@ -33,17 +33,17 @@ test.describe('Studio: floating tabs of the sidebar', () => {
         await open(page);
     });
 
-    test('Tag and Draw float; Info and List stay in the sidebar; moved, sized, kept', async ({ page }) => {
-        // Tag is open: detached, in its own window. The sidebar shows the first other tab.
+    test('Scene and Draw float; Info and List stay in the sidebar; moved, sized, kept', async ({ page }) => {
+        // Scene is open: detached, in its own window. The sidebar shows the first other tab.
         await page.locator('#analysisPanelDetach').click();
         await expect(page.locator(win('tag'))).toBeVisible();
         await expect(page.locator(`${win('tag')} #analysisButtons`)).toBeAttached();
         await expect(page.locator('#analysisPanel #analysisPanelInfo')).toBeVisible();
         await expect(page.locator(opener('tag'))).toHaveClass(/floating/);
         const studio = await box(page, '#studioHost');
-        let tag = await box(page, win('tag'));
-        expect(tag.width).toBeGreaterThanOrEqual(240);
-        expect(tag.y).toBeGreaterThanOrEqual(studio.y); // not over the top bar
+        let scene = await box(page, win('tag'));
+        expect(scene.width).toBeGreaterThanOrEqual(240);
+        expect(scene.y).toBeGreaterThanOrEqual(studio.y); // not over the top bar
         // Bug: the "Edit" button of the layout covered the title bar of the window
         const head = await box(page, `${win('tag')} .analysis-float-bar`);
         const edit = await box(page, `${win('tag')} .layout-edit-start`);
@@ -53,30 +53,30 @@ test.describe('Studio: floating tabs of the sidebar', () => {
         await page.locator(opener('draw')).click();
         await page.locator('#analysisPanelDetach').click();
         await expect(page.locator(win('draw'))).toBeVisible();
-        expect((await box(page, win('draw'))).y).toBeGreaterThan(tag.y);
+        expect((await box(page, win('draw'))).y).toBeGreaterThan(scene.y);
         // List in the sidebar still opens there
         await page.locator(opener('list')).click();
         await expect(page.locator('#analysisPanel #analysisPanelList')).toBeVisible();
         await expect(page.locator(opener('list'))).toHaveClass(/active/);
 
-        // Move the Tag window by its top bar
+        // Move the Scene window by its top bar
         const bar = await box(page, `${win('tag')} .analysis-float-bar`);
         await page.mouse.move(bar.x + 60, bar.y + 10);
         await page.mouse.down();
         await page.mouse.move(bar.x + 260, bar.y + 60, { steps: 4 });
         await page.mouse.up();
         const moved = await box(page, win('tag'));
-        expect(moved.x).toBeCloseTo(tag.x + 200, 0);
-        expect(moved.y).toBeCloseTo(tag.y + 50, 0);
+        expect(moved.x).toBeCloseTo(scene.x + 200, 0);
+        expect(moved.y).toBeCloseTo(scene.y + 50, 0);
         // Size it by its corner; never smaller than the least size
         const corner = await box(page, `${win('tag')} .analysis-float-corner`);
         await page.mouse.move(corner.x + 12, corner.y + 12);
         await page.mouse.down();
         await page.mouse.move(corner.x + 72, corner.y - 28, { steps: 4 });
         await page.mouse.up();
-        tag = await box(page, win('tag'));
-        expect(tag.width).toBeCloseTo(moved.width + 60, 0);
-        expect(tag.height).toBeCloseTo(moved.height - 40, 0);
+        scene = await box(page, win('tag'));
+        expect(scene.width).toBeCloseTo(moved.width + 60, 0);
+        expect(scene.height).toBeCloseTo(moved.height - 40, 0);
         const c2 = await box(page, `${win('tag')} .analysis-float-corner`);
         await page.mouse.move(c2.x + 12, c2.y + 12);
         await page.mouse.down();
@@ -98,7 +98,7 @@ test.describe('Studio: floating tabs of the sidebar', () => {
         await expect(page.locator('#editorMain')).toHaveClass(/panel-closed/);
         await expect(page.locator(win('draw'))).toBeVisible();
 
-        // Kept: after a reload both float again, Tag hidden at its place
+        // Kept: after a reload both float again, Scene hidden at its place
         await page.reload();
         await open(page);
         await expect(page.locator(win('draw'))).toBeVisible();
@@ -109,7 +109,7 @@ test.describe('Studio: floating tabs of the sidebar', () => {
         // Back into the sidebar: open there, its window gone
         await page.locator(`${win('tag')} .analysis-float-attach`).click();
         await expect(page.locator(win('tag'))).toHaveCount(0);
-        await expect(page.locator('#analysisPanel #analysisPanelTag')).toBeVisible();
+        await expect(page.locator('#analysisPanel #analysisPanelEvents')).toBeVisible();
         await expect(page.locator(opener('tag'))).toHaveClass(/active/);
         expect(Object.keys(await page.evaluate(() => JSON.parse(localStorage.getItem(PanelFloat.KEY))))).toEqual(['draw']);
     });
@@ -123,7 +123,7 @@ test.describe('Studio: floating tabs of the sidebar', () => {
     });
 
     test('−/+: buttons in a window smaller or bigger, at most to the ends; kept', async ({ page }) => {
-        await page.locator('#analysisPanelDetach').click(); // Tag
+        await page.locator('#analysisPanelDetach').click(); // Scene
         const width = () => page.locator('#analysisButtons button').first().evaluate(e => e.getBoundingClientRect().width);
         const before = await width();
         await page.locator('.analysis-float-bigger').click();
@@ -171,13 +171,13 @@ test.describe('Studio: floating tabs of the sidebar', () => {
     });
 
     test('all buttons of a group in one line: its title left of them, else above', async ({ page }) => {
-        await page.locator('#analysisPanelDetach').click(); // Tag
+        await page.locator('#analysisPanelDetach').click(); // Scene
         const rows = async (width) => {
             await page.evaluate((w) => {
                 const float = window.sportsDashcamApp.editorUI.analysis.float;
-                const tag = float.windows.get('tag');
-                tag.rect = { x: 40, y: 140, w, h: 420 };
-                float.place(tag);
+                const scene = float.windows.get('tag');
+                scene.rect = { x: 40, y: 140, w, h: 420 };
+                float.place(scene);
             }, width);
             return page.locator('#analysisButtons .analysis-inline').evaluateAll(sections => sections.map(s => {
                 const title = s.querySelector('.analysis-section-title').getBoundingClientRect();

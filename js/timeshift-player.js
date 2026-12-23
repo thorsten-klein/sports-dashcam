@@ -61,7 +61,7 @@ class TimeshiftPlayer {
                 <span class="timeshift-name"></span>
                 <span class="timeshift-rec-text">REC</span>
             </div>
-            <div class="timeshift-tags"></div>
+            <div class="timeshift-scenes"></div>
             <div class="timeshift-clock hidden"></div>
             <div class="timeshift-top-right">
                 <button class="timeshift-clock-btn" aria-pressed="false"><span class="material-icons">schedule</span></button>
@@ -75,8 +75,8 @@ class TimeshiftPlayer {
                     <div class="timeshift-track">
                         <input class="timeshift-progress" type="range" min="0" max="1" step="any" value="1" aria-label="Position">
                         <div class="timeshift-markers"></div>
-                        <div class="fsc-tag-moment timeshift-tag-moment hidden">
-                            <span class="fsc-tag-moment-label"><span class="timeshift-moment-name"></span><span class="timeshift-moment-text"></span></span>
+                        <div class="fsc-scene-moment timeshift-scene-moment hidden">
+                            <span class="fsc-scene-moment-label"><span class="timeshift-moment-name"></span><span class="timeshift-moment-text"></span></span>
                         </div>
                     </div>
                     <button class="timeshift-live" title="Go to live">LIVE</button>
@@ -87,7 +87,7 @@ class TimeshiftPlayer {
                 </div>
                 ${FullscreenControls.transport('timeshift-play', [1, 5, 15])}
             </div>
-            <button class="fsc-studio-tag timeshift-event hidden" title="Events: the Events sidebar over the video. The recording goes on." aria-label="Tag">
+            <button class="fsc-studio-events timeshift-event hidden" title="Events: the Events sidebar over the video. The recording goes on." aria-label="Events">
                 <span class="material-icons">local_offer</span>
             </button>`;
         this.container.appendChild(this.layer);
@@ -104,15 +104,15 @@ class TimeshiftPlayer {
         this.pinBtn = this.layer.querySelector('.timeshift-pin');
         this.recordBtn = this.layer.querySelector('.timeshift-record');
         this.titleEl = this.layer.querySelector('.timeshift-title');
-        this.tagsEl = this.layer.querySelector('.timeshift-tags');
+        this.scenesEl = this.layer.querySelector('.timeshift-scenes');
         this.markersEl = this.layer.querySelector('.timeshift-markers');
-        this.momentEl = this.layer.querySelector('.timeshift-tag-moment');
-        this.momentId = null; // the tag or event jumped to: its time is shown below the bar
+        this.momentEl = this.layer.querySelector('.timeshift-scene-moment');
+        this.momentId = null; // the scene or event jumped to: its time is shown below the bar
         // Like the Record button of the top bar (hidden in fullscreen): all cameras
         this.recordBtn.addEventListener('click', () => this.app.recordingController.toggleRecordingAll());
         this.clockBtn.addEventListener('click', () => this.setTimeOfDay(!this.clockOn));
         this.eventBtn = this.layer.querySelector('.timeshift-event');
-        this.eventBtn.addEventListener('click', () => this.tagEvent());
+        this.eventBtn.addEventListener('click', () => this.openEvents());
         this.pinned = TimeshiftPlayer.storedPin();
 
         // No click here may reach the video box (it shows error details)
@@ -808,7 +808,7 @@ class TimeshiftPlayer {
         const oldest = this.oldest;
         TimeshiftPlayer.setProp(this.progress, 'disabled', oldest === null);
         this.renderMarkers(oldest, now);
-        this.renderTagMoment(oldest, now);
+        this.renderSceneMoment(oldest, now);
         if (oldest === null) {
             TimeshiftPlayer.setProp(this.progress, 'min', '0');
             TimeshiftPlayer.setProp(this.progress, 'max', '1');
@@ -821,22 +821,22 @@ class TimeshiftPlayer {
     }
 
     /**
-     * Below the bar, after a jump to a tag or event: "Tag B: 1:05" or
+     * Below the bar, after a jump to a scene or event: "Scene B: 1:05" or
      * "Goal: 1:05", at its place on the bar.
      */
-    renderTagMoment(oldest, now) {
-        const tag = this.momentId && this.app.tagManager.getTag(this.momentId);
-        const event = this.momentId && !tag && this.app.liveEvents.marks(this.cameraId).find(m => m.id === this.momentId);
-        const time = tag ? tag.tagTimestamp : event?.time;
+    renderSceneMoment(oldest, now) {
+        const scene = this.momentId && this.app.sceneManager.getScene(this.momentId);
+        const event = this.momentId && !scene && this.app.liveEvents.marks(this.cameraId).find(m => m.id === this.momentId);
+        const time = scene ? scene.tagTimestamp : event?.time;
         const shown = Boolean(time) && oldest !== null && time >= oldest;
         this.momentEl.classList.toggle('hidden', !shown);
         if (!shown) return;
         // Its time like the time of the bar: from the start of the recording
         const clock = FullscreenControls.format((time - oldest) / 1000);
         Utils.setText(this.momentEl.querySelector('.timeshift-moment-name'), event ? event.name : '');
-        Utils.setText(this.momentEl.querySelector('.timeshift-moment-text'), event ? `: ${clock}` : `Tag ${tag.label || 'A'}: ${clock}`);
+        Utils.setText(this.momentEl.querySelector('.timeshift-moment-text'), event ? `: ${clock}` : `Scene ${scene.label || 'A'}: ${clock}`);
         if (event) TimeshiftPlayer.paintEvent(this.momentEl, event.color);
-        else SportsDashcamApp.paintTag(this.momentEl, tag.label || 'A');
+        else SportsDashcamApp.paintScene(this.momentEl, scene.label || 'A');
         const share = (time - oldest) / Math.max(1, now - oldest);
         const box = this.momentEl.firstElementChild;
         TimeshiftPlayer.setProp(box.style, 'left', `${(share * 100).toFixed(3)}%`);
@@ -844,16 +844,16 @@ class TimeshiftPlayer {
     }
 
     /**
-     * The Adjust dialog for the tag below the bar (from the menu of its marker): move it, delete it, set
+     * The Adjust dialog for the scene below the bar (from the menu of its marker): move it, delete it, set
      * its event. Its time line: seconds from the oldest moment to now.
      */
-    adjustTag() {
-        const tag = this.app.tagManager.getTag(this.momentId);
+    adjustScene() {
+        const scene = this.app.sceneManager.getScene(this.momentId);
         const from = this.oldest;
         const host = {
             ...this.adjustHost(from),
-            saveTag: async (t, change) => {
-                const saved = this.app.tagManager.adjustTag(t.id, change);
+            saveScene: async (t, change) => {
+                const saved = this.app.sceneManager.adjustScene(t.id, change);
                 this.markersEl.dataset.key = ''; // drawn again at its new place
                 this.render();
                 if (change.begin !== undefined) {
@@ -862,19 +862,19 @@ class TimeshiftPlayer {
                         const result = await recorder.createClipFromCache(0, saved.clipId, from + change.begin * 1000, from + change.end * 1000);
                         if (result.success) {
                             const { duration, frameCount, thumbnail } = result;
-                            this.app.tagUI.refreshTag(this.app.tagManager.updateTag(saved.id, { duration, frameCount, thumbnail }));
+                            this.app.sceneUI.refreshScene(this.app.sceneManager.updateScene(saved.id, { duration, frameCount, thumbnail }));
                         }
                     }
                 }
             },
-            deleteTag: async (t) => {
-                await this.app.tagUI.removeTag(t.id);
+            deleteScene: async (t) => {
+                await this.app.sceneUI.removeScene(t.id);
                 this.momentId = null;
                 this.render();
             },
-            openIn: (t, view) => this.openTagIn(t, view) // "Open in ..." of the Adjust dialog
+            openIn: (t, view) => this.openSceneIn(t, view) // "Open in ..." of the Adjust dialog
         };
-        this.app.editorUI.analysis.adjust.open({ tag: { tag, time: (tag.tagTimestamp - from) / 1000 } }, host);
+        this.app.editorUI.analysis.adjust.open({ scene: { scene, time: (scene.tagTimestamp - from) / 1000 } }, host);
     }
 
     /** The Adjust dialog for an event or substitution: its time, and the scene around it. */
@@ -903,51 +903,51 @@ class TimeshiftPlayer {
     }
 
     /**
-     * Open a tag in QuickDraw or the Studio (`view`). Closing it comes back here.
+     * Open a scene in QuickDraw or the Studio (`view`). Closing it comes back here.
      */
-    async openTagIn(tag, view) {
-        return this.app.recordingController.openTagInEditor(this.app.tagManager.getTag(tag.id), null, view);
+    async openSceneIn(scene, view) {
+        return this.app.recordingController.openSceneInEditor(this.app.sceneManager.getScene(scene.id), null, view);
     }
 
-    /** Where a tag's scene starts (ms): the time before the tag, before its moment. */
-    static tagStart(tag, settings) {
-        const before = tag.preTagDuration ?? settings.preTagDuration;
-        return tag.tagTimestamp - before * 1000;
+    /** Where a scene's scene starts (ms): the time before the scene, before its moment. */
+    static savedSceneStart(scene, settings) {
+        const before = scene.preTagDuration ?? settings.preTagDuration;
+        return scene.tagTimestamp - before * 1000;
     }
 
     /**
-     * A marker on the bar at each tag and event of this camera that can be
+     * A marker on the bar at each scene and event of this camera that can be
      * rewound to. A tap jumps to its start. Right click or long press: a menu.
      */
     renderMarkers(oldest, now) {
-        const tags = oldest === null ? [] : this.app.tagManager.getAllTags()
+        const scenes = oldest === null ? [] : this.app.sceneManager.getAllScenes()
             .filter(t => t.cameraId === this.cameraId && t.tagTimestamp >= oldest && t.tagTimestamp <= now);
         const events = oldest === null ? [] : this.app.liveEvents.marks(this.cameraId).filter(m => m.time >= oldest && m.time <= now);
-        const key = [...tags.map(t => `${t.id}${t.label}`), ...events.map(m => JSON.stringify(m))].join();
+        const key = [...scenes.map(t => `${t.id}${t.label}`), ...events.map(m => JSON.stringify(m))].join();
         if (this.markersEl.dataset.key !== key) {
             this.markersEl.dataset.key = key;
             this.markersEl.innerHTML = '';
             events.forEach(event => this.markersEl.appendChild(this.eventMarker(event)));
-            tags.forEach(tag => {
+            scenes.forEach(scene => {
                 const marker = document.createElement('button');
-                const label = tag.label || 'A';
-                marker.className = 'player-tag-marker timeshift-marker'; // looks like in the full video player
-                marker.dataset.time = tag.tagTimestamp;
-                marker.title = `Tag ${label}: jump to its start. Long press: menu`;
+                const label = scene.label || 'A';
+                marker.className = 'player-scene-marker timeshift-marker'; // looks like in the full video player
+                marker.dataset.time = scene.tagTimestamp;
+                marker.title = `Scene ${label}: jump to its start. Long press: menu`;
                 marker.textContent = label;
-                SportsDashcamApp.paintTag(marker, label);
+                SportsDashcamApp.paintScene(marker, label);
                 marker.addEventListener('click', () => {
-                    this.flash(`Tag ${label}`);
-                    this.momentId = tag.id;
-                    this.seekTo(TimeshiftPlayer.tagStart(tag, this.app.settings));
+                    this.flash(`Scene ${label}`);
+                    this.momentId = scene.id;
+                    this.seekTo(TimeshiftPlayer.savedSceneStart(scene, this.app.settings));
                 });
                 // Like in the full video player: "Adjust" or "Open in ..."
                 ContextMenu.attach(marker, (x, y) => ContextMenu.open([
                     { icon: 'tune', text: 'Adjust', run: () => {
-                        this.momentId = tag.id; // its time shows below the bar
-                        this.adjustTag();
+                        this.momentId = scene.id; // its time shows below the bar
+                        this.adjustScene();
                     } },
-                    { icon: 'open_in_new', text: 'Open in ...', run: () => this.app.openInMenu(tag, null, { at: { x, y }, open: (view) => this.openTagIn(tag, view) }) }
+                    { icon: 'open_in_new', text: 'Open in ...', run: () => this.app.openInMenu(scene, null, { at: { x, y }, open: (view) => this.openSceneIn(scene, view) }) }
                 ], x, y));
                 this.markersEl.appendChild(marker);
             });
@@ -960,11 +960,11 @@ class TimeshiftPlayer {
         });
     }
 
-    /** The marker of an event: a circle like for a tag, in its color, with its initials. */
+    /** The marker of an event: a circle like for a scene, in its color, with its initials. */
     eventMarker(event) {
         const { id, time, start, name, color } = event;
         const marker = document.createElement('button');
-        marker.className = 'player-tag-marker timeshift-marker timeshift-event-marker';
+        marker.className = 'player-scene-marker timeshift-marker timeshift-event-marker';
         marker.dataset.time = time;
         marker.title = `${name}: jump to its start. Long press: menu`;
         marker.textContent = TimeshiftPlayer.initials(name);
@@ -988,11 +988,11 @@ class TimeshiftPlayer {
         return name.split(/[\s-]+/).map(word => word.charAt(0)).join('').slice(0, 2).toUpperCase();
     }
 
-    /** The color of an event (CSS: --tag-color, --tag-text): dark text on a light color. */
+    /** The color of an event (CSS: --scene-color, --scene-text): dark text on a light color. */
     static paintEvent(element, color) {
         const [r, g, b] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
-        element.style.setProperty('--tag-color', color);
-        element.style.setProperty('--tag-text', r * 0.3 + g * 0.59 + b * 0.11 > 165 ? '#1a1a1a' : '#ffffff');
+        element.style.setProperty('--scene-color', color);
+        element.style.setProperty('--scene-text', r * 0.3 + g * 0.59 + b * 0.11 > 165 ? '#1a1a1a' : '#ffffff');
     }
 
     static setProp(element, name, value) {
@@ -1016,52 +1016,52 @@ class TimeshiftPlayer {
         TimeshiftPlayer.setProp(this.recordBtn, 'title', recording ? 'Stop Recording' : 'Start Recording');
         Utils.setText(this.recordBtn.querySelector('.material-icons'), recording ? 'stop' : 'fiber_manual_record');
         Utils.setText(this.recordBtn.querySelector('.timeshift-record-label'), recording ? 'Stop' : 'Record');
-        this.renderTags(recording);
+        this.renderScenes(recording);
     }
 
     /**
-     * Top middle, only while recording: the tag buttons A, B, ... like the
-     * tag bar (it tags all recording cameras). They stay when the controls hide.
+     * Top middle, only while recording: the scene buttons A, B, ... like the
+     * scene bar (it scenes all recording cameras). They stay when the controls hide.
      */
-    renderTags(recording) {
-        this.tagsEl.classList.toggle('hidden', !recording);
+    renderScenes(recording) {
+        this.scenesEl.classList.toggle('hidden', !recording);
         this.eventBtn.classList.toggle('hidden', this.oldest === null); // this camera records
         const labels = this.app.settings.enabledTags;
-        const shown = labels.map(label => label + this.app.tagName(label)).join('');
-        if (this.tagsEl.dataset.labels === shown) return;
-        this.tagsEl.dataset.labels = shown;
-        this.tagsEl.innerHTML = '';
+        const shown = labels.map(label => label + this.app.sceneName(label)).join('');
+        if (this.scenesEl.dataset.labels === shown) return;
+        this.scenesEl.dataset.labels = shown;
+        this.scenesEl.innerHTML = '';
         labels.forEach(label => {
-            const color = SportsDashcamApp.TAG_COLORS[label];
+            const color = SportsDashcamApp.SCENE_COLORS[label];
             const button = document.createElement('button');
-            button.className = 'timeshift-tag';
+            button.className = 'timeshift-scene';
             button.textContent = label;
             button.style.backgroundColor = color;
-            button.title = this.app.tagTitle(label);
+            button.title = this.app.sceneTitle(label);
             button.addEventListener('click', () => {
-                // Rewound: tag the moment shown, not the live one
+                // Rewound: scene the moment shown, not the live one
                 if (this.live) {
-                    this.app.recordingController.tagAllRecordingCameras(label);
-                    this.flash(`Tagged ${label}`);
+                    this.app.recordingController.addSceneToAllCameras(label);
+                    this.flash(`Scene saved: ${label}`);
                 } else {
-                    this.app.recordingController.tagAllRecordingCameras(label, this.position);
-                    this.flash(`Tagged ${label} at −${TimeshiftPlayer.format(Date.now() - this.position)}`);
+                    this.app.recordingController.addSceneToAllCameras(label, this.position);
+                    this.flash(`Scene saved: ${label} at −${TimeshiftPlayer.format(Date.now() - this.position)}`);
                 }
             });
             // Long press: pick event type, phase, team and players first. The moment of the press.
-            TagDetails.attach(this.app, button, label, (at, details) => {
-                this.app.recordingController.tagAllRecordingCameras(label, at, { details });
-                this.flash(`Tagged ${label}`);
+            SceneDetails.attach(this.app, button, label, (at, details) => {
+                this.app.recordingController.addSceneToAllCameras(label, at, { details });
+                this.flash(`Scene saved: ${label}`);
             }, () => (this.live ? Date.now() : this.position));
-            this.tagsEl.appendChild(button);
+            this.scenesEl.appendChild(button);
         });
     }
 
     /**
      * The Events tab of the Studio over the video, for the moment shown now.
-     * Live goes on meanwhile. Rewound: it waits, and plays on after a tag.
+     * Live goes on meanwhile. Rewound: it waits, and plays on after a scene.
      */
-    tagEvent() {
+    openEvents() {
         const { live, playing } = this;
         const at = live ? Date.now() : this.position;
         if (!live && playing) this.togglePlay();

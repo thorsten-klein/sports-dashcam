@@ -2,24 +2,24 @@
  * VideoMetadata - all that belongs to one video, in one file: its name and
  * notes, the Studio (events, teams, court, collections, ...), the drawings
  * and the field, the voice overlays, the teams of the settings it uses, and
- * the tags set live in it (a full video).
+ * the scenes set live in it (a full video).
  *
  * Download the video and this file, import the video on another device,
  * load the file there in Video Settings: the same Studio again. The live
- * tags are cut out of the imported video again.
+ * scenes are cut out of the imported video again.
  *
  *   { format, version, saved,
  *     video: { filename, notes, duration, cameraId, cameraName, start (ms) },
  *     analysis, editor, voices: [{ ...voice, type, data (base64) }], teams,
- *     tags: [the live tags, without their video; `own`: their own analysis,
+ *     scenes: [the live scenes, without their video; `own`: their own analysis,
  *            editor and voices, like those of the video] }
  */
 class VideoMetadata {
     static FORMAT = 'sports-dashcam-video';
     static VERSION = 1;
 
-    // What a live tag keeps in the file (its video is cut again when loaded)
-    static TAG_FIELDS = ['id', 'filename', 'label', 'details', 'taggedBy', 'note', 'notes', 'timestamp', 'tagTimestamp', 'preTagDuration', 'postTagDuration', 'duration'];
+    // What a live scene keeps in the file (its video is cut again when loaded)
+    static SCENE_FIELDS = ['id', 'filename', 'label', 'details', 'taggedBy', 'note', 'notes', 'timestamp', 'tagTimestamp', 'preTagDuration', 'postTagDuration', 'duration'];
 
     /** The start of a full video (ms), or null for other videos. */
     static startOf(clip, record) {
@@ -28,12 +28,12 @@ class VideoMetadata {
         return typeof start === 'number' ? start : Date.parse(start);
     }
 
-    /** The tags set live in a full video (same camera, in its time). */
-    static liveTags(app, cameraId, start, duration) {
+    /** The scenes set live in a full video (same camera, in its time). */
+    static liveScenes(app, cameraId, start, duration) {
         if (start === null || !duration) return [];
-        return app.tagManager.getAllTags().filter(tag => {
-            const moment = EditorUI.tagMoment(tag);
-            return tag.cameraId === cameraId && moment >= start && moment <= start + duration * 1000;
+        return app.sceneManager.getAllScenes().filter(scene => {
+            const moment = EditorUI.sceneMoment(scene);
+            return scene.cameraId === cameraId && moment >= start && moment <= start + duration * 1000;
         });
     }
 
@@ -140,10 +140,10 @@ class VideoMetadata {
         const teams = TeamLibrary.load().filter(t => ids.has(t.id));
         const clip = await app.cacheManager.getClip(clipId);
         const start = VideoMetadata.startOf(clip, record);
-        const tags = await Promise.all(VideoMetadata.liveTags(app, clip?.cameraId, start, duration).map(async tag => {
-            const saved = Object.fromEntries(VideoMetadata.TAG_FIELDS.filter(k => tag[k] !== undefined).map(k => [k, tag[k]]));
+        const scenes = await Promise.all(VideoMetadata.liveScenes(app, clip?.cameraId, start, duration).map(async scene => {
+            const saved = Object.fromEntries(VideoMetadata.SCENE_FIELDS.filter(k => scene[k] !== undefined).map(k => [k, scene[k]]));
             // Its own drawings, voice overlays and Studio (as a scene of its own)
-            const own = await VideoMetadata.own(app, tag.clipId);
+            const own = await VideoMetadata.own(app, scene.clipId);
             if (own.analysis || own.editor || own.voices.length) saved.own = own;
             return saved;
         }));
@@ -156,7 +156,7 @@ class VideoMetadata {
                 ...(record.label && { label: record.label }), // a scene: its category
                 cameraId: clip?.cameraId || null, cameraName: record.cameraName || '', start
             },
-            analysis, editor, voices, teams, tags
+            analysis, editor, voices, teams, tags: scenes
         };
     }
 
@@ -187,13 +187,13 @@ class VideoMetadata {
     }
 
     /**
-     * The live tags of the file, for the video `clipId` (its list entry: `record`).
+     * The live scenes of the file, for the video `clipId` (its list entry: `record`).
      * Each is cut out of the video again, at its place in it (`offset` s:
      * this video began that much earlier in the game). An imported video
-     * becomes a full video of the file's camera, from that time, so its tags
+     * becomes a full video of the file's camera, from that time, so its scenes
      * are found in it. Returns { video: changes for the record, made, failed, outside }.
      */
-    static async restoreTags(app, data, clipId, onProgress, offset = 0, record = {}) {
+    static async restoreScenes(app, data, clipId, onProgress, offset = 0, record = {}) {
         const none = { video: null, made: 0, failed: 0, outside: 0 };
         const fileStart = data.video?.start;
         if (!data.tags?.length || !data.video?.cameraId || !Number.isFinite(fileStart)) return none;
@@ -222,7 +222,7 @@ class VideoMetadata {
         const result = { video, made: 0, failed: 0, outside: 0 };
         for (const [i, original] of data.tags.entries()) {
             onProgress(i, data.tags.length);
-            const moment = EditorUI.tagMoment(original) + delta;
+            const moment = EditorUI.sceneMoment(original) + delta;
             const saved = { ...original, timestamp: new Date(Date.parse(original.timestamp) + delta).toISOString(), tagTimestamp: moment };
             // Not in this video (another video of the game, with an offset)
             if (!inside(moment)) {
@@ -230,49 +230,49 @@ class VideoMetadata {
                 continue;
             }
             // Here already (loaded before): nothing new
-            const same = app.tagManager.getTag(saved.id);
-            if (same && same.cameraId === cameraId && Math.abs(EditorUI.tagMoment(same) - moment) < 1000) continue;
+            const same = app.sceneManager.getScene(saved.id);
+            if (same && same.cameraId === cameraId && Math.abs(EditorUI.sceneMoment(same) - moment) < 1000) continue;
             try {
-                await VideoMetadata.cutTag(app, { clip, clipId, saved, start, cameraId, cameraName, field, nr: i, newId: Boolean(same) });
+                await VideoMetadata.cutScene(app, { clip, clipId, saved, start, cameraId, cameraName, field, nr: i, newId: Boolean(same) });
                 result.made++;
             } catch (error) {
-                console.warn('A live tag could not be cut again:', error);
+                console.warn('A live scene could not be cut again:', error);
                 result.failed++;
             }
         }
-        app.tagUI.updateTagsEmptyState();
+        app.sceneUI.updateScenesEmptyState();
         return result;
     }
 
     /**
-     * Cut one live tag out of the full video `clip` (starts at `start` ms) and
+     * Cut one live scene out of the full video `clip` (starts at `start` ms) and
      * add it. `newId`: its id is taken here already (another video of the game).
      */
-    static async cutTag(app, { clip, clipId, saved, start, cameraId, cameraName, field, nr, newId }) {
+    static async cutScene(app, { clip, clipId, saved, start, cameraId, cameraName, field, nr, newId }) {
         const from = (Date.parse(saved.timestamp) - start) / 1000;
         const cut = await app.cutSceneClip(clip, Math.max(0, from), from + Number(saved.duration || 0), saved.label);
         if (!cut) throw new Error('no cut');
-        const tagClipId = `clip_${cameraId}_${Date.now()}_${nr}`;
-        await app.cacheManager.storeClip(tagClipId, cameraId, cut.data, cut.metadata);
+        const sceneClipId = `clip_${cameraId}_${Date.now()}_${nr}`;
+        await app.cacheManager.storeClip(sceneClipId, cameraId, cut.data, cut.metadata);
         // Its own overlays: at the same moments of the scene, also if the new cut starts a bit earlier
         const by = (Date.parse(saved.timestamp) - (start + cut.start * 1000)) / 1000;
-        if (saved.own) await VideoMetadata.putOwn(app, saved.own, tagClipId, by);
-        if (field && !saved.own?.editor?.calibration) EditorDrawing.storeCalibration(tagClipId, field);
-        const tag = app.tagManager.addTag(cameraId, cameraName, {
+        if (saved.own) await VideoMetadata.putOwn(app, saved.own, sceneClipId, by);
+        if (field && !saved.own?.editor?.calibration) EditorDrawing.storeCalibration(sceneClipId, field);
+        const scene = app.sceneManager.addScene(cameraId, cameraName, {
             ...saved,
-            clipId: tagClipId,
+            clipId: sceneClipId,
             size: cut.isMjpeg ? cut.data.reduce((sum, frame) => sum + frame.size, 0) : cut.data.size,
             isMjpeg: cut.isMjpeg,
             frameCount: cut.metadata.frameCount || 0,
             duration: Math.round(cut.metadata.duration * 10) / 10,
             thumbnail: cut.metadata.thumbnail
         });
-        const id = newId ? tag.id : saved.id;
-        Object.assign(tag, { id, timestamp: new Date(start + cut.start * 1000).toISOString() });
-        if (saved.notes !== undefined) tag.notes = saved.notes;
-        tag.preTagDuration = Math.max(0, Math.round((tag.tagTimestamp - Date.parse(tag.timestamp)) / 1000));
-        tag.postTagDuration = Math.max(0, Math.round(cut.metadata.duration - tag.preTagDuration));
-        app.tagManager.saveToStorage();
+        const id = newId ? scene.id : saved.id;
+        Object.assign(scene, { id, timestamp: new Date(start + cut.start * 1000).toISOString() });
+        if (saved.notes !== undefined) scene.notes = saved.notes;
+        scene.preTagDuration = Math.max(0, Math.round((scene.tagTimestamp - Date.parse(scene.timestamp)) / 1000));
+        scene.postTagDuration = Math.max(0, Math.round(cut.metadata.duration - scene.preTagDuration));
+        app.sceneManager.saveToStorage();
         // The Studio knows its details are events already (a new id: told here)
         if (newId) {
             const all = Analysis.readAll();
@@ -281,8 +281,8 @@ class VideoMetadata {
                 localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(all));
             }
         }
-        app.tagUI.renderTag(tag);
-        return tag;
+        app.sceneUI.renderScene(scene);
+        return scene;
     }
 
     static async toBase64(blob) {

@@ -6,7 +6,7 @@ test.describe('Hotkey List Display', () => {
     await page.waitForFunction(() => window.sportsDashcamApp && window.sportsDashcamApp.ready);
   });
 
-  test('should display hotkeys in a two-column list sorted by tag label', async ({ page }) => {
+  test('should display hotkeys in a two-column list sorted by scene label', async ({ page }) => {
     // Open settings
     await page.locator('#settingsBtn').click();
 
@@ -44,28 +44,28 @@ test.describe('Hotkey List Display', () => {
     const hotkeyItems = page.locator('.hotkey-item');
     await expect(hotkeyItems).toHaveCount(4);
 
-    // First item should be tag A
+    // First item should be scene A
     const firstItem = hotkeyItems.nth(0);
-    await expect(firstItem.locator('.tag-badge')).toHaveText('A');
+    await expect(firstItem.locator('.scene-badge')).toHaveText('A');
     await expect(firstItem.locator('.hotkey-label-text')).toHaveText('Ctrl+A');
 
-    // Second item should be tag B
+    // Second item should be scene B
     const secondItem = hotkeyItems.nth(1);
-    await expect(secondItem.locator('.tag-badge')).toHaveText('B');
+    await expect(secondItem.locator('.scene-badge')).toHaveText('B');
     await expect(secondItem.locator('.hotkey-label-text')).toHaveText('Ctrl+B');
 
-    // Third item should be tag C
+    // Third item should be scene C
     const thirdItem = hotkeyItems.nth(2);
-    await expect(thirdItem.locator('.tag-badge')).toHaveText('C');
+    await expect(thirdItem.locator('.scene-badge')).toHaveText('C');
     await expect(thirdItem.locator('.hotkey-label-text')).toHaveText('Ctrl+C');
 
-    // Fourth item should be tag D
+    // Fourth item should be scene D
     const fourthItem = hotkeyItems.nth(3);
-    await expect(fourthItem.locator('.tag-badge')).toHaveText('D');
+    await expect(fourthItem.locator('.scene-badge')).toHaveText('D');
     await expect(fourthItem.locator('.hotkey-label-text')).toHaveText('Ctrl+D');
   });
 
-  test('should display tag badges with correct colors', async ({ page }) => {
+  test('should display scene badges with correct colors', async ({ page }) => {
     await page.evaluate(() => {
       const settings = {
         preTagDuration: 10,
@@ -87,15 +87,15 @@ test.describe('Hotkey List Display', () => {
     await page.locator('#settingsBtn').click();
     await page.locator('#hotkeySettingsTab').click();
 
-    // Check tag A color (red)
-    const tagABadge = page.locator('.hotkey-item').nth(0).locator('.tag-badge');
-    const tagAColor = await tagABadge.evaluate(el => window.getComputedStyle(el).backgroundColor);
-    expect(tagAColor).toBe('rgb(244, 67, 54)'); // #F44336
+    // Check scene A color (red)
+    const sceneABadge = page.locator('.hotkey-item').nth(0).locator('.scene-badge');
+    const sceneAColor = await sceneABadge.evaluate(el => window.getComputedStyle(el).backgroundColor);
+    expect(sceneAColor).toBe('rgb(244, 67, 54)'); // #F44336
 
-    // Check tag B color (blue)
-    const tagBBadge = page.locator('.hotkey-item').nth(1).locator('.tag-badge');
-    const tagBColor = await tagBBadge.evaluate(el => window.getComputedStyle(el).backgroundColor);
-    expect(tagBColor).toBe('rgb(33, 150, 243)'); // #2196F3
+    // Check scene B color (blue)
+    const sceneBBadge = page.locator('.hotkey-item').nth(1).locator('.scene-badge');
+    const sceneBColor = await sceneBBadge.evaluate(el => window.getComputedStyle(el).backgroundColor);
+    expect(sceneBColor).toBe('rgb(33, 150, 243)'); // #2196F3
   });
 
   test('each hotkey item should have a delete button', async ({ page }) => {
@@ -213,7 +213,7 @@ test.describe('Hotkey List Display', () => {
     // Should now have 1 hotkey
     await expect(page.locator('.hotkey-item')).toHaveCount(1);
 
-    // Remaining hotkey should be tag B
-    await expect(page.locator('.hotkey-item').first().locator('.tag-badge')).toHaveText('B');
+    // Remaining hotkey should be scene B
+    await expect(page.locator('.hotkey-item').first().locator('.scene-badge')).toHaveText('B');
   });
 });

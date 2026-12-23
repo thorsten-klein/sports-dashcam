@@ -23,6 +23,61 @@ const JPEG = () => {
     };
 };
 
+// Run `use` with a page; Chromium: its coverage is saved.
+async function withCoverage(page, browserName, use) {
+    const canCollect = browserName === 'chromium';
+    if (canCollect) {
+        await page.coverage.startJSCoverage({
+            resetOnNavigation: false,
+            reportAnonymousScripts: true,
+        });
+    }
+
+    // The Add Camera dialog opens in "Phone" mode and loads PeerJS and a
+    // QR code library from a CDN. Block them, so tests need no network.
+    // tests/phone-camera.spec.js serves fakes instead.
+    await page.route(/cdn\.jsdelivr\.net\/npm\/(peerjs|qrcode-generator)@/, route => route.abort());
+
+    await use(page);
+
+    if (canCollect) {
+        try {
+            const coverage = await page.coverage.stopJSCoverage();
+            await saveCoverage(coverage);
+        } catch (_) {
+            // Page may already be closed; ignore.
+        }
+    }
+}
+
+// Run `use` with a WebKit window that has its own profile folder.
+async function withWebkit(playwright, launchOptions, use) {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'webkit-profile-'));
+    const context = await playwright.webkit.launchPersistentContext(folder, launchOptions);
+    // WebKit drops these objects when nobody holds them, and with them the fakes a test put there
+    await context.addInitScript(JPEG);
+    await context.addInitScript(() => { window.__kept = [navigator.mediaDevices, screen.orientation, navigator.storage, navigator.wakeLock]; });
+    await use(context);
+    // Sometimes WebKit does not close in time: go on, its process ends with the worker
+    await Promise.race([context.close(), new Promise(r => setTimeout(r, 10000))]);
+    fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+}
+
+const otherDevice = () => async ({ browser, browserName, playwright }, use, testInfo) => {
+    const run = async (context) => {
+        const page = await context.newPage();
+        await withCoverage(page, browserName, use);
+    };
+    if (browserName === 'webkit') {
+        await withWebkit(playwright, testInfo.project.use.launchOptions, run);
+        return;
+    }
+    const context = await browser.newContext();
+    await context.addInitScript(JPEG);
+    await run(context);
+    await context.close();
+};
+
 const test = base.extend({
     // WebKit: the usual window is like a private one, and there Safari cannot
     // store a Blob in IndexedDB (no videos). So: a window with its own profile folder.
@@ -32,44 +87,16 @@ const test = base.extend({
             await use(usual);
             return;
         }
-        const { launchOptions } = testInfo.project.use;
-        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'webkit-profile-'));
-        const context = await playwright.webkit.launchPersistentContext(folder, launchOptions);
-        // WebKit drops these objects when nobody holds them, and with them the fakes a test put there
-        await context.addInitScript(JPEG);
-        await context.addInitScript(() => { window.__kept = [navigator.mediaDevices, screen.orientation, navigator.storage, navigator.wakeLock]; });
-        await use(context);
-        // Sometimes WebKit does not close in time: go on, its process ends with the worker
-        await Promise.race([context.close(), new Promise(r => setTimeout(r, 10000))]);
-        fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+        await withWebkit(playwright, testInfo.project.use.launchOptions, use);
     },
 
     page: async ({ page, browserName }, use) => {
-        const canCollect = browserName === 'chromium';
-
-        if (canCollect) {
-            await page.coverage.startJSCoverage({
-                resetOnNavigation: false,
-                reportAnonymousScripts: true,
-            });
-        }
-
-        // The Add Camera dialog opens in "Phone" mode and loads PeerJS and a
-        // QR code library from a CDN. Block them, so tests need no network.
-        // tests/phone-camera.spec.js serves fakes instead.
-        await page.route(/cdn\.jsdelivr\.net\/npm\/(peerjs|qrcode-generator)@/, route => route.abort());
-
-        await use(page);
-
-        if (canCollect) {
-            try {
-                const coverage = await page.coverage.stopJSCoverage();
-                await saveCoverage(coverage);
-            } catch (_) {
-                // Page may already be closed; ignore.
-            }
-        }
+        await withCoverage(page, browserName, use);
     },
+
+    // A second and a third device: windows with their own storage. Only for tests that ask for them.
+    tablet: otherDevice(),
+    phone: otherDevice(),
 });
 
 async function saveCoverage(coverageData) {
@@ -117,14 +144,14 @@ function writeCoverage(istanbulCoverage) {
 }
 
 /**
- * In the open Settings dialog: switch on the tag letters A to the n-th one
+ * In the open Settings dialog: switch on the scene letters A to the n-th one
  * (e.g. 3: A B C), all others off.
  */
-async function setTagCount(page, n) {
+async function setSceneCount(page, n) {
     await page.evaluate((count) => {
         const controller = window.sportsDashcamApp.settingsController;
-        controller.selectedTags = SportsDashcamApp.TAG_LETTERS.slice(0, count);
-        controller.renderTagToggles();
+        controller.selectedScenes = SportsDashcamApp.SCENE_LETTERS.slice(0, count);
+        controller.renderSceneToggles();
         controller.save(); // like a click on a letter
     }, n);
 }
@@ -132,8 +159,8 @@ async function setTagCount(page, n) {
 /** Add a scene. The filters show only when there is one. */
 const addScene = (page) => page.evaluate(() => {
     const app = window.sportsDashcamApp;
-    app.tagUI.renderTag(app.tagManager.addTag('cam', 'Cam', { filename: 'Scene', duration: 1, size: 1, label: 'A', durationKnown: true }));
-    app.tagUI.updateTagsEmptyState();
+    app.sceneUI.renderScene(app.sceneManager.addScene('cam', 'Cam', { filename: 'Scene', duration: 1, size: 1, label: 'A', durationKnown: true }));
+    app.sceneUI.updateScenesEmptyState();
 });
 
-module.exports = { test, expect, setTagCount, addScene };
+module.exports = { test, expect, setSceneCount, addScene };

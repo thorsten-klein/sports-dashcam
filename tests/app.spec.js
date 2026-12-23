@@ -22,7 +22,7 @@ test.describe('Sports-Dashcam App - Basic UI', () => {
 
   test('should have main navigation tabs', async ({ page }) => {
     await expect(page.locator('#camerasTab')).toBeVisible();
-    await expect(page.locator('#tagsTab')).toBeVisible();
+    await expect(page.locator('#scenesTab')).toBeVisible();
     await expect(page.locator('#fullVideosTab')).toBeVisible();
   });
 
@@ -31,17 +31,25 @@ test.describe('Sports-Dashcam App - Basic UI', () => {
     await expect(page.locator('#camerasTab')).toHaveClass(/active/);
     await expect(page.locator('#camerasTabContent')).not.toHaveClass(/hidden/);
 
-    // Switch to Tags tab
-    await page.locator('#tagsTab').click();
-    await expect(page.locator('#tagsTab')).toHaveClass(/active/);
-    await expect(page.locator('#tagsTabContent')).not.toHaveClass(/hidden/);
+    // Switch to Scenes tab
+    await page.locator('#scenesTab').click();
+    await expect(page.locator('#scenesTab')).toHaveClass(/active/);
+    await expect(page.locator('#scenesTabContent')).not.toHaveClass(/hidden/);
     await expect(page.locator('#camerasTabContent')).toHaveClass(/hidden/);
 
     // Switch to Full Videos tab
     await page.locator('#fullVideosTab').click();
     await expect(page.locator('#fullVideosTab')).toHaveClass(/active/);
     await expect(page.locator('#fullVideosTabContent')).not.toHaveClass(/hidden/);
-    await expect(page.locator('#tagsTabContent')).toHaveClass(/hidden/);
+    await expect(page.locator('#scenesTabContent')).toHaveClass(/hidden/);
+  });
+
+  test('the Scenes tab opens again after a reload, also with its name from older versions', async ({ page }) => {
+    for (const name of ['scenes', 'tags']) {
+      await page.evaluate((n) => localStorage.setItem('sportsDashcam_activeTab', n), name);
+      await page.reload();
+      await expect(page.locator('#scenesTab')).toHaveClass(/active/);
+    }
   });
 
   test('should have header action buttons', async ({ page }) => {
@@ -51,10 +59,10 @@ test.describe('Sports-Dashcam App - Basic UI', () => {
     await expect(page.locator('#settingsBtn')).toBeVisible();
   });
 
-  test('should show tags empty state', async ({ page }) => {
-    await page.locator('#tagsTab').click();
-    await expect(page.locator('#tagsEmpty')).toBeVisible();
-    await expect(page.locator('#tagsEmpty')).toContainText('No saved clips yet');
+  test('should show scenes empty state', async ({ page }) => {
+    await page.locator('#scenesTab').click();
+    await expect(page.locator('#scenesEmpty')).toBeVisible();
+    await expect(page.locator('#scenesEmpty')).toContainText('No saved clips yet');
   });
 
   test('should show full videos empty state', async ({ page }) => {

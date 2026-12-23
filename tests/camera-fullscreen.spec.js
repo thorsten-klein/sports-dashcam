@@ -230,18 +230,18 @@ test.describe('Camera video fullscreen', () => {
         })).toBe(true);
     });
 
-    test('a tag in the live view: "Open in ..." of its menu and of Adjust: QuickDraw or the Studio', async ({ page }) => {
+    test('a scene in the live view: "Open in ..." of its menu and of Adjust: QuickDraw or the Studio', async ({ page }) => {
         await addFrames(page, Array.from({ length: 101 }, (_, k) => 40000 - k * 1000));
         await recordingSince(page, 40500);
-        const tagId = await page.evaluate((id) => window.sportsDashcamApp.tagManager.addTag(id, 'Cam',
+        const sceneId = await page.evaluate((id) => window.sportsDashcamApp.sceneManager.addScene(id, 'Cam',
             { filename: 't', clipId: 'ct', label: 'B', preTagDuration: 2, postTagDuration: 2, tagTimestamp: Date.now() - 20000 }).id, id);
         // What opened: the editor is a fake here
         await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             window.__opened = [];
-            app.recordingController.openTagInEditor = async (item, from, view) => { window.__opened.push(['fullscreen', item.id, view]); };
+            app.recordingController.openSceneInEditor = async (item, from, view) => { window.__opened.push(['fullscreen', item.id, view]); };
         });
-        const marker = page.locator('.timeshift-markers .player-tag-marker', { hasText: 'B' });
+        const marker = page.locator('.timeshift-markers .player-scene-marker', { hasText: 'B' });
         const openIn = async (text) => {
             await marker.click({ button: 'right' });
             await page.locator('.context-menu-item', { hasText: 'Open in ...' }).click();
@@ -251,50 +251,50 @@ test.describe('Camera video fullscreen', () => {
         // The camera fullscreen stays, to come back to
         await enter(page);
         await openIn('Studio');
-        await expect.poll(() => page.evaluate(() => window.__opened)).toEqual([['fullscreen', tagId, 'studio']]);
+        await expect.poll(() => page.evaluate(() => window.__opened)).toEqual([['fullscreen', sceneId, 'studio']]);
         await expect(page.locator('.timeshift')).toHaveCount(1);
         await openIn('QuickDraw');
         await expect.poll(() => page.evaluate(() => window.__opened.length)).toBe(2);
-        expect(await page.evaluate(() => window.__opened[1])).toEqual(['fullscreen', tagId, 'editor']);
+        expect(await page.evaluate(() => window.__opened[1])).toEqual(['fullscreen', sceneId, 'editor']);
         // Adjust: moved 1 s, saved, then opened
         await marker.click({ button: 'right' });
         await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         await page.locator('[data-side="mark"] [data-step="1"]').click();
-        const before = await page.evaluate((t) => window.sportsDashcamApp.tagManager.getTag(t).tagTimestamp, tagId);
+        const before = await page.evaluate((t) => window.sportsDashcamApp.sceneManager.getScene(t).tagTimestamp, sceneId);
         await page.locator('#analysisAdjustSaveOpen').click();
         await page.locator('.context-menu-item').filter({ hasText: /^\S*Studio$/ }).click();
         await expect.poll(() => page.evaluate(() => window.__opened.length)).toBe(3);
-        expect(await page.evaluate(() => window.__opened[2])).toEqual(['fullscreen', tagId, 'studio']);
-        expect(await page.evaluate((t) => window.sportsDashcamApp.tagManager.getTag(t).tagTimestamp, tagId)).toBe(before + 1000);
+        expect(await page.evaluate(() => window.__opened[2])).toEqual(['fullscreen', sceneId, 'studio']);
+        expect(await page.evaluate((t) => window.sportsDashcamApp.sceneManager.getScene(t).tagTimestamp, sceneId)).toBe(before + 1000);
         await expect(page.locator('#analysisAdjustDialog')).not.toHaveClass(/active/);
     });
 
-    test('a tag in the live view: its time above its dot; adjusted: moved, its event, deleted', async ({ page }) => {
+    test('a scene in the live view: its time above its dot; adjusted: moved, its event, deleted', async ({ page }) => {
         await addFrames(page, Array.from({ length: 101 }, (_, k) => 40000 - k * 1000));
         await recordingSince(page, 40500);
-        const tagId = await page.evaluate((id) => window.sportsDashcamApp.tagManager.addTag(id, 'Cam',
+        const sceneId = await page.evaluate((id) => window.sportsDashcamApp.sceneManager.addScene(id, 'Cam',
             { filename: 't', clipId: 'ct', label: 'B', preTagDuration: 2, postTagDuration: 2, tagTimestamp: Date.now() - 20000 }).id, id);
-        const tag = () => page.evaluate((tagId) => window.sportsDashcamApp.tagManager.getTag(tagId), tagId);
-        const before = (await tag()).tagTimestamp;
+        const scene = () => page.evaluate((sceneId) => window.sportsDashcamApp.sceneManager.getScene(sceneId), sceneId);
+        const before = (await scene()).tagTimestamp;
         await enter(page);
-        const moment = page.locator('.timeshift-tag-moment');
+        const moment = page.locator('.timeshift-scene-moment');
         await expect(moment).toBeHidden();
 
-        // A tap on its marker: its start, and above its dot the tag and its time
-        await page.locator('.timeshift-markers .player-tag-marker', { hasText: 'B' }).click();
+        // A tap on its marker: its start, and above its dot the scene and its time
+        await page.locator('.timeshift-markers .player-scene-marker', { hasText: 'B' }).click();
         await expect(moment).toBeVisible();
-        const expected = await page.evaluate((tagId) => {
+        const expected = await page.evaluate((sceneId) => {
             const p = window.sportsDashcamApp.cameraController.timeshift;
-            return `Tag B: ${FullscreenControls.format((window.sportsDashcamApp.tagManager.getTag(tagId).tagTimestamp - p.oldest) / 1000)}`;
-        }, tagId);
+            return `Scene B: ${FullscreenControls.format((window.sportsDashcamApp.sceneManager.getScene(sceneId).tagTimestamp - p.oldest) / 1000)}`;
+        }, sceneId);
         await expect(moment.locator('.timeshift-moment-text')).toHaveText(expected);
 
         // A long press (or a right click) on the marker: its menu, Adjust or Open in ...
         const adjust = async () => {
-            await page.locator('.timeshift-markers .player-tag-marker', { hasText: 'B' }).click({ button: 'right' });
+            await page.locator('.timeshift-markers .player-scene-marker', { hasText: 'B' }).click({ button: 'right' });
             await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
         };
-        await page.locator('.timeshift-markers .player-tag-marker', { hasText: 'B' }).click({ button: 'right' });
+        await page.locator('.timeshift-markers .player-scene-marker', { hasText: 'B' }).click({ button: 'right' });
         await expect(page.locator('.context-menu-item')).toHaveText([/Adjust/, /Open in/]);
         // Adjust: over the fullscreen, with its event and Delete
         await page.locator('.context-menu-item', { hasText: 'Adjust' }).click();
@@ -305,24 +305,24 @@ test.describe('Camera video fullscreen', () => {
             return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('#analysisAdjustDialog') !== null;
         })).toBe(true);
         expect((await player(page)).playing).toBe(false); // it stands still for it
-        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
+        await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Scene B');
         await expect(page.locator('#analysisAdjustEvent')).toHaveText('None');
         await expect(page.locator('#analysisAdjustDelete')).toBeVisible();
 
         // 1 s later, and an event: Goal of team B, one player. Cancel there keeps it.
         await page.locator('[data-side="mark"] [data-step="1"]').click();
         await page.locator('#analysisAdjustEvent').click();
-        await expect(page.locator('#tagDetailsOk')).toHaveText('OK');
-        await page.locator('#tagDetailsCancel').click();
+        await expect(page.locator('#sceneDetailsOk')).toHaveText('OK');
+        await page.locator('#sceneDetailsCancel').click();
         await expect(page.locator('#analysisAdjustEvent')).toHaveText('None');
         await page.locator('#analysisAdjustEvent').click();
-        await page.locator('#tagDetailsBody [data-type="goal"]').click();
-        await page.locator('#tagDetailsBody [data-team="team-b"]').click();
-        await page.locator('#tagDetailsBody [data-player="team-b:7"]').click();
-        await page.locator('#tagDetailsOk').click();
+        await page.locator('#sceneDetailsBody [data-type="goal"]').click();
+        await page.locator('#sceneDetailsBody [data-team="team-b"]').click();
+        await page.locator('#sceneDetailsBody [data-player="team-b:7"]').click();
+        await page.locator('#sceneDetailsOk').click();
         await expect(page.locator('#analysisAdjustEvent')).toHaveText(/^Goal · .+ · 1 player$/);
         await page.locator('#analysisAdjustSave').click();
-        let saved = await tag();
+        let saved = await scene();
         expect(saved.tagTimestamp - before).toBe(1000);
         expect(saved.details).toEqual({ typeId: 'goal', teamId: 'team-b', players: ['team-b:7'] });
 
@@ -330,12 +330,12 @@ test.describe('Camera video fullscreen', () => {
         await adjust();
         await expect(page.locator('#analysisAdjustEvent')).toHaveText(/^Goal/);
         await page.locator('#analysisAdjustEvent').click();
-        await expect(page.locator('#tagDetailsBody [data-type="goal"]')).toHaveClass(/active/);
-        await page.locator('#tagDetailsBody [data-player="team-b:3"]').click();
-        await page.locator('#tagDetailsOk').click();
+        await expect(page.locator('#sceneDetailsBody [data-type="goal"]')).toHaveClass(/active/);
+        await page.locator('#sceneDetailsBody [data-player="team-b:3"]').click();
+        await page.locator('#sceneDetailsOk').click();
         await expect(page.locator('#analysisAdjustEvent')).toHaveText(/2 players$/);
         await page.locator('#analysisAdjustSave').click();
-        saved = await tag();
+        saved = await scene();
         expect(saved.tagTimestamp - before).toBe(1000);
 
         // With an active recorder: adjusting timing also re-cuts the stored clip from the cache
@@ -365,9 +365,9 @@ test.describe('Camera video fullscreen', () => {
         await page.locator('#analysisAdjustDelete').click();
         await page.locator('#modalOk').click();
         await expect(dialog).not.toHaveClass(/active/);
-        await expect.poll(tag).toBeUndefined(); // after its clip
+        await expect.poll(scene).toBeUndefined(); // after its clip
         await expect(moment).toBeHidden();
-        await expect(page.locator('.timeshift-markers .player-tag-marker')).toHaveCount(0);
+        await expect(page.locator('.timeshift-markers .player-scene-marker')).toHaveCount(0);
     });
 
     test('MJPEG: taps rewind and go forward, pause, live', async ({ page }) => {
@@ -978,18 +978,18 @@ test.describe('Camera video fullscreen', () => {
         await expect(page.locator(`#recording-indicator-${id}`)).toBeHidden(); // the card's own dot: not twice
         await expect(record).toContainText('Stop');
         await expect(record).toHaveClass(/recording/);
-        // Tag buttons at the top, while recording; a tag stays on the live picture
-        const tags = page.locator('.timeshift-tag');
-        await expect(tags).toHaveText(['A', 'B', 'C', 'D']);
-        await tags.nth(1).click();
-        await expect(page.locator('.timeshift-flash')).toHaveText('Tagged B');
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().map(t => t.label))).toEqual(['B']);
-        await expect(page.locator('#tagsTabContent')).toBeHidden();
+        // Scene buttons at the top, while recording; a scene stays on the live picture
+        const scenes = page.locator('.timeshift-scene');
+        await expect(scenes).toHaveText(['A', 'B', 'C', 'D']);
+        await scenes.nth(1).click();
+        await expect(page.locator('.timeshift-flash')).toHaveText('Scene saved: B');
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes().map(t => t.label))).toEqual(['B']);
+        await expect(page.locator('#scenesTabContent')).toBeHidden();
         await expect(page.locator(`#video-container-${id}`)).toHaveClass(/camera-fullscreen/);
-        await expect(page.locator(`#video-container-${id} .timeshift-tags`)).toBeVisible();
+        await expect(page.locator(`#video-container-${id} .timeshift-scenes`)).toBeVisible();
 
-        // Rewound: a tag is for the moment shown, not the live one. Its marker
-        // on the bar jumps to the start of the tag. Firefox records too few
+        // Rewound: a scene is for the moment shown, not the live one. Its marker
+        // on the bar jumps to the start of the scene. Firefox records too few
         // frames of the test stream: not there.
         if (browserName !== 'firefox') {
             await page.waitForTimeout(3000); // some recording to go back in
@@ -999,52 +999,52 @@ test.describe('Camera video fullscreen', () => {
                 player.position = Date.now() - 2500;
                 player.playing = false;
                 const position = player.position;
-                player.tagsEl.querySelectorAll('.timeshift-tag')[2].click();
+                player.scenesEl.querySelectorAll('.timeshift-scene')[2].click();
                 return position;
             });
-            await expect(page.locator('.timeshift-flash')).toHaveText(/^Tagged C at −0:0[2-3]$/);
-            await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'C')?.tagTimestamp)).toBe(at);
-            // Its clip is made at once: the time after the tag is recorded already
+            await expect(page.locator('.timeshift-flash')).toHaveText(/^Scene saved: C at −0:0[2-3]$/);
+            await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes().find(t => t.label === 'C')?.tagTimestamp)).toBe(at);
+            // Its clip is made at once: the time after the scene is recorded already
             await expect.poll(() => page.evaluate(async () => {
-                const tag = window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'C');
-                return Boolean(await window.sportsDashcamApp.cacheManager.getClip(tag.clipId));
+                const scene = window.sportsDashcamApp.sceneManager.getAllScenes().find(t => t.label === 'C');
+                return Boolean(await window.sportsDashcamApp.cacheManager.getClip(scene.clipId));
             }), { timeout: 3000 }).toBe(true);
             await page.evaluate(() => { window.sportsDashcamApp.cameraController.timeshift.position = null; });
 
-            // A marker on the bar for each tag; a tap jumps to the start of the tag
+            // A marker on the bar for each scene; a tap jumps to the start of the scene
             const markers = page.locator('.timeshift-marker');
             await expect(markers).toHaveCount(2);
             // The same mark as in the full video player: a round badge with the letter
-            await expect(markers.filter({ hasText: 'C' })).toHaveClass(/player-tag-marker/);
+            await expect(markers.filter({ hasText: 'C' })).toHaveClass(/player-scene-marker/);
             const jump = await page.evaluate(() => {
                 const player = window.sportsDashcamApp.cameraController.timeshift;
-                const tag = window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'C');
+                const scene = window.sportsDashcamApp.sceneManager.getAllScenes().find(t => t.label === 'C');
                 const calls = [];
                 player.seekTo = (time) => calls.push(time);
-                player.markersEl.querySelector(`[data-time="${tag.tagTimestamp}"]`).click();
+                player.markersEl.querySelector(`[data-time="${scene.tagTimestamp}"]`).click();
                 delete player.seekTo;
-                return { calls, start: tag.tagTimestamp - tag.preTagDuration * 1000 };
+                return { calls, start: scene.tagTimestamp - scene.preTagDuration * 1000 };
             });
             expect(jump.calls).toEqual([jump.start]);
-            await expect(page.locator('.timeshift-flash')).toHaveText('Tag C');
+            await expect(page.locator('.timeshift-flash')).toHaveText('Scene C');
         }
 
-        // A long press on a tag: its details first (shown in the fullscreen), then the tag
+        // A long press on a scene: its details first (shown in the fullscreen), then the scene
         await page.evaluate(() => { window.sportsDashcamApp.cameraController.timeshift.position = null; });
-        await tags.nth(3).dispatchEvent('contextmenu');
-        await expect(page.locator('#tagDetailsDialog')).toHaveClass(/active/);
-        await page.locator('#tagDetailsBody [data-type="goal"]').click();
-        await page.locator('#tagDetailsOk').click();
-        await expect(page.locator('.timeshift-flash')).toHaveText('Tagged D');
-        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().find(t => t.label === 'D')?.details?.typeId)).toBe('goal');
+        await scenes.nth(3).dispatchEvent('contextmenu');
+        await expect(page.locator('#sceneDetailsDialog')).toHaveClass(/active/);
+        await page.locator('#sceneDetailsBody [data-type="goal"]').click();
+        await page.locator('#sceneDetailsOk').click();
+        await expect(page.locator('.timeshift-flash')).toHaveText('Scene saved: D');
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes().find(t => t.label === 'D')?.details?.typeId)).toBe('goal');
 
-        // The toast after a tag has a button: open the tag in the Editor
+        // The toast after a scene has a button: open the scene in the Editor
         await expect(page.locator('#toastAction')).toHaveText('Open in QuickDraw');
 
         await record.click();
         await expect(record).toContainText('Record');
         await expect(title.locator('.timeshift-rec-text')).toBeHidden();
-        await expect(page.locator(`#video-container-${id} .timeshift-tags`)).toBeHidden();
+        await expect(page.locator(`#video-container-${id} .timeshift-scenes`)).toBeHidden();
 
         // Hidden with the controls; the name stays
         await page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.toggleControls());
@@ -1052,15 +1052,15 @@ test.describe('Camera video fullscreen', () => {
         await expect(title).toHaveCSS('opacity', '1');
     });
 
-    test('a tag right after the start: the length of the video there is, not 10 + 2 s', async ({ page }) => {
+    test('a scene right after the start: the length of the video there is, not 10 + 2 s', async ({ page }) => {
         await page.locator('#startRecordingBtn').click();
         await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.videoRecorders.get(i).isRecording, id)).toBe(true);
         await page.waitForTimeout(1000);
-        await page.evaluate(() => window.sportsDashcamApp.recordingController.tagAllRecordingCameras('A'));
-        const tag = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0]);
-        expect(tag.preTagDuration).toBeGreaterThanOrEqual(0.5);
-        expect(tag.preTagDuration).toBeLessThan(2.5);
-        expect(Math.abs(tag.duration - (tag.preTagDuration + 2))).toBeLessThan(0.2); // both rounded, a frame apart
+        await page.evaluate(() => window.sportsDashcamApp.recordingController.addSceneToAllCameras('A'));
+        const scene = await page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes()[0]);
+        expect(scene.preTagDuration).toBeGreaterThanOrEqual(0.5);
+        expect(scene.preTagDuration).toBeLessThan(2.5);
+        expect(Math.abs(scene.duration - (scene.preTagDuration + 2))).toBeLessThan(0.2); // both rounded, a frame apart
         await page.locator('#startRecordingBtn').click();
     });
 
@@ -1135,7 +1135,7 @@ test.describe('Camera video fullscreen', () => {
         await expect.poll(() => video(page, v => v.readyState)).toBeGreaterThanOrEqual(2);
     });
 
-    test('jumping between tag dots: backward jump keeps its buffer and does not load everything in between', { tag: '@records' }, async ({ page, browserName }) => {
+    test('jumping between scene dots: backward jump keeps its buffer and does not load everything in between', { tag: '@records' }, async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox plays one file instead (see VideoRecorder.canStream)');
         await page.evaluate(async (camId) => {
             const app = window.sportsDashcamApp;
@@ -1154,7 +1154,7 @@ test.describe('Camera video fullscreen', () => {
             await new Promise(r => setTimeout(r, 3200));
             await new Promise(r => { rec.onstop = r; rec.stop(); });
             clearInterval(timer);
-            // 90 s of streamable MP4 pieces with 3 tag dots far apart
+            // 90 s of streamable MP4 pieces with 3 scene dots far apart
             const joined = await Mp4Frag.join(Array(30).fill(new Blob(raw, { type })), type);
             const parsed = await Mp4Frag.read(joined);
             const header = new Blob([parsed.header], { type });
@@ -1165,7 +1165,7 @@ test.describe('Camera video fullscreen', () => {
                 });
             }
             for (const [label, sec] of [['A', 15], ['B', 50], ['C', 80]]) {
-                app.tagManager.addTag(camId, 'Cam', {
+                app.sceneManager.addScene(camId, 'Cam', {
                     filename: `t_${label}`, clipId: `c_${label}`, label, preTagDuration: 2, tagTimestamp: oldest + sec * 1000
                 });
             }
@@ -1174,7 +1174,7 @@ test.describe('Camera video fullscreen', () => {
         const result = await page.evaluate(async () => {
             const p = window.sportsDashcamApp.cameraController.timeshift;
             p.render();
-            const byLabel = Object.fromEntries([...document.querySelectorAll('.timeshift-markers .player-tag-marker')].map(m => [m.textContent, m]));
+            const byLabel = Object.fromEntries([...document.querySelectorAll('.timeshift-markers .player-scene-marker')].map(m => [m.textContent, m]));
             let appends = 0;
             const orig = p.appendData.bind(p);
             p.appendData = (...args) => {
@@ -1184,12 +1184,12 @@ test.describe('Camera video fullscreen', () => {
                 return orig(...args);
             };
 
-            // Jump to the late tag C (start ~78 s)
+            // Jump to the late scene C (start ~78 s)
             byLabel.C.click();
             await p.seeking;
             await new Promise(r => setTimeout(r, 350));
 
-            // Jump back > 40 s to early tag A (start ~13 s)
+            // Jump back > 40 s to early scene A (start ~13 s)
             appends = 0;
             byLabel.A.click();
             await p.seeking;
@@ -1214,8 +1214,8 @@ test.describe('Camera video fullscreen', () => {
         expect(result.afterA.ct).toBeCloseTo(13, 0);
         expect(result.afterA.inBuf).toBe(true);
         expect(result.afterA.appendsBeforeSeek).toBeLessThanOrEqual(8); // first fragment(s) before seek, not all 20 s
-        expect(result.settledA.ct).toBeLessThan(16); // stays at tag A, does not skip 20 s ahead
-        expect(result.settledA.bufEnd).toBeLessThan(45); // did not load all the way to tag C (80 s+)
+        expect(result.settledA.ct).toBeLessThan(16); // stays at scene A, does not skip 20 s ahead
+        expect(result.settledA.bufEnd).toBeLessThan(45); // did not load all the way to save scenes C (80 s+)
         expect(result.afterB.ct).toBeCloseTo(48, 0);
         expect(result.afterB.inBuf).toBe(true);
     });
@@ -1410,7 +1410,7 @@ test.describe('Camera video fullscreen', () => {
         expect(await page.evaluate(() => window.__locks)).toEqual([]);
     });
 
-    test('a tag while watching back in time tags the live moment, not the shown one', async ({ page, browserName }) => {
+    test('a scene while watching back in time scenes the live moment, not the shown one', async ({ page, browserName }) => {
         // Firefox takes almost no frames of the test MJPEG stream: nothing to watch back
         test.skip(browserName === 'firefox', 'Firefox records too few frames of the test stream');
         // A real recording of 4 s
@@ -1424,16 +1424,16 @@ test.describe('Camera video fullscreen', () => {
         await expect(page.locator('.timeshift-frame')).toBeVisible();
         const shown = (await player(page)).position;
 
-        // Tag now (like a tag button or hotkey)
-        const tagged = await page.evaluate(async () => {
+        // Scene now (like a scene button or hotkey)
+        const withScenes = await page.evaluate(async () => {
             const before = Date.now();
-            await window.sportsDashcamApp.recordingController.tagAllRecordingCameras('A');
+            await window.sportsDashcamApp.recordingController.addSceneToAllCameras('A');
             return { before, after: Date.now() };
         });
-        const tag = await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags()[0]);
-        expect(tag.tagTimestamp).toBeGreaterThanOrEqual(tagged.before);
-        expect(tag.tagTimestamp).toBeLessThanOrEqual(tagged.after);
-        expect(tag.tagTimestamp - shown).toBeGreaterThan(2500); // not the shown (older) moment
+        const scene = await page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes()[0]);
+        expect(scene.tagTimestamp).toBeGreaterThanOrEqual(withScenes.before);
+        expect(scene.tagTimestamp).toBeLessThanOrEqual(withScenes.after);
+        expect(scene.tagTimestamp - shown).toBeGreaterThan(2500); // not the shown (older) moment
 
         // The view back in time goes on
         const state = await player(page);
@@ -1459,14 +1459,14 @@ test.describe('Camera video fullscreen', () => {
         await expect(container).not.toHaveClass(/camera-fullscreen/);
     });
 
-    test('while the tag buttons show, the page scrolls far enough to reach the fullscreen button', async ({ page }) => {
+    test('while the scene buttons show, the page scrolls far enough to reach the fullscreen button', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 700 });
         await page.locator('#startRecordingBtn').click();
-        const bar = page.locator('#tagButtonsContainer');
+        const bar = page.locator('#sceneButtonsContainer');
         await expect(bar).toBeVisible();
-        // Scroll to the end: the fullscreen button is above the tag buttons
+        // Scroll to the end: the fullscreen button is above the scene buttons
         await page.evaluate(() => {
-            const list = document.querySelector('#camerasTabContent .tags-content-scrollable');
+            const list = document.querySelector('#camerasTabContent .scenes-content-scrollable');
             list.scrollTop = list.scrollHeight;
         });
         await page.waitForTimeout(100);
@@ -1480,12 +1480,12 @@ test.describe('Camera video fullscreen', () => {
         // Stopped: no extra room
         await page.locator('#startRecordingBtn').click();
         await expect(bar).toBeHidden();
-        expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--tag-bar-height').trim())).toBe('0px');
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--scene-bar-height').trim())).toBe('0px');
     });
 });
 
-test.describe('Open a new tag in the Editor from the toast', () => {
-    test('the Editor opens the tag; closing it goes back to the camera fullscreen at the tag start', async ({ page, browserName }) => {
+test.describe('Open a new scene in the Editor from the toast', () => {
+    test('the Editor opens the scene; closing it goes back to the camera fullscreen at the scene start', async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox records too few frames of the test stream');
         await page.goto('/');
         await page.evaluate(() => localStorage.clear());
@@ -1504,7 +1504,7 @@ test.describe('Open a new tag in the Editor from the toast', () => {
         await page.evaluate((i) => window.sportsDashcamApp.cameraController.toggleVideoFullscreen(i), id);
         await page.locator('.timeshift-record').click();
         await page.waitForTimeout(2500);
-        await page.locator('.timeshift-tag').first().click();
+        await page.locator('.timeshift-scene').first().click();
 
         const action = page.locator('#toastAction');
         await expect(action).toHaveText('Open in QuickDraw');
@@ -1513,14 +1513,14 @@ test.describe('Open a new tag in the Editor from the toast', () => {
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.item?.clipId)).toMatch(/^clip_/);
         expect(await page.evaluate(() => window.sportsDashcamApp.cameraController.videoFullscreenId)).toBe(null);
 
-        // Close the Editor's fullscreen: back in the camera fullscreen, at the tag's start
+        // Close the Editor's fullscreen: back in the camera fullscreen, at the scene's start
         const back = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
-            const tag = app.tagManager.getAllTags()[0];
+            const scene = app.sceneManager.getAllScenes()[0];
             app.editorUI.setMaximized(false);
             await new Promise(r => setTimeout(r, 300));
             const player = app.cameraController.timeshift;
-            return { camera: app.cameraController.videoFullscreenId, position: player && player.position, start: tag.tagTimestamp - tag.preTagDuration * 1000 };
+            return { camera: app.cameraController.videoFullscreenId, position: player && player.position, start: scene.tagTimestamp - scene.preTagDuration * 1000 };
         });
         expect(back.camera).toBe(id);
         expect(Math.abs(back.position - back.start)).toBeLessThan(1500);

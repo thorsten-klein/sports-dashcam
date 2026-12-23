@@ -1,11 +1,11 @@
 /**
- * Phone remotes: a phone shows big tag buttons and tags on the base (this
+ * Phone remotes: a phone shows big scene buttons and scenes on the base (this
  * page on the PC or tablet). The phone opens "?remote=<base id>" by
  * scanning the QR code in Settings → Remote control.
  *
  * Each phone has its own key (kept on the phone) and a name the user
  * picks. The name is the same on both sides: a change on the phone goes to
- * the base, a change in the base's settings goes to the phone. Each tag
+ * the base, a change in the base's settings goes to the phone. Each scene
  * says which phone made it.
  *
  * Messages (PeerJS data connection, phone → base):
@@ -14,14 +14,14 @@
  *   { type: 'tag', label }
  *   { type: 'event', typeId, teamId, players, ago }  a phase or event, `ago` ms before now; or { endGroup }: end the phase of a bar,
  *                                               or { teamId, out, into, ago }: a substitution
- *   { type: 'letters', tags }       the tag buttons chosen on the phone (null: all)
+ *   { type: 'letters', tags }       the scene buttons chosen on the phone (null: all)
  * base → phone:
- *   { type: 'tags', tags, all, events }         its tag buttons, all letters switched on: [{ label, color }],
+ *   { type: 'tags', tags, all, events }         its scene buttons, all letters switched on: [{ label, color }],
  *                                               and the bars, types, teams and who is on the court (LiveEvents.remoteSetup)
  *   { type: 'event', result, name, team }       the answer to an event (LiveEvents.addRemote)
  *   { type: 'recording', on }                   its camera (or any) records, or not
  *   { type: 'name', name }                      renamed in the base's settings
- *   { type: 'tagged', label, count }            count: cameras tagged (0: none recording)
+ *   { type: 'saved', label, count }            count: cameras saved (0: none recording)
  *   { type: 'disabled', disabled }              switched off (or on again) in the base's settings
  */
 const PhoneRemote = {
@@ -31,7 +31,7 @@ const PhoneRemote = {
     },
 
     /**
-     * Chips to choose tag buttons: one per letter in `all` ([{ label, color }]),
+     * Chips to choose scene buttons: one per letter in `all` ([{ label, color }]),
      * on when in `chosen` (null: all). A tap calls `changed` with the letters
      * on, or null when all are on.
      */
@@ -88,7 +88,7 @@ class RemoteHub {
 
     /**
      * Settings of a phone remote: its name, camera (null: all recording
-     * cameras), switched off, and its tag letters (null: all switched on).
+     * cameras), switched off, and its scene letters (null: all switched on).
      */
     config(key) {
         const saved = (this.app.settings.remotes || {})[key] || {};
@@ -153,7 +153,7 @@ class RemoteHub {
                 // The phone's name wins: it was set there last
                 this._save(key, { name: PhoneRemote.cleanName(message.name) || this.config(key).name });
                 if (message.type === 'hello') {
-                    this._sendTags(conn, key);
+                    this._sendScenes(conn, key);
                     this.sendRecording();
                     if (this.config(key).disabled) conn.send({ type: 'disabled', disabled: true });
                     this.status = `${this.config(key).name} is connected.`;
@@ -164,10 +164,10 @@ class RemoteHub {
                 // Only letters switched on here; all of them: null
                 const enabled = this.app.settings.enabledTags;
                 const on = Array.isArray(message.tags) ? enabled.filter(label => message.tags.includes(label)) : enabled;
-                this.setTags(key, on.length === enabled.length ? null : on);
+                this.setScenes(key, on.length === enabled.length ? null : on);
                 this.app.remoteControl.render();
             } else if (message.type === 'tag' && key) {
-                this._tag(key, message.label, conn);
+                this._addScene(key, message.label, conn);
             } else if (message.type === 'event' && key) {
                 this._event(key, message, conn);
             }
@@ -179,13 +179,13 @@ class RemoteHub {
         });
     }
 
-    async _tag(key, label, conn) {
+    async _addScene(key, label, conn) {
         let count = 0;
         const { name, cameraId, disabled } = this.config(key);
         if (!disabled && this.letters(key).includes(label)) {
-            count = await this.app.recordingController.tagAllRecordingCameras(label, Date.now(), { by: name, cameraId });
+            count = await this.app.recordingController.addSceneToAllCameras(label, Date.now(), { by: name, cameraId });
         }
-        if (conn.open) conn.send({ type: 'tagged', label, count });
+        if (conn.open) conn.send({ type: 'withScenes', label, count });
     }
 
     /** A phase or event from a phone, for the videos being recorded. */
@@ -193,7 +193,7 @@ class RemoteHub {
         const { name, cameraId, disabled } = this.config(key);
         const answer = disabled ? { result: 'none' } : this.app.remoteEvents.addRemote(message, cameraId, name);
         if (conn.open) conn.send({ type: 'event', ...answer });
-        if (answer.result === 'unknown') this._sendTags(conn, key); // it has old buttons
+        if (answer.result === 'unknown') this._sendScenes(conn, key); // it has old buttons
     }
 
     /**
@@ -205,7 +205,7 @@ class RemoteHub {
         if (state === this.eventsState) return;
         this.eventsState = state;
         this.connections.forEach((conn, key) => {
-            if (JSON.stringify(this.app.remoteEvents.remoteSetup(this.config(key).cameraId)) !== conn.eventsSent) this._sendTags(conn, key);
+            if (JSON.stringify(this.app.remoteEvents.remoteSetup(this.config(key).cameraId)) !== conn.eventsSent) this._sendScenes(conn, key);
         });
     }
 
@@ -216,17 +216,17 @@ class RemoteHub {
         this.app.settingsController.saveToStorage();
     }
 
-    _sendTags(conn, key) {
-        const color = (label) => ({ label, color: SportsDashcamApp.TAG_COLORS[label], name: this.app.tagName(label) });
-        const tags = this.letters(key).map(color);
+    _sendScenes(conn, key) {
+        const color = (label) => ({ label, color: SportsDashcamApp.SCENE_COLORS[label], name: this.app.sceneName(label) });
+        const scenes = this.letters(key).map(color);
         const events = this.app.remoteEvents.remoteSetup(this.config(key).cameraId);
         conn.eventsSent = JSON.stringify(events);
-        if (conn.open) conn.send({ type: 'tags', tags, all: this.app.settings.enabledTags.map(color), events });
+        if (conn.open) conn.send({ type: 'tags', tags: scenes, all: this.app.settings.enabledTags.map(color), events });
     }
 
-    /** The tag letters changed in the settings: tell all phones. */
-    sendTags() {
-        this.connections.forEach((conn, key) => this._sendTags(conn, key));
+    /** The scene letters changed in the settings: tell all phones. */
+    sendScenes() {
+        this.connections.forEach((conn, key) => this._sendScenes(conn, key));
         this.sendRecording(); // it can have another camera now
     }
 
@@ -242,10 +242,10 @@ class RemoteHub {
     }
 
     /** The letters chosen for one phone (null: all); it gets its new buttons. */
-    setTags(key, tags) {
-        this._save(key, { tags });
+    setScenes(key, scenes) {
+        this._save(key, { tags: scenes });
         const conn = this.connections.get(key);
-        if (conn) this._sendTags(conn, key);
+        if (conn) this._sendScenes(conn, key);
     }
 
     /** Renamed in the base's settings: tell the phone. */
@@ -254,7 +254,7 @@ class RemoteHub {
         if (conn && conn.open) conn.send({ type: 'name', name });
     }
 
-    /** Switch a phone off (its taps do not tag) or on again; it hears it. */
+    /** Switch a phone off (its taps do not save scenes) or on again; it hears it. */
     setDisabled(key, disabled) {
         this._save(key, { disabled });
         const conn = this.connections.get(key);
@@ -280,7 +280,7 @@ class RemoteHub {
 
 /**
  * PhoneRemotePage - the phone side: a status line, the team and two tabs
- * of big buttons. Scenes: one per tag letter. Tags: the phases and events.
+ * of big buttons. Scenes: one per scene letter. Scenes: the phases and events.
  * The layout of each tab can be edited (RemoteLayout). Connects again by itself when the link drops.
  */
 class PhoneRemotePage {
@@ -298,12 +298,12 @@ class PhoneRemotePage {
         this.name = saved.name || 'Phone';
         this.tab = saved.tab === 'tags' ? 'tags' : 'scenes';
         this.team = saved.team || null; // picked above the tabs; null: "None"
-        this.grouped = Boolean(saved.grouped); // Tags tab: a box for each bar
+        this.grouped = Boolean(saved.grouped); // Events tab: a box for each bar
         this.askPlayers = saved.askPlayers !== false; // after a tap on an event
         this.layouts = saved.layouts || {};
         this.boxes = new Map(); // key: RemoteLayout
         this.editing = false;
-        this.tags = [];
+        this.scenes = [];
         this.events = new Analysis({ groups: [], types: [], teams: [] }); // the setup of the base
         this.picker = new AnalysisPicker();
         this.store();
@@ -403,11 +403,11 @@ class PhoneRemotePage {
     onMessage(message) {
         if (!message || typeof message !== 'object') return;
         if (message.type === 'tags') {
-            const tags = message.tags || [];
-            this.tags = tags;
+            const scenes = message.tags || [];
+            this.scenes = scenes;
             if (message.events) this.events = new Analysis(message.events); // an old base sends none
             this.render();
-            PhoneRemote.chips(this.chipsEl, message.all || tags, tags.map(t => t.label),
+            PhoneRemote.chips(this.chipsEl, message.all || scenes, scenes.map(t => t.label),
                 (on) => this.conn && this.conn.open && this.conn.send({ type: 'letters', tags: on }));
         }
         else if (message.type === 'name') this.setName(message.name, false);
@@ -420,10 +420,10 @@ class PhoneRemotePage {
             this.showState();
         } else if (message.type === 'event') {
             this.showAnswer(PhoneRemotePage.eventText(message));
-        } else if (message.type === 'tagged') {
+        } else if (message.type === 'withScenes') {
             this.showAnswer(message.count > 0
-                ? `Tagged ${message.label} (${message.count} camera${message.count === 1 ? '' : 's'})`
-                : `Not tagged: no camera is recording`);
+                ? `Scene saved: ${message.label} (${message.count} camera${message.count === 1 ? '' : 's'})`
+                : `No scene saved: no camera is recording`);
         }
     }
 
@@ -480,7 +480,7 @@ class PhoneRemotePage {
         if (send && this.conn && this.conn.open) this.conn.send({ type: 'name', phone: this.phone, name: clean });
     }
 
-    /** The Scenes tab (tag buttons) or the Tags tab (phases and events). */
+    /** The Scenes tab (scene buttons) or the Events tab (phases and events). */
     showTab(tab) {
         this.tab = tab;
         this.store();
@@ -546,16 +546,16 @@ class PhoneRemotePage {
     }
 
     sceneTiles() {
-        return this.tags.map(({ label, color, name }) => ({
+        return this.scenes.map(({ label, color, name }) => ({
             id: label,
-            text: name ? `${label} · ${name}` : `Tag ${label}`,
+            text: name ? `${label} · ${name}` : `Scene ${label}`,
             own: name,
             color,
-            press: (button) => button.addEventListener('click', () => this.tag(label))
+            press: (button) => button.addEventListener('click', () => this.scene(label))
         }));
     }
 
-    /** The Tags tab: one box, or (grouped) one for each bar. */
+    /** The Events tab: one box, or (grouped) one for each bar. */
     eventBoxes() {
         const { groups, teams } = this.events;
         const boxes = groups.map(g => ({ key: `tags:${g.id}`, title: g.name, tiles: this.eventTiles(g) }));
@@ -593,7 +593,7 @@ class PhoneRemotePage {
         this.send({ type: 'event', typeId: type.id, teamId: team?.id });
     }
 
-    /** Is there something to tag? If not, it says why. */
+    /** Is there something to save scenes? If not, it says why. */
     mayAsk() {
         if (this.disabled) return false;
         if (!this.conn?.open) this.setStatus('Not connected');
@@ -637,14 +637,14 @@ class PhoneRemotePage {
 
     /** The base's answer to a phase or event. */
     static eventText({ result, name, team }) {
-        if (result === 'none') return 'Not tagged: no camera is recording';
+        if (result === 'none') return 'No scene saved: no camera is recording';
         if (result === 'unknown') return 'Not added: this button is gone on the base';
         if (result === 'idle') return 'No phase to end';
         if (result === 'already') return `Already ${name}`;
         return team ? `Added: ${name} · ${team}` : `Added: ${name}`;
     }
 
-    tag(label) {
+    scene(label) {
         this.send({ type: 'tag', label });
     }
 
@@ -658,10 +658,10 @@ class PhoneRemotePage {
         if (navigator.vibrate) navigator.vibrate(40);
     }
 
-    /** Connected: is it ready to tag? */
+    /** Connected: is it ready to save scenes? */
     showState() {
         if (this.disabled) this.setStatus('Disabled on the base');
-        else if (this.recording) this.setStatus('Connected and Recording. Ready to Tag.', 'ready');
+        else if (this.recording) this.setStatus('Connected and Recording. Ready for scenes.', 'ready');
         else this.setStatus('Connected. Not recording.'); // also until the base tells it
     }
 

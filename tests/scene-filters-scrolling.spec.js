@@ -1,6 +1,6 @@
 const { test, expect } = require('./test-config');
 
-test.describe('Tag Filters Scrolling', () => {
+test.describe('Scene Filters Scrolling', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
@@ -10,12 +10,12 @@ test.describe('Tag Filters Scrolling', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
-  test('should have smaller tag filters', async ({ page }) => {
-    await page.locator('#tagsTab').click();
+  test('should have smaller scene filters', async ({ page }) => {
+    await page.locator('#scenesTab').click();
 
     // Check filter size (padding and font-size)
     const filterStyle = await page.evaluate(() => {
-      const filter = document.querySelector('.tag-filter');
+      const filter = document.querySelector('.scene-filter');
       const styles = window.getComputedStyle(filter);
       return {
         fontSize: styles.fontSize,
@@ -27,11 +27,11 @@ test.describe('Tag Filters Scrolling', () => {
     expect(filterStyle.fontSize).toBe('12px');
   });
 
-  test('should have no padding above tag-filters', async ({ page }) => {
-    await page.locator('#tagsTab').click();
+  test('should have no padding above scene-filters', async ({ page }) => {
+    await page.locator('#scenesTab').click();
 
     const paddingTop = await page.evaluate(() => {
-      const filters = document.querySelector('.tag-filters');
+      const filters = document.querySelector('.scene-filters');
       const styles = window.getComputedStyle(filters);
       return styles.paddingTop;
     });
@@ -40,8 +40,8 @@ test.describe('Tag Filters Scrolling', () => {
     expect(paddingTop).toBe('0px');
   });
 
-  test('should not scroll tag-filters when tags-list scrolls', async ({ page }) => {
-    // Add a camera and create many tags
+  test('should not scroll scene-filters when scenes-list scrolls', async ({ page }) => {
+    // Add a camera and create many scenes
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
@@ -51,36 +51,36 @@ test.describe('Tag Filters Scrolling', () => {
     await page.locator('#confirmAddCamera').click();
     await page.locator('.camera-card[id^="camera-"]').waitFor({ state: 'visible', timeout: 5000 });
 
-    // Start recording and create multiple tags
+    // Start recording and create multiple scenes
     await page.locator('#startRecordingBtn').click();
     await page.waitForTimeout(500);
 
     for (let i = 0; i < 20; i++) {
-      await page.locator('#tagButtonA').click();
+      await page.locator('#sceneButtonA').click();
       await page.waitForTimeout(50);
     }
 
-    // Go to tags tab
-    await page.locator('#tagsTab').click();
+    // Go to scenes tab
+    await page.locator('#scenesTab').click();
     await page.waitForTimeout(200);
 
-    // Get initial position of tag-filters
+    // Get initial position of scene-filters
     const initialPosition = await page.evaluate(() => {
-      const filters = document.querySelector('.tag-filters');
+      const filters = document.querySelector('.scene-filters');
       return filters.getBoundingClientRect().top;
     });
 
-    // Scroll the tags-list container
+    // Scroll the scenes-list container
     await page.evaluate(() => {
-      const scrollContainer = document.querySelector('.tags-content-scrollable');
+      const scrollContainer = document.querySelector('.scenes-content-scrollable');
       scrollContainer.scrollTop = 500;
     });
 
     await page.waitForTimeout(100);
 
-    // Get new position of tag-filters
+    // Get new position of scene-filters
     const newPosition = await page.evaluate(() => {
-      const filters = document.querySelector('.tag-filters');
+      const filters = document.querySelector('.scene-filters');
       return filters.getBoundingClientRect().top;
     });
 
@@ -88,11 +88,11 @@ test.describe('Tag Filters Scrolling', () => {
     expect(newPosition).toBe(initialPosition);
   });
 
-  test('should have tags-content-scrollable with overflow', async ({ page }) => {
-    await page.locator('#tagsTab').click();
+  test('should have scenes-content-scrollable with overflow', async ({ page }) => {
+    await page.locator('#scenesTab').click();
 
     const hasOverflow = await page.evaluate(() => {
-      const scrollContainer = document.querySelector('.tags-content-scrollable');
+      const scrollContainer = document.querySelector('.scenes-content-scrollable');
       const styles = window.getComputedStyle(scrollContainer);
       return styles.overflowY === 'auto';
     });
@@ -101,7 +101,7 @@ test.describe('Tag Filters Scrolling', () => {
   });
 
   test('should have smaller filter indicator', async ({ page }) => {
-    await page.locator('#tagsTab').click();
+    await page.locator('#scenesTab').click();
 
     const indicatorSize = await page.evaluate(() => {
       const indicator = document.querySelector('.filter-indicator');
@@ -117,8 +117,8 @@ test.describe('Tag Filters Scrolling', () => {
     expect(indicatorSize.height).toBe('12px');
   });
 
-  test('should keep tag-filters visible while scrolling tags', async ({ page }) => {
-    // Add a camera and create many tags
+  test('should keep scene-filters visible while scrolling scenes', async ({ page }) => {
+    // Add a camera and create many scenes
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
     await page.locator('#cameraName').fill('Test Camera');
@@ -131,25 +131,25 @@ test.describe('Tag Filters Scrolling', () => {
     await page.locator('#startRecordingBtn').click();
     await page.waitForTimeout(500);
 
-    // Create multiple tags
+    // Create multiple scenes
     for (let i = 0; i < 15; i++) {
-      await page.locator('#tagButtonA').click();
+      await page.locator('#sceneButtonA').click();
       await page.waitForTimeout(50);
     }
 
-    await page.locator('#tagsTab').click();
+    await page.locator('#scenesTab').click();
     await page.waitForTimeout(200);
 
     // Scroll to bottom
     await page.evaluate(() => {
-      const scrollContainer = document.querySelector('.tags-content-scrollable');
+      const scrollContainer = document.querySelector('.scenes-content-scrollable');
       scrollContainer.scrollTop = scrollContainer.scrollHeight;
     });
 
     await page.waitForTimeout(100);
 
-    // Tag filters should still be visible
-    const filtersVisible = await page.locator('.tag-filters').isVisible();
+    // Scene filters should still be visible
+    const filtersVisible = await page.locator('.scene-filters').isVisible();
     expect(filtersVisible).toBe(true);
   });
 });

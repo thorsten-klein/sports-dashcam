@@ -92,7 +92,7 @@ class TeamLibrary {
 }
 
 /**
- * TeamSettings - the "Teams" tab of the settings: teams with their squad.
+ * TeamSettings - the "My Teams" tab of the settings: teams with their squad.
  * Each change is saved at once.
  */
 class TeamSettings {
@@ -161,9 +161,9 @@ class TeamSettings {
     /** A player of the squad: default number, name, remove. */
     /** The names of the videos that use this team. */
     videosWith(team) {
-        const { tagManager, fullVideoManager } = this.app;
+        const { sceneManager, fullVideoManager } = this.app;
         const names = new Map([
-            ...tagManager.getAllTags().map(t => [t.clipId, t.filename]),
+            ...sceneManager.getAllScenes().map(t => [t.clipId, t.filename]),
             ...fullVideoManager.getAllFullVideos().map(v => [v.sessionId, v.filename || v.cameraName])
         ]);
         return Analysis.usingTeam(team.id).map(clipId => names.get(clipId) || 'A deleted video');

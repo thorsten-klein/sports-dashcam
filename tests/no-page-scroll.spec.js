@@ -18,7 +18,7 @@ test.describe('No page scroll on phones', () => {
         const css = await page.evaluate(() => [...document.styleSheets].filter(s => (s.href || '').endsWith('css/styles.css')).flatMap(s => [...s.cssRules])
             .find(r => r.selectorText === '.app').style.height);
         expect(css).toBe('100dvh');
-        for (const tab of ['#camerasTab', '#tagsTab', '#fullVideosTab']) {
+        for (const tab of ['#camerasTab', '#scenesTab', '#fullVideosTab']) {
             await page.locator(tab).click();
             expect(await pageScrolls(page)).toBe(false);
         }

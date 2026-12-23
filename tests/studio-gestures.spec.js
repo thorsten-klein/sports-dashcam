@@ -83,7 +83,7 @@ test.describe('Studio: taps on the video', () => {
             const { board } = window.sportsDashcamApp.editorUI;
             board.addShape({ id: 'a', tool: 'line', time: 10, color: '#FFEB3B', width: 4, points: [[0.3, 0.5], [0.7, 0.5]] });
         });
-        // The Tag tab: a tap on the line plays, the line is not picked
+        // The Scene tab: a tap on the line plays, the line is not picked
         await tap(page, 0.5);
         await expect.poll(async () => (await state(page)).playing).toBe(true);
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.board.selected)).toBe(null);

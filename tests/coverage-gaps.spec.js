@@ -112,16 +112,16 @@ test.describe('Recording: full video when recording stops', () => {
         expect(await logs(page)).toContain('No start time recorded for camera');
     });
 
-    test('a tag whose clip cannot be made: the error is logged, the tag stays', async ({ page }) => {
+    test('a scene whose clip cannot be made: the error is logged, the scene stays', async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             app.settings.postTagDuration = 0;
             window.__recorder.isRecording = true;
             app.recordingStartTimes.set(window.__cameraId, Date.now() - 5000);
-            await app.tagAllRecordingCameras('B');
+            await app.addSceneToAllCameras('B');
         });
         await expect.poll(() => logs(page)).toContain('Error creating delayed clip:');
-        expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().map(t => t.label))).toEqual(['B']);
+        expect(await page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes().map(t => t.label))).toEqual(['B']);
     });
 });
 
@@ -130,37 +130,37 @@ test.describe('Hotkeys', () => {
         await ready(page);
     });
 
-    test('empty hotkey list shows a hint; the tag menu stays inside the window', async ({ page }) => {
+    test('empty hotkey list shows a hint; the scene menu stays inside the window', async ({ page }) => {
         await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             app.settings.hotkeys = [];
             app.hotkeyController.renderHotkeysList();
         });
-        await expect(page.locator('#tagHotkeysList')).toContainText('No hotkeys configured');
+        await expect(page.locator('#sceneHotkeysList')).toContainText('No hotkeys configured');
 
         // A hotkey item at the right edge: the menu is moved left
         const left = await page.evaluate(() => {
             const item = document.createElement('div');
             item.getBoundingClientRect = () => ({ left: innerWidth - 50, bottom: 100, width: 200 });
-            window.sportsDashcamApp.hotkeyController.showTagChangeMenu(item, { tagLabel: 'A' });
-            return parseFloat(document.getElementById('tagChangeMenu').style.left);
+            window.sportsDashcamApp.hotkeyController.showSceneChangeMenu(item, { tagLabel: 'A' });
+            return parseFloat(document.getElementById('sceneChangeMenu').style.left);
         });
         expect(left).toBe(await page.evaluate(() => innerWidth - 200 - 8));
     });
 
-    test('keys: a remote key matches by keyCode; in a dialog keys do not tag', async ({ page }) => {
+    test('keys: a remote key matches by keyCode; in a dialog keys do not scene', async ({ page }) => {
         await page.evaluate(() => {
             const app = window.sportsDashcamApp;
             app.settings.hotkeys = [{ type: 'keyboard', key: 'PageDown', code: 'X1', keyCode: 34, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, tagLabel: 'A' }];
-            window.__tags = 0;
-            app.tagAllRecordingCameras = () => { window.__tags++; };
+            window.__scenes = 0;
+            app.addSceneToAllCameras = () => { window.__scenes++; };
             const press = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Unidentified', code: 'Other', keyCode: 34, bubbles: true }));
             press();
             document.getElementById('settingsDialog').classList.add('active');
             press();
             document.getElementById('settingsDialog').classList.remove('active');
         });
-        expect(await page.evaluate(() => window.__tags)).toBe(1);
+        expect(await page.evaluate(() => window.__scenes)).toBe(1);
     });
 
 });
@@ -372,13 +372,13 @@ test.describe('Cameras: formats, errors, reload, reconnect', () => {
     });
 });
 
-test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', () => {
+test.describe('Smaller files: editor, scene recorder, scenes, utils, recorders', () => {
     test.beforeEach(async ({ page }) => {
         await ready(page);
         await catchLogs(page);
     });
 
-    // An MJPEG tag with `frames` frames, open in the Editor
+    // An MJPEG scene with `frames` frames, open in the Editor
     const openInEditor = (page, frames = 5) => page.evaluate(async (n) => {
         const app = window.sportsDashcamApp;
         const c = document.createElement('canvas');
@@ -391,8 +391,8 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
             data.push(window.__jpeg(c));
         }
         await app.cacheManager.storeClip('ed', 'cam1', data, { type: 'mjpeg-sequence', frameCount: n, duration: n / 10 });
-        const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Ed', clipId: 'ed', label: 'A', isMjpeg: true, frameCount: n, duration: n / 10 });
-        await app.editorUI.open(tag);
+        const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Ed', clipId: 'ed', label: 'A', isMjpeg: true, frameCount: n, duration: n / 10 });
+        await app.editorUI.open(scene);
     }, frames);
 
     test('editor export: without the length step the file is still saved; a failed export shows a message', { tag: '@records' }, async ({ page }) => {
@@ -447,21 +447,21 @@ test.describe('Smaller files: editor, scene recorder, tags, utils, recorders', (
         expect(result.type).toContain('webm');
     });
 
-    test('tags: an MJPEG clip without frames gets no thumbnail; a new duration shows the frames', async ({ page }) => {
+    test('scenes: an MJPEG clip without frames gets no thumbnail; a new duration shows the frames', async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             await app.cacheManager.storeClip('noframes', 'cam1', [], { type: 'mjpeg-sequence' });
-            await app.tagUI.generateMissingThumbnail({ id: 't1', clipId: 'noframes' }, 'tag');
+            await app.sceneUI.generateMissingThumbnail({ id: 't1', clipId: 'noframes' }, 'scene');
             await app.cacheManager.storeClip('longer', 'cam1', [new Blob(['x'])], { type: 'mjpeg-sequence', duration: 9, frameCount: 90 });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Long', clipId: 'longer', label: 'A', isMjpeg: true, duration: 2, thumbnail: 'data:,' });
-            app.tagUI.renderTag(tag);
-            window.__tagId = tag.id;
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Long', clipId: 'longer', label: 'A', isMjpeg: true, duration: 2, thumbnail: 'data:,' });
+            app.sceneUI.renderScene(scene);
+            window.__sceneId = scene.id;
         });
         expect(await logs(page)).toEqual(expect.arrayContaining([
             expect.stringContaining('MJPEG clip has no frames'),
             expect.stringContaining('No thumbnail yet for "t1": tried again later')
         ]));
-        await expect(page.locator('#tagsList .tag-item').first()).toContainText('9.0s (90 frames)');
+        await expect(page.locator('#scenesList .scene-item').first()).toContainText('9.0s (90 frames)');
     });
 
     test('utils: a WebM without length, a stray element in a list, a new date on top', { tag: '@records' }, async ({ page }) => {
@@ -651,8 +651,8 @@ test.describe('Last gaps: storage errors, small callbacks', () => {
             const app = window.sportsDashcamApp;
             const file = await (await fetch('/tests/fixtures/camera.mp4')).blob();
             await app.cacheManager.storeClip('sp', 'cam1', file, { type: 'video' });
-            const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Sp', clipId: 'sp', label: 'A', duration: 6 });
-            await app.editorUI.open(tag);
+            const scene = app.sceneManager.addScene('cam1', 'Cam', { filename: 'Sp', clipId: 'sp', label: 'A', duration: 6 });
+            await app.editorUI.open(scene);
         });
         await setSpeed(page, '0.5');
         expect(await page.locator('#editorVideo').evaluate(v => v.playbackRate)).toBe(0.5);

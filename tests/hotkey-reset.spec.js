@@ -59,7 +59,7 @@ test.describe('Hotkey Reset', () => {
     // Get count of hotkeys after reset
     const hotkeyCountAfter = await page.locator('.hotkey-item').count();
 
-    // The defaults: Shift and the letter for each tag A-J
+    // The defaults: Shift and the letter for each scene A-J
     expect(hotkeyCountAfter).toBeGreaterThan(hotkeyCountBefore);
     expect(hotkeyCountAfter).toBe(10);
   });

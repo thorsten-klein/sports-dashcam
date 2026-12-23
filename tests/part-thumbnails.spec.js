@@ -153,29 +153,29 @@ test.describe('Thumbnails of the parts of a long recording', () => {
         for (const url of parts) expect(await brightness(page, url)).toBeGreaterThan(40);
         // The list shows them too
         await page.locator('#fullVideosTab').click();
-        for (const img of await page.locator('#fullVideosList .tag-thumbnail img').all()) {
+        for (const img of await page.locator('#fullVideosList .scene-thumbnail img').all()) {
             await expect(img).toHaveAttribute('src', /^data:image\/jpeg/);
         }
     });
 
     test('the app goes to the background while thumbnails are made: it stops, without an error', async ({ page }) => {
         const result = await page.evaluate(async () => {
-            const { tagUI, tagManager, cacheManager } = window.sportsDashcamApp;
-            const getAllTags = tagManager.getAllTags;
+            const { sceneUI, sceneManager, cacheManager } = window.sportsDashcamApp;
+            const getAllScenes = sceneManager.getAllScenes;
             const { getClip } = cacheManager;
             const asked = [];
-            tagManager.getAllTags = () => [{ id: 'a' }, { id: 'b' }];
+            sceneManager.getAllScenes = () => [{ id: 'a' }, { id: 'b' }];
             cacheManager.getClip = async (id) => {
                 asked.push(id);
                 Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
                 return { metadata: { type: 'full-video' }, data: new Blob(['x']) };
             };
             DevLog.clear();
-            await tagUI.fillThumbnails();
-            tagManager.getAllTags = getAllTags;
+            await sceneUI.fillThumbnails();
+            sceneManager.getAllScenes = getAllScenes;
             cacheManager.getClip = getClip;
             delete document.hidden;
-            return { asked, log: DevLog.text(), filling: tagUI.filling };
+            return { asked, log: DevLog.text(), filling: sceneUI.filling };
         });
         expect(result.asked).toEqual(['a']);
         expect(result.filling).toBe(false);
@@ -184,11 +184,11 @@ test.describe('Thumbnails of the parts of a long recording', () => {
 
     test('a missing thumbnail that cannot be made: an error in the log, the rest goes on', async ({ page }) => {
         const logs = await page.evaluate(async () => {
-            const { tagUI, cacheManager } = window.sportsDashcamApp;
+            const { sceneUI, cacheManager } = window.sportsDashcamApp;
             const { getClip } = cacheManager;
             cacheManager.getClip = async () => { throw new Error('broken'); };
             DevLog.clear();
-            await tagUI.generateMissingThumbnail({ id: 'x' }, 'fullvideo');
+            await sceneUI.generateMissingThumbnail({ id: 'x' }, 'fullvideo');
             cacheManager.getClip = getClip;
             return DevLog.text();
         });

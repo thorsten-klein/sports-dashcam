@@ -320,20 +320,25 @@ test.describe('Tablet: the phone camera', () => {
     async function openFromCamera(page) {
         await page.locator('#fullVideosTab').click();
         await page.locator('#importFullVideosBtn').click();
-        await page.locator('.context-menu-item', { hasText: 'From connected camera' }).click();
+        await page.locator('.context-menu-item', { hasText: 'Recordings from Phone Camera' }).click();
         await expect(page.locator('#phoneImportDialog')).toHaveClass(/active/);
     }
 
-    test('no phone connected: it says so', async ({ page }) => {
-        await openFromCamera(page);
+    test('no phone connected: the entry is grey; the connection lost before the click: it says so', async ({ page }) => {
+        await page.locator('#fullVideosTab').click();
+        await page.locator('#importFullVideosBtn').click();
+        await expect(page.locator('.context-menu-item', { hasText: 'Recordings from Phone Camera' })).toBeDisabled();
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => window.sportsDashcamApp.phoneImport.open());
+        await expect(page.locator('#phoneImportPick')).toBeHidden();
         await expect(page.locator('#phoneImportList')).toContainText('No phone camera is connected');
         await page.locator('#cancelPhoneImport').click();
         await expect(page.locator('#phoneImportDialog')).not.toHaveClass(/active/);
         // Only the full videos have it
-        await page.locator('#tagsTab').click();
-        await page.locator('#importTagsBtn').click();
-        await expect(page.locator('.context-menu-item', { hasText: 'Import as link' })).toBeVisible();
-        await expect(page.locator('.context-menu-item', { hasText: 'From connected camera' })).toHaveCount(0);
+        await page.locator('#scenesTab').click();
+        await page.locator('#importScenesBtn').click();
+        await expect(page.locator('.context-menu-item', { hasText: 'From file (link)' })).toBeVisible();
+        await expect(page.locator('.context-menu-item', { hasText: 'Recordings from Phone Camera' })).toHaveCount(0);
     });
 
     test('a copy on the phone: listed, downloaded, then a full video here', { tag: '@records' }, async ({ page }) => {
@@ -349,6 +354,35 @@ test.describe('Tablet: the phone camera', () => {
         const pieces = await page.evaluate(() => window.__toPhone.filter(m => m.type === 'piece').length);
         expect(pieces).toBeGreaterThan(1);
         await page.locator('#closePhoneImport').click();
+    });
+
+    test('two phones: a dropdown picks the camera', async ({ page }) => {
+        await page.evaluate(() => {
+            const { phoneImport } = window.sportsDashcamApp;
+            const video = (n) => ({ id: n, start: Date.now() - 65000, end: Date.now(), type: 'video/webm', size: 2048 });
+            window.__phones = [
+                { camera: { id: 'a', name: 'Left' }, receiver: { phoneVideos: async () => [video(1)] } },
+                { camera: { id: 'b', name: 'Right' }, receiver: { phoneVideos: () => new Promise(r => { window.__answer = () => r([video(2), video(3)]); }) } }
+            ];
+            phoneImport.phones = () => window.__phones;
+            phoneImport.open();
+        });
+        const pick = page.locator('#phoneImportCamera');
+        const rows = page.locator('#phoneImportList .phone-import-row');
+        await expect(pick.locator('option')).toHaveText(['Left', 'Right']);
+        await expect(rows).toContainText(['Left · ']);
+        await pick.selectOption({ label: 'Right' });
+        await expect(page.locator('#phoneImportList')).toHaveText('Asking the phone ...');
+        await page.evaluate(() => window.__answer());
+        await expect(rows).toHaveCount(2);
+        // A late answer does not show under the other camera
+        await page.evaluate(() => { window.sportsDashcamApp.phoneImport.showVideos(); });
+        await pick.selectOption({ label: 'Left' });
+        await page.evaluate(() => window.__answer());
+        await expect(rows).toHaveCount(1);
+        await page.evaluate(() => { window.__phones.pop(); });
+        await pick.selectOption({ label: 'Right' });
+        await expect(page.locator('#phoneImportList')).toHaveText('This phone camera is not connected any more.');
     });
 
     test('the phone fails or has none: told per camera; a failed download can be tried again', async ({ page }) => {

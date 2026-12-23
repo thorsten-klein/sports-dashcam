@@ -5,7 +5,7 @@ const { test, expect } = require('./test-config');
 
 const KEY = 'sportsDashcam_panelLayout';
 
-/** The Studio with a video, the Tag tab open. */
+/** The Studio with a video, the Scene tab open. */
 async function studio(page, { width = 820, height = 1500, tablet = true, clear = true } = {}) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
@@ -34,7 +34,19 @@ async function studio(page, { width = 820, height = 1500, tablet = true, clear =
     await expect(page.locator('#analysisButtons .analysis-type-btn').first()).toBeVisible();
 }
 
-const tab = '#analysisPanelTag';
+test('a layout of an older version: the Events tab keeps it', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    const load = (saved) => page.evaluate(([key, value]) => {
+        localStorage.setItem(key, JSON.stringify(value));
+        return PanelLayout.load();
+    }, [KEY, saved]);
+    const layout = { ungrouped: true };
+    expect(await load({ analysisPanelTag: layout, analysisPanelList: {} })).toEqual({ analysisPanelEvents: layout, analysisPanelList: {} });
+    expect(await load({ analysisPanelEvents: layout })).toEqual({ analysisPanelEvents: layout });
+});
+
+const tab = '#analysisPanelEvents';
 const button = (page, name) => page.locator(`${tab} button`, { hasText: name }).first();
 const box = async (page, name) => button(page, name).boundingBox();
 const edit = async (page) => {
@@ -147,7 +159,7 @@ test.describe('Layout editor of the sidebar tabs', () => {
         // Portrait: the sidebar is docked at the bottom and grows up, so compare with Offense
         expect(now.Paused[1] - now.Offense[1]).toBeGreaterThan(start.Paused[1] - start.Offense[1] + paused.height / 2);
         await page.locator(`${tab} .layout-edit-done`).click();
-        expect(await page.evaluate((KEY) => Boolean(JSON.parse(localStorage.getItem(KEY)).analysisPanelTag.cell), KEY)).toBe(true);
+        expect(await page.evaluate((KEY) => Boolean(JSON.parse(localStorage.getItem(KEY)).analysisPanelEvents.cell), KEY)).toBe(true);
 
         await studio(page, { clear: false });
         await expect.poll(async () => (await places(page)).Defense[0]).toBe(now.Defense[0]);
@@ -360,7 +372,7 @@ test.describe('Layout editor of the sidebar tabs', () => {
         await edit(page);
         await page.evaluate(() => document.querySelectorAll('#analysisButtons .analysis-group').forEach(g => { g.style.columnGap = '0'; }));
         await drag(page, 'Goal', 0, 0);
-        const saved = await page.evaluate((KEY) => JSON.parse(localStorage.getItem(KEY)).analysisPanelTag, KEY);
+        const saved = await page.evaluate((KEY) => JSON.parse(localStorage.getItem(KEY)).analysisPanelEvents, KEY);
         const grids = Object.values(saved.grid);
         expect(grids.some(g => g.sub === 12)).toBe(true);
         // Saved before: { cols } only. A button's size is in 4 columns then.
@@ -368,8 +380,8 @@ test.describe('Layout editor of the sidebar tabs', () => {
             for (const g of Object.values(saved.grid)) { g.cols = 20; delete g.sub; }
             for (const k of Object.keys(saved.cell)) saved.cell[k] = { ...saved.cell[k], w: 4, c: Math.min(saved.cell[k].c, 17) };
             const layout = window.sportsDashcamApp.editorUI.analysis.layout;
-            layout.saved.analysisPanelTag = saved;
-            layout.apply(document.getElementById('analysisPanelTag'));
+            layout.saved.analysisPanelEvents = saved;
+            layout.apply(document.getElementById('analysisPanelEvents'));
         }, { KEY, saved });
         await expect(button(page, 'Goal')).toHaveAttribute('data-layout-size', '1 × 1');
         await drag(page, 'Goal', 0, 0);
@@ -418,7 +430,7 @@ test.describe('Layout editor of the sidebar tabs', () => {
         const rebound = page.locator(`${tab} button`, { hasText: 'Rebound' });
         await expect(rebound).toBeVisible();
         // It spans one button (the grid's columns for a button), below the others; nothing else moved
-        const sub = await page.evaluate((KEY) => Object.values(JSON.parse(localStorage.getItem(KEY)).analysisPanelTag.grid).map(g => Math.round(g.sub)), KEY);
+        const sub = await page.evaluate((KEY) => Object.values(JSON.parse(localStorage.getItem(KEY)).analysisPanelEvents.grid).map(g => Math.round(g.sub)), KEY);
         expect(await rebound.evaluate(b => b.style.gridColumn)).toBe(`span ${sub[0]}`);
         const now = await places(page);
         expect(now.Rebound[1]).toBeGreaterThanOrEqual(now.Highlight[1]);

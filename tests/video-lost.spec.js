@@ -33,17 +33,17 @@ test.describe('Lost videos and recording pieces', () => {
         await ready(page);
         await page.evaluate(() => window.sportsDashcamApp.switchTab('fullVideos'));
 
-        const items = page.locator('#fullVideosList .tag-item');
+        const items = page.locator('#fullVideosList .scene-item');
         await expect(items).toHaveCount(2);
-        await expect(page.locator('#fullVideosList .tag-item.video-lost')).toHaveCount(2);
+        await expect(page.locator('#fullVideosList .scene-item.video-lost')).toHaveCount(2);
         await expect(items.first().locator('.video-lost-note')).toHaveText(/Video lost/);
-        await expect(items.first().locator('.tag-open-in')).toHaveCount(0);
+        await expect(items.first().locator('.scene-open-in')).toHaveCount(0);
 
         // A click does not open a player
         await items.first().click();
         await expect(page.locator('#videoPlayerFullscreen')).toBeHidden();
 
-        await items.first().locator('.tag-delete').click();
+        await items.first().locator('.scene-delete').click();
         await page.locator('#modalOk').click();
         await expect(items).toHaveCount(1);
     });
@@ -80,7 +80,7 @@ test.describe('Lost videos and recording pieces', () => {
         expect(saved.duration).toBeGreaterThan(0);
         expect(await page.evaluate((s) => window.sportsDashcamApp.cacheManager.hasClip(s), saved.sessionId)).toBe(true);
         await expect.poll(() => pieceCount(page)).toBe(0);
-        await expect(page.locator('#fullVideosList .tag-item.video-lost')).toHaveCount(0);
+        await expect(page.locator('#fullVideosList .scene-item.video-lost')).toHaveCount(0);
     });
 
     test('a saved recording drops its pieces; storage is asked to persist', async ({ page, browserName }) => {

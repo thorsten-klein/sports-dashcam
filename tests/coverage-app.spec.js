@@ -26,7 +26,7 @@ test.describe('App: project, settings and start', () => {
     test.beforeEach(async ({ page }) => { await ready(page); });
 
     test('new project: Cancel keeps everything; OK resets and reloads', async ({ page }) => {
-        await page.evaluate(() => window.sportsDashcamApp.tagManager.addTag('cam1', 'Cam', { filename: 'x', clipId: 'c' }));
+        await page.evaluate(() => window.sportsDashcamApp.sceneManager.addScene('cam1', 'Cam', { filename: 'x', clipId: 'c' }));
         await page.locator('#settingsBtn').click();
         await page.locator('#projectSettingsTab').click();
         await page.locator('#newProject').click();
@@ -56,7 +56,7 @@ test.describe('App: project, settings and start', () => {
         await page.locator('#modalOk').click();
         await expect(toast(page)).toContainText('Settings restored');
         await expect.poll(() => reloads(page), { timeout: 3000 }).toBe(1);
-        expect(await page.evaluate(() => [window.sportsDashcamApp.settings.preTagDuration, window.sportsDashcamApp.tagManager.getAllTags().length])).toEqual([7, 0]);
+        expect(await page.evaluate(() => [window.sportsDashcamApp.settings.preTagDuration, window.sportsDashcamApp.sceneManager.getAllScenes().length])).toEqual([7, 0]);
     });
 
     test('a failing start is logged', async ({ page }) => {
@@ -131,7 +131,7 @@ test.describe('App: player', () => {
             window.__result = result;
         });
         expect(await page.evaluate(() => window.__result)).toBeNull();
-        await expect(toast(page)).toContainText('Could not tag this scene');
+        await expect(toast(page)).toContainText('Could not save this scene');
     });
 
     test('making a WebM from frames: a recorder error rejects', async ({ page }) => {

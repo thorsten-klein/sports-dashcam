@@ -77,13 +77,13 @@ class AnalysisAdjust {
     }
 
     get isOpen() { return this.dialog.classList.contains('active'); }
-    /** The player the dialog works on: the Studio's, or another one (a tag in the live view). */
+    /** The player the dialog works on: the Studio's, or another one (a scene in the live view). */
     get player() { return this.host.player; }
 
     /**
      * `item`: { eventId }, { teamId, time } or { drawing: time }, like AnalysisUI.selected.
-     * Or { tag: { tag, time } } (a tag and its time in the video), with `host` for another player
-     * (like EditorUI: player, media(), seek(), saveTag(), deleteTag(); and openIn(): "Open in ...").
+     * Or { scene: { scene, time } } (a scene and its time in the video), with `host` for another player
+     * (like EditorUI: player, media(), seek(), saveScene(), deleteScene(); and openIn(): "Open in ...").
      * `host.ui`: events of another analysis (see LiveEvents.adjustUi).
      */
     async open(item, host = this.ui.editor) {
@@ -101,7 +101,7 @@ class AnalysisAdjust {
         if (scene) {
             title = this.ui.label(scene).title;
             this.kind = scene.group.kind === 'phase' ? 'phase' : 'moment';
-        } else if (item.tag && !item.tag.own) {
+        } else if (item.scene && !item.scene.own) {
             this.kind = 'moment';
         } else {
             this.kind = 'point';
@@ -117,18 +117,18 @@ class AnalysisAdjust {
             this.begin = Math.max(0, this.mark - pre);
             this.end = Math.min(duration, this.mark + post);
             hint = 'Drag Begin, Time or End independently.';
-        } else if (item.tag) {
+        } else if (item.scene) {
             const { settings } = editor.app;
-            this.point = item.tag.tag;
-            this.mark = item.tag.time;
+            this.point = item.scene.scene;
+            this.mark = item.scene.time;
             const pre = this.kind === 'moment' ? (this.point.preTagDuration ?? settings.preTagDuration) : 0;
             const post = this.kind === 'moment' ? (this.point.postTagDuration ?? settings.postTagDuration) : 0;
             this.begin = Math.max(0, this.mark - pre);
             this.end = Math.min(duration, this.mark + post);
-            title = `Tag ${this.point.label || 'A'}`;
+            title = `Scene ${this.point.label || 'A'}`;
             hint = this.kind === 'moment'
                 ? 'Drag Begin, Time or End independently. Its clip is updated on Save.'
-                : 'Its clip stays as it is: the moment of the tag moves.';
+                : 'Its clip stays as it is: the moment of the scene moves.';
             this.details = this.point.details;
             this.renderEvent();
         } else if (item.drawing !== undefined) {
@@ -164,10 +164,10 @@ class AnalysisAdjust {
             this.dialog.querySelector(`[data-side="${side}"]`).classList.toggle('hidden', !sides.includes(side));
         });
         document.getElementById('analysisAdjustLength').classList.toggle('hidden', this.kind === 'point');
-        this.deleteBtn.classList.toggle('hidden', !item.tag && !drawing);
+        this.deleteBtn.classList.toggle('hidden', !item.scene && !drawing);
         this.drawingRow.classList.toggle('hidden', !drawing);
-        this.saveOpenBtn.classList.toggle('hidden', !(item.tag && host.openIn));
-        this.eventRow.classList.toggle('hidden', !item.tag);
+        this.saveOpenBtn.classList.toggle('hidden', !(item.scene && host.openIn));
+        this.eventRow.classList.toggle('hidden', !item.scene);
         this.dialog.classList.add('active');
         host.seek(this.mark ?? this.begin); // also pauses
         this.fitView();
@@ -184,7 +184,7 @@ class AnalysisAdjust {
                 ? { min: Math.max(0, this.mark - Analysis.MAX_SECONDS), max: this.mark }
                 : { min: this.mark, max: Math.min(duration, this.mark + Analysis.MAX_SECONDS) };
         }
-        if (this.item.tag) return { min: 0, max: duration };
+        if (this.item.scene) return { min: 0, max: duration };
         if (this.item.drawing !== undefined) return this.ui.editor.board.drawingLimits(this.point, duration - this.player.frame); // the last picture
         if (this.item.voiceId) return { min: 0, max: duration };
         if (this.kind === 'point') return analysis.pointLimits(this.point, duration);
@@ -302,7 +302,7 @@ class AnalysisAdjust {
         this.close();
         const { item, begin, end, mark } = this;
         const changed = !AnalysisAdjust.SIDES[this.kind].every(side => this.unchanged(side));
-        if (item.tag) {
+        if (item.scene) {
             if (changed || this.details !== this.point.details) {
                 const round = (n) => Math.round(n * 100) / 100;
                 const change = { seconds: mark - this.before.mark, keepScene: this.kind === 'moment', details: this.details };
@@ -314,7 +314,7 @@ class AnalysisAdjust {
                     change.begin = begin;
                     change.end = end;
                 }
-                return this.host.saveTag(this.point, change); // a new clip: when it is cut
+                return this.host.saveScene(this.point, change); // a new clip: when it is cut
             }
             return null;
         }
@@ -342,14 +342,14 @@ class AnalysisAdjust {
         this.ui.select(item.teamId ? { teamId: item.teamId, time: mark } : item, true);
     }
 
-    /** A tag: save, then open it in QuickDraw or the Studio (`view`), when its new clip is cut. */
+    /** A scene: save, then open it in QuickDraw or the Studio (`view`), when its new clip is cut. */
     async saveAndOpen(view) {
-        const tag = this.point;
+        const scene = this.point;
         await this.save();
-        await this.host.openIn(tag, view);
+        await this.host.openIn(scene, view);
     }
 
-    /** Delete the tag or drawing, after a question. */
+    /** Delete the scene or drawing, after a question. */
     async deleteItem() {
         if (this.item.drawing !== undefined) {
             if (!(await Modal.confirm('Delete this drawing and its shapes?', { ok: 'Delete', danger: true }))) return;
@@ -357,15 +357,15 @@ class AnalysisAdjust {
             this.ui.editor.board.removeDrawing(this.point);
             return;
         }
-        const tag = this.point;
-        if (!(await Modal.confirm(`Delete tag ${tag.label || 'A'} and its clip?`, { ok: 'Delete', danger: true }))) return;
+        const scene = this.point;
+        if (!(await Modal.confirm(`Delete scene ${scene.label || 'A'} and its clip?`, { ok: 'Delete', danger: true }))) return;
         this.close();
-        await this.host.deleteTag(tag);
+        await this.host.deleteScene(scene);
     }
 
-    /** A tag: pick its event, team and players (TagDetails). Saved with Save. */
+    /** A scene: pick its event, team and players (SceneDetails). Saved with Save. */
     async pickEvent() {
-        const details = await this.ui.editor.app.tagDetails.open(this.point.label || 'A', { details: this.details, ok: 'OK' });
+        const details = await this.ui.editor.app.sceneDetails.open(this.point.label || 'A', { details: this.details, ok: 'OK' });
         if (!details) return;
         this.details = details;
         this.renderEvent();

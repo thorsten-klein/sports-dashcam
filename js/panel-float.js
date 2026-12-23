@@ -55,7 +55,7 @@ class PanelFloat {
     }
 
     static tabElement(tab) {
-        return document.getElementById(`analysisPanel${tab[0].toUpperCase()}${tab.slice(1)}`);
+        return document.getElementById(PanelLayout.TABS[tab]);
     }
 
     isFloating(tab) {

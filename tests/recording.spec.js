@@ -54,12 +54,12 @@ test.describe('Recording Functionality', () => {
     // Button should change to show it's recording
     await expect(recordButton).toHaveClass(/recording/);
 
-    // Tag buttons container should appear when recording
-    const tagButtonsContainer = page.locator('#tagButtonsContainer');
-    await expect(tagButtonsContainer).toBeVisible();
+    // Scene buttons container should appear when recording
+    const sceneButtonsContainer = page.locator('#sceneButtonsContainer');
+    await expect(sceneButtonsContainer).toBeVisible();
   });
 
-  test('should show tag button only when recording', async ({ page }) => {
+  test('should show scene button only when recording', async ({ page }) => {
     // Add a camera with local MJPEG stream
     await page.locator('#addFirstCamera').click();
     await page.locator('#cameraName').click();
@@ -75,26 +75,26 @@ test.describe('Recording Functionality', () => {
     const recordButton = page.locator('#startRecordingBtn');
     await expect(recordButton).not.toBeDisabled({ timeout: 5000 });
 
-    const tagButtonsContainer = page.locator('#tagButtonsContainer');
+    const sceneButtonsContainer = page.locator('#sceneButtonsContainer');
 
-    // Tag buttons container should be hidden initially
-    await expect(tagButtonsContainer).toHaveClass(/hidden/);
+    // Scene buttons container should be hidden initially
+    await expect(sceneButtonsContainer).toHaveClass(/hidden/);
 
     // Start recording
     await page.locator('#startRecordingBtn').click();
 
-    // Tag buttons container should now be visible
-    await expect(tagButtonsContainer).toBeVisible();
+    // Scene buttons container should now be visible
+    await expect(sceneButtonsContainer).toBeVisible();
 
     // Not in the Editor (they would cover it); back on the other tabs
     await page.locator('#editorTab').click();
-    await expect(tagButtonsContainer).toBeHidden();
-    await page.locator('#tagsTab').click();
-    await expect(tagButtonsContainer).toBeVisible();
+    await expect(sceneButtonsContainer).toBeHidden();
+    await page.locator('#scenesTab').click();
+    await expect(sceneButtonsContainer).toBeVisible();
     await page.locator('#editorTab').click();
-    await expect(tagButtonsContainer).toBeHidden();
+    await expect(sceneButtonsContainer).toBeHidden();
     await page.locator('#camerasTab').click();
-    await expect(tagButtonsContainer).toBeVisible();
+    await expect(sceneButtonsContainer).toBeVisible();
   });
 
   test('should show individual camera recording controls', async ({ page }) => {

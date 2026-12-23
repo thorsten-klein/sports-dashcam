@@ -120,7 +120,7 @@ test('full video length: 60 minutes by default; 0 does not split', async ({ page
     expect(await page.evaluate(() => window.sportsDashcamApp.settings.fullVideoMinutes)).toBe(60);
 
     await page.evaluate(() => window.sportsDashcamApp.settingsController.open());
-    await page.locator('#generalSettingsTab').click(); // Camera Tags: not the first tab
+    await page.locator('#generalSettingsTab').click(); // Camera Scenes: not the first tab
     const input = page.locator('#fullVideoMinutes');
     await expect(input).toHaveValue('60');
     // − and +: one minute each, not below 0, not above 600

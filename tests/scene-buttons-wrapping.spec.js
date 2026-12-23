@@ -1,6 +1,6 @@
-const { test, expect, setTagCount } = require('./test-config');
+const { test, expect, setSceneCount } = require('./test-config');
 
-test.describe('Tag Buttons Wrapping', () => {
+test.describe('Scene Buttons Wrapping', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
@@ -14,10 +14,10 @@ test.describe('Tag Buttons Wrapping', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
-  test('should allow tag buttons to wrap to multiple lines', async ({ page }) => {
-    // Set tag label count to 10
+  test('should allow scene buttons to wrap to multiple lines', async ({ page }) => {
+    // Set scene label count to 10
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 10);
+    await setSceneCount(page, 10);
     await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
@@ -42,7 +42,7 @@ test.describe('Tag Buttons Wrapping', () => {
 
     // Check that container has flex-wrap
     const hasFlexWrap = await page.evaluate(() => {
-      const container = document.getElementById('tagButtonsContainer');
+      const container = document.getElementById('sceneButtonsContainer');
       const styles = window.getComputedStyle(container);
       return styles.flexWrap === 'wrap';
     });
@@ -50,10 +50,10 @@ test.describe('Tag Buttons Wrapping', () => {
     expect(hasFlexWrap).toBe(true);
   });
 
-  test('should center wrapped tag buttons', async ({ page }) => {
-    // Set tag label count to 10
+  test('should center wrapped scene buttons', async ({ page }) => {
+    // Set scene label count to 10
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 10);
+    await setSceneCount(page, 10);
     await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
@@ -78,7 +78,7 @@ test.describe('Tag Buttons Wrapping', () => {
 
     // Check that container has justify-content: center
     const isCentered = await page.evaluate(() => {
-      const container = document.getElementById('tagButtonsContainer');
+      const container = document.getElementById('sceneButtonsContainer');
       const styles = window.getComputedStyle(container);
       return styles.justifyContent === 'center';
     });
@@ -87,9 +87,9 @@ test.describe('Tag Buttons Wrapping', () => {
   });
 
   test('should constrain container width to match main-content', async ({ page }) => {
-    // Set tag label count to 10
+    // Set scene label count to 10
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 10);
+    await setSceneCount(page, 10);
     await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
@@ -114,7 +114,7 @@ test.describe('Tag Buttons Wrapping', () => {
 
     // Check that container has max-width of 1400px (same as main-content)
     const maxWidth = await page.evaluate(() => {
-      const container = document.getElementById('tagButtonsContainer');
+      const container = document.getElementById('sceneButtonsContainer');
       const styles = window.getComputedStyle(container);
       return styles.maxWidth;
     });
@@ -126,9 +126,9 @@ test.describe('Tag Buttons Wrapping', () => {
     // Set smaller viewport
     await page.setViewportSize({ width: 800, height: 600 });
 
-    // Set tag label count to 10
+    // Set scene label count to 10
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 10);
+    await setSceneCount(page, 10);
     await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
@@ -155,7 +155,7 @@ test.describe('Tag Buttons Wrapping', () => {
     const visibleButtons = await page.evaluate(() => {
       const labels = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
       return labels.filter(label => {
-        const button = document.getElementById(`tagButton${label}`);
+        const button = document.getElementById(`sceneButton${label}`);
         if (!button || button.classList.contains('hidden')) return false;
 
         const rect = button.getBoundingClientRect();
@@ -168,9 +168,9 @@ test.describe('Tag Buttons Wrapping', () => {
   });
 
   test('should maintain gap between buttons when wrapped', async ({ page }) => {
-    // Set tag label count to 10
+    // Set scene label count to 10
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 10);
+    await setSceneCount(page, 10);
     await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
@@ -195,7 +195,7 @@ test.describe('Tag Buttons Wrapping', () => {
 
     // Check that container has gap
     const hasGap = await page.evaluate(() => {
-      const container = document.getElementById('tagButtonsContainer');
+      const container = document.getElementById('sceneButtonsContainer');
       const styles = window.getComputedStyle(container);
       // Gap should be 12px
       return styles.gap === '12px' || styles.rowGap === '12px';
@@ -208,9 +208,9 @@ test.describe('Tag Buttons Wrapping', () => {
     // Use full HD viewport
     await page.setViewportSize({ width: 1920, height: 1080 });
 
-    // Set tag label count to 4 (should easily fit in one line)
+    // Set scene label count to 4 (should easily fit in one line)
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 4);
+    await setSceneCount(page, 4);
     await page.locator('#closeSettings').click();
 
     // Add a camera
@@ -233,7 +233,7 @@ test.describe('Tag Buttons Wrapping', () => {
     const allOnSameLine = await page.evaluate(() => {
       const buttons = ['A', 'B', 'C', 'D'];
       const positions = buttons.map(label => {
-        const button = document.getElementById(`tagButton${label}`);
+        const button = document.getElementById(`sceneButton${label}`);
         return button ? button.getBoundingClientRect().top : null;
       });
 
@@ -249,9 +249,9 @@ test.describe('Tag Buttons Wrapping', () => {
     // Use very large viewport
     await page.setViewportSize({ width: 2000, height: 1080 });
 
-    // Set tag label count to 10
+    // Set scene label count to 10
     await page.locator('#settingsBtn').click();
-    await setTagCount(page, 10);
+    await setSceneCount(page, 10);
     await page.locator('#closeSettings').click();
 
     // Wait for settings dialog to close
@@ -276,7 +276,7 @@ test.describe('Tag Buttons Wrapping', () => {
 
     // Container width should not exceed max-width
     const containerWidth = await page.evaluate(() => {
-      const container = document.getElementById('tagButtonsContainer');
+      const container = document.getElementById('sceneButtonsContainer');
       return container.offsetWidth;
     });
 

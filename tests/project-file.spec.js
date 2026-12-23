@@ -15,7 +15,7 @@ test.describe('Project export and open', () => {
         await ready(page);
     });
 
-    // A tag with a WebM clip, a full MJPEG video, a camera and settings.
+    // A scene with a WebM clip, a full MJPEG video, a camera and settings.
     async function seed(page) {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
@@ -33,8 +33,8 @@ test.describe('Project export and open', () => {
             await new Promise(r => { rec.onstop = r; rec.stop(); });
             clearInterval(t);
             await app.cacheManager.storeClip('clip_p', 'cam1', new Blob(chunks, { type: 'video/webm' }), { type: 'video' });
-            const tag = app.tagManager.addTag('cam1', 'Goal', { filename: 'Goal-tag', clipId: 'clip_p', label: 'B', duration: 1, size: 1 });
-            app.tagManager.updateTag(tag.id, { labels: ['save'] });
+            const scene = app.sceneManager.addScene('cam1', 'Goal', { filename: 'Goal-scene', clipId: 'clip_p', label: 'B', duration: 1, size: 1 });
+            app.sceneManager.updateScene(scene.id, { labels: ['save'] });
 
             const frame = await new Promise(r => c.toBlob(r, 'image/jpeg'));
             await app.cacheManager.storeClip('fullvideo_p', 'cam2', [frame, frame, frame], { type: 'mjpeg-full-video', frameCount: 3, duration: 1 });
@@ -80,7 +80,7 @@ test.describe('Project export and open', () => {
             const clip = await app.cacheManager.getClip('clip_p');
             const frames = await app.cacheManager.getClip('fullvideo_p');
             return {
-                tags: app.tagManager.getAllTags().map(t => [t.filename, t.label, t.labels]),
+                scenes: app.sceneManager.getAllScenes().map(t => [t.filename, t.label, t.labels]),
                 videos: app.fullVideoManager.getAllFullVideos().map(v => v.cameraName),
                 cameras: app.cameraManager.getAllCameras().map(c => c.name),
                 pre: app.settings.preTagDuration,
@@ -90,7 +90,7 @@ test.describe('Project export and open', () => {
                 frameType: frames.data[0].type
             };
         });
-        expect(state.tags).toEqual([['Goal-tag', 'B', ['save']]]);
+        expect(state.scenes).toEqual([['Goal-scene', 'B', ['save']]]);
         expect(state.videos).toEqual(['Corner']);
         expect(state.cameras).toEqual(['Goal']);
         expect(state.pre).toBe(17);
@@ -100,8 +100,8 @@ test.describe('Project export and open', () => {
         expect(state.frameType).toBe('image/jpeg');
 
         // The video plays
-        await page.locator('#tagsTab').click();
-        await page.locator('#tagsList .tag-item .tag-title').first().click();
+        await page.locator('#scenesTab').click();
+        await page.locator('#scenesList .scene-item .scene-title').first().click();
         await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
     });
 
@@ -111,13 +111,13 @@ test.describe('Project export and open', () => {
             const { blob } = await ProjectFile.export(window.sportsDashcamApp.cacheManager);
             return Array.from(new Uint8Array(await blob.arrayBuffer()));
         });
-        await page.evaluate(() => window.sportsDashcamApp.tagManager.clearAll());
+        await page.evaluate(() => window.sportsDashcamApp.sceneManager.clearAll());
         await page.locator('#settingsBtn').click();
         await page.locator('#projectSettingsTab').click();
         await page.locator('#openProjectInput').setInputFiles({ name: 'p.zip', mimeType: 'application/zip', buffer: Buffer.from(blob) });
         await page.locator('#modalCancel').click();
         await page.waitForTimeout(300);
-        expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().length)).toBe(0);
+        expect(await page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes().length)).toBe(0);
     });
 
     test('wrong files show an error', async ({ page }) => {
@@ -145,7 +145,7 @@ test.describe('Project export and open', () => {
             // Change things after the export
             await app.cacheManager.storeClip('clip_new', 'cam9', new Blob(['x']), {});
             localStorage.setItem('sportsDashcam_extra', 'gone after open');
-            localStorage.setItem('sportsDashcam_activeTab', 'tags');
+            localStorage.setItem('sportsDashcam_activeTab', 'scenes');
             const opened = await ProjectFile.open(new File([blob], 'p.zip'), app.cacheManager);
             const ids = (await app.cacheManager.getAllClips()).map(c => c.id).sort();
             return {
@@ -153,15 +153,15 @@ test.describe('Project export and open', () => {
                 ids,
                 extra: localStorage.getItem('sportsDashcam_extra'),
                 tab: localStorage.getItem('sportsDashcam_activeTab'),
-                tags: JSON.parse(localStorage.getItem('sportsDashcam_tags')).map(t => t.filename)
+                scenes: JSON.parse(localStorage.getItem('sportsDashcam_tags')).map(t => t.filename)
             };
         });
         expect(result).toEqual({
             opened: { clips: 2 },
             ids: ['clip_p', 'fullvideo_p'],
             extra: null, // not in the project: removed
-            tab: 'tags', // per-browser: kept
-            tags: ['Goal-tag']
+            tab: 'scenes', // per-browser: kept
+            scenes: ['Goal-scene']
         });
     });
 
@@ -175,7 +175,7 @@ test.describe('Project export and open', () => {
         // Cancel: nothing happens
         await page.locator('#newProject').click();
         await page.keyboard.press('Escape'); // Escape is Cancel
-        expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().length)).toBe(1);
+        expect(await page.evaluate(() => window.sportsDashcamApp.sceneManager.getAllScenes().length)).toBe(1);
 
         // Confirm: all gone after the reload
         await page.locator('#newProject').click();
@@ -186,21 +186,21 @@ test.describe('Project export and open', () => {
         const state = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             return {
-                tags: app.tagManager.getAllTags().length,
+                scenes: app.sceneManager.getAllScenes().length,
                 videos: app.fullVideoManager.getAllFullVideos().length,
                 cameras: app.cameraManager.getAllCameras().length,
                 clips: (await app.cacheManager.getAllClips()).length,
                 pre: app.settings.preTagDuration
             };
         });
-        expect(state).toEqual({ tags: 0, videos: 0, cameras: 0, clips: 0, pre: 10 });
+        expect(state).toEqual({ scenes: 0, videos: 0, cameras: 0, clips: 0, pre: 10 });
     });
 
     test('helpers: checksum, file endings, skipped keys', async ({ page }) => {
         const result = await page.evaluate(async () => {
             Zip.CHUNK = 4; // read in small pieces
             const crc = (await Zip.crc32(new Blob(['123456789']))).toString(16);
-            localStorage.setItem('sportsDashcam_activeTab', 'tags');
+            localStorage.setItem('sportsDashcam_activeTab', 'scenes');
             localStorage.setItem('otherApp_key', 'x');
             return {
                 crc,

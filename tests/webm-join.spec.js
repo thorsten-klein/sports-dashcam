@@ -53,12 +53,12 @@ test.describe('WebM join', () => {
         }, expression);
     }
 
-    test('tag clips, full videos and downloads play all segments', { tag: '@records' }, async ({ page }) => {
+    test('scene clips, full videos and downloads play all segments', { tag: '@records' }, async ({ page }) => {
         await record(page, 7);
 
         const clip = await page.evaluate(async () => {
-            const tagTime = Date.now() - 1500;
-            const result = await window.__rec.createClipFromCache(tagTime, 'join_clip');
+            const sceneTime = Date.now() - 1500;
+            const result = await window.__rec.createClipFromCache(sceneTime, 'join_clip');
             const stored = await window.sportsDashcamApp.cacheManager.getClip('join_clip');
             window.__clipBlob = stored.blob || stored.data || stored;
             return result.success;

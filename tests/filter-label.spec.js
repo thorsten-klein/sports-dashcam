@@ -8,9 +8,9 @@ test.describe('Filter Label', () => {
     await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
-  test('should display "Filter:" label before tag filters', async ({ page }) => {
-    // Switch to tags tab to see the filters
-    await page.locator('#tagsTab').click();
+  test('should display "Filter:" label before scene filters', async ({ page }) => {
+    // Switch to scenes tab to see the filters
+    await page.locator('#scenesTab').click();
 
     await addScene(page);
     // Check if the filter label exists
@@ -20,7 +20,7 @@ test.describe('Filter Label', () => {
   });
 
   test('filter label should have correct styling', async ({ page }) => {
-    await page.locator('#tagsTab').click();
+    await page.locator('#scenesTab').click();
 
     const filterLabel = page.locator('.filter-label-text');
 

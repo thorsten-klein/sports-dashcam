@@ -1,7 +1,7 @@
 /**
  * LiveEvents - the Events tab of the Studio over a camera in fullscreen,
  * while it records. An event goes into the Studio data of the full videos
- * being recorded: of all cameras, like the tag buttons. The Studio shows it
+ * being recorded: of all cameras, like the scene buttons. The Studio shows it
  * when the video opens there.
  *
  * It has its own analysis. The video open in the Studio is not touched.
@@ -40,7 +40,7 @@ class LiveEvents extends AnalysisUI {
         if (this.shown || !this.prepare(cameraId, at)) return;
         this.shown = true;
         document.addEventListener('keydown', this.onKeyDown, true);
-        const sheet = this.openTagSheet(layer, playing, (play) => {
+        const sheet = this.openEventSheet(layer, playing, (play) => {
             document.removeEventListener('keydown', this.onKeyDown, true);
             this.shown = false;
             // The tab is the Studio's again

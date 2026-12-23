@@ -1,7 +1,7 @@
 const { test, expect } = require('./test-config');
 const { mockLibraries } = require('./fake-peerjs');
 
-// The phone remote: the Tags tab (phases and events), and the editable layout.
+// The phone remote: the Scenes tab (phases and events), and the editable layout.
 
 test.describe('base', () => {
     test('a phone adds phases and events to the videos being recorded', async ({ page }) => {
@@ -148,7 +148,7 @@ test.describe('phone', () => {
     const players = [{ number: '7', name: 'Mia' }, { number: '9', name: '' }];
     const teams = [{ id: 'team-a', name: 'Lions', color: '#0ea5e9', players }, { id: 'team-b', name: 'Tigers', color: '#f43f5e', players }];
     const events = { groups: [phases, moments], types, teams };
-    const tiles = (page) => page.locator('#phoneRemoteButtons .phone-remote-tag');
+    const tiles = (page) => page.locator('#phoneRemoteButtons .phone-remote-tile');
     const tile = (page, id) => page.locator(`#phoneRemoteButtons [data-id="${id}"]`);
     const last = (page) => page.evaluate(() => window.__conns.at(-1).sent.at(-1));
     const emit = (page, message) => page.evaluate((m) => window.__conns.at(-1).emit('data', m), message);
@@ -180,8 +180,8 @@ test.describe('phone', () => {
 
     test('two tabs: a phase starts at once; an event asks for team and players; the answers', async ({ page }) => {
         await expect(page.locator('.phone-remote-tab.active')).toContainText('Scenes');
-        await expect(tiles(page)).toHaveText(['Tag A', 'Tag B', 'Tag C', 'Tag D']);
-        await page.locator('.phone-remote-tab', { hasText: 'Tags' }).click();
+        await expect(tiles(page)).toHaveText(['Scene A', 'Scene B', 'Scene C', 'Scene D']);
+        await page.locator('.phone-remote-tab', { hasText: 'Events' }).click();
         await expect(tiles(page)).toHaveText(['Offense', 'Defense', 'End phase', 'Goal', 'Foul', 'Substitution']);
         await expect(page.locator('#phoneRemoteChips')).toBeHidden();
 
@@ -271,7 +271,7 @@ test.describe('phone', () => {
             [{ result: 'already', name: 'Offense' }, 'Already Offense'],
             [{ result: 'idle' }, 'No phase to end'],
             [{ result: 'unknown' }, 'Not added: this button is gone on the base'],
-            [{ result: 'none' }, 'Not tagged: no camera is recording']
+            [{ result: 'none' }, 'No scene saved: no camera is recording']
         ]) {
             await emit(page, { type: 'event', ...answer });
             await expect(status).toHaveText(text);
@@ -281,15 +281,15 @@ test.describe('phone', () => {
         await expect(status).toHaveText('Connected. Not recording.');
         await expect(status).toHaveAttribute('data-state', 'waiting'); // yellow
         await tile(page, 'goal').click(); // it does not ask then
-        await expect(status).toHaveText('Not tagged: no camera is recording');
+        await expect(status).toHaveText('No scene saved: no camera is recording');
         await expect(dialog).not.toHaveClass(/active/);
         await emit(page, { type: 'recording', on: true });
-        await expect(status).toHaveText('Connected and Recording. Ready to Tag.');
+        await expect(status).toHaveText('Connected and Recording. Ready for scenes.');
         await expect(status).toHaveAttribute('data-state', 'ready'); // green
         await page.evaluate(() => { PhoneRemotePage.BRIEF_MS = 300; });
-        await emit(page, { type: 'tagged', label: 'A', count: 1 });
-        await expect(status).toHaveText('Tagged A (1 camera)');
-        await expect(status).toHaveText('Connected and Recording. Ready to Tag.');
+        await emit(page, { type: 'withScenes', label: 'A', count: 1 });
+        await expect(status).toHaveText('Scene saved: A (1 camera)');
+        await expect(status).toHaveText('Connected and Recording. Ready for scenes.');
         await emit(page, { type: 'disabled', disabled: true });
         await emit(page, { type: 'event', result: 'none' });
         await expect(status).toHaveText('Disabled on the base');
@@ -327,7 +327,7 @@ test.describe('phone', () => {
         // The grid needs a free place: no Substitution button here
         const hideSub = () => page.evaluate(() => window.phoneRemotePage.boxes.get('tags').setHidden(['substitution']));
         const normal = { offense: [1, 1, 4, 2], defense: [1, 5, 4, 2], 'end:phases': [3, 1, 4, 2], goal: [3, 5, 4, 2], foul: [5, 1, 4, 2] };
-        await tab('Tags');
+        await tab('Events');
         await hideSub();
         await expect(page.locator('#phoneRemoteEditBar')).toBeHidden();
         expect(await cells()).toEqual(normal);
@@ -389,10 +389,10 @@ test.describe('phone', () => {
         await done.click();
 
         // After a reload: the same tab and layout
-        await tab('Tags');
+        await tab('Events');
         await page.reload();
         await connect(page);
-        await expect(page.locator('.phone-remote-tab.active')).toContainText('Tags');
+        await expect(page.locator('.phone-remote-tab.active')).toContainText('Events');
         expect(await cells()).toEqual(kept);
         // Sideways: a grid of its own, in the same order
         await page.setViewportSize({ width: 844, height: 390 });
@@ -422,13 +422,13 @@ test.describe('phone', () => {
 
     test('grouped: a box for each bar with its own layout; ungrouped again: one grid as before', async ({ page }) => {
         const boxes = () => page.locator('.phone-remote-box').evaluateAll(list => list.map(box => [
-            box.querySelector('h3').textContent, ...[...box.querySelectorAll('.phone-remote-tag')].map(b => b.dataset.id)]));
+            box.querySelector('h3').textContent, ...[...box.querySelectorAll('.phone-remote-tile')].map(b => b.dataset.id)]));
         const group = async () => {
             await page.locator('#settingsBtn').click();
             await page.locator('#phoneRemoteGrouped').click();
             await page.locator('#phoneRemoteSettingsDone').click();
         };
-        await page.locator('.phone-remote-tab', { hasText: 'Tags' }).click();
+        await page.locator('.phone-remote-tab', { hasText: 'Events' }).click();
         expect(await boxes()).toEqual([['', 'offense', 'defense', 'end:phases', 'goal', 'foul', 'substitution']]);
         await group();
         const grouped = [['Phases', 'offense', 'defense', 'end:phases'], ['Events', 'goal', 'foul', 'substitution']];

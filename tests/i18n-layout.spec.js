@@ -67,7 +67,7 @@ for (const lang of ['en', 'de']) {
 
             test(`tabs and dialogs at ${at}`, async ({ page }) => {
                 await start(page, lang, size);
-                for (const tab of ['cameras', 'tags', 'fullVideos']) {
+                for (const tab of ['cameras', 'scenes', 'fullVideos']) {
                     await page.evaluate((t) => window.sportsDashcamApp.switchTab(t), tab);
                     await expectNoScroll(page, tab);
                 }

@@ -202,7 +202,7 @@ test.describe('Analysis model', () => {
             ['end', null, 5, [], '', 'p']
         ]);
         expect(r.firstId).toBe(true);
-        expect(r.lineups).toEqual([{ teamId: 'b', time: 0, players: [] }, { teamId: 'a', time: 3, players: ['1', '2'] }]);
+        expect(r.lineups).toEqual([{ id: expect.any(String), teamId: 'b', time: 0, players: [] }, { id: expect.any(String), teamId: 'a', time: 3, players: ['1', '2'] }]);
         expect(r.filter).toBe('any');
         expect(r.noFilter).toEqual([]);
     });
