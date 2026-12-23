@@ -23,7 +23,7 @@ function addMjpegVideo(page, { id = 'fv_m', frames = 40, duration = 40, start = 
         for (let i = 0; i < frames; i++) {
             x.fillStyle = `hsl(${i * 17}, 80%, 50%)`;
             x.fillRect(0, 0, 160, 90);
-            list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            list.push(window.__jpeg(c));
         }
         await app.cacheManager.storeClip(id, camera, list, { type: 'mjpeg-sequence', frameCount: frames, duration });
         const video = app.fullVideoManager.addFullVideo(camera, 'Cam', { sessionId: id, duration, type: 'mjpeg-full-video', frameCount: frames, size: 1 }, start);
@@ -449,7 +449,7 @@ test.describe('Studio', () => {
         expect(start).toBe(0);
     });
 
-    test('play and click a phase tag: starts a new phase at the current cursor (playing and paused)', async ({ page }) => {
+    test('play and click a phase tag: starts a new phase at the current cursor (playing and paused)', { tag: '@records' }, async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         // Undo & Redo start disabled when nothing to do
@@ -653,8 +653,9 @@ test.describe('Studio', () => {
     test('the bars: a right click or long press on an item: Info, Adjust or Delete', async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
-        await page.evaluate(() => {
+        await page.evaluate(async () => {
             const ui = window.sportsDashcamApp.editorUI;
+            await ui.voices.load('fv_m'); // else a slow load removes the voice added here
             const a = ui.analysis.analysis;
             a.addEvent('offense', 'team-a', 2);
             a.endPhase('phases', 6);
@@ -847,7 +848,7 @@ test.describe('Studio', () => {
         expect(await off(ids[1])).toEqual([]);
     });
 
-    test('Move (to <time>): grey while the marker is at the selected event', async ({ page }) => {
+    test('Move (to <time>): grey while the marker is at the selected event', { tag: '@records' }, async ({ page }) => {
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
         const add = (time) => page.evaluate((time) => {
@@ -1725,7 +1726,7 @@ test.describe('Studio', () => {
         await page.locator('#analysisOpeners [data-panel-tab="list"]').click();
         await page.locator('#analysisOpeners [data-panel-tab="tag"]').click();
         await page.keyboard.press('?');
-        await page.locator('#analysisHelpContent').click();
+        await page.locator('#analysisHelpContent').click({ position: { x: 5, y: 5 } }); // its middle is a gap: no element there in WebKit
         await page.keyboard.press('Escape');
         await expect(panel).toBeVisible();
         // In the Draw tab a click outside keeps it too
@@ -3160,7 +3161,7 @@ test.describe('Studio', () => {
         await expect(scene).toBeDisabled();
     });
 
-    test('a collection with overlapping items: it plays on, nothing twice; the export has each part once', async ({ page }) => {
+    test('a collection with overlapping items: it plays on, nothing twice; the export has each part once', { tag: '@records' }, async ({ page }) => {
         await addWebmVideo(page, { ms: 9000 });
         await openStudio(page, 'fv_w');
         await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.duration > 8);
@@ -3246,10 +3247,12 @@ test.describe('Studio', () => {
             a.collect(a.addCollection('One'), ids.slice(0, 1));
         }));
         await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();
-        const select = await page.locator('#analysisCollectionSelect').boundingBox();
-        const manage = await page.locator('#analysisCollectionManage').boundingBox();
-        expect(Math.abs(select.y + select.height / 2 - (manage.y + manage.height / 2))).toBeLessThanOrEqual(2);
-        expect(manage.x).toBeGreaterThan(select.x + select.width - 1);
+        // Both read at the same moment: the panel can still move after the click
+        await expect.poll(() => page.evaluate(() => {
+            const [select, manage] = ['analysisCollectionSelect', 'analysisCollectionManage'].map(id => document.getElementById(id).getBoundingClientRect());
+            const sameLine = select.width > 0 && Math.abs(select.y + select.height / 2 - (manage.y + manage.height / 2)) <= 2;
+            return sameLine && manage.x > select.right - 1;
+        })).toBe(true);
         await expect(page.locator('#analysisCollectionCount')).toHaveText('5 items');
         const list = page.locator('#analysisCollectionsList');
         const height = () => list.evaluate(r => r.clientHeight);
@@ -3334,7 +3337,7 @@ test.describe('Studio', () => {
         await expect.poll(() => rows.evaluate(r => r.style.maxHeight)).toBe('');
     });
 
-    test('a click on an item: the marker of the progress bar moves at once, not after the picture', async ({ page }) => {
+    test('a click on an item: the marker of the progress bar moves at once, not after the picture', { tag: '@records' }, async ({ page }) => {
         await addWebmVideo(page);
         await openStudio(page, 'fv_w');
         await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.change(a => a.addEvent('goal', 'team-a', 1.5)));
@@ -4281,7 +4284,7 @@ test.describe('Studio', () => {
         await expect(page.locator('#analysisPlaylistBadge')).toBeHidden();
     });
 
-    test('export: fast cut, recorded with text, a package, one per scene; cancel; errors', async ({ page }) => {
+    test('export: fast cut, recorded with text, a package, one per scene; cancel; errors', { tag: '@records' }, async ({ page }) => {
         test.setTimeout(120000);
         await addWebmVideo(page, { ms: 3000 });
         await openStudio(page, 'fv_w');
@@ -4518,7 +4521,7 @@ test.describe('Studio', () => {
         await toast(page, 'Loaded novideo.json');
     });
 
-    test('the parts of a match: join them, with their analyses', async ({ page }) => {
+    test('the parts of a match: join them, with their analyses', { tag: '@records' }, async ({ page }) => {
         const start = Date.now() - 3600000;
         // Two MJPEG parts that follow each other, one far away, one of another camera
         await addMjpegVideo(page, { id: 'p1', frames: 4, duration: 4, start });
@@ -4567,6 +4570,7 @@ test.describe('Studio', () => {
         await page.evaluate(() => localStorage.setItem('sportsDashcam_analysisExport', 'not json'));
         await page.reload();
         await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.analysis.exportOptions.mode)).toBe('fast');
         await page.evaluate(() => localStorage.setItem('sportsDashcam_analysisExport', '{"mode":"package"}'));
         await page.reload();

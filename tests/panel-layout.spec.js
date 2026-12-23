@@ -22,7 +22,7 @@ async function studio(page, { width = 820, height = 1500, tablet = true, clear =
         if (!(await app.cacheManager.getClip('fv_layout'))) {
             const c = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
             const frames = [];
-            for (let i = 0; i < 20; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            for (let i = 0; i < 20; i++) frames.push(window.__jpeg(c));
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fv_layout', 'cam1', frames, { type: 'mjpeg-full-video', frameCount: 20, duration: 2, startTime: start, endTime: start + 2000 });
             app.fullVideoManager.addFullVideo('cam1', 'Cam', { sessionId: 'fv_layout', type: 'mjpeg-full-video', duration: 2, frameCount: 20 }, start);
@@ -80,7 +80,7 @@ test.describe('Layout editor of the sidebar tabs', () => {
         await expect(page.locator(`${tab} .layout-edit-start`)).toBeVisible();
     });
 
-    test('a first press on a button changes no place and no size', async ({ page }) => {
+    test('a first press on a button changes no place and no size', async ({ page, browserName }) => {
         await studio(page);
         await edit(page);
         const before = await places(page);
@@ -90,9 +90,10 @@ test.describe('Layout editor of the sidebar tabs', () => {
         await page.mouse.down();
         await page.mouse.up();
         const after = await places(page);
+        const near = browserName === 'webkit' ? 12 : 5; // px, to the next grid line; the WebKit image in CI has other fonts
         for (const name of Object.keys(before)) {
-            expect(after[name][0], name).toBeCloseTo(before[name][0], -1);
-            expect(after[name][2], name).toBeCloseTo(before[name][2], -1);
+            expect(Math.abs(after[name][0] - before[name][0]), name).toBeLessThanOrEqual(near);
+            expect(Math.abs(after[name][2] - before[name][2]), name).toBeLessThanOrEqual(near);
         }
     });
 
@@ -149,8 +150,8 @@ test.describe('Layout editor of the sidebar tabs', () => {
         expect(await page.evaluate((KEY) => Boolean(JSON.parse(localStorage.getItem(KEY)).analysisPanelTag.cell), KEY)).toBe(true);
 
         await studio(page, { clear: false });
+        await expect.poll(async () => (await places(page)).Defense[0]).toBe(now.Defense[0]);
         const kept = await places(page);
-        expect(kept.Defense[0]).toBe(now.Defense[0]);
         expect(kept.Paused[1] - kept.Offense[1]).toBe(now.Paused[1] - now.Offense[1]);
         await edit(page);
         await page.locator(`${tab} .layout-edit-reset`).click();
@@ -302,6 +303,7 @@ test.describe('Layout editor of the sidebar tabs', () => {
             layout.apply = apply;
             return n;
         }, { ms, during });
+        await expect.poll(() => runs(300)).toBe(0); // all is loaded (WebKit: later)
         expect(await runs(1000)).toBe(0); // idle
         expect(await runs(1000, 'play')).toBeLessThanOrEqual(2); // playing: the time moves, the boxes do not
         expect(await runs(500, 'events')).toBeLessThanOrEqual(8); // 10 events at once: one round for each tab
@@ -420,7 +422,7 @@ test.describe('Layout editor of the sidebar tabs', () => {
         expect(await rebound.evaluate(b => b.style.gridColumn)).toBe(`span ${sub[0]}`);
         const now = await places(page);
         expect(now.Rebound[1]).toBeGreaterThanOrEqual(now.Highlight[1]);
-        expect(now.Goal[0]).toBe(start.Goal[0]);
+        expect(Math.abs(now.Goal[0] - start.Goal[0])).toBeLessThanOrEqual(1); // rounded
     });
 
     test('Ungroup keeps a button 2 lines high where the line below is free', async ({ page }) => {

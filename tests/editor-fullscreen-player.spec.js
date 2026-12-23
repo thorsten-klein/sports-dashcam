@@ -12,7 +12,7 @@ test.describe('Editor: the fullscreen player', () => {
             const app = window.sportsDashcamApp;
             const c = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
             const frames = [];
-            for (let i = 0; i < 100; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            for (let i = 0; i < 100; i++) frames.push(window.__jpeg(c));
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_e', 'cam1', frames,
                 { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });

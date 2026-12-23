@@ -47,7 +47,7 @@ test.describe('Project export and open', () => {
         });
     }
 
-    test('export, wipe, open: everything is back', async ({ page }) => {
+    test('export, wipe, open: everything is back', { tag: '@records' }, async ({ page }) => {
         await seed(page);
 
         await page.locator('#settingsBtn').click();
@@ -105,7 +105,7 @@ test.describe('Project export and open', () => {
         await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
     });
 
-    test('cancel keeps the current project', async ({ page }) => {
+    test('cancel keeps the current project', { tag: '@records' }, async ({ page }) => {
         await seed(page);
         const blob = await page.evaluate(async () => {
             const { blob } = await ProjectFile.export(window.sportsDashcamApp.cacheManager);
@@ -137,7 +137,7 @@ test.describe('Project export and open', () => {
         await expect(page.locator('.toast')).toContainText('No project.json in this ZIP');
     });
 
-    test('open replaces videos and settings (without reload)', async ({ page }) => {
+    test('open replaces videos and settings (without reload)', { tag: '@records' }, async ({ page }) => {
         await seed(page);
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
@@ -165,7 +165,7 @@ test.describe('Project export and open', () => {
         });
     });
 
-    test('New removes everything after asking', async ({ page }) => {
+    test('New removes everything after asking', { tag: '@records' }, async ({ page }) => {
         await seed(page);
         await page.locator('#settingsBtn').click();
         await page.locator('#projectSettingsTab').click();

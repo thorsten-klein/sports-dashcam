@@ -61,7 +61,8 @@ test.describe('Field settings', () => {
             let n = 0;
             const draw = d.draw;
             d.draw = (c) => { n++; draw(c); };
-            await new Promise(r => setTimeout(r, 300));
+            const end = Date.now() + 5000; // a slow computer draws fewer pictures
+            while (n <= 3 && Date.now() < end) await new Promise(r => setTimeout(r, 50));
             return n;
         });
         expect(frames).toBeGreaterThan(3);
@@ -101,7 +102,7 @@ test.describe('Field settings', () => {
     });
 
     test('the picture keeps its shape in the screen; a turned camera is placed turned', async ({ page, browserName }) => {
-        test.skip(browserName === 'firefox', 'Firefox takes almost no frames of the test MJPEG stream');
+        test.skip(browserName !== 'chromium', 'Firefox and WebKit take almost no frames of the test MJPEG stream');
         await page.evaluate((i) => window.sportsDashcamApp.cameraManager.updateCamera(i, { rotation: 90, mirrored: true }), id);
         await page.locator(`#camera-${id} [data-action="settings"]`).click();
         await page.locator('#cameraFieldBtn').click();
@@ -286,7 +287,7 @@ test.describe('Field settings', () => {
     });
 
     test('new tags and full videos get the camera field; Video Settings change it, the name, category and notes', async ({ page, browserName }) => {
-        test.skip(browserName === 'firefox', 'Firefox records too few frames of the test MJPEG stream');
+        test.skip(browserName !== 'chromium', 'Firefox and WebKit record too few frames of the test MJPEG stream');
         await page.evaluate(({ i, field }) => window.sportsDashcamApp.cameraManager.updateCamera(i, { field }), { i: id, field: SOCCER });
         await page.locator('#startRecordingBtn').click();
         await page.waitForTimeout(2500);
@@ -351,7 +352,7 @@ test.describe('Field settings', () => {
         await expect(page.locator(`#fullvideo-${ids.video.id} .tag-notes span`).last()).toHaveText('First half');
     });
 
-    test('Video Settings: the field of a WebM video, a missing video, a video that cannot play', async ({ page }) => {
+    test('Video Settings: the field of a WebM video, a missing video, a video that cannot play', { tag: '@records' }, async ({ page }) => {
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             // A short WebM clip
@@ -412,7 +413,7 @@ test.describe('Field settings', () => {
             const c = document.createElement('canvas');
             c.width = 160; c.height = 90;
             const frames = [];
-            for (let i = 0; i < 30; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            for (let i = 0; i < 30; i++) frames.push(window.__jpeg(c));
             await app.cacheManager.storeClip('fullvideo_x', 'cam1', frames, { type: 'mjpeg-full-video', frameCount: 30, duration: 3 });
             EditorDrawing.storeCalibration('fullvideo_x', soccer);
             const clip = await app.cacheManager.getClip('fullvideo_x');

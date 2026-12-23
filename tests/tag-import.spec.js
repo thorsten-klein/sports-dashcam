@@ -40,7 +40,7 @@ test.describe('Import videos as tags', () => {
         await expect(page.locator('#importTagsBtn')).toContainText('Import');
     });
 
-    test('imports videos under today with "Imported-<date>-<time>-<name>"', async ({ page }) => {
+    test('imports videos under today with "Imported-<date>-<time>-<name>"', { tag: '@records' }, async ({ page }) => {
         const videos = await makeVideos(page);
 
         await page.locator('#importTagsInput').setInputFiles([
@@ -77,7 +77,7 @@ test.describe('Import videos as tags', () => {
         await page.waitForFunction(() => (document.getElementById('videoPlayer') || {}).readyState >= 1);
     });
 
-    test('the same file can be imported again', async ({ page }) => {
+    test('the same file can be imported again', { tag: '@records' }, async ({ page }) => {
         const videos = await makeVideos(page);
         const file = { name: 'clip.webm', mimeType: 'video/webm', buffer: videos.joined };
         await page.locator('#importTagsInput').setInputFiles([file]);
@@ -86,7 +86,7 @@ test.describe('Import videos as tags', () => {
         await expect(page.locator('#tagsList .tag-item')).toHaveCount(2);
     });
 
-    test('imports videos as full videos too', async ({ page }) => {
+    test('imports videos as full videos too', { tag: '@records' }, async ({ page }) => {
         const videos = await makeVideos(page);
         await page.locator('#fullVideosTab').click();
         await expect(page.locator('#fullVideosTabContent #importFullVideosBtn')).toBeVisible();
@@ -131,7 +131,7 @@ test.describe('Import videos as tags', () => {
         expect(left).toEqual([false, false]);
     });
 
-    test('videoDuration gives up after a while', async ({ page }) => {
+    test('videoDuration gives up after a while', { tag: '@records' }, async ({ page }) => {
         const seconds = await page.evaluate(async () => {
             const canvas = document.createElement('canvas');
             const recorder = new MediaRecorder(canvas.captureStream(10), { mimeType: 'video/webm' });

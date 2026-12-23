@@ -25,7 +25,7 @@ test.describe('Player in fullscreen', () => {
 
     for (const kind of ['mjpeg', 'webm']) {
         for (const [tab, list, full] of LISTS) {
-            test(`${kind}, ${list}: a click plays it once, filling the window, then it closes`, async ({ page }) => {
+            test(`${kind}, ${list}: a click plays it once, filling the window, then it closes`, { tag: kind === 'webm' ? '@records' : [] }, async ({ page }) => {
                 await addTag(page, kind, { full });
                 await page.locator(tab).click();
                 await page.locator(`${list} .tag-item .tag-title`).click();
@@ -69,7 +69,7 @@ test.describe('Player in fullscreen', () => {
         });
     }
 
-    test('Escape closes it', async ({ page }) => {
+    test('Escape closes it', { tag: '@records' }, async ({ page }) => {
         await keepOpen(page);
         await addTag(page, 'webm');
         await openTag(page);

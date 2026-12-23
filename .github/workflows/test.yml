@@ -15,10 +15,13 @@ jobs:
   test:
     # Not ubuntu-latest: Playwright 1.60 cannot install its browsers on Ubuntu 26.04
     runs-on: ubuntu-24.04
+    # WebKit needs 180 more system packages: a slow mirror once took 31 min for them.
+    # This image has all of them. Its version must be the one of Playwright in package-lock.json.
+    container: ${{ matrix.browser == 'webkit' && 'mcr.microsoft.com/playwright:v1.60.0-noble' || '' }}
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox]
+        browser: [chromium, firefox, webkit]    # webkit: Safari
         shard: [1, 2, 3, 4]    # each browser's tests in 4 parts, at the same time
     name: Tests (${{ matrix.browser }} ${{ matrix.shard }}/4)
     steps:
@@ -33,11 +36,24 @@ jobs:
         run: npm ci
 
       - name: Install Python dependencies
+        if: matrix.browser != 'webkit'
         run: pip install Pillow
 
-      # Only this job's browser: far fewer system packages (no WebKit ones).
+      # The image has no pip. These are small (under 2 MB).
+      # avahi: WebKit hides its address behind a .local name; phone links need to find it.
+      - name: Install the rest in the image
+        if: matrix.browser == 'webkit'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-pil lsof avahi-daemon libnss-mdns dbus
+          mkdir -p /run/dbus
+          dbus-daemon --system --fork
+          avahi-daemon -D
+
+      # Only this job's browser: far fewer system packages.
       # A slow Ubuntu mirror once took 29 min for all of them.
       - name: Install Playwright browser and system deps
+        if: matrix.browser != 'webkit'    # in the image
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Run tests

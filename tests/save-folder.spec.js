@@ -28,7 +28,7 @@ test.describe('Save folder', () => {
         await expect(page.locator('#saveFolderGroup')).toHaveClass(/unsupported/);
     });
 
-    test('a chosen folder gets the full video when recording stops', async ({ page, browserName }) => {
+    test('a chosen folder gets the full video when recording stops', { tag: '@records' }, async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox has no folder access: the option is grey there');
         await page.addInitScript(() => {
             window.showDirectoryPicker = async () => {

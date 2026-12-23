@@ -20,7 +20,7 @@ async function openFullVideo(page) {
         for (let i = 0; i < 20; i++) {
             x.fillStyle = `hsl(${i * 17}, 80%, 50%)`;
             x.fillRect(0, 0, 160, 90);
-            list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            list.push(window.__jpeg(c));
         }
         const start = Date.now() - 60000;
         await app.cacheManager.storeClip('fullvideo_cam1_q', 'cam1', list,
@@ -269,7 +269,7 @@ test.describe('QuickDraw: move or delete a tag', () => {
             c.width = 160;
             c.height = 90;
             const list = [];
-            for (let i = 0; i < 10; i++) list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            for (let i = 0; i < 10; i++) list.push(window.__jpeg(c));
             await app.cacheManager.storeClip('clip_q', 'cam1', list, { type: 'mjpeg-sequence', frameCount: 10, duration: 5 });
             const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'q', clipId: 'clip_q', tagTimestamp: 100000 });
             app.tagUI.renderTag(tag);
@@ -312,7 +312,7 @@ test.describe('QuickDraw: move or delete a tag', () => {
             const app = window.sportsDashcamApp;
             const c = document.createElement('canvas');
             const list = [];
-            for (let i = 0; i < 4; i++) list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            for (let i = 0; i < 4; i++) list.push(window.__jpeg(c));
             await app.cacheManager.storeClip('clip_none', 'cam1', list, { type: 'mjpeg-sequence', frameCount: 4, duration: 2 });
             await app.editorUI.open({ clipId: 'clip_none', filename: 'x', cameraName: 'Cam', timestamp: Date.now() });
         });

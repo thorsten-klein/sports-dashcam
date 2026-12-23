@@ -3,6 +3,8 @@ const { test, expect, setTagCount } = require('./test-config');
 test.describe('Tag Count Change', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
   });
 
   test('should show correct enabled/disabled badges when changing tag count before saving', async ({ page }) => {

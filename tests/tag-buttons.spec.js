@@ -206,6 +206,8 @@ test.describe('Tag Button Settings', () => {
     await page.goto('/');
     await page.evaluate(() => localStorage.clear());
     await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.addStyleTag({ content: '*, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }' });
   });
 
@@ -273,6 +275,8 @@ test.describe('Tag Button Settings', () => {
 
     // Reload page
     await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
 
     // Open settings again
     await page.locator('#settingsBtn').click();

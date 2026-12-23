@@ -281,7 +281,7 @@ test.describe('Phone camera (PC side)', () => {
         await page.evaluate((id) => window.sportsDashcamApp.cameraController.showPhoneSends(id), camera.id);
     });
 
-    test('an answered call is tapped from the start, to record the phone frames', async ({ page }) => {
+    test('an answered call is tapped from the start, to record the phone frames', { tag: '@records' }, async ({ page }) => {
         const tapped = await page.evaluate(async () => {
             const receiver = new PhoneReceiver('tap-peer', { onStream() {}, onEnd() {}, onStatus() {} });
             const pc = new RTCPeerConnection();
@@ -303,7 +303,7 @@ test.describe('Phone camera (PC side)', () => {
     // Firefox has no sound device here: its AudioContext never runs. A recording
     // with that dead sound track gets only 0-byte pieces, and the saved video
     // can stay missing (flaky on CI). These tests save one: video only there.
-    test('new resolution or frame rate while recording: the video is saved, a new recording starts', async ({ page, browserName }) => {
+    test('new resolution or frame rate while recording: the video is saved, a new recording starts', { tag: '@records' }, async ({ page, browserName }) => {
         const sound = browserName !== 'firefox';
         const camera = await addPhoneCamera(page);
         await phoneCalls(page, camera.peerId, undefined, sound);
@@ -360,7 +360,7 @@ test.describe('Phone camera (PC side)', () => {
         await expect(label).toHaveText('Record');
     });
 
-    test('reload while recording: the video is saved, and recording starts again when the phone is back', async ({ page, browserName }) => {
+    test('reload while recording: the video is saved, and recording starts again when the phone is back', { tag: '@records' }, async ({ page, browserName }) => {
         const sound = browserName !== 'firefox'; // see above
         const camera = await addPhoneCamera(page);
         await phoneCalls(page, camera.peerId, undefined, sound);
@@ -482,7 +482,7 @@ test.describe('Phone camera (PC side)', () => {
         await expect(page.locator('#phoneQr')).toContainText('Could not load the QR code');
     });
 
-    test('phone stream is shown, can be unmuted and recorded with audio', async ({ page }) => {
+    test('phone stream is shown, can be unmuted and recorded with audio', { tag: '@records' }, async ({ page }) => {
         // Empty name falls back to the default
         await page.locator('#addFirstCamera').click();
         await page.locator('#cameraName').fill('');
@@ -527,7 +527,7 @@ test.describe('Phone camera (PC side)', () => {
         await page.evaluate((id) => window.sportsDashcamApp.toggleRecording(id), camera.id);
     });
 
-    test('rotated phone camera records canvas video plus phone audio', async ({ page }) => {
+    test('rotated phone camera records canvas video plus phone audio', { tag: '@records' }, async ({ page }) => {
         const camera = await addPhoneCamera(page);
         await page.evaluate((id) => window.sportsDashcamApp.cameraManager.updateCamera(id, { rotation: 90 }), camera.id);
         await phoneCalls(page, camera.peerId);
@@ -620,7 +620,7 @@ test.describe('Phone camera (PC side)', () => {
         await page.evaluate((id) => window.sportsDashcamApp.toggleRecording(id), camera.id);
     });
 
-    test('Stop on the phone: the recording stops when it is the only camera recording', async ({ page }) => {
+    test('Stop on the phone: the recording stops when it is the only camera recording', { tag: '@records' }, async ({ page }) => {
         const camera = await addPhoneCamera(page);
         await phoneCalls(page, camera.peerId);
         const status = page.locator(`#stream-status-${camera.id}`);
@@ -1828,7 +1828,7 @@ test.describe('Phone camera (phone side)', () => {
         await page.waitForFunction(() => window.__calls && window.__calls.length === 1);
         const result = await page.evaluate(async () => {
             const sender = window.phoneSenderPage.sender;
-            const track = sender.stream.getVideoTracks()[0];
+            const track = window.__track = sender.stream.getVideoTracks()[0]; // held: WebKit drops it else, with the fake below
             window.__constraints = [];
             track.applyConstraints = async (c) => { window.__constraints.push(c); };
             // Connected: the phone opens its data connection to the PC

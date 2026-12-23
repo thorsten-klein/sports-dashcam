@@ -41,6 +41,24 @@ test.describe('Date Delete Functionality', () => {
     return out;
   }, ids);
 
+  test('a row that was never drawn stays in its place after a scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await seed(page);
+    await page.locator('#fullVideosTab').click();
+    await expect(page.locator('#fullVideosList .tag-item')).toHaveCount(4);
+    const tops = await page.evaluate(async () => {
+      const button = [...document.querySelectorAll('#fullVideosList .tag-settings')].at(-1);
+      button.scrollIntoView({ block: 'nearest' });
+      const out = [];
+      for (let i = 0; i < 10; i++) {
+        out.push(Math.round(button.getBoundingClientRect().top));
+        await new Promise(r => requestAnimationFrame(r));
+      }
+      return out;
+    });
+    expect(new Set(tops).size, String(tops)).toBe(1);
+  });
+
   test('deleting a date removes all its tags and their clips', async ({ page }) => {
     await seed(page);
     await page.locator('#tagsTab').click();

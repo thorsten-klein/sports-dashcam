@@ -182,7 +182,7 @@ class FullscreenControls {
 
         // Played or paused: show the bar for a while
         this.wasPlaying = playing;
-        this.playBtn.querySelector('.material-icons').textContent = playing ? 'pause' : 'play_arrow';
+        Utils.setText(this.playBtn.querySelector('.material-icons'), playing ? 'pause' : 'play_arrow');
         this.playBtn.title = playing ? 'Pause' : 'Play';
         this.show();
         if (playing || !player.atEnd) return;

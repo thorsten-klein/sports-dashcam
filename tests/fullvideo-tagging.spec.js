@@ -55,7 +55,7 @@ test.describe('Tag scenes from full videos', () => {
         await page.waitForFunction(() => window.sportsDashcamApp.playerControls);
     }
 
-    test('tags a WebM scene at the playback position', async ({ page }) => {
+    test('tags a WebM scene at the playback position', { tag: '@records' }, async ({ page }) => {
         await addWebmFullVideo(page);
         await openFullVideo(page);
         const buttons = page.locator('#playerTagButtons .timeshift-tag');
@@ -106,7 +106,7 @@ test.describe('Tag scenes from full videos', () => {
             for (let i = 0; i < 50; i++) {
                 canvas.getContext('2d').fillStyle = `hsl(${i * 7}, 80%, 50%)`;
                 canvas.getContext('2d').fillRect(0, 0, 32, 18);
-                frames.push(await new Promise(r => canvas.toBlob(r, 'image/jpeg')));
+                frames.push(window.__jpeg(canvas));
             }
             const start = new Date(2026, 10, 21, 9, 0, 0).getTime();
             const sessionId = `fullvideo_cam2_${start}`;
@@ -202,7 +202,7 @@ test.describe('Tag scenes from full videos', () => {
         expect(r.filename).toMatch(/-at-3s$/);
     });
 
-    test('a video without an MP4 index is recorded again, and the buttons follow the tag letters', async ({ page }) => {
+    test('a video without an MP4 index is recorded again, and the buttons follow the tag letters', { tag: '@records' }, async ({ page }) => {
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             app.settings.enabledTags = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -361,7 +361,7 @@ test.describe('Full video player: tag markers', () => {
             for (let i = 0; i < 100; i++) {
                 x.fillStyle = `hsl(${i * 7}, 80%, 50%)`;
                 x.fillRect(0, 0, 160, 90);
-                frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+                frames.push(window.__jpeg(c));
             }
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_p', 'cam1', frames,
@@ -400,7 +400,7 @@ test.describe('Full video player: tag markers', () => {
             c.width = 160;
             c.height = 90;
             const frames = [];
-            for (let i = 0; i < 100; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            for (let i = 0; i < 100; i++) frames.push(window.__jpeg(c));
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_l', 'cam1', frames,
                 { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });
@@ -464,7 +464,7 @@ test.describe('Full video player: tag markers', () => {
             const app = window.sportsDashcamApp;
             const c = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
             const frames = [];
-            for (let i = 0; i < 100; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            for (let i = 0; i < 100; i++) frames.push(window.__jpeg(c));
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_o', 'cam1', frames,
                 { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });
@@ -513,7 +513,7 @@ test.describe('Full video player: tag markers', () => {
             c.width = 160;
             c.height = 90;
             const frames = [];
-            for (let i = 0; i < 100; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            for (let i = 0; i < 100; i++) frames.push(window.__jpeg(c));
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_n', 'cam1', frames,
                 { type: 'mjpeg-full-video', frameCount: 100, duration: 10, startTime: start, endTime: start + 10000 });

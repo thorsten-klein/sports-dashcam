@@ -796,13 +796,13 @@ class TimeshiftPlayer {
         if (this.container.classList.contains('timeshift-controls-hidden')) return;
         const now = Date.now();
         this.renderRecord();
-        TimeshiftPlayer.setText(this.playBtn.querySelector('.material-icons'), this.playing ? 'pause' : 'play_arrow');
+        Utils.setText(this.playBtn.querySelector('.material-icons'), this.playing ? 'pause' : 'play_arrow');
         TimeshiftPlayer.setProp(this.playBtn, 'title', this.playing ? 'Pause' : 'Play');
         this.liveBtn.classList.toggle('is-live', this.live);
         const start = TimeshiftPlayer.recordingStart(this.app, this.cameraId); // null: the recording just ended
         const clock = (ms) => FullscreenControls.format(Math.max(0, ms) / 1000);
-        TimeshiftPlayer.setText(this.placeEl, this.live ? 'LIVE' : start === null ? '' : `${clock(this.position - start)} / ${clock(now - start)}`);
-        TimeshiftPlayer.setText(this.behindEl, this.live ? '' : `−${clock(now - this.position)}`);
+        Utils.setText(this.placeEl, this.live ? 'LIVE' : start === null ? '' : `${clock(this.position - start)} / ${clock(now - start)}`);
+        Utils.setText(this.behindEl, this.live ? '' : `−${clock(now - this.position)}`);
         // Live without a recording: nothing to show on the bar. Leave it alone,
         // so it is not drawn again over the video 4 times a second.
         const oldest = this.oldest;
@@ -833,8 +833,8 @@ class TimeshiftPlayer {
         if (!shown) return;
         // Its time like the time of the bar: from the start of the recording
         const clock = FullscreenControls.format((time - oldest) / 1000);
-        TimeshiftPlayer.setText(this.momentEl.querySelector('.timeshift-moment-name'), event ? event.name : '');
-        TimeshiftPlayer.setText(this.momentEl.querySelector('.timeshift-moment-text'), event ? `: ${clock}` : `Tag ${tag.label || 'A'}: ${clock}`);
+        Utils.setText(this.momentEl.querySelector('.timeshift-moment-name'), event ? event.name : '');
+        Utils.setText(this.momentEl.querySelector('.timeshift-moment-text'), event ? `: ${clock}` : `Tag ${tag.label || 'A'}: ${clock}`);
         if (event) TimeshiftPlayer.paintEvent(this.momentEl, event.color);
         else SportsDashcamApp.paintTag(this.momentEl, tag.label || 'A');
         const share = (time - oldest) / Math.max(1, now - oldest);
@@ -995,11 +995,6 @@ class TimeshiftPlayer {
         element.style.setProperty('--tag-text', r * 0.3 + g * 0.59 + b * 0.11 > 165 ? '#1a1a1a' : '#ffffff');
     }
 
-    /** Change a text only when it is new: each change is drawn again. */
-    static setText(element, text) {
-        if (element.textContent !== text) element.textContent = text;
-    }
-
     static setProp(element, name, value) {
         if (element[name] !== value) element[name] = value;
     }
@@ -1011,7 +1006,7 @@ class TimeshiftPlayer {
     renderRecord() {
         const camera = this.app.cameraManager.getCamera(this.cameraId);
         const recorder = this.app.videoRecorders.get(this.cameraId);
-        TimeshiftPlayer.setText(this.titleEl.querySelector('.timeshift-name'), camera ? camera.name : '');
+        Utils.setText(this.titleEl.querySelector('.timeshift-name'), camera ? camera.name : '');
         this.titleEl.classList.toggle('recording', Boolean(recorder && recorder.isRecording));
 
         const top = document.getElementById('startRecordingBtn');
@@ -1019,8 +1014,8 @@ class TimeshiftPlayer {
         this.recordBtn.classList.toggle('recording', recording);
         TimeshiftPlayer.setProp(this.recordBtn, 'disabled', top.disabled);
         TimeshiftPlayer.setProp(this.recordBtn, 'title', recording ? 'Stop Recording' : 'Start Recording');
-        TimeshiftPlayer.setText(this.recordBtn.querySelector('.material-icons'), recording ? 'stop' : 'fiber_manual_record');
-        TimeshiftPlayer.setText(this.recordBtn.querySelector('.timeshift-record-label'), recording ? 'Stop' : 'Record');
+        Utils.setText(this.recordBtn.querySelector('.material-icons'), recording ? 'stop' : 'fiber_manual_record');
+        Utils.setText(this.recordBtn.querySelector('.timeshift-record-label'), recording ? 'Stop' : 'Record');
         this.renderTags(recording);
     }
 

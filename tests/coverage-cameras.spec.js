@@ -85,7 +85,8 @@ test.describe('Cameras: timing paths', () => {
         expect(result).toEqual({ disconnected: 'IMG', ready: 'IMG', notReady: 'VIDEO' });
     });
 
-    test('MJPEG wait loop: the picture width marks the camera ready', async ({ page }) => {
+    test('MJPEG wait loop: the picture width marks the camera ready', async ({ page, browserName }) => {
+        test.skip(browserName === 'webkit', 'WebKit has no MJPEG picture width');
         await noLoadEvent(page);
         await onlyTheLoop(page);
         const id = await addCamera(page, STREAM);
@@ -96,7 +97,7 @@ test.describe('Cameras: timing paths', () => {
     test('MJPEG wait loop stops when disconnected', async ({ page }) => {
         // The video request fails at once (so MJPEG is tried); the picture never comes
         await page.route('http://cam.test/never', route => {
-            if (route.request().resourceType() === 'media') route.abort();
+            if (route.request().resourceType() !== 'image') route.abort(); // WebKit does not call it 'media'
         });
         await onlyTheLoop(page);
         const id = await addCamera(page, 'http://cam.test/never');
@@ -107,8 +108,8 @@ test.describe('Cameras: timing paths', () => {
     });
 
     test('reconnect: the wait loop marks the camera ready when the probe hangs', async ({ page, browserName }) => {
-        // Firefox reports no picture width for MJPEG streams (only the load event); coverage is measured in Chromium
-        test.skip(browserName === 'firefox', 'Firefox has no MJPEG picture width');
+        // Only Chromium reports a picture width for MJPEG streams; coverage is measured there
+        test.skip(browserName !== 'chromium', 'Firefox and WebKit have no MJPEG picture width');
         const id = await addCamera(page, STREAM);
         await expect(status(page, id)).toHaveText('Connected (MJPEG)', { timeout: 10000 });
         await noLoadEvent(page);

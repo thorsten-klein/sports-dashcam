@@ -24,7 +24,7 @@ const addTag = (page, kind, { seconds = 1, full = false } = {}) => page.evaluate
         data = [];
         for (let i = 0; i < seconds * 10; i++) {
             paint(i);
-            data.push(await new Promise(r => canvas.toBlob(r, 'image/jpeg')));
+            data.push(window.__jpeg(canvas));
         }
     } else if (kind === 'mp4') {
         data = await (await fetch('/tests/fixtures/camera.mp4')).blob();

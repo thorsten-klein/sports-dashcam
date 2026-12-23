@@ -107,6 +107,7 @@ test('rewind limit: 15 minutes by default, set in Settings, 0 is the whole recor
     // Kept after a reload
     await page.reload();
     await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('sportsDashcam_settings')).timeshiftMinutes)).toBe(0);
 });
 

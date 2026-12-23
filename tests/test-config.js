@@ -3,6 +3,7 @@
 // Firefox / WebKit don't support page.coverage — they fall through silently.
 const { test: base, expect } = require('@playwright/test');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const v8toIstanbul = require('v8-to-istanbul');
 
@@ -13,7 +14,36 @@ if (!fs.existsSync(coverageDir)) {
     fs.mkdirSync(coverageDir, { recursive: true });
 }
 
+// In the page: a canvas as a JPEG blob. Not canvas.toBlob: on a busy page
+// Chromium takes 1 s for each picture, so a test video of 40 took too long.
+const JPEG = () => {
+    window.__jpeg = (canvas, quality) => {
+        const data = atob(canvas.toDataURL('image/jpeg', quality).split(',')[1]);
+        return new Blob([Uint8Array.from(data, c => c.charCodeAt(0))], { type: 'image/jpeg' });
+    };
+};
+
 const test = base.extend({
+    // WebKit: the usual window is like a private one, and there Safari cannot
+    // store a Blob in IndexedDB (no videos). So: a window with its own profile folder.
+    context: async ({ browserName, playwright, context: usual }, use, testInfo) => {
+        await usual.addInitScript(JPEG);
+        if (browserName !== 'webkit') {
+            await use(usual);
+            return;
+        }
+        const { launchOptions } = testInfo.project.use;
+        const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'webkit-profile-'));
+        const context = await playwright.webkit.launchPersistentContext(folder, launchOptions);
+        // WebKit drops these objects when nobody holds them, and with them the fakes a test put there
+        await context.addInitScript(JPEG);
+        await context.addInitScript(() => { window.__kept = [navigator.mediaDevices, screen.orientation, navigator.storage, navigator.wakeLock]; });
+        await use(context);
+        // Sometimes WebKit does not close in time: go on, its process ends with the worker
+        await Promise.race([context.close(), new Promise(r => setTimeout(r, 10000))]);
+        fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+    },
+
     page: async ({ page, browserName }, use) => {
         const canCollect = browserName === 'chromium';
 

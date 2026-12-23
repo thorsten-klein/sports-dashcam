@@ -3,6 +3,8 @@ const { test, expect } = require('./test-config');
 test.describe('Camera Management', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     // Clear localStorage before each test
     await page.evaluate(() => localStorage.clear());
     await page.reload();
@@ -111,6 +113,8 @@ test.describe('Camera Management', () => {
 
     // Reload page
     await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
 
     // Camera should still be there
     const cameraCard = page.locator('.camera-card[id^="camera-"]').first();
@@ -179,6 +183,7 @@ test.describe('Add Camera on a touch screen', () => {
     });
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.locator('#addFirstCamera').click();
     await expect(page.locator('#addCameraDialog')).toHaveClass(/active/);
     // The focus in the page (not if the browser window is active: that varies in CI)
@@ -188,6 +193,7 @@ test.describe('Add Camera on a touch screen', () => {
   test('without a touch screen the name still gets the focus', async ({ page }) => {
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await page.locator('#addFirstCamera').click();
     await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe('cameraName');
   });

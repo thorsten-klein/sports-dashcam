@@ -12,7 +12,7 @@ async function openTag(page, width, height) {
         for (let i = 0; i < 4; i++) {
             x.fillStyle = `hsl(${i * 60}, 80%, 50%)`;
             x.fillRect(0, 0, width, height);
-            frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            frames.push(window.__jpeg(c));
         }
         await app.cacheManager.storeClip('clip_or', 'cam1', frames, { type: 'mjpeg-sequence', frameCount: 4, duration: 1 });
         const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Or', clipId: 'clip_or', label: 'A', isMjpeg: true, frameCount: 4, duration: 1 });

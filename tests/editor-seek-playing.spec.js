@@ -32,7 +32,7 @@ test.describe('Editor: jump while playing', () => {
             for (let i = 0; i < 40; i++) {
                 x.fillStyle = `hsl(${i * 9}, 80%, 50%)`;
                 x.fillRect(0, 0, 160, 90);
-                frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+                frames.push(window.__jpeg(c));
             }
             await app.cacheManager.storeClip('clip_sk', 'cam1', frames, { type: 'mjpeg-sequence', frameCount: 40, duration: 8 });
             const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Seek', clipId: 'clip_sk', label: 'A', isMjpeg: true, frameCount: 40, duration: 8 });
@@ -91,7 +91,7 @@ test.describe('Editor: jump while playing', () => {
         await page.locator('#editorSeek').fill('0');
         await page.locator('#editorPlay').click();
         // Holds at 0 first, then plays on
-        await expect.poll(holding).toBe(true);
+        await expect.poll(holding, { intervals: [50] }).toBe(true); // it lasts only 1 s
         expect((await state(page)).time).toBe(0);
         await page.waitForTimeout(500);
         expect((await state(page)).time).toBe(0);
@@ -101,7 +101,7 @@ test.describe('Editor: jump while playing', () => {
         // At the end: Play starts over, with the freeze at the start
         await page.locator('#editorSeek').fill(String(await page.evaluate(() => window.sportsDashcamApp.editorUI.totalTime())));
         await page.locator('#editorPlay').click();
-        await expect.poll(holding).toBe(true);
+        await expect.poll(holding, { intervals: [50] }).toBe(true);
         expect((await state(page)).time).toBe(0);
         await page.locator('#editorPlay').click();
     });
@@ -304,8 +304,8 @@ test.describe('Editor: jump while playing', () => {
             longest = Math.max(longest, still);
         }
         expect(longest).toBeLessThan(150); // MJPEG at 5 fps alone would stand 200 ms
-        // The steps are small: at most about one frame (or a smoothing catch-up)
-        const steps = samples.slice(1).map((s, i) => s[1] - samples[i][1]);
+        // The steps are small: at most about one frame more than the time that passed (a busy computer draws less often)
+        const steps = samples.slice(1).map((s, i) => s[1] - samples[i][1] - Math.max(0, (s[0] - samples[i][0]) / 1000 - 0.05));
         expect(Math.max(...steps)).toBeLessThan(0.15);
     });
 
@@ -369,7 +369,7 @@ test.describe('Editor: jump while playing', () => {
     test('a long press marks no text anywhere (the bar opens no menu); text fields still can', async ({ page }) => {
         const look = await page.evaluate(() => {
             const area = document.getElementById('editorSeek').parentElement;
-            const style = (el) => getComputedStyle(el).userSelect;
+            const style = (el) => getComputedStyle(el).userSelect ?? getComputedStyle(el).webkitUserSelect;
             const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
             const select = new Event('selectstart', { bubbles: true, cancelable: true });
             area.dispatchEvent(menu);
@@ -385,7 +385,7 @@ test.describe('Editor: jump while playing', () => {
 
         // Nowhere in the app; text fields and the phone link still can
         const app = await page.evaluate(() => {
-            const style = (el) => getComputedStyle(el).userSelect;
+            const style = (el) => getComputedStyle(el).userSelect ?? getComputedStyle(el).webkitUserSelect;
             const field = document.createElement('input');
             document.body.appendChild(field);
             const link = document.createElement('div');

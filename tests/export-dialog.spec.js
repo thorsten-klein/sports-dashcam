@@ -35,7 +35,7 @@ test.describe('Export video ...', () => {
     // Only WebM can be recorded, or (faked) also MP4
     const canRecord = (page, mp4) => page.evaluate((mp4) => { EditorExport.formats = () => (mp4 ? ['mp4', 'webm'] : ['webm']); }, mp4);
 
-    test('no drawings: the stored file, at once', async ({ page }) => {
+    test('no drawings: the stored file, at once', { tag: '@records' }, async ({ page }) => {
         await addTag(page, 'mp4');
         await open(page);
         await openDialog(page);
@@ -51,7 +51,7 @@ test.describe('Export video ...', () => {
         expect(await page.evaluate(() => window.__shared)).toEqual([['Scene.mp4', 'video/mp4', 'Scene']]);
     });
 
-    test('with drawings: recorded first; Share comes back with the ready video', async ({ page }) => {
+    test('with drawings: recorded first; Share comes back with the ready video', { tag: '@records' }, async ({ page }) => {
         await addTag(page, 'mjpeg');
         await canRecord(page, false);
         await open(page);
@@ -82,7 +82,7 @@ test.describe('Export video ...', () => {
         expect(await page.evaluate(() => window.__shared.length)).toBe(1);
     });
 
-    test('MP4 where the browser can record it: the first choice, also for Share', async ({ page }) => {
+    test('MP4 where the browser can record it: the first choice, also for Share', { tag: '@records' }, async ({ page }) => {
         const result = await page.evaluate(async () => {
             const supported = MediaRecorder.isTypeSupported;
             const stream = (sound) => ({ getAudioTracks: () => (sound ? [1] : []) });
@@ -116,7 +116,7 @@ test.describe('Export video ...', () => {
         expect(await page.evaluate(() => window.__joined)).toBe(true);
     });
 
-    test('a browser without sharing; a failed or cancelled share; closing', async ({ page }) => {
+    test('a browser without sharing; a failed or cancelled share; closing', { tag: '@records' }, async ({ page }) => {
         await addTag(page, 'mp4');
         await open(page);
         for (const known of [false, true]) {

@@ -86,7 +86,7 @@ async function openVideo(page, { webm = false } = {}) {
         } else {
             for (let f = 0; f < 45; f++) {
                 draw(f / 15);
-                data.push(await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)));
+                data.push(window.__jpeg(c, 0.95));
             }
         }
         await app.cacheManager.storeClip('pd', 'cam1', data, webm ? { type: 'video' } : { type: 'mjpeg-sequence', frameCount: 45, duration: 3 });
@@ -678,7 +678,7 @@ test.describe('Player detection and polygons', () => {
         })).toEqual([null, null]);
     });
 
-    test('a normal video is followed too', async ({ page }) => {
+    test('a normal video is followed too', { tag: '@records' }, async ({ page }) => {
         await openVideo(page, { webm: true });
         await detect(page);
         await playerTool(page, 'polygon');

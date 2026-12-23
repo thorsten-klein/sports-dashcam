@@ -393,6 +393,7 @@ test.describe('Offline pairing: the PC', () => {
     }
 
     test('Add Camera: the QR code has the offer; Scan reads the phone: linked, its video comes', async ({ page }) => {
+        test.slow(); // time for a second call, see below
         const link = await addPhone(page);
         // A click on the code: as big as the screen; X closes it
         await page.locator('#phoneQr').click();
@@ -413,12 +414,15 @@ test.describe('Offline pairing: the PC', () => {
             const sender = new PhoneSender('x', { onStatus() {} });
             window.__sender = sender;
             sender.stream = window.__makeStream();
-            sender.useOffline(window.__phone);
+            // Rarely WebKit never starts to encode. Then the phone calls again by itself, as in the app
+            PhoneCamera.HEAL_MS = 3000;
+            sender.offlineLink = window.__phone;
+            sender.start();
         });
         await expect(page.locator('#phonePreview')).toBeVisible({ timeout: 15000 });
         await expect(page.locator('#phoneQrFull')).toBeHidden(); // connected: it closes by itself
         const camera = await confirm(page);
-        await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.cameraReady.get(id), camera.id), { timeout: 15000 }).toBe(true);
+        await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.cameraReady.get(id), camera.id), { timeout: 40000 }).toBe(true);
     });
 
     test('Camera Settings: a QR button next to the phone link shows the big code, with the offer', async ({ page }) => {

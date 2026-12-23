@@ -85,6 +85,8 @@ test.describe('LocalStorage Persistence', () => {
 
     // Reload
     await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
 
     // Check cameras are restored (only count actual cameras, not add-camera-card)
     const cameras = page.locator('.camera-card[id^="camera-"]');
@@ -100,6 +102,8 @@ test.describe('LocalStorage Persistence', () => {
 
     // Reload
     await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
 
     // Check settings are restored
     await page.locator('#settingsBtn').click();
@@ -111,6 +115,8 @@ test.describe('LocalStorage Persistence', () => {
     // Ensure localStorage is empty
     await page.evaluate(() => localStorage.clear());
     await page.reload();
+    await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
 
     // App should show empty state
     await expect(page.locator('#emptyState')).toBeVisible();

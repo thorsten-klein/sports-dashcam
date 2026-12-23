@@ -89,7 +89,7 @@ test.describe('Recording the phone frames as they come', () => {
         };
     }, ms);
 
-    test('H.264 from the phone: MP4 pieces with sound, no encoding here', async ({ page, browserName }) => {
+    test('H.264 from the phone: MP4 pieces with sound, no encoding here', { tag: '@records' }, async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'This Firefox has no H.264: the call uses VP8');
         await call(page, 'H264');
         const r = await record(page, 3000);
@@ -104,7 +104,7 @@ test.describe('Recording the phone frames as they come', () => {
         expect(r.size).toEqual([320, 180]);
     });
 
-    test('VP8 from the phone: WebM pieces', async ({ page, browserName }) => {
+    test('VP8 from the phone: WebM pieces', { tag: '@records' }, async ({ page, browserName }) => {
         await call(page, 'VP8', { audio: false });
         const r = await record(page, 3000);
         expect(r.label).toBe('VP8');
@@ -185,7 +185,7 @@ test.describe('Recording the phone frames as they come', () => {
         expect(r).toEqual({ type: 'video/webm;codecs=vp8,opus', blocks: 3, vp9: 'video/webm;codecs=vp9' });
     });
 
-    test('a picture this device must turn is encoded here, like before', async ({ page }) => {
+    test('a picture this device must turn is encoded here, like before', { tag: '@records' }, async ({ page }) => {
         await call(page, 'H264', { turned: true });
         const r = await record(page, 2000);
         // Recorded here: from the video element

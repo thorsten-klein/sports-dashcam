@@ -35,7 +35,7 @@ async function openVideo(page) {
         for (let i = 0; i < 20; i++) {
             x.fillStyle = `hsl(${i * 17}, 80%, 50%)`;
             x.fillRect(0, 0, 160, 90);
-            list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            list.push(window.__jpeg(c));
         }
         await app.cacheManager.storeClip('fv_v', 'cam1', list, { type: 'mjpeg-sequence', frameCount: 20, duration: 10 });
         const video = app.fullVideoManager.addFullVideo('cam1', 'Cam', { sessionId: 'fv_v', duration: 10, type: 'mjpeg-full-video', frameCount: 20, size: 1 }, Date.now());
@@ -47,7 +47,7 @@ const voices = (page) => page.evaluate(() => window.sportsDashcamApp.editorUI.vo
 const total = (page) => page.evaluate(() => window.sportsDashcamApp.editorUI.totalTime());
 
 test.describe('Voice overlays', () => {
-    test('record, freeze on and off, delete; kept after a reload', async ({ page }) => {
+    test('record, freeze on and off, delete; kept after a reload', { tag: '@records' }, async ({ page }) => {
         await ready(page);
         await openVideo(page);
         const lane = page.locator('.analysis-voices');
@@ -183,7 +183,7 @@ test.describe('Voice overlays', () => {
         expect(await page.evaluate(() => window.sportsDashcamApp.cacheManager.getVoices('fv_v'))).toEqual([]);
     });
 
-    test('playing while recording: freeze off; it sounds at its place; a drawing at the same moment: one freeze', async ({ page }) => {
+    test('playing while recording: freeze off; it sounds at its place; a drawing at the same moment: one freeze', { tag: '@records' }, async ({ page }) => {
         await ready(page);
         await openVideo(page);
         const record = page.locator('.analysis-voice-record');
@@ -224,7 +224,7 @@ test.describe('Voice overlays', () => {
         expect(merged).toEqual([{ time: 3, duration: 5 }]);
     });
 
-    test('a video with voices is exported, not copied; voices go with a deleted video', async ({ page }) => {
+    test('a video with voices is exported, not copied; voices go with a deleted video', { tag: '@records' }, async ({ page }) => {
         await ready(page);
         await openVideo(page);
         await page.evaluate(async () => {
@@ -243,7 +243,7 @@ test.describe('Voice overlays', () => {
         expect(await page.evaluate(() => window.sportsDashcamApp.cacheManager.getVoices('fv_v'))).toEqual([]);
     });
 
-    test('no microphone, a slip, other files; play from here; jumps back into place; a deleted voice stops', async ({ page }) => {
+    test('no microphone, a slip, other files; play from here; jumps back into place; a deleted voice stops', { tag: '@records' }, async ({ page }) => {
         await ready(page);
         await openVideo(page);
         const record = page.locator('.analysis-voice-record');
@@ -318,7 +318,7 @@ test.describe('Voice overlays', () => {
         expect(result).toMatchObject({ stopped: true, left: 0 });
     });
 
-    test('a project file keeps the voices; the export has them in its sound', async ({ page }) => {
+    test('a project file keeps the voices; the export has them in its sound', { tag: '@records' }, async ({ page }) => {
         test.setTimeout(60000);
         await ready(page);
         await openVideo(page);

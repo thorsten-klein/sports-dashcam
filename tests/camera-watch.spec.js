@@ -40,7 +40,7 @@ test.describe('Cameras that are gone', () => {
         await page.evaluate(() => clearInterval(window.sportsDashcamApp.cameraWatch.timer));
     });
 
-    test('a camera of this device: the recording is ended and saved; it connects and records again', async ({ page }) => {
+    test('a camera of this device: the recording is ended and saved; it connects and records again', { tag: '@records' }, async ({ page }) => {
         const id = await addDemo(page);
         await toggle(page, id);
         await page.waitForTimeout(2500);
@@ -77,7 +77,7 @@ test.describe('Cameras that are gone', () => {
         expect(await page.evaluate((i) => window.sportsDashcamApp.cameraConnections.get(i), id)).toBe(false);
     });
 
-    test('remove a camera while it records: the video is saved', async ({ page }) => {
+    test('remove a camera while it records: the video is saved', { tag: '@records' }, async ({ page }) => {
         const id = await addDemo(page);
         await toggle(page, id);
         await page.waitForTimeout(2000);
@@ -259,7 +259,7 @@ test.describe('Saving a recording', () => {
         await ready(page);
     });
 
-    test('the page closed while recording: the next start saves it and shows how much is done', async ({ page }) => {
+    test('the page closed while recording: the next start saves it and shows how much is done', { tag: '@records' }, async ({ page }) => {
         const id = await addDemo(page);
         await toggle(page, id);
         await page.waitForTimeout(2500);
@@ -289,7 +289,7 @@ test.describe('Saving a recording', () => {
         expect(await log(page)).toContain('was cut off');
     });
 
-    test('saving fails: "Show log"; the next start saves it', async ({ page }) => {
+    test('saving fails: "Show log"; the next start saves it', { tag: '@records' }, async ({ page }) => {
         const id = await addDemo(page);
         await toggle(page, id);
         await page.waitForTimeout(2500);
@@ -307,7 +307,7 @@ test.describe('Saving a recording', () => {
         await expect.poll(() => types(page), { timeout: 20000 }).toEqual(['full-video']);
     });
 
-    test('the progress of a full video only goes up; pieces without a key frame are left out', async ({ page, browserName }) => {
+    test('the progress of a full video only goes up; pieces without a key frame are left out', { tag: '@records' }, async ({ page, browserName }) => {
         test.skip(browserName === 'firefox', 'Firefox makes a key frame only about every 10 s');
         const id = await addDemo(page);
         await toggle(page, id);
@@ -331,7 +331,7 @@ test.describe('Saving a recording', () => {
         await toggle(page, id);
     });
 
-    test('progress of a join on the page (no worker): WebM and MP4', async ({ page }) => {
+    test('progress of a join on the page (no worker): WebM and MP4', { tag: '@records' }, async ({ page }) => {
         const id = await addDemo(page);
         await toggle(page, id);
         // A key piece and some after it are stored (a slow machine needs longer than 2.5 s)

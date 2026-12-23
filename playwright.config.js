@@ -29,11 +29,17 @@ module.exports = defineConfig({
       // No sound device, like on CI (see above)
       use: { ...devices['Desktop Firefox'], launchOptions: { env: { ...process.env, PULSE_SERVER: 'unix:/nonexistent' } } },
     },
-    // TODO: find out why webkit tests take so long
-    // {
-    //   name: 'webkit',
-    //   use: { ...devices['Desktop Safari'] },
-    // },
+    {
+      name: 'webkit', // Safari
+      // WebKit for Linux has no MediaRecorder and gives no phone frames. (Safari has both.)
+      grepInvert: /@records/,
+      use: {
+        ...devices['Desktop Safari'],
+        // Both make the tests about twice as fast:
+        deviceScaleFactor: 1, // the preset has 2: 4 times the pixels
+        launchOptions: { env: { ...process.env, WEBKIT_SKIA_ENABLE_CPU_RENDERING: '1' } }, // no slow emulated GPU
+      },
+    },
   ],
 
   webServer: {

@@ -12,7 +12,7 @@ async function open(page) {
         await app.ready;
         const c = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
         const frames = [];
-        for (let i = 0; i < 20; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+        for (let i = 0; i < 20; i++) frames.push(window.__jpeg(c));
         const start = Date.now() - 60000;
         await app.cacheManager.storeClip('fv', 'cam1', frames, { type: 'mjpeg-full-video', frameCount: 20, duration: 20, startTime: start, endTime: start + 20000 });
         await app.editorUI.open({ clipId: 'fv', filename: 'Full', cameraName: 'Cam', timestamp: start }, { tab: 'studio' });

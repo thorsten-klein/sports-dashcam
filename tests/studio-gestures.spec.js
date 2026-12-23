@@ -13,7 +13,7 @@ test.describe('Studio: taps on the video', () => {
             const app = window.sportsDashcamApp;
             const c = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
             const frames = [];
-            for (let i = 0; i < 200; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            for (let i = 0; i < 200; i++) frames.push(window.__jpeg(c));
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_g', 'cam1', frames,
                 { type: 'mjpeg-full-video', frameCount: 200, duration: 20, startTime: start, endTime: start + 20000 });

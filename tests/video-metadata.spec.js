@@ -96,7 +96,7 @@ const load = async (page, sessionId, file, { offset = null, ok = true } = {}) =>
 };
 
 test.describe('Video metadata', () => {
-    test('saved, then loaded into the imported video on another device: the same Studio', async ({ page }, testInfo) => {
+    test('saved, then loaded into the imported video on another device: the same Studio', { tag: '@records' }, async ({ page }, testInfo) => {
         await setup(page);
         const file = await saveFile(page, testInfo);
         const data = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -158,7 +158,7 @@ test.describe('Video metadata', () => {
         expect(await page.evaluate(() => window.sportsDashcamApp.tagManager.getAllTags().length)).toBe(1);
     });
 
-    test('an offset: into another video of the game; times move, what is outside is left out', async ({ page }, testInfo) => {
+    test('an offset: into another video of the game; times move, what is outside is left out', { tag: '@records' }, async ({ page }, testInfo) => {
         await setup(page);
         const file = await saveFile(page, testInfo);
         // A second camera's video of the game, MJPEG, 4 s, it began 1 s later
@@ -210,7 +210,7 @@ test.describe('Video metadata', () => {
         expect(await page.evaluate(() => Analysis.readAll().fv_cam3.events)).toEqual([]);
     });
 
-    test('the offset field: typed, the wheel, − and +; not a time: red, and loading stops', async ({ page }) => {
+    test('the offset field: typed, the wheel, − and +; not a time: red, and loading stops', { tag: '@records' }, async ({ page }) => {
         await setup(page);
         await openSettings(page, 'fv_src');
         const input = page.locator('#metadataOffset');
@@ -247,7 +247,7 @@ test.describe('Video metadata', () => {
             .toEqual([157, 2.5, '−12 min 52 s', '+5 s', '00:00.00']);
     });
 
-    test('a wrong file: a clear message; Cancel changes nothing; another length is told', async ({ page }, testInfo) => {
+    test('a wrong file: a clear message; Cancel changes nothing; another length is told', { tag: '@records' }, async ({ page }, testInfo) => {
         await setup(page);
         await openSettings(page, 'fv_src');
         for (const [text, message] of [['nope', 'no JSON'], ['{"format":"x"}', 'not a metadata file of a video'], ['{"format":"sports-dashcam-video","version":99}', 'newer version']]) {
@@ -267,7 +267,7 @@ test.describe('Video metadata', () => {
         expect(await page.evaluate(() => [Analysis.readAll().fv_src ?? null, EditorDrawing.readStored().fv_src ?? null])).toEqual([null, null]);
     });
 
-    test('moved by an offset: a phase and the court from before the start begin at 0:00', async ({ page }) => {
+    test('moved by an offset: a phase and the court from before the start begin at 0:00', { tag: '@records' }, async ({ page }) => {
         await setup(page);
         const result = await page.evaluate(() => {
             const a = Analysis.load('fv_src');

@@ -108,7 +108,7 @@ test.describe('Tag details', () => {
             for (let i = 0; i < 20; i++) {
                 x.fillStyle = `hsl(${i * 17}, 80%, 50%)`;
                 x.fillRect(0, 0, 160, 90);
-                frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+                frames.push(window.__jpeg(c));
             }
             const start = Date.now() - 60000;
             await app.cacheManager.storeClip('fullvideo_cam1_d', 'cam1', frames,
@@ -194,7 +194,7 @@ test.describe('Tag details', () => {
             c.width = 160;
             c.height = 90;
             const frames = [];
-            for (let i = 0; i < 10; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            for (let i = 0; i < 10; i++) frames.push(window.__jpeg(c));
             await app.cacheManager.storeClip('clip_own', 'cam1', frames, { type: 'mjpeg-sequence', frameCount: 10, duration: 5 });
             const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'own', clipId: 'clip_own', label: 'B', preTagDuration: 3, details: { typeId: 'foul', teamId: null, players: [] } });
             app.tagManager.addTag('cam1', 'Cam', { filename: 'other', clipId: 'clip_other', label: 'C', preTagDuration: 1, details: { typeId: 'goal', teamId: null, players: [] } });

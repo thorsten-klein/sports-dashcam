@@ -39,7 +39,7 @@ const saved = (page) => page.evaluate((ids) => {
     });
 }, ids);
 
-test('a goal while live: asks who, live goes on; the Studio has it when the video is saved', async ({ page }) => {
+test('a goal while live: asks who, live goes on; the Studio has it when the video is saved', { tag: '@records' }, async ({ page }) => {
     await record(page);
     await page.waitForTimeout(1500);
     await page.locator(event).click();
@@ -135,6 +135,7 @@ test('the browser tells the keyboard layout: the names of the keys; a key presse
     });
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     await expect.poll(() => page.evaluate(() => KeyNames.plain.get('BracketRight'))).toBe('+');
     expect(await page.evaluate(async () => {
         KeyNames.plain.set('KeyY', 'y');
@@ -161,8 +162,11 @@ test('the events are circles on the live bar, like the tags; a tap jumps to the 
     });
     const tag = page.locator('.timeshift-marker', { hasText: /^B$/ });
     await expect(tag).toHaveCount(1);
-    const [a, b] = await Promise.all([marks.evaluate(el => el.style.left), tag.evaluate(el => el.style.left)]);
-    expect(a).toBe(b);
+    // Both read at the same moment: the live bar moves on
+    await expect.poll(() => page.evaluate(() => {
+        const left = (selector, text) => [...document.querySelectorAll(selector)].find(el => el.textContent.trim() === text)?.style.left;
+        return left('.timeshift-event-marker', 'H') === left('.timeshift-marker', 'B');
+    })).toBe(true);
     // A phase and its end: not shown. A substitution and a goal: shown
     await page.evaluate(() => {
         const { liveEvents, cameraController } = window.sportsDashcamApp;
@@ -197,7 +201,7 @@ test('the events are circles on the live bar, like the tags; a tap jumps to the 
     await expect(page.locator('.timeshift-tag-moment')).toBeHidden();
 });
 
-test('the menu of an event on the live bar: Adjust moves it in the videos of all cameras; Cancel keeps it', async ({ page }) => {
+test('the menu of an event on the live bar: Adjust moves it in the videos of all cameras; Cancel keeps it', { tag: '@records' }, async ({ page }) => {
     await record(page, 2);
     await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos().length)).toBe(2);
     await page.waitForTimeout(5000);
@@ -248,7 +252,7 @@ test('the menu of an event on the live bar: Adjust moves it in the videos of all
     expect(await page.evaluate(() => [...window.sportsDashcamApp.videoRecorders.values()].every(r => r.isRecording))).toBe(true);
 });
 
-test('rewound: the shown moment; the video waits and plays on after the event', async ({ page }) => {
+test('rewound: the shown moment; the video waits and plays on after the event', { tag: '@records' }, async ({ page }) => {
     await record(page);
     await page.waitForTimeout(5000);
     const live = () => page.evaluate(() => { const t = window.sportsDashcamApp.cameraController.timeshift; return { live: t.live, playing: t.playing, at: t.position }; });
@@ -334,7 +338,15 @@ for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) 
         const place = async () => Math.round((await button.boundingBox()).y);
         const scrolled = () => page.evaluate(() => Math.max(...EditorUI.scrollPlaces('fullVideos').map(p => p.top)));
         for (const name of [/Studio$/, /QuickDraw$/]) {
-            await button.click(); // it can scroll a bit
+            // In the middle and at rest: else the click scrolls, rows above get their real
+            // height, and in WebKit the button jumps away under the click
+            await expect.poll(async () => {
+                await button.evaluate(el => el.scrollIntoView({ block: 'center' }));
+                const y = await place();
+                await page.waitForTimeout(300);
+                return await place() - y;
+            }).toBe(0);
+            await button.click();
             const before = await place();
             expect(await scrolled()).toBeGreaterThan(100);
             await page.getByRole('menuitem', { name }).click();
@@ -345,7 +357,7 @@ for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) 
             await page.locator('#editorFullscreen').click();
             await expect(page.locator('#fullVideosTab')).toHaveClass(/active/);
             expect(await scrolled()).toBeGreaterThan(100);
-            expect(await place()).toBe(before);
+            expect(Math.abs(await place() - before)).toBeLessThanOrEqual(1); // rounded
         }
     });
 }
@@ -619,6 +631,7 @@ test('a key with Shift shows as its key: "Shift + +", not "*" (German keyboard)'
 test('old default keys of the Studio become the new ones, once; own keys stay; a used key is not taken', async ({ page }) => {
     await page.goto('/');
     await page.waitForFunction(() => window.sportsDashcamApp);
+    await page.evaluate(() => window.sportsDashcamApp.ready);
     const move = (saved, eventKey = null) => page.evaluate(([k, event]) => {
         const setup = Analysis.futsal();
         setup.types[0].key = event;

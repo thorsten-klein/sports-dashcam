@@ -32,7 +32,7 @@ async function addMjpegTag(page, { frames = 20, duration = 2 } = {}) {
         for (let i = 0; i < frames; i++) {
             x.fillStyle = `hsl(${i * 17}, 80%, 50%)`;
             x.fillRect(0, 0, 160, 90);
-            list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+            list.push(window.__jpeg(c));
         }
         await app.cacheManager.storeClip('clip_ed_m', 'cam1', list, { type: 'mjpeg-sequence', frameCount: frames, duration });
         const tag = app.tagManager.addTag('cam1', 'Cam', { filename: 'Mjpeg-tag', clipId: 'clip_ed_m', label: 'A', isMjpeg: true, frameCount: frames, duration });
@@ -104,7 +104,7 @@ test.describe('Editor', () => {
         await ready(page);
     });
 
-    test('Editor tab is empty at first, "Open in ..." opens a video', async ({ page }) => {
+    test('Editor tab is empty at first, "Open in ..." opens a video', { tag: '@records' }, async ({ page }) => {
         await page.locator('#editorTab').click();
         await expect(page.locator('#editorEmpty')).toBeVisible();
         await expect(page.locator('#editorMain')).toBeHidden();
@@ -613,9 +613,15 @@ test.describe('Editor', () => {
         await expect(page.locator('#editorFreezeBadge')).toBeHidden({ timeout: 3000 });
         await expect.poll(() => editorTime(page)).toBeGreaterThan(0.6);
 
-        // Pause during a freeze ends it. (Back to 0 while playing: it plays on.)
+        // Pause during a freeze ends it. Paused before, so the next click is Play.
+        // A long freeze: also a slow computer clicks in it
+        await page.evaluate(() => {
+            const ui = window.sportsDashcamApp.editorUI;
+            ui.pause();
+            ui.board.setDrawingDuration(ui.board.drawings[0], 10);
+        });
         await page.locator('#editorSeek').fill('0');
-        if (await page.evaluate(() => !window.sportsDashcamApp.editorUI.runner.active)) await page.locator('#editorPlay').click();
+        await page.locator('#editorPlay').click();
         await expect(page.locator('#editorFreezeBadge')).toBeVisible({ timeout: 3000 });
         await page.locator('#editorPlay').click();
         await expect(page.locator('#editorFreezeBadge')).toBeHidden();
@@ -628,7 +634,7 @@ test.describe('Editor', () => {
         await page.locator('#exportDownloads [data-format="webm"]').click();
     };
 
-    test('export makes a video with the drawing time added', async ({ page }) => {
+    test('export makes a video with the drawing time added', { tag: '@records' }, async ({ page }) => {
         await addMjpegTag(page, { frames: 10, duration: 1 });
         await openInEditor(page, 'clip_ed_m');
         await page.evaluate(() => {
@@ -651,7 +657,7 @@ test.describe('Editor', () => {
         expect(seconds).toBeLessThan(2.8);
     });
 
-    test('export of a WebM video with sound, and cancel', async ({ page }) => {
+    test('export of a WebM video with sound, and cancel', { tag: '@records' }, async ({ page }) => {
         await addWebmTag(page);
         await openInEditor(page, 'clip_ed_w');
         await page.waitForFunction(() => window.sportsDashcamApp.editorUI.player.duration > 1);
@@ -1696,7 +1702,7 @@ test.describe('Editor: tag markers on a full video', () => {
             for (let i = 0; i < 100; i++) {
                 x.fillStyle = `hsl(${i * 7}, 80%, 50%)`;
                 x.fillRect(0, 0, 160, 90);
-                list.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+                list.push(window.__jpeg(c));
             }
             // A 10 s full video; tags at 4 s (live, 2 s before) and at 8 s (scene, 3 s before)
             const start = Date.now() - 60000;

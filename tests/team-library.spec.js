@@ -29,7 +29,7 @@ async function studio(page) {
         const app = window.sportsDashcamApp;
         const c = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
         const frames = [];
-        for (let i = 0; i < 20; i++) frames.push(await new Promise(r => c.toBlob(r, 'image/jpeg')));
+        for (let i = 0; i < 20; i++) frames.push(window.__jpeg(c));
         const start = Date.now() - 60000;
         await app.cacheManager.storeClip('fv_team', 'cam1', frames, { type: 'mjpeg-full-video', frameCount: 20, duration: 2, startTime: start, endTime: start + 2000 });
         const video = app.fullVideoManager.addFullVideo('cam1', 'Cam', { sessionId: 'fv_team', type: 'mjpeg-full-video', duration: 2, frameCount: 20 }, start);

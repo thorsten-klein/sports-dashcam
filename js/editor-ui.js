@@ -1025,7 +1025,7 @@ class EditorUI {
         } else {
             this.timeLabel.textContent = mainText;
         }
-        this.playBtn.querySelector('.material-icons').textContent = active ? 'pause' : 'play_arrow';
+        Utils.setText(this.playBtn.querySelector('.material-icons'), active ? 'pause' : 'play_arrow');
         this.playBtn.title = active ? 'Pause' : 'Play';
         // Playing or frozen: the time and the bar move on each screen frame.
         // The video itself tells its time only about 4 times a second.
