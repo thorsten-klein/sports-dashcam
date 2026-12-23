@@ -128,7 +128,7 @@ class HotkeyController {
     /** Another key for the same tag, in the small dialog. */
     async changeHotkey(hotkey, label) {
         const picked = await this.app.keyRecorder.open({
-            name: `Tag ${hotkey.tagLabel}`,
+            name: `Scene ${hotkey.tagLabel}`,
             current: label,
             none: false, // the list has a delete button
             read: e => HotkeyController.fromEvent(e, hotkey.tagLabel),

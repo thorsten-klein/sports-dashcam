@@ -99,7 +99,7 @@ class RemoteControlSettings {
         const color = (label) => ({ label, color: SportsDashcamApp.TAG_COLORS[label] });
         const group = document.createElement('div');
         group.className = 'form-group remote-letters';
-        group.innerHTML = '<label>Tag buttons on the phone</label><div class="remote-chips"></div>';
+        group.innerHTML = '<label>Scene buttons on the phone</label><div class="remote-chips"></div>';
         PhoneRemote.chips(group.querySelector('.remote-chips'), this.app.settings.enabledTags.map(color), chosen,
             (on) => this.app.remoteHub.setTags(key, on));
         return group;

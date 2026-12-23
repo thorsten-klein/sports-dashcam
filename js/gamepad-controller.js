@@ -71,6 +71,6 @@ class GamepadController {
         const el = document.querySelector(`.remote-row[data-pad="${index}"] .remote-pressed`);
         if (!el) return;
         const label = SportsDashcamApp.TAG_LETTERS[button];
-        el.textContent = `Button ${button + 1}${label ? ` → Tag ${label}` : ''}`;
+        el.textContent = `Button ${button + 1}${label ? ` → Scene ${label}` : ''}`;
     }
 }

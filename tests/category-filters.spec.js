@@ -194,15 +194,15 @@ test.describe('Tag Button Colors', () => {
     await page.locator('#startRecordingBtn').click();
 
     // Check all button labels
-    await expect(page.locator('#tagButtonA')).toContainText('Tag A');
-    await expect(page.locator('#tagButtonB')).toContainText('Tag B');
-    await expect(page.locator('#tagButtonC')).toContainText('Tag C');
-    await expect(page.locator('#tagButtonD')).toContainText('Tag D');
-    await expect(page.locator('#tagButtonE')).toContainText('Tag E');
-    await expect(page.locator('#tagButtonF')).toContainText('Tag F');
-    await expect(page.locator('#tagButtonG')).toContainText('Tag G');
-    await expect(page.locator('#tagButtonH')).toContainText('Tag H');
-    await expect(page.locator('#tagButtonI')).toContainText('Tag I');
-    await expect(page.locator('#tagButtonJ')).toContainText('Tag J');
+    await expect(page.locator('#tagButtonA')).toContainText('Scene A');
+    await expect(page.locator('#tagButtonB')).toContainText('Scene B');
+    await expect(page.locator('#tagButtonC')).toContainText('Scene C');
+    await expect(page.locator('#tagButtonD')).toContainText('Scene D');
+    await expect(page.locator('#tagButtonE')).toContainText('Scene E');
+    await expect(page.locator('#tagButtonF')).toContainText('Scene F');
+    await expect(page.locator('#tagButtonG')).toContainText('Scene G');
+    await expect(page.locator('#tagButtonH')).toContainText('Scene H');
+    await expect(page.locator('#tagButtonI')).toContainText('Scene I');
+    await expect(page.locator('#tagButtonJ')).toContainText('Scene J');
   });
 });

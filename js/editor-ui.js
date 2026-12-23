@@ -653,7 +653,7 @@ class EditorUI {
             if (!place) return null;
             const label = place.tag.label;
             const shown = this.shownAt(place.time);
-            return { place, text: `Tag ${label}: ${EditorUI.clock(shown)}`, time: shown, color: SportsDashcamApp.TAG_COLORS[label] };
+            return { place, text: `Scene ${label}: ${EditorUI.clock(shown)}`, time: shown, color: SportsDashcamApp.TAG_COLORS[label] };
         }
         if (!this.board.drawings.includes(m.drawing)) return null;
         const shown = this.shownStart(m.drawing);
@@ -1122,7 +1122,7 @@ class EditorUI {
         if (value.textContent !== text) value.textContent = text;
         const target = this.resolveQuickMoment();
         this.quickAdjust.disabled = !target;
-        this.quickAdjust.title = target?.drawing ? 'Adjust this drawing' : target ? `Adjust Tag ${target.place.tag.label}` : 'Select a tag or drawing to adjust';
+        this.quickAdjust.title = target?.drawing ? 'Adjust this drawing' : target ? `Adjust Scene ${target.place.tag.label}` : 'Select a scene or drawing to adjust';
     }
 
     /**
@@ -1253,7 +1253,7 @@ class EditorUI {
             return;
         }
         this.close();
-        this.showEmpty('The tag was deleted.');
+        this.showEmpty('The scene was deleted.');
         this.setMaximized(false);
     }
 
@@ -1327,7 +1327,7 @@ class EditorUI {
             mark.dataset.tagId = tag.id;
             mark.style.left = `${(this.shownAt(time) / duration) * 100}%`;
             mark.textContent = label;
-            mark.title = `Tag ${label} at ${EditorUI.clock(this.shownAt(time))}: jump to its start. Long press: adjust it`;
+            mark.title = `Scene ${label} at ${EditorUI.clock(this.shownAt(time))}: jump to its start. Long press: adjust it`;
             SportsDashcamApp.paintTag(mark, label);
             mark.addEventListener('click', () => {
                 this.seek(start);

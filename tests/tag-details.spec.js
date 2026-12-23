@@ -36,7 +36,7 @@ test.describe('Tag details', () => {
         await expect(dialog(page)).toHaveClass(/active/);
         await page.mouse.up();
         expect(await page.evaluate(() => window.__clicks)).toBe(0);
-        await expect(page.locator('#tagDetailsTitle')).toHaveText('Tag B: details');
+        await expect(page.locator('#tagDetailsTitle')).toHaveText('Scene B: details');
 
         // Goal, a player of Team B (its team comes with it); the event tapped again: none, then again
         await chip(page, 'data-type="goal"').click();
@@ -145,7 +145,7 @@ test.describe('Tag details', () => {
         await page.locator('#analysisOpeners [data-panel-tab="info"]').click();
         await expect(page.locator('#analysisSelectedTitle')).toHaveText('Selected (Label)');
         const info = page.locator('#analysisSelected');
-        await expect(info).toContainText('Tag C');
+        await expect(info).toContainText('Scene C');
         await info.locator('.analysis-adjust-btn').click();
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag C');
         await page.locator('#analysisAdjustDialog [data-side="mark"] [data-step="1"]').click();
@@ -167,7 +167,7 @@ test.describe('Tag details', () => {
         await page.locator('#analysisJumpTabs [data-tab="labels"]').click();
         await expect(page.locator('#analysisJumpFilters')).toBeHidden();
         await expect(page.locator('#analysisJump .analysis-tag-item')).toHaveText([/Tag B/, /Tag D/, /Tag A/, /Tag F/]);
-        await page.locator('#analysisJump .analysis-tag-item', { hasText: 'Tag D' }).click();
+        await page.locator('#analysisJump .analysis-tag-item', { hasText: 'Scene D' }).click();
         await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
         await expect(marks.filter({ hasText: 'D' })).toHaveClass(/selected/);
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.editorUI.player.time)).toBeCloseTo(7, 0);

@@ -68,7 +68,7 @@ test.describe('Simpler pages', () => {
         expect((await saved(page)).tagNames.A).toBe('Corner');
         await record(page);
         await expect(page.locator('#tagButtonA .tag-label')).toHaveText('A · Corner');
-        await expect(page.locator('#tagButtonB .tag-label')).toHaveText('Tag B');
+        await expect(page.locator('#tagButtonB .tag-label')).toHaveText('Scene B');
         await page.locator('#tagButtonA').click({ button: 'right' });
         await expect(page.locator('#tagDetailsTitle')).toHaveText('Corner: details');
         await page.locator('#tagDetailsOk').click();
@@ -81,7 +81,7 @@ test.describe('Simpler pages', () => {
     test('a phone remote shows the name of a letter', async ({ page }) => {
         const texts = await page.evaluate(() => PhoneRemotePage.prototype.sceneTiles
             .call({ tags: [{ label: 'A', color: 'red', name: 'Goal' }, { label: 'B' }] }).map(tile => tile.text));
-        expect(texts).toEqual(['A · Goal', 'Tag B']);
+        expect(texts).toEqual(['A · Goal', 'Scene B']);
     });
 
     test('settings: saved at once; a wrong number goes back; Developer only on request', async ({ page }) => {

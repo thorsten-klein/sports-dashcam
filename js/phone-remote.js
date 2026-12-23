@@ -548,7 +548,7 @@ class PhoneRemotePage {
     sceneTiles() {
         return this.tags.map(({ label, color, name }) => ({
             id: label,
-            text: name ? `${label} · ${name}` : `Tag ${label}`,
+            text: name ? `${label} · ${name}` : `Scene ${label}`,
             own: name,
             color,
             press: (button) => button.addEventListener('click', () => this.tag(label))

@@ -410,8 +410,8 @@ test.describe('Remote control: phone remotes', () => {
         expect(hello).toEqual({ type: 'hello', phone: expect.stringMatching(/^phone-/), name: 'Phone' });
 
         await page.evaluate(() => window.__conns[0].emit('data', { type: 'tags', tags: [{ label: 'A', color: '#f00' }, { label: 'B' }] }));
-        await expect(page.locator('.phone-remote-tag')).toHaveText(['Tag A', 'Tag B']);
-        await page.locator('.phone-remote-tag', { hasText: 'Tag B' }).click();
+        await expect(page.locator('.phone-remote-tag')).toHaveText(['Scene A', 'Scene B']);
+        await page.locator('.phone-remote-tag', { hasText: 'Scene B' }).click();
         expect((await conn()).at(-1)).toEqual({ type: 'tag', label: 'B' });
         await page.evaluate(() => window.__conns[0].emit('data', { type: 'tagged', label: 'B', count: 2 }));
         await expect(page.locator('#phoneRemoteStatus')).toHaveText('Tagged B (2 cameras)');
@@ -424,7 +424,7 @@ test.describe('Remote control: phone remotes', () => {
         await expect(page.locator('#phoneRemoteChips .remote-chip')).toHaveText(['A', 'B']); // an old base: just its buttons
         const all = [{ label: 'A', color: '#f00' }, { label: 'B' }, { label: 'C', color: '#0f0' }];
         await page.evaluate((all) => window.__conns[0].emit('data', { type: 'tags', tags: [all[1]], all }), all);
-        await expect(page.locator('.phone-remote-tag')).toHaveText(['Tag B']);
+        await expect(page.locator('.phone-remote-tag')).toHaveText(['Scene B']);
         await expect(page.locator('#phoneRemoteChips .remote-chip')).toHaveText(['A', 'B', 'C']);
         await expect(page.locator('#phoneRemoteChips .remote-chip.on')).toHaveText(['B']);
         await page.locator('#phoneRemoteChips .remote-chip', { hasText: 'A' }).click();

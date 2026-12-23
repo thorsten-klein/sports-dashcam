@@ -28,7 +28,7 @@ There is no server and no account. Videos stay on your device.
 - **Many cameras at once**: IP cameras (MJPEG and video streams), the camera of
   this device, or a **phone camera by QR code** (no app needed).
 - **Record full games** from all cameras with one button. No frame is lost.
-- **Always ready**: a short buffer keeps the last seconds, so a tag can start
+- **Always ready**: a short buffer keeps the last seconds, so a scene can start
   before you pressed it.
 - **Watch back while recording**: pause and rewind the live picture, like on YouTube.
 - **Looks after the cameras**: a lost connection comes back by itself.
@@ -36,21 +36,21 @@ There is no server and no account. Videos stay on your device.
 
 ### Tagging
 
-- **Tag buttons A–J** save a clip of each moment: some seconds before and after.
+- **Scene buttons A–J** save a clip of each moment: some seconds before and after.
 - Tag by **keyboard**, **gamepads** (each pad has its own name) or
   **phone remotes** (big buttons on a phone, linked by QR code). The phone has
-  two tabs: **Scenes** (the tag buttons) and **Tags** (the phases and events of the
+  two tabs: **Scenes** (the scene buttons) and **Tags** (the phases and events of the
   Studio, with team and players). The pen changes the layout.
 - **Names for the letters**: "A" can be "Goal". Set them in the settings.
-- **Add details** after a tag, or by a **long press** on its button:
+- **Add details** after a scene, or by a **long press** on its button:
   the event type, team and players. The Studio uses them later.
 - **Live events**: the red button in the live fullscreen opens the events of the
   Studio. A goal or a phase is then already in the video when you open it there.
-- Each tag shows **who made it**, and you can filter by it.
+- Each scene shows **who made it**, and you can filter by it.
 
 ### Watching
 
-- A player for tags and full videos, with **tag markers** on the bar.
+- A player for scenes and full videos, with **scene markers** on the bar.
   Tap a marker to jump there. Long press it to move it or change its event.
 - **Smooth scrubbing**: drag through the video and see the picture at once.
 - **Taps on the picture**: tap plays or pauses. More taps at a side jump 1, 5 or 15 s.
@@ -83,7 +83,7 @@ There is no server and no account. Videos stay on your device.
 ### Your data
 
 - Everything is stored in the browser (IndexedDB). It works offline.
-- **Export a project** as one ZIP (settings, cameras, tags, videos) and open it
+- **Export a project** as one ZIP (settings, cameras, scenes, videos) and open it
   on another device.
 
 ## Quick start
@@ -101,7 +101,7 @@ Then:
 
 1. Click **+ Add Camera** and pick a camera.
 2. Press **Record**.
-3. Press a **Tag** button when something happens.
+3. Press a **scene button** when something happens.
 4. Watch the clips in **Scenes**, the games in **Full Videos**.
 5. Open a video in **QuickDraw** to draw, or in the **Studio** to analyze it.
 
@@ -113,7 +113,7 @@ Then:
 2. Copy a video: **Full Videos → Import ... → From linked device**. All its data comes along.
 3. Edit on both, also at the same time. A change shows on the other device after about a second.
 
-- Synced: name, notes, Studio, drawings, voice overlays and live tags of that video.
+- Synced: name, notes, Studio, drawings, voice overlays and live scenes of that video.
 - Without a connection you can go on. The changes are merged when both meet again.
 - Both changed the same thing? Then the video shows a conflict, and you choose what to keep.
 - The app must be open on both devices. The video goes directly from one to the other.
@@ -167,7 +167,7 @@ Any MJPEG or video stream works, for example an Android phone with the
 Open them with the gear icon:
 
 - **General**: language and look.
-- **Recording**: the tag buttons and their names, the seconds before and after a tag.
+- **Recording and Scenes**: the scene buttons and their labels, the seconds before and after a scene.
 - **Hotkeys**: the keys for Recording, QuickDraw and the Studio.
   **Shift+A … J** tag, everywhere. In the Studio **A S D Q E** are the phases, **W** ends one.
   **Ctrl+E** there: pick an event with the arrow keys. **Ctrl+D**: a phase.

@@ -212,7 +212,7 @@ class FullscreenControls {
         this.tagMomentEl.classList.toggle('hidden', !moment || !duration);
         if (!moment || !duration) return;
         const label = this.tagMomentEl.firstElementChild;
-        label.textContent = `Tag ${moment.label}: ${FullscreenControls.format(moment.time)}`;
+        label.textContent = `Scene ${moment.label}: ${FullscreenControls.format(moment.time)}`;
         const share = Math.min(1, Math.max(0, moment.time / duration));
         label.style.left = `${(share * 100).toFixed(3)}%`;
         label.classList.toggle('flip', share > 0.6); // else it runs off the right end

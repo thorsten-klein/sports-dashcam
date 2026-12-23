@@ -318,7 +318,7 @@ class SettingsController {
             button.type = 'button';
             button.className = 'tag-toggle' + (on ? ' on' : '');
             button.textContent = label;
-            button.title = on ? `Tag ${label}: on (tap to switch off)` : `Tag ${label}: off (tap to switch on)`;
+            button.title = on ? `Scene ${label}: on (tap to switch off)` : `Scene ${label}: off (tap to switch on)`;
             button.setAttribute('aria-pressed', String(on));
             button.dataset.tag = label;
             SportsDashcamApp.paintTag(button, label);
@@ -334,7 +334,7 @@ class SettingsController {
             SportsDashcamApp.paintTag(row, label);
             const input = row.lastElementChild;
             input.dataset.nameOf = label;
-            input.setAttribute('aria-label', `Name of tag ${label}`);
+            input.setAttribute('aria-label', `Label of scene ${label}`);
             input.value = this.app.tagName(label);
             return row;
         }));
@@ -343,7 +343,7 @@ class SettingsController {
     toggleTag(label) {
         if (this.selectedTags.includes(label)) {
             if (this.selectedTags.length === 1) {
-                this.app.showToast('At least one tag button stays on');
+                this.app.showToast('At least one scene button stays on');
                 return;
             }
             this.selectedTags = this.selectedTags.filter(l => l !== label);
@@ -512,7 +512,7 @@ class SettingsController {
     }
 
     async clearAllData() {
-        if (!(await Modal.confirm('Clear all data? This removes all videos, tags, full videos, cameras, settings and the cache on this device. It cannot be undone.', { ok: 'Clear all data', danger: true }))) return;
+        if (!(await Modal.confirm('Clear all data? This removes all videos, scenes, full videos, cameras, settings and the cache on this device. It cannot be undone.', { ok: 'Clear all data', danger: true }))) return;
         this.app.videoRecorders.forEach(recorder => recorder.stop());
         const cache = this.app.cacheManager;
         await cache.clearClips();

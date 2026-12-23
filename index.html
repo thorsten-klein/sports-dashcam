@@ -327,7 +327,7 @@
                             <div class="tags-empty" id="tagsEmpty">
                                 <span class="material-icons">bookmark_border</span>
                                 <p>No saved clips yet</p>
-                                <small>Press a tag button while recording. The scene shows up here.</small>
+                                <small>Press a scene button while recording. The scene shows up here.</small>
                             </div>
 
                             <!-- Tags List -->
@@ -438,7 +438,7 @@
                                             </div>
                                         </div>
                                         <!-- Always in the row, left of Hide drawing -->
-                                        <button type="button" class="quick-field" id="quickAdjust" title="Adjust the drawing or tag here">
+                                        <button type="button" class="quick-field" id="quickAdjust" title="Adjust the drawing or scene here">
                                             <small>Adjust</small>
                                             <span class="material-icons">compress</span>
                                         </button>
@@ -1762,7 +1762,7 @@
                 <div class="form-group">
                     <label for="phoneRemoteName">Name of this remote control</label>
                     <input type="text" id="phoneRemoteName" maxlength="40">
-                    <small class="form-hint">Shown on the base and on the tags of this phone.</small>
+                    <small class="form-hint">Shown on the base and on the scenes of this phone.</small>
                 </div>
                 <div class="form-group">
                     <label class="checkbox-label">
@@ -1970,7 +1970,7 @@
                             Place field
                         </button>
                     </div>
-                    <small class="form-hint">Place it on the live picture. New tags and full videos of this camera get this field, so QuickDraw has it at once.</small>
+                    <small class="form-hint">Place it on the live picture. New scenes and full videos of this camera get this field, so QuickDraw has it at once.</small>
                 </div>
                 <details class="advanced-settings">
                     <summary>Advanced</summary>
@@ -2012,7 +2012,7 @@
             <div class="scroll-row-wrap settings-tabs-wrap">
             <div class="settings-tabs scroll-row">
                 <button class="settings-tab active" id="appSettingsTab">General</button>
-                <button class="settings-tab" id="generalSettingsTab">Recording</button>
+                <button class="settings-tab" id="generalSettingsTab">Recording and Scenes</button>
                 <button class="settings-tab" id="hotkeySettingsTab">Hotkeys</button>
                 <button class="settings-tab" id="remoteSettingsTab">Remote control</button>
                 <button class="settings-tab" id="devicesSettingsTab">Linked devices</button>
@@ -2111,17 +2111,17 @@
                 <!-- Dashcam Settings Tab -->
                 <div class="settings-tab-content hidden" id="generalSettingsContent">
                     <div class="form-group">
-                        <label>Tag buttons</label>
+                        <label>Scene Buttons</label>
                         <div class="tag-toggles" id="tagToggles"></div>
                         <small class="form-hint setting-default" data-default-for="enabledTags" data-unit=""></small>
-                        <small class="form-hint">Tap a letter to switch its tag button on or off. On: with a white ring. Off: grey. At least one stays on.</small>
-                        <label class="tag-names-title">Names</label>
+                        <small class="form-hint">Tap a letter to switch its scene button on or off. On: with a white ring. Off: grey. At least one stays on.</small>
+                        <label class="tag-names-title">Scene Labels</label>
                         <div class="tag-names" id="tagNames"></div>
-                        <small class="form-hint">Optional. The name shows on the tag button, e.g. "Goal".</small>
+                        <small class="form-hint">Optional. The label shows on the scene button, e.g. "Goal".</small>
                     </div>
                     <div class="form-row form-row-wrap">
                         <div class="form-group">
-                            <label for="preTagDuration">Time Before Tag (seconds)</label>
+                            <label for="preTagDuration">Time Before Scene (seconds)</label>
                             <div class="number-input-controls">
                                 <button class="btn btn-secondary btn-icon" id="preTagDecrease" data-step-for="preTagDuration" data-step="-1" type="button" aria-label="Less">
                                     <span class="material-icons">remove</span>
@@ -2132,10 +2132,10 @@
                                 </button>
                             </div>
                             <small class="form-hint setting-default" data-default-for="preTagDuration" data-unit=" s"></small>
-                            <small class="form-hint">How many seconds of video before the tag moment</small>
+                            <small class="form-hint">How many seconds of video before the moment you press the button</small>
                         </div>
                         <div class="form-group">
-                            <label for="postTagDuration">Time After Tag (seconds)</label>
+                            <label for="postTagDuration">Time After Scene (seconds)</label>
                             <div class="number-input-controls">
                                 <button class="btn btn-secondary btn-icon" id="postTagDecrease" data-step-for="postTagDuration" data-step="-1" type="button" aria-label="Less">
                                     <span class="material-icons">remove</span>
@@ -2146,7 +2146,7 @@
                                 </button>
                             </div>
                             <small class="form-hint setting-default" data-default-for="postTagDuration" data-unit=" s"></small>
-                            <small class="form-hint">How many seconds of video after the tag moment</small>
+                            <small class="form-hint">How many seconds of video after the moment you press the button</small>
                         </div>
                     </div>
                     <div class="form-row form-row-wrap">
@@ -2185,13 +2185,13 @@
                 <div class="settings-tab-content hidden" id="hotkeySettingsContent">
                     <div class="form-group" data-hotkey-content="recording">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                            <label style="margin: 0;">Tag Button Hotkeys</label>
+                            <label style="margin: 0;">Scene Button Hotkeys</label>
                             <button class="btn btn-secondary" id="resetHotkeys" style="padding: 4px 8px; font-size: 12px;">
                                 <span class="material-icons" style="font-size: 16px; margin-right: 2px;">refresh</span>
                                 Reset
                             </button>
                         </div>
-                        <small class="form-hint">Keyboard keys (also of a remote) for each tag button. In QuickDraw and the Studio only keys with Shift, Ctrl or Alt.</small>
+                        <small class="form-hint">Keyboard keys (also of a remote) for each scene button. In QuickDraw and the Studio only keys with Shift, Ctrl or Alt.</small>
 
                         <!-- Tag Hotkeys List -->
                         <div class="tag-hotkeys-list" id="tagHotkeysList">
@@ -2261,7 +2261,7 @@
                 <div class="settings-tab-content hidden" id="remoteSettingsContent">
                     <div class="form-group">
                         <label>Phone remotes</label>
-                        <small class="form-hint">A phone shows a big button for each tag letter. Each phone has a name, set on the phone or here. Its tags show who tagged.</small>
+                        <small class="form-hint">A phone shows a big button for each scene letter. Each phone has a name, set on the phone or here. Its scenes show who tagged.</small>
                         <button class="btn btn-secondary" id="addPhoneRemoteBtn" type="button">
                             <span class="material-icons">qr_code_2</span>
                             Add phone remote
@@ -2430,7 +2430,7 @@
                             </button>
                         </div>
                         <input type="file" id="openProjectInput" accept=".zip,application/zip" hidden>
-                        <small class="form-hint"><strong>New:</strong> removes all videos, tags, full videos, cameras and settings.</small>
+                        <small class="form-hint"><strong>New:</strong> removes all videos, scenes, full videos, cameras and settings.</small>
                         <small class="form-hint"><strong>Export:</strong> a ZIP file with everything, also the videos.</small>
                         <small class="form-hint"><strong>Open:</strong> loads such a ZIP. It replaces the current project.</small>
                     </div>
@@ -2468,7 +2468,7 @@
                         <table class="storage-table" id="storageTable">
                             <tbody>
                                 <tr><td>Cache (recordings, previews, indices)</td><td id="storageRecordings">…</td></tr>
-                                <tr><td>Videos (tags and full videos)</td><td id="storageClips">…</td></tr>
+                                <tr><td>Videos (scenes and full videos)</td><td id="storageClips">…</td></tr>
                                 <tr><td>Thumbnails</td><td id="storageThumbnails">…</td></tr>
                                 <tr><td>Settings and lists</td><td id="storageSettings">…</td></tr>
                                 <tr class="storage-total"><td>Used on this device</td><td id="storageTotal">…</td></tr>
@@ -2485,7 +2485,7 @@
                             </button>
                         </div>
                         <small class="form-hint"><strong>Clear cache:</strong> clears the recording buffer, scrub previews and video indices. Saved videos stay. Not while recording.</small>
-                        <small class="form-hint"><strong>Clear all data:</strong> removes everything this app stored on this device: videos, tags, full videos, cameras, settings and the cache. Export the project first to keep it.</small>
+                        <small class="form-hint"><strong>Clear all data:</strong> removes everything this app stored on this device: videos, scenes, full videos, cameras, settings and the cache. Export the project first to keep it.</small>
                     </div>
                 </div>
             </div>
@@ -2520,7 +2520,7 @@
     <!-- Tag Change Menu — kept at body level so position:fixed works correctly in all browsers -->
     <div class="tag-change-menu hidden" id="tagChangeMenu">
         <div class="tag-change-content">
-            <div class="tag-change-title">Change tag:</div>
+            <div class="tag-change-title">Change scene:</div>
             <div class="tag-change-badges" id="tagChangeBadges">
                 <!-- Tag badges will be populated dynamically -->
             </div>

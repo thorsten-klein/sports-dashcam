@@ -49,10 +49,10 @@ class SportsDashcamApp {
         return this.settings.tagNames[label] || '';
     }
 
-    /** "Tag A", or with a name: "A · Goal". */
+    /** "Scene A", or with a name: "A · Goal". */
     tagTitle(label) {
         const name = this.tagName(label);
-        return name ? `${label} · ${name}` : `Tag ${label}`;
+        return name ? `${label} · ${name}` : `Scene ${label}`;
     }
 
     constructor() {
@@ -430,7 +430,7 @@ class SportsDashcamApp {
 
     /** Remove everything and start fresh. */
     async newProject() {
-        if (!(await Modal.confirm('Start a new project? This removes all videos, tags, full videos, cameras and settings.', { ok: 'New project', danger: true }))) return;
+        if (!(await Modal.confirm('Start a new project? This removes all videos, scenes, full videos, cameras and settings.', { ok: 'New project', danger: true }))) return;
         await ProjectFile.reset(this.cacheManager);
         this.showToast('New project. Reloading...');
         setTimeout(() => this.reloadPage(), 1000);
@@ -451,7 +451,7 @@ class SportsDashcamApp {
     }
 
     async openProject(file) {
-        if (!(await Modal.confirm('Open this project? It replaces all current videos, tags, full videos, cameras and settings.', { ok: 'Open project', danger: true }))) return;
+        if (!(await Modal.confirm('Open this project? It replaces all current videos, scenes, full videos, cameras and settings.', { ok: 'Open project', danger: true }))) return;
         try {
             const { clips } = await ProjectFile.open(file, this.cacheManager);
             this.showToast(`Opened project with ${clips} videos. Reloading...`);
@@ -1039,7 +1039,7 @@ class SportsDashcamApp {
                 mark.style.left = `${(time / duration) * 100}%`;
                 mark.textContent = label;
                 SportsDashcamApp.paintTag(mark, label);
-                mark.title = `Tag ${label}: jump to its start. Long press: menu`;
+                mark.title = `Scene ${label}: jump to its start. Long press: menu`;
                 mark.addEventListener('click', (e) => {
                     e.stopPropagation();
                     player.seek(Math.max(0, time - (tag.preTagDuration ?? this.settings.preTagDuration)));

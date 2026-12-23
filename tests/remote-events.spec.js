@@ -180,7 +180,7 @@ test.describe('phone', () => {
 
     test('two tabs: a phase starts at once; an event asks for team and players; the answers', async ({ page }) => {
         await expect(page.locator('.phone-remote-tab.active')).toContainText('Scenes');
-        await expect(tiles(page)).toHaveText(['Tag A', 'Tag B', 'Tag C', 'Tag D']);
+        await expect(tiles(page)).toHaveText(['Scene A', 'Scene B', 'Scene C', 'Scene D']);
         await page.locator('.phone-remote-tab', { hasText: 'Tags' }).click();
         await expect(tiles(page)).toHaveText(['Offense', 'Defense', 'End phase', 'Goal', 'Foul', 'Substitution']);
         await expect(page.locator('#phoneRemoteChips')).toBeHidden();

@@ -16,7 +16,7 @@ class DeviceUI {
 
     static KINDS = {
         events: 'Event', lineups: 'Players on the court', types: 'Event type', groups: 'Bar', teams: 'Team', players: 'Player', collections: 'Collection',
-        freezes: 'Drawing', shapes: 'Shape', voices: 'Voice overlay', field: 'Field', video: 'Video', tags: 'Live tag', imported: 'Live tag'
+        freezes: 'Drawing', shapes: 'Shape', voices: 'Voice overlay', field: 'Field', video: 'Video', tags: 'Live scene', imported: 'Live scene'
     };
 
     constructor(app, sync) {

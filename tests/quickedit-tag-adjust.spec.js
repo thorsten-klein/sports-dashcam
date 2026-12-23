@@ -58,7 +58,7 @@ test.describe('QuickDraw: move or delete a tag', () => {
         // Nothing selected yet: Adjust button is disabled (greyed out)
         await expect(page.locator('#quickAdjust small')).toHaveText('Adjust');
         await expect(page.locator('#quickAdjust')).toBeDisabled();
-        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Select a tag or drawing to adjust');
+        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Select a scene or drawing to adjust');
 
         await openTagAdjust(page);
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag B');
@@ -126,7 +126,7 @@ test.describe('QuickDraw: move or delete a tag', () => {
         // QuickDraw shows the selected tag's time above its circle
         const moment = page.locator('#editorMarkerMoment');
         await expect(moment).toBeVisible();
-        await expect(moment).toHaveText('Tag B: 0:05.00');
+        await expect(moment).toHaveText('Scene B: 0:05.00');
         await expect(moment.locator('.editor-marker-moment-label')).not.toHaveClass(/flip/);
 
         // Cancel: nothing changes
@@ -154,7 +154,7 @@ test.describe('QuickDraw: move or delete a tag', () => {
         expect(await page.evaluate((id) => window.sportsDashcamApp.tagManager.getTag(id), info.b)).toBeUndefined();
         // Near the right end (Tag C at 8 s): flips to the left of the circle
         await page.locator(`#editorMarkers [data-tag-id="${info.c}"]`).click();
-        await expect(moment).toHaveText('Tag C: 0:08.00');
+        await expect(moment).toHaveText('Scene C: 0:08.00');
         await expect(moment.locator('.editor-marker-moment-label')).toHaveClass(/flip/);
 
         // The row button: the tag left (C) opens too
@@ -175,7 +175,7 @@ test.describe('QuickDraw: move or delete a tag', () => {
             ui.seek(3);
         });
         // Tag C is still selected (its time is shown), so Adjust opens Tag C even while standing at the drawing
-        await expect(moment).toHaveText('Tag C: 0:10.00');
+        await expect(moment).toHaveText('Scene C: 0:10.00');
         await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Adjust Tag C');
         await page.locator('#quickAdjust').click();
         await expect(page.locator('#analysisAdjustTitle')).toHaveText('Adjust: Tag C');
@@ -258,7 +258,7 @@ test.describe('QuickDraw: move or delete a tag', () => {
             window.sportsDashcamApp.editorUI.updateControls();
         });
         await expect(page.locator('#quickAdjust')).toBeDisabled();
-        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Select a tag or drawing to adjust');
+        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Select a scene or drawing to adjust');
     });
 
     test('a tag in its own clip: the moment moves in it; deleted, the clip is gone', async ({ page }) => {
@@ -299,7 +299,7 @@ test.describe('QuickDraw: move or delete a tag', () => {
         await openTagAdjust(page);
         await page.locator('#analysisAdjustDelete').click();
         await page.locator('#modalOk').click();
-        await expect(page.locator('#editorEmpty')).toContainText('The tag was deleted.');
+        await expect(page.locator('#editorEmpty')).toContainText('The scene was deleted.');
         expect(await page.evaluate(async () => [
             window.sportsDashcamApp.tagManager.getAllTags().length,
             Boolean(await window.sportsDashcamApp.cacheManager.getClip('clip_q'))
@@ -318,7 +318,7 @@ test.describe('QuickDraw: move or delete a tag', () => {
         });
         await expect(page.locator('#quickAdjust')).toBeDisabled();
         await expect(page.locator('#quickAdjust small')).toHaveText('Adjust');
-        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Select a tag or drawing to adjust');
+        await expect(page.locator('#quickAdjust')).toHaveAttribute('title', 'Select a scene or drawing to adjust');
         await page.evaluate(() => {
             document.getElementById('quickMore').classList.add('hidden');
             document.getElementById('editorDrawingMore').classList.remove('hidden');

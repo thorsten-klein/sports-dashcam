@@ -125,10 +125,10 @@ class AnalysisAdjust {
             const post = this.kind === 'moment' ? (this.point.postTagDuration ?? settings.postTagDuration) : 0;
             this.begin = Math.max(0, this.mark - pre);
             this.end = Math.min(duration, this.mark + post);
-            title = `Tag ${this.point.label || 'A'}`;
+            title = `Scene ${this.point.label || 'A'}`;
             hint = this.kind === 'moment'
                 ? 'Drag Begin, Time or End independently. Its clip is updated on Save.'
-                : 'Its clip stays as it is: the moment of the tag moves.';
+                : 'Its clip stays as it is: the moment of the scene moves.';
             this.details = this.point.details;
             this.renderEvent();
         } else if (item.drawing !== undefined) {
@@ -358,7 +358,7 @@ class AnalysisAdjust {
             return;
         }
         const tag = this.point;
-        if (!(await Modal.confirm(`Delete tag ${tag.label || 'A'} and its clip?`, { ok: 'Delete', danger: true }))) return;
+        if (!(await Modal.confirm(`Delete scene ${tag.label || 'A'} and its clip?`, { ok: 'Delete', danger: true }))) return;
         this.close();
         await this.host.deleteTag(tag);
     }

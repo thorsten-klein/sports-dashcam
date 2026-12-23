@@ -77,10 +77,10 @@ test.describe('Tag Buttons', () => {
     await startRecordingBtn.click();
 
     // Check button labels
-    await expect(page.locator('#tagButtonA')).toContainText('Tag A');
-    await expect(page.locator('#tagButtonB')).toContainText('Tag B');
-    await expect(page.locator('#tagButtonC')).toContainText('Tag C');
-    await expect(page.locator('#tagButtonD')).toContainText('Tag D');
+    await expect(page.locator('#tagButtonA')).toContainText('Scene A');
+    await expect(page.locator('#tagButtonB')).toContainText('Scene B');
+    await expect(page.locator('#tagButtonC')).toContainText('Scene C');
+    await expect(page.locator('#tagButtonD')).toContainText('Scene D');
   });
 
   test('should create tag with label when clicking tag button', async ({ page }) => {
@@ -243,7 +243,7 @@ test.describe('Tag Button Settings', () => {
     // The last one stays on
     await page.locator('[data-tag="G"]').click();
     await expect(on).toHaveText(['G']);
-    await expect(page.locator('#toastMessage')).toContainText('At least one tag button stays on');
+    await expect(page.locator('#toastMessage')).toContainText('At least one scene button stays on');
   });
 
   test('should save the chosen letters', async ({ page }) => {

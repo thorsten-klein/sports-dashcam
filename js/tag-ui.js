@@ -169,7 +169,7 @@ class TagUI {
         Utils.renderLabelFilters(document.getElementById('tagDeviceFilters'),
             tags.some(t => t.taggedBy) ? devices : [], () => this.applyTagFilters());
         document.querySelectorAll('#tagDeviceFilters .label-filter').forEach(chip => {
-            chip.title = `Show only tags made by "${chip.dataset.label}"`;
+            chip.title = `Show only scenes made by "${chip.dataset.label}"`;
         });
     }
 
@@ -254,7 +254,7 @@ class TagUI {
                     <button class="tag-settings" title="Settings: name, category, field, notes">
                         <span class="material-icons">settings</span>
                     </button>
-                    <button class="tag-delete" data-tag-id="${tag.id}" title="Delete tag">
+                    <button class="tag-delete" data-tag-id="${tag.id}" title="Delete scene">
                         <span class="material-icons">delete</span>
                     </button>
                 </div>

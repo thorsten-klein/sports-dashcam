@@ -821,7 +821,7 @@ class TimeshiftPlayer {
     }
 
     /**
-     * Below the bar, after a jump to a tag or event: "Tag B: 1:05" or
+     * Below the bar, after a jump to a tag or event: "Scene B: 1:05" or
      * "Goal: 1:05", at its place on the bar.
      */
     renderTagMoment(oldest, now) {
@@ -834,7 +834,7 @@ class TimeshiftPlayer {
         // Its time like the time of the bar: from the start of the recording
         const clock = FullscreenControls.format((time - oldest) / 1000);
         Utils.setText(this.momentEl.querySelector('.timeshift-moment-name'), event ? event.name : '');
-        Utils.setText(this.momentEl.querySelector('.timeshift-moment-text'), event ? `: ${clock}` : `Tag ${tag.label || 'A'}: ${clock}`);
+        Utils.setText(this.momentEl.querySelector('.timeshift-moment-text'), event ? `: ${clock}` : `Scene ${tag.label || 'A'}: ${clock}`);
         if (event) TimeshiftPlayer.paintEvent(this.momentEl, event.color);
         else SportsDashcamApp.paintTag(this.momentEl, tag.label || 'A');
         const share = (time - oldest) / Math.max(1, now - oldest);
@@ -933,11 +933,11 @@ class TimeshiftPlayer {
                 const label = tag.label || 'A';
                 marker.className = 'player-tag-marker timeshift-marker'; // looks like in the full video player
                 marker.dataset.time = tag.tagTimestamp;
-                marker.title = `Tag ${label}: jump to its start. Long press: menu`;
+                marker.title = `Scene ${label}: jump to its start. Long press: menu`;
                 marker.textContent = label;
                 SportsDashcamApp.paintTag(marker, label);
                 marker.addEventListener('click', () => {
-                    this.flash(`Tag ${label}`);
+                    this.flash(`Scene ${label}`);
                     this.momentId = tag.id;
                     this.seekTo(TimeshiftPlayer.tagStart(tag, this.app.settings));
                 });

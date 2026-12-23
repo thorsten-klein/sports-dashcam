@@ -1803,7 +1803,7 @@ class AnalysisUI extends SetupRows {
         return item;
     }
 
-    /** A tag's title: its name, else "Tag A". */
+    /** A tag's title: its name, else "Scene A". */
     static tagTitle(tag) {
         return tag.name || window.sportsDashcamApp.tagTitle(tag.label || 'A');
     }
@@ -1827,7 +1827,7 @@ class AnalysisUI extends SetupRows {
         ];
     }
 
-    /** Give a tag a name for the Studio. Empty: "Tag A" again. */
+    /** Give a tag a name for the Studio. Empty: "Scene A" again. */
     async renameTag(tag) {
         const standard = AnalysisUI.tagTitle({ label: tag.label });
         const name = await Modal.prompt(`Empty: "${standard}" again.`, { title: 'Rename', value: AnalysisUI.tagTitle(tag) });
@@ -1839,7 +1839,7 @@ class AnalysisUI extends SetupRows {
 
     /** Delete a tag with its clip, after a question. It leaves its collections. */
     async deleteTag(tag) {
-        if (!(await Modal.confirm(`Delete tag ${tag.label || 'A'} and its clip?`, { ok: 'Delete', danger: true }))) return;
+        if (!(await Modal.confirm(`Delete scene ${tag.label || 'A'} and its clip?`, { ok: 'Delete', danger: true }))) return;
         const id = AnalysisUI.tagSceneId(tag.id);
         if (this.selected?.tagId === tag.id) this.selected = null;
         this.change(a => a.collections.forEach(c => a.uncollect(c.id, id)));
@@ -2902,7 +2902,7 @@ class AnalysisUI extends SetupRows {
     }
 
     async deleteSelectedTag(tag) {
-        if (!(await Modal.confirm(`Delete tag ${tag.label} and its clip?`, { ok: 'Delete', danger: true }))) return;
+        if (!(await Modal.confirm(`Delete scene ${tag.label} and its clip?`, { ok: 'Delete', danger: true }))) return;
         this.selected = null;
         await this.editor.deleteTag(tag);
     }

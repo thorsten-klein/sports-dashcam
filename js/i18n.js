@@ -9,7 +9,7 @@
  *   I18n.t('Settings')   // 'Einstellungen' in German
  *   I18n.set('de')       // save it; the app loads again
  *
- * Keys with {0}, {1} ... are patterns: 'Tag {0} at {1}' also fits 'Tag B at 0:04'.
+ * Keys with {0}, {1} ... are patterns: 'Scene {0} at {1}' also fits 'Scene B at 0:04'.
  * Material icon names, typed text and [data-no-i18n] stay as they are.
  */
 const I18n = {

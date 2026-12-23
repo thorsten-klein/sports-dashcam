@@ -348,7 +348,7 @@ class RecordingController {
         document.querySelectorAll('#tagButtonsContainer .tag-label').forEach(el => {
             const text = this.app.tagTitle(el.parentElement.dataset.tagLabel);
             el.toggleAttribute('data-no-i18n', !text.startsWith('Tag '));
-            if (el.dataset.text === text) return; // "Tag A" may be shown in German
+            if (el.dataset.text === text) return; // "Scene A" may be shown in German
             el.dataset.text = text;
             el.textContent = text;
         });

@@ -62,12 +62,12 @@ test.describe('Studio: the menu of a tag', () => {
         await expect.poll(() => time(page)).toBeCloseTo(8, 0);
     });
 
-    test('rename: the name shows; empty: "Tag B" again', async ({ page }) => {
+    test('rename: the name shows; empty: "Scene B" again', async ({ page }) => {
         const ids = await studioWithTags(page);
         const rows = page.locator('#analysisListRows .analysis-tag-item');
         await rowMenu(page, 0);
         await page.locator('.context-menu-item', { hasText: 'Rename' }).click();
-        await expect(page.locator('#modalInput')).toHaveValue('Tag B');
+        await expect(page.locator('#modalInput')).toHaveValue('Scene B');
         await page.locator('#modalInput').fill('Fast break');
         await page.locator('#modalOk').click();
         await expect(rows.first()).toContainText('Fast break');
@@ -77,12 +77,12 @@ test.describe('Studio: the menu of a tag', () => {
         await page.locator('.context-menu-item', { hasText: 'Rename' }).click();
         await page.locator('#modalInput').fill('');
         await page.locator('#modalOk').click();
-        await expect(rows.first()).toContainText('Tag B');
+        await expect(rows.first()).toContainText('Scene B');
         // Cancel: no change
         await rowMenu(page, 0);
         await page.locator('.context-menu-item', { hasText: 'Rename' }).click();
         await page.locator('#modalCancel').click();
-        await expect(rows.first()).toContainText('Tag B');
+        await expect(rows.first()).toContainText('Scene B');
     });
 
     test('adjust opens the Adjust dialog of the tag', async ({ page }) => {
@@ -96,7 +96,7 @@ test.describe('Studio: the menu of a tag', () => {
         const ids = await studioWithTags(page);
         await rowMenu(page, 0);
         await page.locator('.context-menu-item', { hasText: 'Add to Collection' }).click();
-        await expect(page.locator('#analysisCollectScene')).toContainText('Tag B');
+        await expect(page.locator('#analysisCollectScene')).toContainText('Scene B');
         await page.locator('#analysisCollectName').fill('Tags');
         await page.locator('#analysisCollectCreate').click();
         await page.locator('#analysisOpeners [data-panel-tab="collections"]').click();

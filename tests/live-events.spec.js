@@ -475,7 +475,7 @@ test('Settings, Hotkeys: Recording, QuickDraw and Studio; a key can be changed, 
     // A tag key: the dialog shows it, and a key that is used
     const tagA = page.locator('#tagHotkeysList .hotkey-info').first();
     await tagA.click();
-    await expect(page.locator('#keyDialogName')).toHaveText('Tag A');
+    await expect(page.locator('#keyDialogName')).toHaveText('Scene A');
     await expect(page.locator('#keyDialogNone')).toBeHidden();
     await expect(apply).toBeDisabled();
     await page.keyboard.press('Shift+B');

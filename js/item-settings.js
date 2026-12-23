@@ -134,7 +134,7 @@ class ItemSettingsDialog {
         // Another length than before? It may be a different video.
         const duration = await Utils.videoDuration(file);
         if (this.duration && duration && Math.abs(duration - this.duration) > 1) {
-            const ok = await Modal.confirm(`"${file.name}" is ${VideoMetadata.clock(duration).replace('+', '')} long, the video was ${VideoMetadata.clock(this.duration).replace('+', '')}. Is it the same video? Its Studio, drawings and tags stay at their times.`, { title: 'Choose file', ok: 'Use it' });
+            const ok = await Modal.confirm(`"${file.name}" is ${VideoMetadata.clock(duration).replace('+', '')} long, the video was ${VideoMetadata.clock(this.duration).replace('+', '')}. Is it the same video? Its Studio, drawings and scenes stay at their times.`, { title: 'Choose file', ok: 'Use it' });
             if (!ok) return;
         }
         try {
@@ -488,15 +488,15 @@ class ItemSettingsDialog {
             notes.push(`That video is ${EditorUI.clock(other)} long, this one ${EditorUI.clock(this.duration)}: the events may not fit.`);
         }
         notes.push(keepName ? 'It replaces the Studio, drawings, voice overlays and notes of this video.' : 'It replaces the Studio, drawings, voice overlays, name and notes of this video.');
-        if (data.tags?.length) notes.push(`Its ${data.tags.length} live tag${data.tags.length === 1 ? ' is' : 's are'} cut out of this video again.`);
+        if (data.tags?.length) notes.push(`Its ${data.tags.length} live scene${data.tags.length === 1 ? ' is' : 's are'} cut out of this video again.`);
         const question = keepName ? `Import it from "${from}" into "${name}"?` : `Load it into "${name}"?`;
         if (!(await Modal.confirm(`${notes.join(' ')} ${question}`, { ok, title }))) return;
         const { teamsAdded } = await VideoMetadata.apply(this.app, data, this.clipId, offset, this.duration);
         // The live tags: cut out of this video again (can take a moment)
         const tags = data.tags?.length || 0;
-        if (tags) this.app.showToast(`Cutting ${tags} live tag${tags === 1 ? '' : 's'} ...`, 60000);
+        if (tags) this.app.showToast(`Cutting ${tags} live scene${tags === 1 ? '' : 's'} ...`, 60000);
         const live = await VideoMetadata.restoreTags(this.app, data, this.clipId, (i, n) => {
-            this.app.showToast(`Cutting live tag ${i + 1} of ${n} ...`, 60000);
+            this.app.showToast(`Cutting live scene ${i + 1} of ${n} ...`, 60000);
         }, offset, this.record);
         const label = !this.isFullVideo && data.video?.label ? { label: data.video.label } : {};
         this.saveRecord({ filename: data.video?.filename || name, notes: data.video?.notes || '', ...label, ...live.video });
@@ -506,9 +506,9 @@ class ItemSettingsDialog {
         this.open(this.record, this.isFullVideo); // the dialog shows what was loaded
         const more = [
             teamsAdded && `${teamsAdded} new team${teamsAdded === 1 ? '' : 's'} in the settings`,
-            live.made && `${live.made} live tag${live.made === 1 ? '' : 's'}`,
-            live.failed && `${live.failed} live tag${live.failed === 1 ? '' : 's'} could not be cut`,
-            live.outside && `${live.outside} live tag${live.outside === 1 ? ' is' : 's are'} not in this video`
+            live.made && `${live.made} live scene${live.made === 1 ? '' : 's'}`,
+            live.failed && `${live.failed} live scene${live.failed === 1 ? '' : 's'} could not be cut`,
+            live.outside && `${live.outside} live scene${live.outside === 1 ? ' is' : 's are'} not in this video`
         ].filter(Boolean);
         this.app.showToast(`${keepName ? 'Imported from' : 'Loaded'} ${from}${more.length ? ` (${more.join(', ')})` : ''}`, more.length ? 6000 : undefined);
     }

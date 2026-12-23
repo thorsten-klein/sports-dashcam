@@ -236,7 +236,7 @@ class VideoMetadata {
                 await VideoMetadata.cutTag(app, { clip, clipId, saved, start, cameraId, cameraName, field, nr: i, newId: Boolean(same) });
                 result.made++;
             } catch (error) {
-                console.warn('A live tag could not be cut again:', error);
+                console.warn('A live scene could not be cut again:', error);
                 result.failed++;
             }
         }

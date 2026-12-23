@@ -285,7 +285,7 @@ test.describe('Camera video fullscreen', () => {
         await expect(moment).toBeVisible();
         const expected = await page.evaluate((tagId) => {
             const p = window.sportsDashcamApp.cameraController.timeshift;
-            return `Tag B: ${FullscreenControls.format((window.sportsDashcamApp.tagManager.getTag(tagId).tagTimestamp - p.oldest) / 1000)}`;
+            return `Scene B: ${FullscreenControls.format((window.sportsDashcamApp.tagManager.getTag(tagId).tagTimestamp - p.oldest) / 1000)}`;
         }, tagId);
         await expect(moment.locator('.timeshift-moment-text')).toHaveText(expected);
 
@@ -1026,7 +1026,7 @@ test.describe('Camera video fullscreen', () => {
                 return { calls, start: tag.tagTimestamp - tag.preTagDuration * 1000 };
             });
             expect(jump.calls).toEqual([jump.start]);
-            await expect(page.locator('.timeshift-flash')).toHaveText('Tag C');
+            await expect(page.locator('.timeshift-flash')).toHaveText('Scene C');
         }
 
         // A long press on a tag: its details first (shown in the fullscreen), then the tag

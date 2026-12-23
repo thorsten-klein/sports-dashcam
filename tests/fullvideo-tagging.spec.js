@@ -384,10 +384,10 @@ test.describe('Full video player: tag markers', () => {
         await page.locator(`#playerTagMarkers [data-tag-id="${id}"]`).click();
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.playerControls.player.time)).toBeCloseTo(3, 0);
         // Above its dot: the tag and its time, the same wherever the video is
-        await expect(moment).toHaveText('Tag B: 0:05.00');
+        await expect(moment).toHaveText('Scene B: 0:05.00');
         await expect(moment.locator('.fsc-tag-moment-label')).toHaveAttribute('style', /left: 50%/);
         await page.evaluate(() => window.sportsDashcamApp.playerControls.player.seek(6));
-        await expect(moment).toHaveText('Tag B: 0:05.00');
+        await expect(moment).toHaveText('Scene B: 0:05.00');
     });
 
     test('player: a tap beside a marker still hits it; a long press adjusts the tag: moved, its event, deleted', async ({ page }) => {
@@ -612,7 +612,7 @@ test.describe('Full video player: tag markers', () => {
         await marker.click();
         const label = page.locator('#videoPlayerFullscreen .fsc-tag-moment-label');
         await expect(label).toBeVisible();
-        await expect(label).toContainText('Tag B:');
+        await expect(label).toContainText('Scene B:');
         const [mBox, lBox] = [await marker.boundingBox(), await label.boundingBox()];
         const circleCenter = mBox.x + mBox.width / 2;
         const labelAnchor = (await label.evaluate(el => el.classList.contains('flip'))) ? lBox.x + lBox.width : lBox.x;
