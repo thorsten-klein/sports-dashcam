@@ -87,6 +87,7 @@ const load = async (page, sessionId, file, { offset = '0' } = {}) => {
     await page.locator('#loadMetadataInput').setInputFiles(file);
     await expect(page.locator('#importPickDialog')).toHaveClass(/active/);
     await page.locator('#importPickNext').click();
+    await expect(page.locator('#importOffsetDialog')).toHaveClass(/active/);
     await page.locator('#importOffset').fill(offset);
     await page.locator('#importOffset').press('Tab');
     await page.locator('#importOffsetOk').click();

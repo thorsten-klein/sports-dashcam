@@ -63,6 +63,7 @@ test.describe('Import metadata from other video', () => {
     // "Next", the offset, "Import"
     const finish = async (page, offset) => {
         await page.locator('#importPickNext').click();
+        await expect(page.locator('#importOffsetDialog')).toHaveClass(/active/);
         await page.locator('#importOffset').fill(offset);
         await page.locator('#importOffset').press('Tab');
         await page.locator('#importOffsetOk').click();
@@ -71,6 +72,7 @@ test.describe('Import metadata from other video', () => {
     const line = (page, name) => page.locator('#importTree .import-line').filter({ hasText: name }).first();
     const editOffset = async (page, offset) => {
         await page.locator('#itemVideoLinks').getByText('Edit offset').click();
+        await expect(page.locator('#importOffsetDialog')).toHaveClass(/active/); // the one before may still fade out
         await page.locator('#importOffset').fill(offset);
         await page.locator('#importOffset').press('Tab');
         await page.locator('#importOffsetOk').click();
@@ -399,6 +401,7 @@ test.describe('Import metadata from other video', () => {
         // Edit offset
         await fail(true);
         await page.locator('#itemVideoLinks').getByText('Edit offset').click();
+        await expect(page.locator('#importOffsetDialog')).toHaveClass(/active/); // the one before may still fade out
         await page.locator('#importOffsetDialog [data-by="1"]').click();
         await page.locator('#importOffsetOk').click();
         await told();
