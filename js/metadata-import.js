@@ -2,7 +2,8 @@
  * MetadataImport - bring the data of another video (or of a metadata file) into
  * a video, in two steps (the list of step 1 also picks what "Reset metadata" deletes):
  *   1. what to import: a list to unfold, from all events down to a single one;
- *   2. the offset: the video, below it bars with what comes in. Click on an
+ *   2. the offset: the video, below it bars with what comes in, and a list of all
+ *      items with both times: in the other video and in this one. Click on an
  *      item, change the offset, and see if it fits.
  *
  * An import only adds. Something imported before (the same id) is replaced.
@@ -54,7 +55,7 @@ class MetadataImport {
         this.offsetDialog.querySelectorAll('[data-by]').forEach(button => {
             button.addEventListener('click', () => this.setOffset(this.preview.offset + Number(button.dataset.by)));
         });
-        click('importOffsetHere', () => this.setOffset(this.preview.player.time - this.preview.selected.time));
+        click('importOffsetHere', () => this.moveHere(this.preview.selected));
         click('importPlay', () => {
             const { player } = this.preview;
             if (player?.playing) player.pause();
@@ -162,6 +163,11 @@ class MetadataImport {
 
     /** "0:05.00 Goal · Team A · #7". */
     static text(records, key) {
+        return `${EditorUI.clock(records[key].time)} ${MetadataImport.label(records, key)}`;
+    }
+
+    /** The same without the time. */
+    static label(records, key) {
         const r = records[key];
         const team = records[`teams/${r.teamId}`]?.name;
         const numbers = (list) => list.map(p => `#${p.split(':').pop()}`).join(' ');
@@ -172,7 +178,7 @@ class MetadataImport {
             shapes: () => [I18n.t('Drawing')],
             voices: () => [`${I18n.t('Voice')} · ${Number(r.duration).toFixed(1)}s`]
         }[VideoLinks.kind(key)]();
-        return `${EditorUI.clock(r.time)} ${name.filter(Boolean).join(' · ')}`;
+        return name.filter(Boolean).join(' · ');
     }
 
     /** The list: { name, keys, children, own } with `own`: a name typed by the user (not translated). */
@@ -365,7 +371,7 @@ class MetadataImport {
 
     // ── Step 2: the offset ─────────────────────────────────────────────────
 
-    /** What the bars show: [{ lane, name, color, time, end }], times of the other video. */
+    /** What the bars and the list show: [{ lane, name, label, color, time, end }], times of the other video. */
     marks(records) {
         const marks = [];
         const bars = new Map(); // phase bar -> its open phase
@@ -384,7 +390,7 @@ class MetadataImport {
                 events: () => records[`groups/${r.groupId || type?.groupId}`]?.name || 'Events', lineups: () => 'Substitutions', freezes: () => 'Drawings', shapes: () => 'Drawings', voices: () => 'Voice overlays'
             }[kind]();
             const mark = {
-                lane, time: r.time, end: bar ? Infinity : null, text: MetadataImport.text(records, key), name: r.name || type?.name || '',
+                lane, time: r.time, end: bar ? Infinity : null, label: MetadataImport.label(records, key), name: r.name || type?.name || '',
                 color: type?.color || { lineups: records[`teams/${r.teamId}`]?.color, voices: '#4DD0E1' }[kind] || '#FFEB3B'
             };
             if (bar) bars.set(bar, mark);
@@ -398,7 +404,7 @@ class MetadataImport {
         if (!Number.isFinite(start)) return [];
         return scenes.map(s => {
             const time = (EditorUI.sceneMoment(s) - start) / 1000;
-            return { lane: 'Scenes', time, end: null, name: s.label || 'A', text: `${EditorUI.clock(time)} ${s.label || 'A'} · ${s.filename || ''}`, color: SportsDashcamApp.SCENE_COLORS[s.label] || '#94a3b8' };
+            return { lane: 'Scenes', time, end: null, name: s.label || 'A', label: `${s.label || 'A'} · ${s.filename || ''}`, color: SportsDashcamApp.SCENE_COLORS[s.label] || '#94a3b8' };
         });
     }
 
@@ -411,6 +417,7 @@ class MetadataImport {
         document.getElementById('importOffsetBack').classList.toggle('hidden', !isImport);
         document.getElementById('importOffsetScenes').classList.toggle('hidden', isImport);
         this.renderLanes();
+        this.renderItems();
         this.setOffset(offset);
         this.offsetDialog.classList.add('active');
         const [video, image, message] = ['importVideo', 'importImage', 'importVideoMessage'].map(id => document.getElementById(id));
@@ -458,9 +465,12 @@ class MetadataImport {
                 button.setAttribute('data-no-i18n', '');
                 button.style.setProperty('--type-color', mark.color);
                 button.style.setProperty('--team-color', 'transparent');
-                button.title = mark.text;
+                button.title = `${EditorUI.clock(mark.time)} ${mark.label}`;
                 if (mark.end !== null) button.textContent = mark.name;
-                button.addEventListener('click', () => this.select(mark));
+                button.addEventListener('click', () => {
+                    this.select(mark);
+                    this.showRow(mark);
+                });
                 mark.button = button;
                 return button;
             }));
@@ -469,13 +479,52 @@ class MetadataImport {
         const head = document.createElement('div');
         head.className = 'import-playhead';
         box.replaceChildren(...lanes, head);
+    }
+
+    /** All items in time order: the name, the time in the other video, the time here. */
+    renderItems() {
+        const { marks } = this.preview;
+        const rows = [...marks].sort((a, b) => a.time - b.time).map(mark => {
+            const row = document.createElement('div');
+            row.className = 'import-item';
+            row.innerHTML = `
+                <button type="button" class="import-item-go" data-no-i18n><i></i><span></span><time></time><time></time></button>
+                <button type="button" class="icon-button" title="This happens at the video position: move all items to fit"><span class="material-icons">my_location</span></button>`;
+            const [go, here] = row.children;
+            const [dot, label, there, now] = go.children;
+            dot.style.background = mark.color;
+            label.textContent = mark.label;
+            there.textContent = EditorUI.clock(mark.time);
+            go.addEventListener('click', () => this.select(mark));
+            here.addEventListener('click', () => this.moveHere(mark));
+            Object.assign(mark, { row, now, here });
+            return row;
+        });
+        document.getElementById('importItems').replaceChildren(...rows);
         this.select(null);
     }
 
-    select(mark) {
+    /** Scroll the list to an item. Only the list, not the dialog. */
+    showRow({ row }) {
+        const list = document.getElementById('importItems');
+        list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+    }
+
+    /** The item happens where the video is now: the offset that fits. */
+    moveHere(mark) {
+        const { time } = this.preview.player;
+        this.mark(mark);
+        this.setOffset(time - mark.time);
+    }
+
+    mark(mark) {
         const { preview } = this;
         preview.selected = mark;
-        preview.marks.forEach(m => m.button.classList.toggle('selected', m === mark));
+        preview.marks.forEach(m => [m.button, m.row].forEach(el => el.classList.toggle('selected', m === mark)));
+    }
+
+    select(mark) {
+        this.mark(mark);
         this.goToSelected();
         this.showOffset();
     }
@@ -499,17 +548,20 @@ class MetadataImport {
         const { marks, offset, selected, player } = this.preview;
         const { length } = this;
         let outside = 0;
-        marks.forEach(({ button, time, end }) => {
+        marks.forEach(({ button, row, now, here, time, end }) => {
             const from = time + offset;
             const to = end === null ? from : Math.min(length, end + offset);
             const out = from > length || to < 0;
             if (out) outside++;
             button.classList.toggle('hidden', out);
+            row.classList.toggle('outside', out);
+            Utils.setText(now, out ? '–' : EditorUI.clock(Math.max(0, from)));
+            here.disabled = !player;
             button.style.left = `${Math.max(0, from) / length * 100}%`;
             if (end !== null) button.style.width = `${Math.max(0, to - Math.max(0, from)) / length * 100}%`;
         });
-        document.getElementById('importSelected').textContent = selected ? selected.text : '';
-        document.getElementById('importSelectedAt').textContent = selected ? `Here at ${EditorUI.clock(Math.max(0, selected.time + offset))}` : 'Click on an item in the bars. The video goes there.';
+        document.getElementById('importSelected').textContent = selected ? `${EditorUI.clock(selected.time)} ${selected.label}` : '';
+        document.getElementById('importSelectedAt').textContent = selected ? `Here at ${EditorUI.clock(Math.max(0, selected.time + offset))}` : 'Click on an item in the bars or in the list. The video goes there.';
         document.getElementById('importOutside').textContent = outside ? `${outside} item${outside === 1 ? ' is' : 's are'} outside of this video` : '';
         document.getElementById('importOffsetHere').disabled = !selected || !player;
     }

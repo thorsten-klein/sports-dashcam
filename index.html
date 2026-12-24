@@ -1766,36 +1766,44 @@
                 </button>
             </div>
             <div class="dialog-content">
-                <div class="import-stage">
-                    <video id="importVideo" class="hidden" playsinline></video>
-                    <img id="importImage" class="hidden" alt="">
-                    <p id="importVideoMessage">Loading the video ...</p>
+                <div class="import-columns">
+                    <div>
+                        <div class="import-stage">
+                            <video id="importVideo" class="hidden" playsinline></video>
+                            <img id="importImage" class="hidden" alt="">
+                            <p id="importVideoMessage">Loading the video ...</p>
+                        </div>
+                        <input type="range" id="importSeek" min="0" max="1" step="0.01" value="0" aria-label="Position">
+                        <div class="import-lanes" id="importLanes"></div>
+                        <div class="import-player">
+                            <button type="button" class="icon-button" data-step="-1" title="One frame back"><span class="material-icons">skip_previous</span></button>
+                            <button type="button" class="icon-button" id="importPlay" title="Play / pause"><span class="material-icons">play_arrow</span></button>
+                            <button type="button" class="icon-button" data-step="1" title="One frame forward"><span class="material-icons">skip_next</span></button>
+                            <span id="importTime" data-no-i18n></span>
+                        </div>
+                        <div class="import-selected">
+                            <strong id="importSelected" data-no-i18n></strong>
+                            <span id="importSelectedAt"></span>
+                        </div>
+                        <div class="import-offset">
+                            <label for="importOffset">Offset</label>
+                            <button type="button" class="btn btn-secondary btn-small" data-by="-10" title="10 s less">−10s</button>
+                            <button type="button" class="btn btn-secondary btn-small" data-by="-1" title="1 s less">−1s</button>
+                            <button type="button" class="btn btn-secondary btn-small" data-by="-0.1" title="0.1 s less">−0.1s</button>
+                            <input type="text" id="importOffset" value="00:00.00" title="Minutes:seconds, e.g. +02:37.00 or -12:52.00, or just seconds. +: this video started earlier, so all comes later here." autocomplete="off" spellcheck="false">
+                            <button type="button" class="btn btn-secondary btn-small" data-by="0.1" title="0.1 s more">+0.1s</button>
+                            <button type="button" class="btn btn-secondary btn-small" data-by="1" title="1 s more">+1s</button>
+                            <button type="button" class="btn btn-secondary btn-small" data-by="10" title="10 s more">+10s</button>
+                            <button type="button" class="btn btn-secondary btn-small" id="importOffsetHere" title="Go to the right moment in the video first. Then the selected item moves there, and all others with it.">Move it to the video position</button>
+                        </div>
+                        <small class="form-warning" id="importOutside"></small>
+                        <small class="form-hint" id="importOffsetScenes">Live scenes do not move: they are cut clips. Delete and import them again.</small>
+                    </div>
+                    <div class="import-list">
+                        <div class="import-list-head"><span>Item</span><span title="The time in the video it comes from">Other video</span><span title="The time in this video, with the offset">This video</span></div>
+                        <div id="importItems"></div>
+                    </div>
                 </div>
-                <input type="range" id="importSeek" min="0" max="1" step="0.01" value="0" aria-label="Position">
-                <div class="import-lanes" id="importLanes"></div>
-                <div class="import-player">
-                    <button type="button" class="icon-button" data-step="-1" title="One frame back"><span class="material-icons">skip_previous</span></button>
-                    <button type="button" class="icon-button" id="importPlay" title="Play / pause"><span class="material-icons">play_arrow</span></button>
-                    <button type="button" class="icon-button" data-step="1" title="One frame forward"><span class="material-icons">skip_next</span></button>
-                    <span id="importTime" data-no-i18n></span>
-                </div>
-                <div class="import-selected">
-                    <strong id="importSelected" data-no-i18n></strong>
-                    <span id="importSelectedAt"></span>
-                </div>
-                <div class="import-offset">
-                    <label for="importOffset">Offset</label>
-                    <button type="button" class="btn btn-secondary btn-small" data-by="-10" title="10 s less">−10s</button>
-                    <button type="button" class="btn btn-secondary btn-small" data-by="-1" title="1 s less">−1s</button>
-                    <button type="button" class="btn btn-secondary btn-small" data-by="-0.1" title="0.1 s less">−0.1s</button>
-                    <input type="text" id="importOffset" value="00:00.00" title="Minutes:seconds, e.g. +02:37.00 or -12:52.00, or just seconds. +: this video started earlier, so all comes later here." autocomplete="off" spellcheck="false">
-                    <button type="button" class="btn btn-secondary btn-small" data-by="0.1" title="0.1 s more">+0.1s</button>
-                    <button type="button" class="btn btn-secondary btn-small" data-by="1" title="1 s more">+1s</button>
-                    <button type="button" class="btn btn-secondary btn-small" data-by="10" title="10 s more">+10s</button>
-                    <button type="button" class="btn btn-secondary btn-small" id="importOffsetHere" title="Go to the right moment in the video first. Then the selected item moves there, and all others with it.">Move it to the video position</button>
-                </div>
-                <small class="form-warning" id="importOutside"></small>
-                <small class="form-hint" id="importOffsetScenes">Live scenes do not move: they are cut clips. Delete and import them again.</small>
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="importOffsetBack" type="button">Back</button>

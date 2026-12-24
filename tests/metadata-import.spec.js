@@ -229,6 +229,34 @@ test.describe('Import metadata from other video', () => {
         };
     }, id);
 
+    test('the list in the preview: each item with its time in both videos; its button sets the offset', async ({ page }) => {
+        await pick(page);
+        await page.locator('#importPickNext').click();
+        await expect(page.locator('#importImage')).toBeVisible();
+        const rows = page.locator('#importItems .import-item');
+        const times = (row) => row.locator('time').allTextContents();
+        await expect(rows).toHaveCount(2); // the voice and the event
+        expect(await times(rows.first())).toEqual(['0:01.00', '0:01.00']);
+        expect(await times(rows.last())).toEqual(['0:02.00', '0:02.00']);
+        // The event happens at 0:00.50 here: the voice is then outside
+        await page.locator('#importSeek').fill('0.5');
+        await rows.last().locator('.icon-button').click();
+        await expect(page.locator('#importOffset')).toHaveValue('-00:01.50');
+        await expect(rows.last()).toHaveClass(/selected/);
+        expect(await times(rows.last())).toEqual(['0:02.00', '0:00.50']);
+        expect(await times(rows.first())).toEqual(['0:01.00', '–']);
+        await expect(rows.first()).toHaveClass(/outside/);
+        // A click on a row: the video goes there
+        await page.locator('#importOffset').fill('1');
+        await page.locator('#importOffset').press('Tab');
+        await rows.first().locator('.import-item-go').click();
+        await expect(page.locator('#importTime')).toContainText('0:02.00 /');
+        // A click in the bars selects the row
+        await page.locator('#importLanes .analysis-moment[title^="0:02.00"]').click();
+        await expect(rows.last()).toHaveClass(/selected/);
+        await expect(rows.first()).not.toHaveClass(/selected/);
+    });
+
     test('phases, substitutions, collections and drawings: a phase left out leaves a gap; Back, wheel and play', async ({ page }) => {
         await fill(page);
         await pick(page);

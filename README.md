@@ -131,7 +131,8 @@ Tag the game only once. Open the **Video Settings** of the second video and choo
    - **Keep in sync**: events, phases, substitutions, collections, teams and players stay the same in both.
      The rest is copied once.
 2. Pick what to import: all, a kind, or single items.
-3. Set the **offset**. Click on an item in the bars below the video, and move it until it fits.
+3. Set the **offset**. A list shows all items with their time in the other video and in this one.
+   Easiest way: go to the right moment in the video, then press the target button of that item in the list.
 
 - An import adds. Your own events stay. Field and notes are replaced, if you pick them.
 - In sync, the first video also gets the events of the second one.
