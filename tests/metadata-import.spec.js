@@ -368,6 +368,14 @@ test.describe('Import metadata from other video', () => {
         await page.locator('#modalCancel').click();
         await page.locator('#cancelImportPick').click();
         await page.locator('#cancelItemSettings').click();
+        // It is being deleted, and the sync looks just now: the data does not come back
+        expect(await page.evaluate(() => {
+            const all = Analysis.readAll();
+            delete all.fv_b;
+            localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(all));
+            window.sportsDashcamApp.videoLinks.look();
+            return Analysis.has('fv_b');
+        })).toBe(false);
         await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             await app.fullVideoUI.removeFullVideo(app.fullVideoManager.getAllFullVideos().find(v => v.sessionId === 'fv_b').id);

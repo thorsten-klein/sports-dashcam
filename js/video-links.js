@@ -120,13 +120,12 @@ class VideoLinks {
 
     /** Something changed? Then merge the linked videos. Not while the user is in the middle of something. */
     look() {
+        // A video was deleted: its links end
+        this.links.filter(l => !this.video(l.source) || !this.video(l.target)).forEach(l => this.unlink(l).catch(VideoLinks.warn));
         if (!this.links.length || localStorage.getItem(Analysis.STORAGE_KEY) === this.lastText) return;
         let waiting = false;
-        for (const link of [...this.links]) {
-            const both = [link.source, link.target];
-            if (!both.every(id => this.video(id))) { // one was deleted
-                this.unlink(link).catch(VideoLinks.warn);
-            } else if (both.some(id => this.app.deviceSync.busy(id))) {
+        for (const link of this.links) {
+            if ([link.source, link.target].some(id => this.app.deviceSync.busy(id))) {
                 waiting = true;
             } else if (this.merge(link)) {
                 this.store(link).catch(VideoLinks.warn); // not saved: the next merge finds both equal
@@ -147,10 +146,14 @@ class VideoLinks {
      */
     merge(link, side = this.app.editorUI.item?.clipId === link.target ? 'b' : 'a') {
         const own = { a: this.records(link.source), b: this.records(link.target) };
-        if (!own.a && !own.b) return false;
-        // One has no data at all (not "all deleted"): it gets that of the other
-        const base = own.a && own.b ? link.base : {};
-        const view = { a: this.view(link, link.source, own.a || {}), b: this.view(link, link.target, own.b || {}) };
+        if (!own.a || !own.b) {
+            // One has no data at all: it is being deleted. If not, it gets that of the other once it has some
+            link.refill = true;
+            return false;
+        }
+        const base = link.refill ? {} : link.base;
+        delete link.refill;
+        const view = { a: this.view(link, link.source, own.a), b: this.view(link, link.target, own.b) };
         let merged = SyncMerge.merge(base, view.a, view.b);
         for (let i = 0; i < 5 && merged.conflicts.length; i++) {
             const next = merged.conflicts.reduce((all, conflict) => SyncMerge.resolve(all, conflict, side, merged), merged.base);
@@ -158,8 +161,8 @@ class VideoLinks {
         }
         const changed = !SyncMerge.same(link.base, merged.base);
         link.base = merged.base;
-        if (!SyncMerge.same(view.a, merged.a)) this.write(link.source, VideoLinks.back(own.a || {}, view.a, merged.a, 0));
-        if (!SyncMerge.same(view.b, merged.b)) this.write(link.target, VideoLinks.back(own.b || {}, view.b, merged.b, link.offset));
+        if (!SyncMerge.same(view.a, merged.a)) this.write(link.source, VideoLinks.back(own.a, view.a, merged.a, 0));
+        if (!SyncMerge.same(view.b, merged.b)) this.write(link.target, VideoLinks.back(own.b, view.b, merged.b, link.offset));
         return changed;
     }
 
