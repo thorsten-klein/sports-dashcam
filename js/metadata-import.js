@@ -10,9 +10,9 @@
  *
  * What came in is kept in the store "sync" as { clipId: 'import:<clip>', import: [...] },
  * one for each video or file it came from:
- *   { source, from, offset, items: { [key]: { time, shown, record, blob } } }
+ *   { source, from, offset, items: { [key]: { time, shown, record, sound } } }
  * `time`: in the other video; `shown`: in this one, null: outside of it (then its
- * `record` waits here). So the offset can be changed later, and nothing gets lost.
+ * `record` waits here, a voice with its `sound`). So the offset can be changed later, and nothing gets lost.
  */
 class MetadataImport {
     static PREFIX = 'import:';
@@ -599,12 +599,19 @@ class MetadataImport {
             const scenes = new Set(this.scenes().map(s => `tag:${s.id}`));
             const { placed, moved } = this.place({ ...MetadataImport.setupOf(job.records), ...chosen }, offset, clipId, (id) => scenes.has(id));
             entry.items = moved;
-            for (const [key, item] of Object.entries(moved)) if (item.shown === null && key.startsWith('voices/')) item.blob = job.sounds.get(key.slice(7)).blob;
+            for (const [key, item] of Object.entries(moved)) {
+                if (item.shown === null && key.startsWith('voices/')) item.sound = await MetadataImport.sound(job.sounds.get(key.slice('voices/'.length)).blob);
+            }
             const out = VideoLinks.join(own, studio || setup ? placed : MetadataImport.withoutSetup(placed), setup);
             if (studio) out['imported/main'] = { ids: [...new Set([...(own['imported/main']?.ids || []), ...job.imported])] };
             await app.deviceSync.putOwn(clipId, out, '', job.sounds);
         }
         await this.keep(clipId, entry);
+    }
+
+    /** A sound as bytes. Safari cannot always store a blob again that it read from its database. */
+    static async sound(blob) {
+        return { type: blob.type, data: await blob.arrayBuffer() };
     }
 
     static withoutSetup(records) {
@@ -691,9 +698,9 @@ class MetadataImport {
         for (const [key, item] of Object.entries(moved)) {
             if (!key.startsWith('voices/')) continue;
             const id = key.slice('voices/'.length);
-            const blob = entry.items[key]?.blob || stored.voices.find(v => v.id === id)?.blob;
-            if (item.shown === null) item.blob = blob; // it waits with its sound
-            else sounds.set(id, { blob });
+            const waited = entry.items[key]?.sound;
+            if (item.shown === null) item.sound = waited || await MetadataImport.sound(stored.voices.find(v => v.id === id).blob);
+            else if (waited) sounds.set(id, waited);
         }
         Object.keys(records).forEach(key => { delete own[key]; });
         // An event that waited may need a type or team that is gone now: it goes on waiting

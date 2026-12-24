@@ -74,7 +74,8 @@ test.describe('Import metadata from other video', () => {
         await page.locator('#importOffset').fill(offset);
         await page.locator('#importOffset').press('Tab');
         await page.locator('#importOffsetOk').click();
-        await expect(page.locator('#toast')).toContainText('New offset');
+        // An error of the app is shown in the result
+        await expect.poll(async () => `${await page.locator('#toast').textContent()} ${await page.locator('#modalMessage').textContent()}`).toContain('New offset');
     };
     const events = async (page, video) => (await state(page))[video].events.sort();
     // Add or remove events of a video, as the Studio does
@@ -95,6 +96,7 @@ test.describe('Import metadata from other video', () => {
         expect(after.from).toEqual(before.from);
         await expect(page.locator('#itemSettingsNotes')).toHaveValue('Final');
         // A copy: a change stays in its video
+        await page.locator('#cancelItemSettings').click();
         await change(page, 'fv_a', ADD(3));
         await page.waitForTimeout(1500);
         expect(await events(page, 'to')).toEqual([2]);
@@ -122,7 +124,7 @@ test.describe('Import metadata from other video', () => {
     test('the preview: click on an event, move it; Cancel changes nothing', async ({ page }) => {
         await pick(page);
         await page.locator('#importPickNext').click();
-        const mark = page.locator('#importLanes .analysis-moment').first();
+        const mark = page.locator('#importLanes .analysis-moment[title^="0:02.00"]'); // not the voice
         await expect(page.locator('#importImage')).toBeVisible();
         await mark.click();
         await expect(page.locator('#importSelectedAt')).toContainText('0:02.00');
@@ -162,16 +164,19 @@ test.describe('Import metadata from other video', () => {
         await expect(page.locator('#itemVideoLinks')).toContainText('In sync with');
         expect(await events(page, 'to')).toEqual([0.5, 3]);
         expect(await events(page, 'from')).toEqual([2]);
+        await page.locator('#cancelItemSettings').click(); // a video with open settings waits
         await change(page, 'fv_a', ADD(1));
         await expect.poll(() => events(page, 'to')).toEqual([0.5, 2, 3]);
         await change(page, 'fv_b', ADD(3.5));
         await expect.poll(() => events(page, 'from')).toEqual([1, 2, 2.5]);
         await change(page, 'fv_b', 'a.events = a.events.filter(e => e.time !== 3)');
         await expect.poll(() => events(page, 'from')).toEqual([1, 2.5]);
+        await openSettings(page, 'fv_b');
         await editOffset(page, '0');
         expect(await events(page, 'to')).toEqual([0.5, 1, 2.5]);
         await page.locator('#itemVideoLinks').getByText('Stop sync').click();
         await expect(page.locator('#itemVideoLinks')).toContainText('Imported from');
+        await page.locator('#cancelItemSettings').click();
         await change(page, 'fv_a', ADD(3));
         await page.waitForTimeout(1500);
         expect(await events(page, 'to')).toEqual([0.5, 1, 2.5]);
