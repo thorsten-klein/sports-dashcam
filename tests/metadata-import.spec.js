@@ -249,7 +249,6 @@ test.describe('Import metadata from other video', () => {
         const voice = page.locator('#importLanes .analysis-moment[title^="0:01.00"]');
         await expect(voice).toBeVisible();
         await expect(voice).toHaveClass(/outside/);
-        await expect(page.locator('#importOutside')).toHaveText('1 item is outside of this video');
         await expect(rows.first()).toHaveClass(/outside/);
         // After the end: at the end of the bar
         await page.locator('#importOffset').fill('10');

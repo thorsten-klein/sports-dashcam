@@ -5143,7 +5143,7 @@ body.editor-maximized {
 }
 
 .import-item.outside .import-item-go {
-    opacity: 0.5;
+    opacity: 0.75;
 }
 
 .import-item-go {
@@ -5218,10 +5218,10 @@ body.editor-maximized {
     z-index: 2;
 }
 
-/* Outside of the video: pale, at the start or the end of the bar */
+/* Outside of the video: a bit pale, at the start or the end of the bar */
 .import-lanes .outside {
     margin-left: 0;
-    opacity: 0.45;
+    opacity: 0.7;
 }
 
 .import-playhead {

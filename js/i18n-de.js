@@ -97,8 +97,6 @@ I18n.add('de', {
     "This video": "Dieses Video",
     "The time in the video it comes from": "Die Zeit in dem Video, aus dem es kommt",
     "The time in this video, with the offset": "Die Zeit in diesem Video, mit dem Versatz",
-    "{0} item is outside of this video": "{0} Element liegt außerhalb dieses Videos",
-    "{0} items are outside of this video": "{0} Elemente liegen außerhalb dieses Videos",
     "New offset: {0}": "Neuer Versatz: {0}",
     "Move what was imported, with a preview": "Das Importierte verschieben, mit Vorschau",
     "Imported from": "Importiert aus",

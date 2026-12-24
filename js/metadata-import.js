@@ -552,12 +552,10 @@ class MetadataImport {
     showOffset() {
         const { marks, offset, selected, player } = this.preview;
         const { length } = this;
-        let outside = 0;
         marks.forEach(({ button, row, now, here, time, end }) => {
             const from = time + offset;
             const to = end === null ? from : Math.min(length, end + offset);
             const out = from > length || to < 0;
-            if (out) outside++;
             [button, row].forEach(el => el.classList.toggle('outside', out));
             Utils.setText(now, MetadataImport.clock(from));
             here.disabled = !player;
@@ -568,7 +566,6 @@ class MetadataImport {
         });
         document.getElementById('importSelected').textContent = selected ? `${EditorUI.clock(selected.time)} ${selected.label}` : '';
         document.getElementById('importSelectedAt').textContent = selected ? `Here at ${MetadataImport.clock(selected.time + offset)}` : 'Click on an item in the bars or in the list. The video goes there.';
-        document.getElementById('importOutside').textContent = outside ? `${outside} item${outside === 1 ? ' is' : 's are'} outside of this video` : '';
         document.getElementById('importOffsetHere').disabled = !selected || !player;
     }
 
