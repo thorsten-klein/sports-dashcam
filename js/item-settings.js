@@ -35,6 +35,7 @@ class ItemSettingsDialog {
         this.sourceSearch = document.getElementById('metadataSourceSearch');
         this.sourceSearch.addEventListener('input', () => this.renderSources());
         document.getElementById('importMetadata').addEventListener('click', () => this.importMetadata());
+        document.querySelectorAll('[name="metadataMode"]').forEach(mode => mode.addEventListener('change', () => this.renderSources()));
         document.getElementById('resetMetadata').addEventListener('click', () => this.app.metadataImport.startReset(this.clipId));
         ['closeMetadataSource', 'cancelMetadataSource'].forEach(id => document.getElementById(id).addEventListener('click', () => this.sourceDialog.classList.remove('active')));
         const metadataInput = document.getElementById('loadMetadataInput');
@@ -393,8 +394,8 @@ class ItemSettingsDialog {
         this.app.metadataImport.start({ data, from: file.name, clipId: this.clipId });
     }
 
-    /** The other videos with metadata, newest first: [{ record, isFullVideo, clipId }]. */
-    otherVideos() {
+    /** The other videos with metadata (`all`: also without), newest first: [{ record, isFullVideo, clipId }]. */
+    otherVideos(all) {
         const { app } = this;
         const entry = (record, isFullVideo) => ({ record, isFullVideo, clipId: isFullVideo ? record.sessionId : record.clipId });
         const time = ({ record }) => new Date(record.timestamp).getTime();
@@ -403,7 +404,7 @@ class ItemSettingsDialog {
         return [
             ...app.fullVideoManager.getAllFullVideos().filter(v => !v.isRecording).map(v => entry(v, true)),
             ...app.sceneManager.getAllScenes().map(t => entry(t, false))
-        ].filter(({ clipId, record, isFullVideo }) => clipId && clipId !== this.clipId && (analyses[clipId] || drawings[clipId] || record.notes || (isFullVideo && withScenes(record))))
+        ].filter(({ clipId, record, isFullVideo }) => clipId && clipId !== this.clipId && (all || analyses[clipId] || drawings[clipId] || record.notes || (isFullVideo && withScenes(record))))
             .sort((a, b) => time(b) - time(a));
     }
 
@@ -417,7 +418,8 @@ class ItemSettingsDialog {
 
     renderSources() {
         const find = this.sourceSearch.value.trim().toLowerCase();
-        const all = this.otherVideos();
+        const sync = document.getElementById('metadataModeSync').checked; // also a video without data: it can come later
+        const all = this.otherVideos(sync);
         const rows = all.filter(({ record }) => (record.filename || record.cameraName || '').toLowerCase().includes(find)).map(video => {
             const { record, isFullVideo, clipId } = video;
             const row = document.createElement('div');
@@ -436,7 +438,7 @@ class ItemSettingsDialog {
         if (!rows.length) {
             const note = document.createElement('p');
             note.className = 'phone-import-note';
-            note.textContent = all.length ? 'No video with this name.' : 'No other video has metadata yet.';
+            note.textContent = all.length ? 'No video with this name.' : sync ? 'There is no other video.' : 'No other video has metadata yet.';
             rows.push(note);
         }
         this.sourceSearch.classList.toggle('hidden', !all.length);
@@ -473,19 +475,21 @@ class ItemSettingsDialog {
             el.querySelector('strong').textContent = name;
             return el;
         };
-        const edit = (entry) => button('Edit offset', 'Move what was imported, with a preview', () => metadataImport.editOffset(clipId, entry));
+        const edit = (what) => button('Edit offset', 'Move what was imported, with a preview', () => metadataImport.editOffset(clipId, what));
         const rows = videoLinks.of(clipId).map(link => {
             const el = row('sync', 'In sync with', videoLinks.name(VideoLinks.other(link, clipId)));
-            if (link.target === clipId) el.append(edit());
-            el.append(button('Stop sync', 'Each video keeps what it has now', async () => {
-                await videoLinks.unlink(link);
-                this.renderLinks();
-            }));
+            if (link.target === clipId) {
+                const offset = document.createElement('small');
+                offset.textContent = `Offset ${VideoMetadata.clock(link.offset)}`;
+                el.querySelector('.video-link-text').append(offset);
+                el.append(edit({ link }));
+            }
+            el.append(button('Stop sync', 'You can keep or drop the metadata', () => metadataImport.stopSync(link, clipId)));
             return el;
         });
         metadataImport.of(clipId).filter(entry => !metadataImport.linked(clipId, entry)).forEach(entry => {
             const el = row('move_down', 'Imported from', entry.from);
-            el.append(edit(entry));
+            el.append(edit({ entry }));
             rows.push(el);
         });
         document.getElementById('itemVideoLinks').replaceChildren(...rows);

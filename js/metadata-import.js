@@ -17,6 +17,7 @@
  */
 class MetadataImport {
     static PREFIX = 'import:';
+    static LATER = 'Nothing here yet. What you add later is synced.';
     static SYNCED = ['phases', 'events', 'lineups', 'collections'];
 
     constructor(app) {
@@ -56,6 +57,11 @@ class MetadataImport {
             button.addEventListener('click', () => this.setOffset(this.preview.offset + Number(button.dataset.by)));
         });
         click('importOffsetHere', () => this.moveHere(this.preview.selected));
+        const answer = (id, value) => click(id, () => this.stopAnswer(value));
+        this.stopDialog = document.getElementById('stopSyncDialog');
+        answer('stopSyncKeep', 'keep');
+        answer('stopSyncDrop', 'drop');
+        ['closeStopSync', 'cancelStopSync'].forEach(id => answer(id, null));
         click('importPlay', () => {
             const { player } = this.preview;
             if (player?.playing) player.pause();
@@ -140,7 +146,7 @@ class MetadataImport {
         if (!nodes.length) {
             const note = document.createElement('p');
             note.className = 'phone-import-note';
-            note.textContent = reset ? 'There is nothing to delete.' : 'There is nothing to import.';
+            note.textContent = reset ? 'There is nothing to delete.' : sync ? MetadataImport.LATER : 'There is nothing to import.';
             nodes.push(note);
         }
         this.tree.replaceChildren(...nodes);
@@ -255,14 +261,14 @@ class MetadataImport {
     }
 
     showPicked() {
-        const { off, keys } = this.job;
+        const { off, keys, sync } = this.job;
         this.boxes.forEach(({ check, count, node }) => {
             const picked = node.keys.filter(k => !off.has(k)).length;
             check.checked = picked === node.keys.length;
             check.indeterminate = picked > 0 && !check.checked;
             count.textContent = node.keys.length > 1 || node.children.length ? `${picked} / ${node.keys.length}` : '';
         });
-        document.getElementById('importPickNext').disabled = keys.every(k => off.has(k));
+        document.getElementById('importPickNext').disabled = keys.every(k => off.has(k)) && !(sync && !keys.length); // in sync: also before the first event
     }
 
     // ── What was picked ────────────────────────────────────────────────────
@@ -319,7 +325,7 @@ class MetadataImport {
         }
         this.pickDialog.classList.remove('active');
         const marks = [...this.marks({ ...MetadataImport.setupOf(job.records), ...this.chosen() }), ...this.sceneMarks(this.scenes())];
-        if (!marks.length) {
+        if (!marks.length && !job.sync) {
             this.run(0);
             return;
         }
@@ -500,6 +506,12 @@ class MetadataImport {
             Object.assign(mark, { row, now, here });
             return row;
         });
+        if (!rows.length) {
+            const note = document.createElement('p');
+            note.className = 'phone-import-note';
+            note.textContent = MetadataImport.LATER;
+            rows.push(note);
+        }
         document.getElementById('importItems').replaceChildren(...rows);
         this.select(null);
     }
@@ -623,7 +635,11 @@ class MetadataImport {
             ...(picked('name') && !settings.isFullVideo && data.video.label && { label: data.video.label }),
             ...live.video
         });
-        const kinds = [...new Set(Object.keys(chosen).filter(studio).map(k => MetadataImport.kindOf({ ...MetadataImport.setupOf(job.records), ...chosen }, k)))];
+        // What the other video does not have yet is in sync too. Not a kind that was left out
+        const kinds = MetadataImport.SYNCED.filter(kind => {
+            const all = job.keys.filter(k => MetadataImport.kindOf(job.records, k) === kind);
+            return !all.length || all.some(k => !off.has(k));
+        });
         if (sync && kinds.length) await app.videoLinks.connect(job.source, clipId, offset, { kinds, skip: [...off].filter(k => kinds.includes(MetadataImport.kindOf(job.records, k))) });
         // From now on the link moves them, not an older import
         if (sync && kinds.length) await this.forget(clipId, Object.keys(job.records).filter(k => kinds.includes(MetadataImport.kindOf(job.records, k))));
@@ -695,15 +711,14 @@ class MetadataImport {
 
     // ── Edit offset ────────────────────────────────────────────────────────
 
-    /** The link this video was imported with, or undefined. */
-    link(clipId) {
-        return this.app.videoLinks.links.find(l => l.target === clipId);
+    /** Was it copied together with this link? Then both move together. */
+    static together(entry, link) {
+        return entry.source === link.source && entry.offset === link.offset;
     }
 
-    /** What the link brought and what was copied from the same video move together. */
+    /** Does an import belong to a link of this video? */
     linked(clipId, entry) {
-        const link = this.link(clipId);
-        return Boolean(link && entry.source === link.source && entry.offset === link.offset);
+        return this.app.videoLinks.links.some(l => l.target === clipId && MetadataImport.together(entry, l));
     }
 
     /** The copied items with their times in the other video. What the user moved here stays moved. */
@@ -718,13 +733,15 @@ class MetadataImport {
         return out;
     }
 
-    /** `entry`: one import of this video; null: its link, with what was copied together with it. */
-    async editOffset(clipId, entry = null) {
-        const link = entry ? null : this.link(clipId);
-        if (link) entry = this.of(clipId).find(e => this.linked(clipId, e));
+    /** For one import of this video (`entry`), or for a link with what was copied together with it. */
+    async editOffset(clipId, { link = null, entry = this.of(clipId).find(e => MetadataImport.together(e, link)) }) {
         const own = SyncRecords.own(await this.app.deviceSync.own(clipId));
         const marks = entry ? this.marks({ ...MetadataImport.setupOf(own), ...this.copiedNow(entry, own) }) : [];
-        if (link) marks.unshift(...this.marks(this.app.videoLinks.shared(link, this.app.videoLinks.records(link.source) || {})));
+        if (link) {
+            // Not what was made in this video: it stays where it is
+            const shared = Object.entries(this.app.videoLinks.shared(link, this.app.videoLinks.records(link.source))).filter(([key]) => !link.gave.includes(key) || !MetadataImport.SYNCED.includes(VideoLinks.kind(key)));
+            marks.unshift(...this.marks(Object.fromEntries(shared)));
+        }
         const { offset } = link || entry;
         this.openOffset({
             clipId, marks, offset, isImport: false,
@@ -776,11 +793,52 @@ class MetadataImport {
         }
     }
 
+    // ── Stop sync ──────────────────────────────────────────────────────────
+
+    /** Ask what happens to the data in this video, then end the link. */
+    async stopSync(link, clipId) {
+        const { app } = this;
+        const text = (id, name) => { document.getElementById(id).textContent = name; };
+        text('stopSyncOther', app.videoLinks.name(VideoLinks.other(link, clipId)));
+        text('stopSyncThis', app.videoLinks.name(clipId));
+        this.stopDialog.classList.add('active');
+        const answer = await new Promise(resolve => { this.stopAnswer = resolve; });
+        this.stopDialog.classList.remove('active');
+        if (!answer) return;
+        try {
+            if (answer === 'keep') await app.videoLinks.unlink(link);
+            else await this.drop(link, clipId);
+            app.showToast('Sync stopped');
+        } catch (error) {
+            console.error('The sync could not be stopped:', error);
+            await Modal.alert(error.message, { title: 'Stop sync' });
+        }
+        app.itemSettings.loadTeams();
+        app.itemSettings.renderLinks();
+    }
+
+    /** End a link and delete what this video has from the other one, also what was copied with it. */
+    async drop(link, clipId) {
+        const { app } = this;
+        app.videoLinks.merge(link); // the last changes
+        const entry = clipId === link.target && this.of(clipId).find(e => MetadataImport.together(e, link));
+        const gone = new Set([...app.videoLinks.received(link, clipId), ...Object.keys(entry ? entry.items : {})]);
+        await app.videoLinks.unlink(link, false); // first: the other video keeps its data
+        const own = SyncRecords.own(await app.deviceSync.own(clipId));
+        const left = Object.entries(own).filter(([key, r]) => !gone.has(key) && !gone.has(`freezes/${r.freezeId}`)).map(([key, r]) => {
+            if (VideoLinks.kind(key) !== 'collections') return [key, r];
+            const stays = (id) => !gone.has(`events/${id}`);
+            return [key, { ...r, events: r.events.filter(stays), ...(r.dropped && { dropped: r.dropped.filter(stays) }) }];
+        });
+        await app.deviceSync.putOwn(clipId, Object.fromEntries(left), '', new Map());
+        await this.forget(clipId, [...gone]);
+    }
+
     /** A link ends: its items are copies from now on, their offset can still be changed. */
     async keepLink(link) {
         const now = this.app.videoLinks.records(link.target) || {};
         const items = {};
-        for (const [key, record] of Object.entries(link.base)) if (VideoLinks.timed(key, record) && now[key]) items[key] = { time: record.time, shown: VideoLinks.round(record.time + link.offset) };
+        for (const [key, record] of Object.entries(link.base)) if (VideoLinks.timed(key, record) && now[key] && !link.gave.includes(key)) items[key] = { time: record.time, shown: VideoLinks.round(record.time + link.offset) };
         await this.keep(link.target, { source: link.source, from: this.app.videoLinks.name(link.source) || link.from, offset: link.offset, items });
     }
 }

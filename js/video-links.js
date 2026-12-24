@@ -1,21 +1,24 @@
 /**
- * VideoLinks - two videos of the same game in this app share their Studio data:
+ * VideoLinks - videos of the same game in this app share their Studio data:
  * bars, events, phases, teams, players, substitutions and collections. A change
- * in one of them goes to the other, moved by the offset.
+ * in one of them goes to the other, moved by the offset. A video can have many
+ * links, e.g. a long video with each of its parts.
  *
  * Each video keeps its own: name, notes, drawings, field, voice overlays and
  * live scenes. They belong to its picture.
  *
- * A link: { source, from, target, offset, kinds, skip, base }. `from`: the name of the source. `source`, `target`: clip ids.
- * `kinds`: what is shared ('events', 'phases', 'lineups', 'collections'; the teams and
- * event types always are). `skip`: keys of single items that are not.
- * A time in the target is the time in the source + `offset` (s). `base`: the
- * records both had last (see SyncMerge), with the times of the source.
- * Kept in the store "sync" (IndexedDB) as { clipId: 'link:<target>', link }.
+ * A link: { source, from, target, offset, kinds, skip, gave, base }.
+ *   source, target: clip ids; `from`: the name of the source
+ *   offset: a time in the target is the time in the source + `offset` (s)
+ *   kinds:  what is shared ('events', 'phases', 'lineups', 'collections'; the teams
+ *           and event types always are); `skip`: keys of single items that are not
+ *   gave:   keys of what was made in the target. The rest was made in the source.
+ *   base:   the records both had last (see SyncMerge), with the times of the source
+ * Kept in the store "sync" (IndexedDB) as { clipId: 'link:<source>|<target>', link }.
  *
  * Only the time both videos have is shared (the window). What is outside stays
  * in its video. The phase and the players on the court from before the window
- * count at its start.
+ * count at its start ("carried"). In their own video they keep their place.
  */
 class VideoLinks {
     static LOOK_MS = 1000;
@@ -30,7 +33,7 @@ class VideoLinks {
 
     /** After DeviceSync.init(): it opens the store. */
     async init() {
-        this.links = (await this.app.cacheManager.getSyncs()).filter(r => r.link).map(r => r.link);
+        this.links = (await this.app.cacheManager.getSyncs()).filter(r => r.link).map(r => ({ gave: [], ...r.link }));
         this.timer = setInterval(() => this.look(), VideoLinks.LOOK_MS);
     }
 
@@ -57,27 +60,48 @@ class VideoLinks {
         return video?.filename || video?.cameraName || '';
     }
 
+    static key(link) {
+        return `${VideoLinks.PREFIX}${link.source}|${link.target}`;
+    }
+
     async store(link) {
-        await this.app.cacheManager.putSync({ clipId: VideoLinks.PREFIX + link.target, link });
+        await this.app.cacheManager.putSync({ clipId: VideoLinks.key(link), link });
+    }
+
+    /** Are two videos connected, also over other videos? `without`: not over this link. */
+    reaches(from, to, without) {
+        return from === to || this.of(from).some(l => l !== without && this.reaches(VideoLinks.other(l, from), to, l));
     }
 
     /**
      * Both videos get what the other one has, and stay the same from now on.
-     * A video has one source: an older link to the target ends. Also one that would
-     * make a circle. Different teams or event types: those of the source.
+     * Linked already: the new offset. No circles: a link that would make one ends.
+     * Different teams or event types: those of the source, or of the target if it
+     * has other links or the source is still empty.
      */
     async connect(source, target, offset, { kinds, skip }) {
-        const ended = this.links.filter(l => l.target === target);
-        const into = (id) => this.links.find(l => l.target === id);
-        for (let up = into(source); up; up = into(up.source)) if (up.source === target) ended.push(up);
-        for (const link of ended) await this.unlink(link);
-        if (!Analysis.has(source)) Analysis.load(source).save(source);
-        const link = { source, from: this.name(source), target, offset, kinds, skip, base: {} };
-        // Bars and teams that nothing uses there are not worth keeping
-        const own = VideoLinks.join(this.records(target) || {}, {}, true);
-        own['imported/main'] = { ids: [...new Set([...(own['imported/main']?.ids || []), ...(kinds.includes('events') ? this.liveScenes(link) : [])])] };
-        this.write(target, own);
-        this.merge(link, 'a');
+        const old = this.links.find(l => l.source === source && l.target === target);
+        if (old) {
+            Object.assign(old, { kinds, skip });
+            await this.setOffset(old, offset);
+            return;
+        }
+        for (const l of this.of(target).filter(x => this.reaches(VideoLinks.other(x, target), source, x))) await this.unlink(l);
+        if (!Analysis.has(source) && Analysis.has(target)) {
+            this.write(source, { ...MetadataImport.setupOf(this.records(target)), 'imported/main': { ids: [] } });
+        } else if (!Analysis.has(source)) Analysis.load(source).save(source);
+        const link = { source, from: this.name(source), target, offset, kinds, skip, gave: [], base: {} };
+        const a = this.records(source);
+        let b = this.records(target) || {};
+        const isEmpty = (records) => !Object.keys(records).some(key => ['events', 'lineups', 'collections'].includes(VideoLinks.kind(key)));
+        const first = !this.of(target).length && (!isEmpty(a) || isEmpty(b));
+        if (first) b = VideoLinks.join(b, {}, true); // bars and teams that nothing uses there are not worth keeping
+        b['imported/main'] = { ids: [...new Set([...(b['imported/main']?.ids || []), ...(kinds.includes('events') ? this.liveScenes(link) : [])])] };
+        // Copied before: the item of the source counts
+        const [viewA, viewB] = [this.view(link, source, a), this.view(link, target, b)];
+        b = Object.fromEntries(Object.entries(b).filter(([key, record]) => (
+            !viewA[key] || !VideoLinks.timed(key, record) || VideoLinks.isCarried(key, viewB, b, offset))));
+        this.merge(link, first ? 'a' : 'b', { a, b });
         this.links.push(link);
         await this.store(link);
     }
@@ -92,28 +116,33 @@ class VideoLinks {
             .filter(scene => times.some(t => Math.abs(t - (EditorUI.sceneMoment(scene) - start) / 1000) < 1)).map(scene => scene.id);
     }
 
-    /** The end of a link. Both videos keep what they have, and the offset can still be changed. */
-    async unlink(link) {
+    /** The end of a link. Both videos keep what they have. `note`: their offset can still be changed. */
+    async unlink(link, note = true) {
         this.links = this.links.filter(l => l !== link);
-        await this.app.cacheManager.deleteSync(VideoLinks.PREFIX + link.target);
-        if (this.video(link.target)) await this.app.metadataImport.keepLink(link);
+        await this.app.cacheManager.deleteSync(VideoLinks.key(link));
+        if (note && this.video(link.target)) await this.app.metadataImport.keepLink(link);
     }
 
-    /** Another offset: the shared items move in the target. */
+    /** The keys of the shared items a video has from the other one. */
+    received(link, clipId) {
+        return Object.keys(link.base).filter(key => !VideoLinks.SETUP.includes(VideoLinks.kind(key)) && link.gave.includes(key) === (clipId === link.source));
+    }
+
+    /** Another offset. Each item keeps its time in the video it was made in, and moves in the other one. */
     async setOffset(link, offset) {
         this.merge(link); // the last changes, with the old offset
-        const own = this.records(link.target) || {};
-        const view = this.view(link, link.target, own);
-        const shared = (records) => Object.fromEntries(Object.entries(records).filter(([key]) => !(view[key] && VideoLinks.timed(key, view[key]))));
+        const own = { a: this.records(link.source), b: this.records(link.target) };
+        const without = (records, clipId) => {
+            const gone = new Set(this.received(link, clipId));
+            return Object.fromEntries(Object.entries(records).filter(([key, record]) => !gone.has(key) || !VideoLinks.timed(key, record)));
+        };
+        const next = { a: without(own.a, link.source), b: without(own.b, link.target) };
+        // The items are new for the other video. In a collection too
+        link.base = Object.fromEntries(Object.entries(link.base).filter(([key, record]) => !VideoLinks.timed(key, record))
+            .map(([key, record]) => [key, VideoLinks.kind(key) === 'collections' ? { ...record, events: [], dropped: [] } : record]));
         link.offset = offset;
-        this.place(link, shared(own), shared(view));
+        this.merge(link, 'a', next);
         await this.store(link);
-    }
-
-    /** Put what the source has in the window into the target. `own`: what the target keeps; `view`: the part of it that is shared. */
-    place(link, own, view) {
-        link.base = this.view(link, link.source, this.records(link.source) || {});
-        this.write(link.target, VideoLinks.back(own, view, link.base, link.offset));
     }
 
     // ── Sync ───────────────────────────────────────────────────────────────
@@ -142,10 +171,11 @@ class VideoLinks {
     /**
      * One merge of both videos. All at once, so no edit can come in between.
      * Both changed the same thing: the video that is open wins, else the source
-     * (`side`: 'a' the source, 'b' the target). True: something changed.
+     * (`side`: 'a' the source, 'b' the target). `given`: use these records, not
+     * the stored ones. True: something changed.
      */
-    merge(link, side = this.app.editorUI.item?.clipId === link.target ? 'b' : 'a') {
-        const own = { a: this.records(link.source), b: this.records(link.target) };
+    merge(link, side = this.app.editorUI.item?.clipId === link.target ? 'b' : 'a', given = null) {
+        const own = given || { a: this.records(link.source), b: this.records(link.target) };
         if (!own.a || !own.b) {
             // One has no data at all: it is being deleted. If not, it gets that of the other once it has some
             link.refill = true;
@@ -154,6 +184,8 @@ class VideoLinks {
         const base = link.refill ? {} : link.base;
         delete link.refill;
         const view = { a: this.view(link, link.source, own.a), b: this.view(link, link.target, own.b) };
+        VideoLinks.giveWay(view.a, own.a, 0, view.b);
+        VideoLinks.giveWay(view.b, own.b, link.offset, view.a);
         let merged = SyncMerge.merge(base, view.a, view.b);
         for (let i = 0; i < 5 && merged.conflicts.length; i++) {
             const next = merged.conflicts.reduce((all, conflict) => SyncMerge.resolve(all, conflict, side, merged), merged.base);
@@ -161,9 +193,26 @@ class VideoLinks {
         }
         const changed = !SyncMerge.same(link.base, merged.base);
         link.base = merged.base;
-        if (!SyncMerge.same(view.a, merged.a)) this.write(link.source, VideoLinks.back(own.a, view.a, merged.a, 0));
-        if (!SyncMerge.same(view.b, merged.b)) this.write(link.target, VideoLinks.back(own.b, view.b, merged.b, link.offset));
+        const made = Object.keys(view.b).filter(key => !view.a[key]);
+        link.gave = [...new Set([...link.gave, ...made])].filter(key => merged.base[key]);
+        if (given || !SyncMerge.same(view.a, merged.a)) this.write(link.source, VideoLinks.back(own.a, view.a, merged.a, 0));
+        if (given || !SyncMerge.same(view.b, merged.b)) this.write(link.target, VideoLinks.back(own.b, view.b, merged.b, link.offset));
         return changed;
+    }
+
+    /** Is this item from before the window, and only counts at its start? */
+    static isCarried(key, view, own, shift) {
+        return Boolean(view[key]) && VideoLinks.timed(key, view[key]) && VideoLinks.round(own[key].time - shift) !== view[key].time;
+    }
+
+    /** The other video has its own phase or players at the start: the carried ones are not needed there. */
+    static giveWay(view, own, shift, other) {
+        Object.keys(view).filter(key => VideoLinks.isCarried(key, view, own, shift)).forEach(key => {
+            const place = SyncMerge.place(view, key, view[key]);
+            const taken = Object.entries(other).some(([k, record]) => (
+                k !== key && SyncMerge.place(other, k, record) === place && Math.abs(record.time - view[key].time) <= SyncMerge.SAME_TIME));
+            if (taken) delete view[key];
+        });
     }
 
     // ── Records ────────────────────────────────────────────────────────────
@@ -257,7 +306,7 @@ class VideoLinks {
             const place = SyncMerge.place(records, key, record); // null: a moment, not a phase
             if (time < start) {
                 if (place && !(before.get(place)?.time > time)) before.set(place, { key, time, record });
-            } else if (time <= end) {
+            } else if (time <= end - (place ? SyncMerge.SAME_TIME : 0)) { // a phase at the very end is one of the next part
                 view[key] = { ...SyncMerge.copy(record), time };
                 if (place && time - start <= SyncMerge.SAME_TIME) taken.add(place);
             }
@@ -277,11 +326,13 @@ class VideoLinks {
     /**
      * The merged part goes back into the records of a video. `own`: all it had,
      * `view`: the part of it that was shared, `merged`: that part now. What
-     * was not shared stays. What did not change keeps its exact time.
+     * was not shared stays. What did not change keeps its exact time. A carried
+     * item keeps its time too, and is not deleted.
      */
     static back(own, view, merged, shift) {
         const out = {};
-        for (const key of Object.keys(own)) if (!view[key]) out[key] = own[key];
+        const carried = (key) => VideoLinks.isCarried(key, view, own, shift);
+        for (const key of Object.keys(own)) if (!view[key] || (!merged[key] && carried(key))) out[key] = own[key];
         const outside = Object.keys(out);
         for (const [key, record] of Object.entries(merged)) {
             const old = view[key] && own[key];
@@ -290,7 +341,7 @@ class VideoLinks {
                 continue;
             }
             const next = SyncMerge.copy(record);
-            if (VideoLinks.timed(key, record)) next.time = old && view[key].time === record.time ? old.time : Math.max(0, VideoLinks.round(record.time + shift));
+            if (VideoLinks.timed(key, record)) next.time = old && (view[key].time === record.time || carried(key)) ? old.time : Math.max(0, VideoLinks.round(record.time + shift));
             if (old && VideoLinks.kind(key) === 'collections') {
                 ['events', 'dropped'].filter(f => old[f]).forEach(f => {
                     next[f] = [...new Set([...(next[f] || []), ...old[f].filter(id => !(view[key][f] || []).includes(id))])];

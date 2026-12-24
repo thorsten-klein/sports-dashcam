@@ -176,13 +176,16 @@ test.describe('Import metadata from other video', () => {
         await expect.poll(() => events(page, 'from')).toEqual([1, 2.5]);
         await openSettings(page, 'fv_b');
         await editOffset(page, '0');
-        expect(await events(page, 'to')).toEqual([0.5, 1, 2.5]);
+        // 3.5 was made in this video: it stays, and moves in the other one
+        expect(await events(page, 'to')).toEqual([0.5, 1, 3.5]);
+        expect(await events(page, 'from')).toEqual([0.5, 1, 3.5]);
         await page.locator('#itemVideoLinks').getByText('Stop sync').click();
+        await page.locator('#stopSyncKeep').click();
         await expect(page.locator('#itemVideoLinks')).toContainText('Imported from');
         await page.locator('#cancelItemSettings').click();
         await change(page, 'fv_a', ADD(3));
         await page.waitForTimeout(1500);
-        expect(await events(page, 'to')).toEqual([0.5, 1, 2.5]);
+        expect(await events(page, 'to')).toEqual([0.5, 1, 3.5]);
     });
 
     test('Reset metadata: only what is picked is deleted', async ({ page }) => {

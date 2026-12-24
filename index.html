@@ -1730,6 +1730,29 @@
         </div>
     </div>
 
+    <!-- Video Settings → Stop sync: keep or drop the metadata (js/metadata-import.js) -->
+    <div class="dialog-overlay" id="stopSyncDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Stop sync</h2>
+                <button class="icon-button" id="closeStopSync" type="button" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <p><span>This video:</span> <strong id="stopSyncThis" data-no-i18n></strong></p>
+                <p><span>In sync with:</span> <strong id="stopSyncOther" data-no-i18n></strong></p>
+                <p>What about the metadata that this video has from the other one?</p>
+                <small class="form-hint">Drop: it is deleted in this video. What you made in this video stays. The other video does not change.</small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelStopSync" type="button">Cancel</button>
+                <button class="btn btn-danger" id="stopSyncDrop" type="button">Drop metadata</button>
+                <button class="btn btn-primary" id="stopSyncKeep" type="button">Keep metadata</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Import metadata, step 1: what to import (js/metadata-import.js) -->
     <div class="dialog-overlay" id="importPickDialog">
         <div class="dialog dialog-medium">

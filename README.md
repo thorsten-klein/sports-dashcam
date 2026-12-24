@@ -136,6 +136,9 @@ Tag the game only once. Open the **Video Settings** of the second video and choo
 
 - An import adds. Your own events stay. Field and notes are replaced, if you pick them.
 - In sync, the first video also gets the events of the second one.
+- One long video and its parts: open the long video and import each part with **Keep in sync**.
+  Each part has its own offset, e.g. 0, 15:00 and 30:00. A part can still be empty.
+- The Video Settings list all synced videos. **Stop sync** asks if you want to keep or drop the metadata.
 - Later: **Edit offset** in the Video Settings opens the same preview.
 - Copied items outside of the video are kept. They come back when the offset fits.
 - **Reset metadata** deletes data of a video. You pick which.
