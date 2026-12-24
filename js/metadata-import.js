@@ -543,6 +543,11 @@ class MetadataImport {
         this.showOffset();
     }
 
+    /** "0:05.00"; before the start of the video: "−0:05.00". */
+    static clock(seconds) {
+        return `${seconds < 0 ? '−' : ''}${EditorUI.clock(Math.abs(seconds))}`;
+    }
+
     /** The items at their place in this video. */
     showOffset() {
         const { marks, offset, selected, player } = this.preview;
@@ -553,15 +558,16 @@ class MetadataImport {
             const to = end === null ? from : Math.min(length, end + offset);
             const out = from > length || to < 0;
             if (out) outside++;
-            button.classList.toggle('hidden', out);
-            row.classList.toggle('outside', out);
-            Utils.setText(now, out ? '–' : EditorUI.clock(Math.max(0, from)));
+            [button, row].forEach(el => el.classList.toggle('outside', out));
+            Utils.setText(now, MetadataImport.clock(from));
             here.disabled = !player;
-            button.style.left = `${Math.max(0, from) / length * 100}%`;
-            if (end !== null) button.style.width = `${Math.max(0, to - Math.max(0, from)) / length * 100}%`;
+            // Outside of the video: at the start or the end of its bar
+            const after = 'calc(100% - 14px)';
+            button.style.left = out && from > 0 ? after : `${Math.max(0, from) / length * 100}%`;
+            if (end !== null) button.style.width = out ? '14px' : `${(to - Math.max(0, from)) / length * 100}%`;
         });
         document.getElementById('importSelected').textContent = selected ? `${EditorUI.clock(selected.time)} ${selected.label}` : '';
-        document.getElementById('importSelectedAt').textContent = selected ? `Here at ${EditorUI.clock(Math.max(0, selected.time + offset))}` : 'Click on an item in the bars or in the list. The video goes there.';
+        document.getElementById('importSelectedAt').textContent = selected ? `Here at ${MetadataImport.clock(selected.time + offset)}` : 'Click on an item in the bars or in the list. The video goes there.';
         document.getElementById('importOutside').textContent = outside ? `${outside} item${outside === 1 ? ' is' : 's are'} outside of this video` : '';
         document.getElementById('importOffsetHere').disabled = !selected || !player;
     }

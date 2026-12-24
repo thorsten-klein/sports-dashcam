@@ -244,8 +244,18 @@ test.describe('Import metadata from other video', () => {
         await expect(page.locator('#importOffset')).toHaveValue('-00:01.50');
         await expect(rows.last()).toHaveClass(/selected/);
         expect(await times(rows.last())).toEqual(['0:02.00', '0:00.50']);
-        expect(await times(rows.first())).toEqual(['0:01.00', '–']);
+        expect(await times(rows.first())).toEqual(['0:01.00', '−0:00.50']);
+        // Still in its bar, at the start
+        const voice = page.locator('#importLanes .analysis-moment[title^="0:01.00"]');
+        await expect(voice).toBeVisible();
+        await expect(voice).toHaveClass(/outside/);
+        await expect(page.locator('#importOutside')).toHaveText('1 item is outside of this video');
         await expect(rows.first()).toHaveClass(/outside/);
+        // After the end: at the end of the bar
+        await page.locator('#importOffset').fill('10');
+        await page.locator('#importOffset').press('Tab');
+        await expect(voice).toBeVisible();
+        expect(await times(rows.first())).toEqual(['0:01.00', '0:11.00']);
         // A click on a row: the video goes there
         await page.locator('#importOffset').fill('1');
         await page.locator('#importOffset').press('Tab');

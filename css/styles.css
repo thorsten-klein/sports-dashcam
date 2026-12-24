@@ -5218,6 +5218,12 @@ body.editor-maximized {
     z-index: 2;
 }
 
+/* Outside of the video: pale, at the start or the end of the bar */
+.import-lanes .outside {
+    margin-left: 0;
+    opacity: 0.45;
+}
+
 .import-playhead {
     position: absolute;
     top: 0;
