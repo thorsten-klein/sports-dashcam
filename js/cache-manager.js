@@ -560,8 +560,13 @@ class CacheManager {
         return this._req(this.db.transaction(['voices'], 'readonly').objectStore('voices').getAll());
     }
 
+    /**
+     * Save a voice, with a fresh copy of its sound. Safari deletes the old file of
+     * the sound when a voice is saved again: a blob read before is then empty.
+     */
     async putVoice(voice) {
         this.voiceChanges++;
+        voice.blob = new Blob([await voice.blob.arrayBuffer()], { type: voice.blob.type });
         await this._req(this.db.transaction(['voices'], 'readwrite').objectStore('voices').put(voice));
     }
 

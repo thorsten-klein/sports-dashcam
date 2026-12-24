@@ -266,6 +266,16 @@ test.describe('Import metadata from other video', () => {
         expect(rest).toEqual({ lineups: [1], best: [2], drawings: [2.5, 3.2] });
     });
 
+    test('a phase from before the start begins at 0:00; with another offset it is whole again', async ({ page }) => {
+        await fill(page);
+        await pick(page);
+        await finish(page, '-1');
+        const phases = async () => (await studio(page, 'fv_b')).events.filter(e => ['offense', 'defense'].includes(e[0]));
+        expect(await phases()).toEqual([['offense', 0], ['defense', 0.5]]);
+        await editOffset(page, '0');
+        expect(await phases()).toEqual([['offense', 0.5], ['defense', 1.5]]);
+    });
+
     test('only the notes: no offset is asked', async ({ page }) => {
         await pick(page);
         await page.locator('#importPickNone').click();
