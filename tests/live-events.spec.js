@@ -838,3 +838,40 @@ test('Create event: the team below, by arrow keys, T or a click', async ({ page 
     await expect(page.locator('#createEventTeamTitle')).toBeHidden();
     await press('t', 'Escape');
 });
+
+test('Jump to: always there; lists events, phases and scenes in one list; a tap goes there', async ({ page }) => {
+    await record(page);
+    const jump = page.locator('.timeshift-jump');
+    const dialog = page.locator('#editorJumpDialog');
+    const rows = page.locator('#analysisJump .analysis-jump-list > .analysis-result');
+    // Below the red button
+    const [below, red] = [await jump.boundingBox(), await page.locator(event).boundingBox()];
+    expect(red.y + red.height).toBeLessThanOrEqual(below.y);
+    await page.waitForTimeout(5000);
+    await page.evaluate((id) => {
+        const app = window.sportsDashcamApp;
+        app.liveEvents.prepare(id, Date.now() - 4000);
+        app.liveEvents.change(a => a.addEvent('offense', 'team-a', app.liveEvents.at));
+        app.liveEvents.prepare(id, Date.now() - 2000);
+        app.liveEvents.change(a => a.addEvent('goal', 'team-a', app.liveEvents.at));
+    }, ids[0]);
+    await jump.click();
+    await expect(dialog).toHaveClass(/active/);
+    await expect(rows).toHaveText([/Offense/, /Goal/]);
+    await expect(page.locator('#analysisJumpTabs button', { hasText: 'Overlays' })).toHaveCount(0);
+    // Escape closes only the dialog
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toHaveClass(/active/);
+    await expect(page.locator('.timeshift')).toBeVisible();
+    await jump.click();
+    await rows.nth(1).click();
+    await expect(dialog).not.toHaveClass(/active/);
+    await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.live)).toBe(false);
+    await expect(page.locator('.timeshift-moment-name')).toHaveText('Goal');
+    // Not recording: still there, with an empty list
+    await page.locator('.timeshift-record').click();
+    await expect(page.locator(event)).toBeHidden();
+    await expect(jump).toBeVisible();
+    await jump.click();
+    await expect(page.locator('#analysisJump')).toContainText('Nothing is recorded yet.');
+});

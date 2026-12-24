@@ -261,7 +261,7 @@ test.describe('Editor', () => {
 
         // Removing the drawing (with its shapes) is one step too
         await expect(page.locator('#editorClear')).toHaveCount(0); // no extra "clear" button
-        await menu(page, 'Jump to'); // the list is in "Jump to"
+        await page.locator('#editorJumpTo').click(); // the list is in "Jump to"
         await page.locator('.editor-drawing-remove').click();
         await expect(page.locator('.editor-drawing')).toHaveCount(0);
         await page.locator('#editorJumpClose').click(); // keys work again
@@ -541,7 +541,7 @@ test.describe('Editor', () => {
         // Their time in the video, without the freeze times
         await expect(page.locator('.editor-drawing-time')).toHaveText(['0:00.50', '0:01.50']);
         // The list is in the "Jump to" dialog; where the video stands is marked
-        await menu(page, 'Jump to');
+        await page.locator('#editorJumpTo').click();
         await expect(page.locator('#editorJumpDialog')).toHaveClass(/active/);
         await expect(page.locator('.editor-drawing').nth(1)).toHaveClass(/current/);
         await expect(page.locator('.editor-drawing').first()).not.toHaveClass(/current/);
@@ -568,7 +568,7 @@ test.describe('Editor', () => {
         expect(await page.evaluate(() => window.sportsDashcamApp.editorUI.board.effectiveFreezes().map(f => f.duration))).toEqual([0.2, 4]);
 
         // Jump by list (closes the dialog) and by timeline marker
-        await menu(page, 'Jump to');
+        await page.locator('#editorJumpTo').click();
         await page.locator('.editor-drawing-time').first().click();
         await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
         await expect.poll(() => editorTime(page)).toBeCloseTo(0.5, 1);
@@ -578,7 +578,7 @@ test.describe('Editor', () => {
         // Remove one (and its drawings)
         await page.locator('[data-tool="line"]').click();
         await drag(page, [0.1, 0.1], [0.3, 0.1]);
-        await menu(page, 'Jump to');
+        await page.locator('#editorJumpTo').click();
         await page.locator('.editor-drawing-remove').nth(1).click();
         const left = await page.evaluate(() => {
             const d = window.sportsDashcamApp.editorUI.board;
@@ -593,7 +593,7 @@ test.describe('Editor', () => {
         // Escape and a click beside it close the dialog too
         await page.keyboard.press('Escape');
         await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
-        await menu(page, 'Jump to');
+        await page.locator('#editorJumpTo').click();
         await page.locator('#editorJumpDialog').click({ position: { x: 5, y: 5 } });
         await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
     });
@@ -924,14 +924,15 @@ test.describe('Editor tools and keys', () => {
             expect(time.x + time.width).toBeLessThanOrEqual(back.x + 1);
             expect(more.x + more.width).toBeCloseTo(row.x + row.width, 0);
             for (const jump of ['-5', '-1', '1', '5']) await expect(page.locator(`.editor-transport [data-jump="${jump}"]`)).toBeVisible();
-            // A phone has no room for these two: they are in the menu
-            for (const id of ['#editorOverlays', '#editorLoop']) await expect(page.locator(id)).toBeVisible({ visible: width > 390 });
+            // A phone has no room for these three: they are in the menu
+            for (const id of ['#editorJumpTo', '#editorOverlays', '#editorLoop']) await expect(page.locator(id)).toBeVisible({ visible: width > 390 });
         }
         await page.locator('#analysisRateMore').click();
         await expect(page.locator('.context-menu-item')).toContainText(['Jump to…', 'Export frame', 'Export video ...', 'Overlays: On', 'Loop: Off', 'Court setting']);
         await page.keyboard.press('Escape');
         await page.setViewportSize({ width: 1280, height: 844 });
         await expect(page.locator('#editorLoop')).toBeVisible();
+        expect((await box('#editorJumpTo')).x).toBeLessThan((await box('#editorOverlays')).x);
         expect((await box('#editorOverlays')).x).toBeLessThan((await box('#editorLoop')).x);
         expect((await box('#editorLoop')).x).toBeLessThan((await box('#analysisRateMore')).x);
         // 1 s forward and back
@@ -941,9 +942,9 @@ test.describe('Editor tools and keys', () => {
         await expect.poll(() => editorTime(page)).toBeCloseTo(0, 1);
         await expect(page.locator('[data-jump="1"]')).toHaveAttribute('title', '1 s forward'); // its key is only for the Studio
         // The other buttons are only in the menu
-        for (const id of ['#editorJumpTo', '#editorExportFrame', '#editorExport', '#editorSettingsBtn', '#editorSpeed']) await expect(page.locator(id)).toBeHidden();
+        for (const id of ['#editorExportFrame', '#editorExport', '#editorSettingsBtn', '#editorSpeed']) await expect(page.locator(id)).toBeHidden();
         await page.locator('#analysisRateMore').click();
-        await expect(page.locator('.context-menu-item')).toHaveCount(4); // no drawings, no loop
+        await expect(page.locator('.context-menu-item')).toHaveCount(3); // no Jump to, no drawings, no loop
         // Opens above "..." when near the bottom so "..." stays visible, and clicking "..." again closes it
         const [menuBox, moreBox] = [await box('.context-menu'), await box('#analysisRateMore')];
         expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(moreBox.y);
@@ -1310,7 +1311,7 @@ test.describe('Editor tools and keys', () => {
             const d = window.sportsDashcamApp.editorUI.board;
             for (let i = 1; i <= 15; i++) d.addDrawing(i * 0.1);
         });
-        await menu(page, 'Jump to');
+        await page.locator('#editorJumpTo').click();
         const last = page.locator('.editor-drawing').last();
         await last.scrollIntoViewIfNeeded();
         await expect(last).toBeInViewport();

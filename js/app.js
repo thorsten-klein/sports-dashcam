@@ -83,6 +83,8 @@ class SportsDashcamApp {
         this.remoteHub = new RemoteHub(this);
         this.deviceSync = new DeviceSync(this);
         this.deviceUI = new DeviceUI(this, this.deviceSync);
+        this.videoLinks = new VideoLinks(this);
+        this.metadataImport = new MetadataImport(this);
         this.databaseNotice = new DatabaseNotice(this);
         this.remoteControl = new RemoteControlSettings(this);
         this.gamepads = new GamepadController(this);
@@ -124,6 +126,7 @@ class SportsDashcamApp {
             this.gamepads.update(); // pads connected before the page loaded
             this.editorUI.init();
             this.itemSettings.init();
+            this.metadataImport.init();
             this.restoreTab();
             this.requestWakeLock();
             this.databaseNotice.started();
@@ -136,6 +139,8 @@ class SportsDashcamApp {
         // The app works already: a problem of the sync must not stop it
         try {
             await this.deviceSync.init();
+            await this.videoLinks.init();
+            await this.metadataImport.load();
             this.deviceUI.render();
         } catch (error) {
             console.error('Sync with other devices does not work:', error);
@@ -940,7 +945,7 @@ class SportsDashcamApp {
      * `at`: start there (s); `playing`: false, it stands still;
      * `onClose(time)`: called with the time when the player closes.
      */
-    async openVideoPlayer(scene, { at = null, playing = true, onClose = null, onEvents = null, stayAtEnd = false } = {}) {
+    async openVideoPlayer(scene, { at = null, playing = true, onClose = null, onEvents = null, onJump = null, stayAtEnd = false } = {}) {
         if (!scene.clipId) {
             console.warn('No clip ID available for this scene');
             return;
@@ -957,6 +962,9 @@ class SportsDashcamApp {
         const studioEvents = document.getElementById('playerStudioEvents');
         studioEvents.classList.add('hidden');
         studioEvents.onclick = onEvents;
+        const studioJump = document.getElementById('playerStudioJump');
+        studioJump.classList.add('hidden');
+        studioJump.onclick = onJump;
         layer.classList.remove('hidden');
         layer.classList.add('opening');
         setTimeout(() => layer.classList.remove('opening'), SportsDashcamApp.OPENING_MS);
@@ -979,6 +987,7 @@ class SportsDashcamApp {
             this.showPlayerSceneButtons(scene, clip);
             this.renderPlayer(clip, stayAtEnd);
             studioEvents.classList.toggle('hidden', !onEvents);
+            studioJump.classList.toggle('hidden', !onJump);
             const { player } = this.playerControls;
             if (at !== null) player.seek(at);
             if (!playing) player.pause();

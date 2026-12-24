@@ -122,10 +122,10 @@ test.describe('Voice overlays', () => {
         await page.locator('#analysisAdjustSave').click();
         await expect.poll(() => voices(page)).toEqual([[4, true, true, true]]);
 
-        // Jump to dialog: Overlays section under All, and Drawings + Voice sections under Overlays tab
+        // Jump to dialog: one flat list under All, and Drawings + Voice sections under Overlays tab
         await page.locator('#editorJumpTo').click();
-        await expect(page.locator('#analysisJump .analysis-setup-title')).toHaveText(['Overlays']);
-        await expect(page.locator('#editorJumpVoices .analysis-voice-item')).toHaveCount(1);
+        await expect(page.locator('#analysisJump .analysis-setup-title')).toHaveCount(0);
+        await expect(page.locator('#analysisJump .analysis-voice-item')).toHaveCount(1);
         await page.locator('#analysisJumpTabs [data-tab="drawing"]').click();
         await expect(page.locator('#analysisJump .analysis-setup-title')).toHaveText(['Drawings']);
         await expect(page.locator('#editorJumpVoices .analysis-setup-title')).toHaveText(['Voice']);

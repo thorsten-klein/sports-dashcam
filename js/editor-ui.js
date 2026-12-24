@@ -112,6 +112,7 @@ class EditorUI {
         this.analysis = new AnalysisUI(this);
         this.analysis.init();
         this.app.liveEvents = new LiveEvents(this.analysis);
+        this.app.liveJump = new LiveJump(this.analysis);
         this.app.remoteEvents = new LiveEvents(this.analysis); // from the phone remotes: an open Events tab is not touched
         this.initGestures();
 
@@ -161,12 +162,11 @@ class EditorUI {
     }
 
     /**
-     * Studio: the drawing tools are in the panel, "Jump to" is left of the
-     * loop button, "Export frame" is in the menu of "…". Editor: the tools are above the
+     * Studio: the drawing tools are in the panel, "Export frame" is in the menu of "…". Editor: the tools are above the
      * video, with the player tools beside them. The other buttons are hidden, the menu of "…" presses them.
      */
     placeButtons(studio) {
-        const [jump, frame, video] = ['editorJumpTo', 'editorExportFrame', 'editorExport'].map(id => document.getElementById(id));
+        const [frame, video] = ['editorExportFrame', 'editorExport'].map(id => document.getElementById(id));
         const actions = document.querySelector('.editor-control-actions');
         const tools = document.querySelector('.editor-tools-drawing');
         const { toggle, progress, info } = this.detection; // progress and info: next to the switch of each place
@@ -180,7 +180,6 @@ class EditorUI {
             toggle.parentElement.after(info);
             toggle.after(players); // the player tools right of the switch
             box.append(hint);
-            document.querySelector('.editor-rate').prepend(jump);
             actions.append(frame); // hidden: the menu of "…" presses it
             document.getElementById('studioDrawingFields').append(freeze, duration);
         } else {
@@ -189,14 +188,12 @@ class EditorUI {
             document.getElementById('quickDetection').before(progress);
             document.getElementById('quickDetectionBox').append(info);
             document.getElementById('quickMore').prepend(freeze, duration);
-            actions.append(jump, frame, video);
+            actions.append(frame, video);
         }
         // Each place has its own look
-        for (const button of [jump, frame]) {
-            button.classList.toggle('btn', !studio);
-            button.classList.toggle('btn-small', !studio);
-            button.classList.toggle('icon-button', studio);
-        }
+        frame.classList.toggle('btn', !studio);
+        frame.classList.toggle('btn-small', !studio);
+        frame.classList.toggle('icon-button', studio);
         // The arrow keys jump only in the Studio
         document.querySelectorAll('.editor-transport [data-jump]').forEach(button => {
             button.title = button.title.replace(/ \(.*/, '') + (studio ? ` (${I18n.t(button.dataset.key)})` : '');
@@ -496,7 +493,7 @@ class EditorUI {
 
     /**
      * The fullscreen player of full videos, at this time. Closed: back here,
-     * where the player was. From the Studio it has a "Scene" button.
+     * where the player was. It has a "Jump to" button, from the Studio also "Events".
      */
     openPlayer() {
         if (!this.item || !this.player) return;
@@ -506,6 +503,7 @@ class EditorUI {
             at: time,
             playing,
             onEvents: this.analysis.studio ? () => this.analysis.eventsOverPlayer() : null,
+            onJump: () => this.analysis.jumpOverPlayer(),
             stayAtEnd: this.analysis.studio, // the Studio: it stays open at the end
             onClose: (at) => {
                 if (this.player && Number.isFinite(at)) this.seek(at);
@@ -1338,17 +1336,22 @@ class EditorUI {
         });
     }
 
-    /** Jump to: a dialog with all drawings. A tap on a time jumps there. */
-    openJump() {
+    /** Jump to: a dialog with all drawings. A tap on a time jumps there. `closed()`: called after it closed, and after the jump. */
+    openJump(closed = null) {
         if (!this.player) return;
+        this.jumpClosed = closed;
         this.analysis.checkJumpPlayers();
         this.renderDrawings();
+        if (this.analysis.studio) this.analysis.foldJumpFilters();
         this.analysis.renderJump(); // the Studio's events
         this.jumpDialog.classList.add('active');
     }
 
     closeJump() {
         this.jumpDialog.classList.remove('active');
+        const closed = this.jumpClosed;
+        this.jumpClosed = null;
+        if (closed) queueMicrotask(closed); // a row first closes, then jumps
     }
 
     /** The drawings to list. In the Studio, the filters of "Jump to" count here too. */

@@ -81,18 +81,16 @@ const importCopy = (page) => page.evaluate(async () => {
     return app.fullVideoManager.getAllFullVideos().find(v => v.type === 'imported').sessionId;
 });
 
-const load = async (page, sessionId, file, { offset = null, ok = true } = {}) => {
+// Load a file: all of it, then the offset
+const load = async (page, sessionId, file, { offset = '0' } = {}) => {
     await openSettings(page, sessionId);
-    if (offset !== null) {
-        await page.locator('#metadataOffset').fill(offset);
-        await page.locator('#metadataOffset').press('Tab');
-    }
     await page.locator('#loadMetadataInput').setInputFiles(file);
-    await expect(page.locator('#modalDialog')).toHaveClass(/active/);
-    const message = await page.locator('#modalMessage').textContent();
-    await page.locator(ok ? '#modalOk' : '#modalCancel').click();
-    if (ok) await expect(page.locator('#toast')).toContainText('Loaded ', { timeout: 20000 });
-    return message;
+    await expect(page.locator('#importPickDialog')).toHaveClass(/active/);
+    await page.locator('#importPickNext').click();
+    await page.locator('#importOffset').fill(offset);
+    await page.locator('#importOffset').press('Tab');
+    await page.locator('#importOffsetOk').click();
+    await expect(page.locator('#toast')).toContainText('Loaded ', { timeout: 20000 });
 };
 
 test.describe('Video metadata', () => {
@@ -118,9 +116,7 @@ test.describe('Video metadata', () => {
             return kept;
         });
         const id = await importCopy(page);
-        const message = await load(page, id, file);
-        expect(message).toContain('The file is for "Match".');
-        expect(message).toContain('Its 1 live scene is cut out of this video again.');
+        await load(page, id, file);
         await expect(page.locator('#toast')).toContainText('1 new team in the settings');
         await expect(page.locator('#toast')).toContainText('1 live scene');
 
@@ -143,7 +139,7 @@ test.describe('Video metadata', () => {
         expect(after.analysis.events).toEqual(expect.arrayContaining(before.analysis.events));
         expect(after.analysis.teams).toEqual(before.analysis.teams);
         expect(after.editor).toEqual(before.editor);
-        expect(after.voices).toEqual([[1, false]]); // a new id
+        expect(after.voices).toEqual([[1, false]]); // its own id
         expect(after.library).toEqual(['Eagles']);
         expect(after.scene).toMatchObject({ notes: 'Header', label: 'B', clip: true, own: 1 });
         // Once the player knows its length
@@ -171,8 +167,7 @@ test.describe('Video metadata', () => {
             video.filename = 'Match';
             app.fullVideoManager.saveToStorage();
         }, START);
-        const message = await load(page, 'fv_cam3', file, { offset: '-1' });
-        expect(message).toContain('All times move by −1 s');
+        await load(page, 'fv_cam3', file, { offset: '-1' });
         const result = await page.evaluate(async () => {
             const app = window.sportsDashcamApp;
             const a = Analysis.readAll().fv_cam3;
@@ -210,44 +205,7 @@ test.describe('Video metadata', () => {
         expect(await page.evaluate(() => Analysis.readAll().fv_cam3.events)).toEqual([]);
     });
 
-    test('the offset field: typed, the wheel, − and +; not a time: red, and loading stops', { tag: '@records' }, async ({ page }) => {
-        await setup(page);
-        await openSettings(page, 'fv_src');
-        const input = page.locator('#metadataOffset');
-        await expect(input).toHaveValue('00:00.00');
-        await input.hover();
-        await page.mouse.wheel(0, -100);
-        await page.mouse.wheel(0, -100);
-        await expect(input).toHaveValue('+00:02.00');
-        await page.locator('#metadataOffsetMore').click();
-        await expect(input).toHaveValue('+00:03.00');
-        await page.locator('#metadataOffsetLess').click();
-        await input.hover();
-        await page.mouse.wheel(0, 100);
-        await expect(input).toHaveValue('+00:01.00');
-        await input.fill('72.23');
-        await input.press('Tab');
-        await expect(input).toHaveValue('+01:12.23');
-        await input.fill('-12:52');
-        await input.press('Tab');
-        await expect(input).toHaveValue('-12:52.00');
-        await input.fill('soon');
-        await expect(input).toHaveClass(/invalid/);
-        await page.locator('#loadMetadataInput').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
-        await expect(page.locator('#modalMessage')).toContainText('The offset is not a time.');
-        await page.locator('#modalOk').click();
-        await input.press('Tab');
-        await expect(input).toHaveValue('-12:52.00'); // the last good one
-        await expect(input).not.toHaveClass(/invalid/);
-        // Opened again: no offset
-        await page.locator('#cancelItemSettings').click();
-        await openSettings(page, 'fv_src');
-        await expect(input).toHaveValue('00:00.00');
-        expect(await page.evaluate(() => [VideoMetadata.parseOffset('+157'), VideoMetadata.parseOffset('2,5'), VideoMetadata.offsetText(-772), VideoMetadata.offsetText(5), VideoMetadata.clock(0)]))
-            .toEqual([157, 2.5, '−12 min 52 s', '+5 s', '00:00.00']);
-    });
-
-    test('a wrong file: a clear message; Cancel changes nothing; another length is told', { tag: '@records' }, async ({ page }, testInfo) => {
+    test('a wrong file: a clear message; Cancel changes nothing', { tag: '@records' }, async ({ page }) => {
         await setup(page);
         await openSettings(page, 'fv_src');
         for (const [text, message] of [['nope', 'no JSON'], ['{"format":"x"}', 'not a metadata file of a video'], ['{"format":"sports-dashcam-video","version":99}', 'newer version']]) {
@@ -255,16 +213,14 @@ test.describe('Video metadata', () => {
             await expect(page.locator('#modalMessage')).toContainText(message);
             await page.locator('#modalOk').click();
         }
-        await page.locator('#cancelItemSettings').click();
-        const file = testInfo.outputPath('long.json');
-        fs.writeFileSync(file, JSON.stringify({ format: 'sports-dashcam-video', version: 1, video: { filename: 'Match', duration: 90 }, analysis: null, editor: null, voices: [], teams: [] }));
-        const message = await load(page, 'fv_src', file, { ok: false });
-        expect(message).toContain('That video is 1:30.00 long, this one 0:03.00');
+        const empty = { format: 'sports-dashcam-video', version: 1, video: {}, analysis: null, editor: null, voices: [], teams: [] };
+        await page.locator('#loadMetadataInput').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(empty)) });
+        await expect(page.locator('#importTree')).toHaveText('There is nothing to import.');
+        await expect(page.locator('#importPickNext')).toBeDisabled();
+        await page.locator('#cancelImportPick').click();
         expect(await page.evaluate(() => Analysis.readAll().fv_src.events.length)).toBe(1);
-        // Loaded: a file without a Studio and drawings takes them away
-        fs.writeFileSync(file, JSON.stringify({ format: 'sports-dashcam-video', version: 1, video: { filename: 'Match', duration: 3 }, analysis: null, editor: null, voices: [], teams: [] }));
-        await load(page, 'fv_src', file);
-        expect(await page.evaluate(() => [Analysis.readAll().fv_src ?? null, EditorDrawing.readStored().fv_src ?? null])).toEqual([null, null]);
+        expect(await page.evaluate(() => [VideoMetadata.parseOffset('+157'), VideoMetadata.parseOffset('2,5'), VideoMetadata.parseOffset('soon'), VideoMetadata.clock(0)]))
+            .toEqual([157, 2.5, null, '00:00.00']);
     });
 
     test('moved by an offset: a phase and the court from before the start begin at 0:00', { tag: '@records' }, async ({ page }) => {

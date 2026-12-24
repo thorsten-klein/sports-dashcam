@@ -46,6 +46,7 @@ There is no server and no account. Videos stay on your device.
   the event type, team and players. The Studio uses them later.
 - **Live events**: the red button in the live fullscreen opens the events of the
   Studio. A goal or a phase is then already in the video when you open it there.
+  The button below it opens **Jump to**: a list of all events and scenes so far.
 - Each scene shows **who made it**, and you can filter by it.
 
 ### Watching
@@ -119,6 +120,24 @@ Then:
 - Both changed the same thing? Then the video shows a conflict, and you choose what to keep.
 - The app must be open on both devices. The video goes directly from one to the other.
 - Turn it on or off for each video and each device: **Video Settings → Sync with**. A video can be synced with several devices at the same time.
+
+### Two videos of the same game
+
+Tag the game only once. Open the **Video Settings** of the second video and choose
+**Import metadata from other video**:
+
+1. Pick the video, and how to import:
+   - **Copy once**: then each video has its own data.
+   - **Keep in sync**: events, phases, substitutions, collections, teams and players stay the same in both.
+     The rest is copied once.
+2. Pick what to import: all, a kind, or single items.
+3. Set the **offset**. Click on an item in the bars below the video, and move it until it fits.
+
+- An import adds. Your own events stay. Field and notes are replaced, if you pick them.
+- In sync, the first video also gets the events of the second one.
+- Later: **Edit offset** in the Video Settings opens the same preview.
+- Copied items outside of the video are kept. They come back when the offset fits.
+- **Reset metadata** deletes data of a video. You pick which.
 
 ### Phone camera by QR code (no app needed)
 

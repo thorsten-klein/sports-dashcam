@@ -510,6 +510,7 @@ class CacheManager {
         await this._req(this.db.transaction(['frames'], 'readwrite').objectStore('frames').delete(CacheManager.framesOf(clipId))); // and its pictures
         await this.deleteIndex(clipId); // and its sidecar index
         await this.deleteSync(clipId); // it is not synced any more
+        await this.deleteSync(`import:${clipId}`); // see MetadataImport
         await this.deletePieces(clipId);
         await this.deleteHandle(CacheManager.analysisFileKey(clipId)); // the file on the disk stays
     }

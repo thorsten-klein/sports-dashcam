@@ -896,7 +896,7 @@ test.describe('Studio', () => {
         // All is open at first
         await expect(tab('all')).toHaveAttribute('aria-selected', 'true');
         await expect(page.locator('#analysisJump')).toContainText('No events or phases yet.');
-        await expect(drawings).toBeVisible();
+        await expect(drawings).toBeHidden(); // in All they are between the other rows
         await tab('events').click();
         await expect(page.locator('#analysisJump')).toContainText('No events yet.');
         await tab('phases').click();
@@ -915,6 +915,7 @@ test.describe('Studio', () => {
         await page.locator('#editorJumpTo').click();
         const rows = page.locator('#analysisJump .analysis-result');
         const chip = (type) => page.locator(`.analysis-jump-chip[data-type="${type}"]`);
+        await page.locator('.analysis-jump-fold').click(); // no filter: they start folded
         const allEvents = page.locator('.analysis-jump-line[data-kind="events"] .analysis-jump-chip[data-type=""]');
         const drawingRows = page.locator('#editorDrawingList .editor-drawing');
         const goal = '0:05.00GoalEventsTop';
@@ -960,6 +961,11 @@ test.describe('Studio', () => {
         await expect(rows).toHaveCount(0);
         await expect(drawingRows).toHaveCount(1);
         await chip('defense').click();
+        // All: one list in time order, no sections
+        await tab('all').click();
+        await expect(page.locator('#analysisJump .analysis-setup-title')).toHaveCount(0);
+        await expect(page.locator('#analysisJump .analysis-jump-list > *')).toHaveText([/Offense/, /Drawing/, /Goal/, /Defense/, /Drawing/, /Foul/]);
+        await tab('drawing').click();
         await expect(drawingRows).toHaveCount(2);
         // Near an event of a type; none of a type
         await chip('goal').click();
@@ -998,8 +1004,7 @@ test.describe('Studio', () => {
         await page.locator('#editorTab').click();
         // The zoom buttons of the Studio: not in the Editor
         for (const id of ['#analysisZoomIn']) await expect(page.locator(id)).toBeHidden();
-        await page.locator('#analysisRateMore').click();
-        await page.locator('.context-menu-item', { hasText: 'Jump to' }).click();
+        await page.locator('#editorJumpTo').click();
         await expect(page.locator('#analysisJump')).toBeHidden();
         await expect(page.locator('#analysisJumpTabs')).toBeHidden();
         await expect(drawings).toBeVisible();
@@ -1022,6 +1027,7 @@ test.describe('Studio', () => {
         const chip = (type) => page.locator(`#analysisJumpFilters [data-type="${type}"]`);
         const lines = page.locator('#analysisJumpFilters .analysis-jump-line-name');
         const rows = page.locator('#analysisJump .analysis-result');
+        await page.locator('.analysis-jump-fold').click(); // no filter: they start folded
         await expect(page.locator('#analysisJumpTabs button')).toHaveText(['All', 'Events', 'Shots', 'Phases', 'Halves', 'Overlays']);
         // All: one line for all phase bars, one for all event bars
         await expect(lines).toHaveText(['Teams:', 'Phases:', 'Events:', 'Players:']);
@@ -1074,6 +1080,7 @@ test.describe('Studio', () => {
         await page.locator('#editorJumpTo').click();
         const rows = page.locator('#analysisJump .analysis-result');
         const drawingRows = page.locator('#editorDrawingList .editor-drawing');
+        await page.locator('.analysis-jump-fold').click(); // no filter: they start folded
         const button = page.locator('.analysis-jump-players');
         const picker = page.locator('#analysisPickerDialog');
         const player = (n) => picker.locator(`.analysis-player[data-player="${n}"]`);
@@ -1164,7 +1171,38 @@ test.describe('Studio', () => {
         await player('7').click();
         await page.locator('#analysisPickerOk').click();
         await drop('7');
-        await expect(button).toHaveText('Pick players…');
+        await expect(button).toHaveCount(0); // no filter any more: folded
+    });
+
+    test('Jump to: the filters are folded without a filter; with one they are open', async ({ page }) => {
+        await addMjpegVideo(page);
+        await openStudio(page, 'fv_m');
+        const fold = page.locator('.analysis-jump-fold');
+        const lines = page.locator('#analysisJumpFilters .analysis-jump-line');
+        const reopen = async () => {
+            await page.locator('#editorJumpClose').click();
+            await page.locator('#editorJumpTo').click();
+        };
+        await page.locator('#editorJumpTo').click();
+        await expect(fold).toHaveAttribute('aria-expanded', 'false');
+        await expect(lines).toHaveCount(0);
+        await fold.click();
+        await expect(lines).toHaveCount(4);
+        await reopen(); // all on "All": folded again
+        await expect(lines).toHaveCount(0);
+        await fold.click();
+        await page.locator('#analysisJumpFilters [data-type="goal"]').click();
+        // Folded by hand: the button shows that a filter is on
+        await fold.click();
+        await expect(lines).toHaveCount(0);
+        await expect(fold).toHaveClass(/active/);
+        await reopen();
+        await expect(lines).toHaveCount(4);
+        // Back to "All": they stay open until it closes
+        await page.locator('#analysisJumpFilters [data-kind="event"] [data-type=""]').click();
+        await expect(lines).toHaveCount(4);
+        await reopen();
+        await expect(lines).toHaveCount(0);
     });
 
     test('Jump to: with many events only the list scrolls, not the tabs and filters', async ({ page }) => {
@@ -2886,6 +2924,7 @@ test.describe('Studio', () => {
         // Players: picked in Jump to, the List shows the line to drop it
         await expect(panel.locator('.analysis-jump-players')).toHaveCount(0);
         await page.locator('#editorJumpTo').click();
+        await page.locator('.analysis-jump-fold').click(); // no filter: they start folded
         await page.locator('#analysisJumpFilters .analysis-jump-players').click();
         await page.locator('#analysisPickerBody [data-player="7"]').click();
         await page.locator('#analysisPickerOk').click();

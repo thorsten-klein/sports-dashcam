@@ -425,7 +425,7 @@ test.describe('Editor: jump while playing', () => {
         // A second freeze at 7: its list time matches the video clock, while the bar includes the first freeze
         await page.evaluate(`${ui}.board.addDrawing(7)`);
         const first = await page.evaluate(`${ui}.board.drawingDuration(${ui}.board.drawings[0])`);
-        await menu(page, 'Jump to');
+        await page.locator('#editorJumpTo').click();
         const times = page.locator('#editorJumpDialog .editor-drawing-time');
         await expect(times).toHaveText(['0:06.00', '0:07.00']);
         // Click: the time label matches the list time, and the bar sits after the first freeze

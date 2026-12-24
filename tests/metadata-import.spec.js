@@ -1,7 +1,7 @@
 const { test, expect } = require('./test-config');
 
-// Video Settings → "Import metadata from other video": take over all the
-// Studio has for another video of this app. The own name stays.
+// Video Settings → "Import metadata from other video": pick what to take, then
+// the offset with a preview. Copied once, or kept in sync. And "Reset metadata".
 
 const START = Date.UTC(2026, 11, 20, 15, 0, 0);
 
@@ -52,42 +52,151 @@ const state = (page) => page.evaluate(async () => {
 test.describe('Import metadata from other video', () => {
     test.beforeEach(async ({ page }) => setup(page));
 
-    test('pick the other video: its Studio, voices and notes come, the name stays, the other video too', async ({ page }) => {
-        const before = await state(page);
+    // Open the list of what to import
+    const pick = async (page, { sync = false } = {}) => {
         await openSettings(page, 'fv_b');
         await page.locator('#importMetadata').click();
-        const rows = page.locator('#metadataSourceList .phone-import-row');
-        await expect(rows).toHaveCount(1); // not this video itself
-        await expect(rows).toContainText('Match');
-        await expect(rows.locator('small')).toContainText('Full video');
-        await expect(rows.locator('small')).toContainText('1 event');
-        await rows.locator('button').click();
-        await expect(page.locator('#modalDialog')).toContainText('Import it from "Match" into "Second camera"?');
-        await page.locator('#modalOk').click();
+        if (sync) await page.locator('#metadataModeSync').check();
+        await page.locator('#metadataSourceList button').click();
+        await expect(page.locator('#importPickDialog')).toHaveClass(/active/);
+    };
+    // "Next", the offset, "Import"
+    const finish = async (page, offset) => {
+        await page.locator('#importPickNext').click();
+        await page.locator('#importOffset').fill(offset);
+        await page.locator('#importOffset').press('Tab');
+        await page.locator('#importOffsetOk').click();
         await expect(page.locator('#toast')).toContainText('Imported from Match');
+    };
+    const line = (page, name) => page.locator('#importTree .import-line').filter({ hasText: name }).first();
+    const editOffset = async (page, offset) => {
+        await page.locator('#itemVideoLinks').getByText('Edit offset').click();
+        await page.locator('#importOffset').fill(offset);
+        await page.locator('#importOffset').press('Tab');
+        await page.locator('#importOffsetOk').click();
+        await expect(page.locator('#toast')).toContainText('New offset');
+    };
+    const events = async (page, video) => (await state(page))[video].events.sort();
+    // Add or remove events of a video, as the Studio does
+    const change = (page, id, run) => page.evaluate(([clip, code]) => {
+        const a = Analysis.load(clip);
+        new Function('a', code)(a);
+        a.save(clip);
+    }, [id, run]);
+    const ADD = (time) => `a.addEvent(a.types.find(t => a.group(t.groupId).kind !== 'phase').id, a.teams[0].id, ${time})`;
+
+    test('copy all: its Studio, voices and notes come, the name stays, the other video too', async ({ page }) => {
+        const before = await state(page);
+        await pick(page);
+        await expect(page.locator('#importTree input:not(:checked)')).toHaveCount(0);
+        await finish(page, '0');
         const after = await state(page);
         expect(after.to).toEqual({ name: 'Second camera', notes: 'Final', events: [2], voices: [1] });
         expect(after.from).toEqual(before.from);
         await expect(page.locator('#itemSettingsNotes')).toHaveValue('Final');
+        // A copy: a change stays in its video
+        await change(page, 'fv_a', ADD(3));
+        await page.waitForTimeout(1500);
+        expect(await events(page, 'to')).toEqual([2]);
     });
 
-    test('with an offset: all times move; Cancel in the question: nothing changes', async ({ page }) => {
-        await openSettings(page, 'fv_b');
-        await page.locator('#metadataOffset').fill('-1');
-        const pick = async () => {
-            await page.locator('#importMetadata').click();
-            await page.locator('#metadataSourceList button').click();
-        };
-        await pick();
-        await page.locator('#modalCancel').click();
+    test('the list: unfold it down to one event, select and deselect all', async ({ page }) => {
+        await change(page, 'fv_a', ADD(3));
+        await pick(page);
+        await page.locator('#importPickNone').click();
+        await expect(page.locator('#importTree input:checked')).toHaveCount(0);
+        await expect(page.locator('#importPickNext')).toBeDisabled();
+        await page.locator('#importPickAll').click();
+        await expect(page.locator('#importPickNext')).toBeEnabled();
+        await page.locator('#importPickNone').click();
+        await line(page, 'Events').locator('.import-fold').click();
+        await page.locator('#importTree .import-children .import-fold').first().click();
+        const single = page.locator('#importTree .import-children .import-children input');
+        await expect(single).toHaveCount(2);
+        await single.last().check();
+        await expect(line(page, 'Events').locator('small')).toHaveText('1 / 2');
+        await finish(page, '0');
+        expect((await state(page)).to).toEqual({ name: 'Second camera', notes: '', events: [3], voices: [] });
+    });
+
+    test('the preview: click on an event, move it; Cancel changes nothing', async ({ page }) => {
+        await pick(page);
+        await page.locator('#importPickNext').click();
+        const mark = page.locator('#importLanes .analysis-moment').first();
+        await expect(page.locator('#importImage')).toBeVisible();
+        await mark.click();
+        await expect(page.locator('#importSelectedAt')).toContainText('0:02.00');
+        await page.locator('#importOffsetDialog [data-by="1"]').click();
+        await expect(page.locator('#importOffset')).toHaveValue('+00:01.00');
+        await expect(page.locator('#importSelectedAt')).toContainText('0:03.00');
+        await expect(mark).toHaveAttribute('style', /left: 75%/);
+        await page.locator('#importSeek').fill('1');
+        await page.locator('#importOffsetHere').click();
+        await expect(page.locator('#importOffset')).toHaveValue('-00:01.00');
+        await page.locator('#importOffset').fill('abc');
+        await expect(page.locator('#importOffset')).toHaveClass(/invalid/);
+        await page.locator('#importOffset').press('Tab');
+        await expect(page.locator('#importOffset')).toHaveValue('-00:01.00');
+        await page.locator('#cancelImportOffset').click();
         expect((await state(page)).to.events).toEqual([]);
-        await pick();
-        await page.locator('#modalOk').click();
-        await expect(page.locator('#toast')).toContainText('Imported from Match');
-        expect((await state(page)).to).toMatchObject({ events: [1], voices: [0] });
     });
 
-    test('search; an offset that is no time; nothing to import', async ({ page }) => {
+    test('Edit offset of a copy: own events stay, what was outside comes back, also after a reload', async ({ page }) => {
+        await change(page, 'fv_b', ADD(0.5));
+        await pick(page);
+        await finish(page, '-3'); // 2 s is outside
+        expect((await state(page)).to).toMatchObject({ events: [0.5], voices: [] });
+        await page.reload();
+        await page.waitForFunction(() => window.sportsDashcamApp);
+        await page.evaluate(() => window.sportsDashcamApp.ready);
+        await page.locator('#fullVideosTab').click();
+        await openSettings(page, 'fv_b');
+        await editOffset(page, '1');
+        expect((await state(page)).to).toMatchObject({ events: [0.5, 3], voices: [2] });
+    });
+
+    test('in sync: changes go both ways with the offset; a new offset; Stop sync', async ({ page }) => {
+        await change(page, 'fv_b', ADD(0.5)); // before the start of the other video
+        await pick(page, { sync: true });
+        await finish(page, '1');
+        await expect(page.locator('#itemVideoLinks')).toContainText('In sync with');
+        expect(await events(page, 'to')).toEqual([0.5, 3]);
+        expect(await events(page, 'from')).toEqual([2]);
+        await change(page, 'fv_a', ADD(1));
+        await expect.poll(() => events(page, 'to')).toEqual([0.5, 2, 3]);
+        await change(page, 'fv_b', ADD(3.5));
+        await expect.poll(() => events(page, 'from')).toEqual([1, 2, 2.5]);
+        await change(page, 'fv_b', 'a.events = a.events.filter(e => e.time !== 3)');
+        await expect.poll(() => events(page, 'from')).toEqual([1, 2.5]);
+        await editOffset(page, '0');
+        expect(await events(page, 'to')).toEqual([0.5, 1, 2.5]);
+        await page.locator('#itemVideoLinks').getByText('Stop sync').click();
+        await expect(page.locator('#itemVideoLinks')).toContainText('Imported from');
+        await change(page, 'fv_a', ADD(3));
+        await page.waitForTimeout(1500);
+        expect(await events(page, 'to')).toEqual([0.5, 1, 2.5]);
+    });
+
+    test('Reset metadata: only what is picked is deleted', async ({ page }) => {
+        await openSettings(page, 'fv_a');
+        await page.locator('#resetMetadata').click();
+        await expect(page.locator('#importPickNext')).toBeDisabled(); // nothing is picked
+        await line(page, 'Events').locator('input').check();
+        await page.locator('#importPickNext').click();
+        await page.locator('#modalCancel').click();
+        expect((await state(page)).from.events).toEqual([2]);
+        await page.locator('#importPickNext').click();
+        await page.locator('#modalOk').click();
+        await expect(page.locator('#toast')).toContainText('Metadata deleted');
+        expect((await state(page)).from).toEqual({ name: 'Match', notes: 'Final', events: [], voices: [1] });
+        await page.locator('#resetMetadata').click();
+        await page.locator('#importPickAll').click();
+        await page.locator('#importPickNext').click();
+        await page.locator('#modalOk').click();
+        await expect.poll(async () => (await state(page)).from).toEqual({ name: 'Match', notes: '', events: [], voices: [] });
+    });
+
+    test('search; nothing to import', async ({ page }) => {
         await openSettings(page, 'fv_b');
         await page.locator('#importMetadata').click();
         await page.locator('#metadataSourceSearch').fill('xyz');
@@ -96,11 +205,6 @@ test.describe('Import metadata from other video', () => {
         await expect(page.locator('#metadataSourceList .phone-import-row')).toHaveCount(1);
         await page.locator('#cancelMetadataSource').click();
         await expect(page.locator('#metadataSourceDialog')).not.toHaveClass(/active/);
-        // No time: the click on the button brings back the last good one
-        await page.locator('#metadataOffset').fill('abc');
-        await page.locator('#importMetadata').click();
-        await expect(page.locator('#metadataOffset')).toHaveValue('00:00.00');
-        await page.locator('#closeMetadataSource').click();
         await page.locator('#cancelItemSettings').click();
         // The only video with metadata: no other one to take it from
         await openSettings(page, 'fv_a');

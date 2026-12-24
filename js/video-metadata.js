@@ -123,15 +123,6 @@ class VideoMetadata {
         return `${sign}${String(min).padStart(2, '0')}:${sec.toFixed(2).padStart(5, '0')}`;
     }
 
-    /** 157 → "+2 min 37 s", -772 → "−12 min 52 s". */
-    static offsetText(seconds) {
-        const sign = seconds < 0 ? '−' : '+';
-        const abs = Math.abs(Math.round(seconds * 10) / 10);
-        const min = Math.floor(abs / 60);
-        const sec = Math.round((abs - min * 60) * 10) / 10;
-        return `${sign}${min ? `${min} min ` : ''}${sec} s`;
-    }
-
     /** All metadata of the video `clipId`, as an object to save as JSON. */
     static async collect(app, record, clipId, duration = null) {
         const { analysis, editor, voices } = await VideoMetadata.own(app, clipId);
@@ -171,19 +162,6 @@ class VideoMetadata {
         if (!data || data.format !== VideoMetadata.FORMAT) throw new Error('This is not a metadata file of a video.');
         if (data.version > VideoMetadata.VERSION) throw new Error('This metadata file is from a newer version of the app.');
         return data;
-    }
-
-    /**
-     * Put the metadata on the video `clipId`: it replaces what the video has.
-     * Teams of the settings that are missing here are added.
-     */
-    static async apply(app, data, clipId, offset = 0, duration = null) {
-        await VideoMetadata.putOwn(app, data, clipId, offset, offset ? duration : null);
-
-        const library = TeamLibrary.load();
-        const missing = (data.teams || []).filter(t => !library.some(own => own.id === t.id));
-        if (missing.length) TeamLibrary.save([...library, ...missing]);
-        return { teamsAdded: missing.length };
     }
 
     /**
@@ -278,6 +256,7 @@ class VideoMetadata {
             const all = Analysis.readAll();
             if (all[clipId]) {
                 all[clipId].imported = [...(all[clipId].imported || []), id];
+                (all[clipId].collections || []).forEach(c => { c.events = c.events.map(e => (e === `tag:${saved.id}` ? `tag:${id}` : e)); });
                 localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(all));
             }
         }
