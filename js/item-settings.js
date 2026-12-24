@@ -30,21 +30,13 @@ class ItemSettingsDialog {
         document.getElementById('saveMetadata').addEventListener('click', () => this.saveMetadata());
         document.getElementById('itemLinkCheck').addEventListener('click', () => this.showLink(true));
         document.getElementById('itemLinkChoose').addEventListener('click', () => this.chooseLinkedFile());
-        this.offsetInput = document.getElementById('metadataOffset');
-        // Typed, the wheel on it, or − and +: always in steps of 1 s
-        this.offsetInput.addEventListener('input', () => this.checkOffset());
-        this.offsetInput.addEventListener('change', () => this.setOffset(VideoMetadata.parseOffset(this.offsetInput.value) ?? this.offset));
-        this.offsetInput.addEventListener('wheel', (e) => {
-            e.preventDefault();
-            this.stepOffset(e.deltaY < 0 ? 1 : -1);
-        }, { passive: false });
-        document.getElementById('metadataOffsetLess').addEventListener('click', () => this.stepOffset(-1));
-        document.getElementById('metadataOffsetMore').addEventListener('click', () => this.stepOffset(1));
         this.sourceDialog = document.getElementById('metadataSourceDialog');
         this.sourceList = document.getElementById('metadataSourceList');
         this.sourceSearch = document.getElementById('metadataSourceSearch');
         this.sourceSearch.addEventListener('input', () => this.renderSources());
         document.getElementById('importMetadata').addEventListener('click', () => this.importMetadata());
+        document.querySelectorAll('[name="metadataMode"]').forEach(mode => mode.addEventListener('change', () => this.renderSources()));
+        document.getElementById('resetMetadata').addEventListener('click', () => this.app.metadataImport.startReset(this.clipId));
         ['closeMetadataSource', 'cancelMetadataSource'].forEach(id => document.getElementById(id).addEventListener('click', () => this.sourceDialog.classList.remove('active')));
         const metadataInput = document.getElementById('loadMetadataInput');
         document.getElementById('loadMetadata').addEventListener('click', () => metadataInput.click());
@@ -67,15 +59,14 @@ class ItemSettingsDialog {
         this.fieldSummary.textContent = EditorFieldDialog.describe(this.field);
 
         const app = this.app;
-        this.teamRows = this.analysis().teams.map(t => ({ id: t.id, library: t.library || '', name: t.name, color: t.color }));
-        this.renderTeams();
+        this.loadTeams();
+        this.renderLinks();
         this.categoryGroup.classList.toggle('hidden', isFullVideo);
         this.label = record.label || 'A';
         if (!isFullVideo) this.renderCategories();
         this.item = isFullVideo ? app.fullVideoUI.playerItem(record) : record;
         this.showDownloads(record);
         this.showLink(false);
-        this.setOffset(0); // another video of the game: set it each time
         this.app.deviceUI.showSettings(this.clipId, isFullVideo);
         this.dialog.classList.add('active');
     }
@@ -238,6 +229,11 @@ class ItemSettingsDialog {
         return ui.clipId === this.clipId && ui.analysis ? ui.analysis : Analysis.load(this.clipId);
     }
 
+    loadTeams() {
+        this.teamRows = this.analysis().teams.map(t => ({ id: t.id, library: t.library || '', name: t.name, color: t.color }));
+        this.renderTeams();
+    }
+
     /**
      * The teams of this video, in their order (the Studio has the same): each
      * a team of the settings (also more than once), or its own one. Each with
@@ -386,30 +382,8 @@ class ItemSettingsDialog {
         this.app.showToast(`Saved ${name}`);
     }
 
-    /** The offset in seconds, shown as "+01:12.23". */
-    setOffset(seconds) {
-        this.offset = Math.round(seconds * 100) / 100;
-        this.offsetInput.value = VideoMetadata.clock(this.offset);
-        this.checkOffset();
-    }
-
-    /** 1 s more (1) or less (-1), from what is typed. */
-    stepOffset(by) {
-        this.setOffset((VideoMetadata.parseOffset(this.offsetInput.value) ?? this.offset) + by);
-    }
-
-    /** Red while what is typed is not a time. */
-    checkOffset() {
-        this.offsetInput.classList.toggle('invalid', VideoMetadata.parseOffset(this.offsetInput.value) === null);
-    }
-
-    /** Load a metadata file into this video (asked first): the Studio, drawings, voices, name and notes. */
+    /** Load a metadata file into this video: first pick what, then the offset (MetadataImport). */
     async loadMetadata(file) {
-        const offset = VideoMetadata.parseOffset(this.offsetInput.value);
-        if (offset === null) {
-            await Modal.alert('The offset is not a time. Use seconds (+157, -772) or minutes:seconds (2:37, -12:52).', { title: 'Load metadata' });
-            return;
-        }
         let data;
         try {
             data = VideoMetadata.read(await file.text());
@@ -417,11 +391,11 @@ class ItemSettingsDialog {
             await Modal.alert(error.message, { title: 'Load metadata' });
             return;
         }
-        await this.putMetadata(data, offset, { title: 'Load metadata', ok: 'Load', from: file.name });
+        this.app.metadataImport.start({ data, from: file.name, clipId: this.clipId });
     }
 
-    /** The other videos with metadata, newest first: [{ record, isFullVideo, clipId }]. */
-    otherVideos() {
+    /** The other videos with metadata (`all`: also without), newest first: [{ record, isFullVideo, clipId }]. */
+    otherVideos(all) {
         const { app } = this;
         const entry = (record, isFullVideo) => ({ record, isFullVideo, clipId: isFullVideo ? record.sessionId : record.clipId });
         const time = ({ record }) => new Date(record.timestamp).getTime();
@@ -430,20 +404,22 @@ class ItemSettingsDialog {
         return [
             ...app.fullVideoManager.getAllFullVideos().filter(v => !v.isRecording).map(v => entry(v, true)),
             ...app.sceneManager.getAllScenes().map(t => entry(t, false))
-        ].filter(({ clipId, record, isFullVideo }) => clipId && clipId !== this.clipId && (analyses[clipId] || drawings[clipId] || record.notes || (isFullVideo && withScenes(record))))
+        ].filter(({ clipId, record, isFullVideo }) => clipId && clipId !== this.clipId && (all || analyses[clipId] || drawings[clipId] || record.notes || (isFullVideo && withScenes(record))))
             .sort((a, b) => time(b) - time(a));
     }
 
     /** Pick another video of this app: its metadata comes into this one. */
     importMetadata() {
         this.sourceSearch.value = '';
+        document.getElementById('metadataModeCopy').checked = true;
         this.renderSources();
         this.sourceDialog.classList.add('active');
     }
 
     renderSources() {
         const find = this.sourceSearch.value.trim().toLowerCase();
-        const all = this.otherVideos();
+        const sync = document.getElementById('metadataModeSync').checked; // also a video without data: it can come later
+        const all = this.otherVideos(sync);
         const rows = all.filter(({ record }) => (record.filename || record.cameraName || '').toLowerCase().includes(find)).map(video => {
             const { record, isFullVideo, clipId } = video;
             const row = document.createElement('div');
@@ -462,7 +438,7 @@ class ItemSettingsDialog {
         if (!rows.length) {
             const note = document.createElement('p');
             note.className = 'phone-import-note';
-            note.textContent = all.length ? 'No video with this name.' : 'No other video has metadata yet.';
+            note.textContent = all.length ? 'No video with this name.' : sync ? 'There is no other video.' : 'No other video has metadata yet.';
             rows.push(note);
         }
         this.sourceSearch.classList.toggle('hidden', !all.length);
@@ -471,46 +447,52 @@ class ItemSettingsDialog {
 
     async importFrom({ record, clipId }) {
         this.sourceDialog.classList.remove('active');
-        const { offset } = this; // a click left the field: always a time
-        const data = await VideoMetadata.collect(this.app, record, clipId, Number(record.duration) || null);
-        data.video.filename = ''; // this video keeps its own name
-        await this.putMetadata(data, offset, { title: 'Import metadata', ok: 'Import', from: record.filename || record.cameraName, keepName: true });
+        const { app } = this;
+        if (Analysis.has(clipId)) Analysis.load(clipId); // old data gets its ids
+        const data = await VideoMetadata.collect(app, record, clipId, Number(record.duration) || null);
+        app.metadataImport.start({
+            data, from: record.filename || record.cameraName, clipId: this.clipId, source: clipId, sync: document.getElementById('metadataModeSync').checked
+        });
     }
 
-    /** Put metadata into this video (asked first). `from`: the file or the video it comes from. */
-    async putMetadata(data, offset, { title, ok, from, keepName = false }) {
-        const name = this.nameInput.value.trim() || this.record.filename;
-        const notes = [];
-        if (data.video?.filename && data.video.filename !== name) notes.push(`The file is for "${data.video.filename}".`);
-        const other = Number(data.video?.duration);
-        if (offset) notes.push(`All times move by ${VideoMetadata.offsetText(offset)}; what is then outside this video is left out.`);
-        else if (other && this.duration && Math.abs(other - this.duration) > 1) {
-            notes.push(`That video is ${EditorUI.clock(other)} long, this one ${EditorUI.clock(this.duration)}: the events may not fit.`);
-        }
-        notes.push(keepName ? 'It replaces the Studio, drawings, voice overlays and notes of this video.' : 'It replaces the Studio, drawings, voice overlays, name and notes of this video.');
-        if (data.tags?.length) notes.push(`Its ${data.tags.length} live scene${data.tags.length === 1 ? ' is' : 's are'} cut out of this video again.`);
-        const question = keepName ? `Import it from "${from}" into "${name}"?` : `Load it into "${name}"?`;
-        if (!(await Modal.confirm(`${notes.join(' ')} ${question}`, { ok, title }))) return;
-        const { teamsAdded } = await VideoMetadata.apply(this.app, data, this.clipId, offset, this.duration);
-        // The live scenes: cut out of this video again (can take a moment)
-        const scenes = data.tags?.length || 0;
-        if (scenes) this.app.showToast(`Cutting ${scenes} live scene${scenes === 1 ? '' : 's'} ...`, 60000);
-        const live = await VideoMetadata.restoreScenes(this.app, data, this.clipId, (i, n) => {
-            this.app.showToast(`Cutting live scene ${i + 1} of ${n} ...`, 60000);
-        }, offset, this.record);
-        const label = !this.isFullVideo && data.video?.label ? { label: data.video.label } : {};
-        this.saveRecord({ filename: data.video?.filename || name, notes: data.video?.notes || '', ...label, ...live.video });
-        // Open in QuickDraw or the Studio: show it again with the new data
-        const editor = this.app.editorUI;
-        if (editor.item?.clipId === this.clipId) await editor.open(editor.item, { tab: editor.analysis.studio ? 'studio' : 'editor', show: false });
-        this.open(this.record, this.isFullVideo); // the dialog shows what was loaded
-        const more = [
-            teamsAdded && `${teamsAdded} new team${teamsAdded === 1 ? '' : 's'} in the settings`,
-            live.made && `${live.made} live scene${live.made === 1 ? '' : 's'}`,
-            live.failed && `${live.failed} live scene${live.failed === 1 ? '' : 's'} could not be cut`,
-            live.outside && `${live.outside} live scene${live.outside === 1 ? ' is' : 's are'} not in this video`
-        ].filter(Boolean);
-        this.app.showToast(`${keepName ? 'Imported from' : 'Loaded'} ${from}${more.length ? ` (${more.join(', ')})` : ''}`, more.length ? 6000 : undefined);
+    /** The videos this one is in sync with, and what was imported: "Edit offset" and "Stop sync". */
+    renderLinks() {
+        const { videoLinks, metadataImport } = this.app;
+        const { clipId } = this;
+        const button = (text, title, run) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn-secondary btn-small';
+            b.title = title;
+            b.textContent = text;
+            b.addEventListener('click', run);
+            return b;
+        };
+        const row = (icon, text, name) => {
+            const el = document.createElement('div');
+            el.className = 'video-link';
+            el.innerHTML = `<span class="material-icons">${icon}</span><span class="video-link-text"><small>${text}</small><strong data-no-i18n></strong></span>`;
+            el.querySelector('strong').textContent = name;
+            return el;
+        };
+        const edit = (what) => button('Edit offset', 'Move what was imported, with a preview', () => metadataImport.editOffset(clipId, what));
+        const rows = videoLinks.of(clipId).map(link => {
+            const el = row('sync', 'In sync with', videoLinks.name(VideoLinks.other(link, clipId)));
+            if (link.target === clipId) {
+                const offset = document.createElement('small');
+                offset.textContent = `Offset ${VideoMetadata.clock(link.offset)}`;
+                el.querySelector('.video-link-text').append(offset);
+                el.append(edit({ link }));
+            }
+            el.append(button('Stop sync', 'You can keep or drop the metadata', () => metadataImport.stopSync(link, clipId)));
+            return el;
+        });
+        metadataImport.of(clipId).filter(entry => !metadataImport.linked(clipId, entry)).forEach(entry => {
+            const el = row('move_down', 'Imported from', entry.from);
+            el.append(edit({ entry }));
+            rows.push(el);
+        });
+        document.getElementById('itemVideoLinks').replaceChildren(...rows);
     }
 
     /** Save the name and notes (and the category of a scene) and show them in the list. */

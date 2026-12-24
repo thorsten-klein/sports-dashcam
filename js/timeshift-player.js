@@ -89,6 +89,9 @@ class TimeshiftPlayer {
             </div>
             <button class="fsc-studio-events timeshift-event hidden" title="Events: the Events sidebar over the video. The recording goes on." aria-label="Events">
                 <span class="material-icons">local_offer</span>
+            </button>
+            <button class="fsc-studio-events fsc-jump timeshift-jump" title="Jump to" aria-label="Jump to">
+                <span class="material-icons">format_list_bulleted</span>
             </button>`;
         this.container.appendChild(this.layer);
         this.video = this.layer.querySelector('.timeshift-video');
@@ -113,6 +116,7 @@ class TimeshiftPlayer {
         this.clockBtn.addEventListener('click', () => this.setTimeOfDay(!this.clockOn));
         this.eventBtn = this.layer.querySelector('.timeshift-event');
         this.eventBtn.addEventListener('click', () => this.openEvents());
+        this.layer.querySelector('.timeshift-jump').addEventListener('click', () => this.app.liveJump.open(this));
         this.pinned = TimeshiftPlayer.storedPin();
 
         // No click here may reach the video box (it shows error details)
@@ -155,6 +159,7 @@ class TimeshiftPlayer {
     /** Remove the controls and free the memory. */
     close() {
         this.app.liveEvents.close();
+        this.app.liveJump.close();
         clearInterval(this.ticker);
         cancelAnimationFrame(this.frameRequest);
         this.frameRequest = null;

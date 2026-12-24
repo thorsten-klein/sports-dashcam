@@ -83,6 +83,8 @@
     <script defer src="js/sync-records.js"></script>
     <script defer src="js/device-link.js"></script>
     <script defer src="js/device-sync.js"></script>
+    <script defer src="js/video-links.js"></script>
+    <script defer src="js/metadata-import.js"></script>
     <script defer src="js/device-ui.js"></script>
     <script defer src="js/phone-camera.js"></script>
     <script defer src="js/local-camera.js"></script>
@@ -127,6 +129,7 @@
     <script defer src="js/analysis-ui.js"></script>
     <script defer src="js/create-event.js"></script>
     <script defer src="js/live-events.js"></script>
+    <script defer src="js/live-jump.js"></script>
     <script defer src="js/play-key.js"></script>
     <script defer src="js/camera-watch.js"></script>
     <script defer src="js/app.js"></script>
@@ -565,8 +568,11 @@
                                                 <button type="button" class="icon-button" data-jump="5" data-key="Shift+→" title="5 s forward (Shift+→)">+5s</button>
                                             </div>
                                         </div>
-                                        <!-- At the right. Studio: "Jump to" and overlays. QuickDraw: overlays and loop. The others are hidden: they are in the menu of "…". -->
+                                        <!-- At the right. Studio: "Jump to" and overlays. QuickDraw: also loop. The others are hidden: they are in the menu of "…". -->
                                         <div class="editor-rate">
+                                            <button class="icon-button" id="editorJumpTo" title="Jump to">
+                                                <span class="material-icons">format_list_bulleted</span>
+                                            </button>
                                             <button class="icon-button editor-overlays" id="editorOverlays" title="Disable Overlays (Drawings, Voice)" aria-pressed="true">
                                                 <span class="material-icons">pause_presentation</span>
                                             </button>
@@ -587,10 +593,6 @@
                                         </div>
                                         <span class="editor-time" id="editorTime">0:00.00 / 0:00.00</span>
                                         <div class="editor-control-actions">
-                                            <button class="btn btn-secondary btn-small" id="editorJumpTo" title="Jump to a drawing">
-                                                <span class="material-icons">format_list_bulleted</span>
-                                                Jump to…
-                                            </button>
                                             <button class="btn btn-secondary btn-small" id="editorExportFrame" title="Save this frame with its drawings as a picture">
                                                 <span class="material-icons">photo_camera</span>
                                                 Export frame
@@ -1619,30 +1621,23 @@
                             <span class="material-icons">save_alt</span>
                             Save metadata
                         </button>
-                        <button type="button" class="btn btn-secondary" id="loadMetadata" title="Load a metadata file into this video: it replaces what the video has">
+                        <button type="button" class="btn btn-secondary" id="loadMetadata" title="Load a metadata file into this video. You pick what to load.">
                             <span class="material-icons">upload_file</span>
                             Load metadata
                         </button>
-                        <button type="button" class="btn btn-secondary" id="importMetadata" title="Take the metadata of another video in this app: it replaces what the video has">
+                        <button type="button" class="btn btn-secondary" id="importMetadata" title="Take the metadata of another video in this app. You pick what to take.">
                             <span class="material-icons">move_down</span>
                             Import metadata from other video
                         </button>
+                        <button type="button" class="btn btn-secondary" id="resetMetadata" title="Delete the metadata of this video. You pick what to delete.">
+                            <span class="material-icons">restart_alt</span>
+                            Reset metadata
+                        </button>
                         <input type="file" id="loadMetadataInput" accept=".json,application/json" hidden>
                     </div>
-                    <!-- Another video of the same game: its times are shifted on loading -->
-                    <div class="metadata-offset">
-                        <label for="metadataOffset">Offset</label>
-                        <div class="number-input-controls">
-                            <button class="btn btn-secondary btn-icon" id="metadataOffsetLess" type="button" aria-label="1 s less" title="1 s less">
-                                <span class="material-icons">remove</span>
-                            </button>
-                            <input type="text" id="metadataOffset" value="00:00.00" title="Minutes:seconds, e.g. +02:37.00 or -12:52.00 (also just seconds: +157). The mouse wheel: 1 s more or less. +: this video started earlier than the one of the file, so all comes later here." autocomplete="off" spellcheck="false">
-                            <button class="btn btn-secondary btn-icon" id="metadataOffsetMore" type="button" aria-label="1 s more" title="1 s more">
-                                <span class="material-icons">add</span>
-                            </button>
-                        </div>
-                    </div>
-                    <small class="form-hint">To move a video to another device: download the video and save its metadata. There: import the video, open its Video Settings and load the metadata. Another video of the same game: set the offset before loading (+: this video started earlier).</small>
+                    <!-- Videos in sync (js/video-links.js) and what was imported (js/metadata-import.js) -->
+                    <div class="video-links" id="itemVideoLinks"></div>
+                    <small class="form-hint">To move a video to another device: download the video and save its metadata. There: import the video, open its Video Settings and load the metadata. Another video of the same game: you can set the offset when you import.</small>
                 </div>
             </div>
             <div class="dialog-actions">
@@ -1720,6 +1715,10 @@
                 </button>
             </div>
             <div class="dialog-content">
+                <div class="form-group metadata-modes" role="radiogroup" aria-label="How to import">
+                    <label><input type="radio" name="metadataMode" id="metadataModeCopy" value="copy" checked><span><strong>Copy once</strong><small>After that, each video has its own data.</small></span></label>
+                    <label><input type="radio" name="metadataMode" id="metadataModeSync" value="sync"><span><strong>Keep in sync</strong><small>Two videos of the same game: a change of events, phases, teams or players in one video is also made in the other one. Scenes, drawings, voice overlays, field and notes are copied once.</small></span></label>
+                </div>
                 <div class="form-group">
                     <input type="text" id="metadataSourceSearch" placeholder="Search a video" aria-label="Search a video" autocomplete="off">
                 </div>
@@ -1727,6 +1726,111 @@
             </div>
             <div class="dialog-actions">
                 <button class="btn btn-secondary" id="cancelMetadataSource">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Video Settings → Stop sync: keep or drop the metadata (js/metadata-import.js) -->
+    <div class="dialog-overlay" id="stopSyncDialog">
+        <div class="dialog dialog-small">
+            <div class="dialog-header">
+                <h2>Stop sync</h2>
+                <button class="icon-button" id="closeStopSync" type="button" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <p><span>This video:</span> <strong id="stopSyncThis" data-no-i18n></strong></p>
+                <p><span>In sync with:</span> <strong id="stopSyncOther" data-no-i18n></strong></p>
+                <p>What about the metadata that this video has from the other one?</p>
+                <small class="form-hint">Drop: it is deleted in this video. What you made in this video stays. The other video does not change.</small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelStopSync" type="button">Cancel</button>
+                <button class="btn btn-danger" id="stopSyncDrop" type="button">Drop metadata</button>
+                <button class="btn btn-primary" id="stopSyncKeep" type="button">Keep metadata</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import metadata, step 1: what to import (js/metadata-import.js) -->
+    <div class="dialog-overlay" id="importPickDialog">
+        <div class="dialog dialog-medium">
+            <div class="dialog-header">
+                <h2 id="importPickTitle">Import: what?</h2>
+                <button class="icon-button" id="closeImportPick" type="button" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <strong id="importPickFrom" data-no-i18n></strong>
+                <div class="item-downloads import-pick-all">
+                    <button type="button" class="btn btn-secondary btn-small" id="importPickAll">Select all</button>
+                    <button type="button" class="btn btn-secondary btn-small" id="importPickNone">Deselect all</button>
+                </div>
+                <div id="importTree"></div>
+                <small class="form-hint hidden" id="importPickSync">Kept in sync: events, phases, substitutions and collections, with their teams and event types. New ones too. Both videos get what the other one has. The rest is copied once.</small>
+                <small class="form-hint hidden" id="importPickReset">Live scenes are not in this list. Delete them in the Scenes tab.</small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="cancelImportPick" type="button">Cancel</button>
+                <button class="btn btn-primary" id="importPickNext" type="button">Next</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 2, and "Edit offset": the video with what comes in on bars below it -->
+    <div class="dialog-overlay" id="importOffsetDialog">
+        <div class="dialog dialog-large">
+            <div class="dialog-header">
+                <h2 id="importOffsetTitle">Edit offset</h2>
+                <button class="icon-button" id="closeImportOffset" type="button" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <div class="import-columns">
+                    <div>
+                        <div class="import-stage">
+                            <video id="importVideo" class="hidden" playsinline></video>
+                            <img id="importImage" class="hidden" alt="">
+                            <p id="importVideoMessage">Loading the video ...</p>
+                        </div>
+                        <input type="range" id="importSeek" min="0" max="1" step="0.01" value="0" aria-label="Position">
+                        <div class="import-lanes" id="importLanes"></div>
+                        <div class="import-player">
+                            <button type="button" class="icon-button" data-step="-1" title="One frame back"><span class="material-icons">skip_previous</span></button>
+                            <button type="button" class="icon-button" id="importPlay" title="Play / pause"><span class="material-icons">play_arrow</span></button>
+                            <button type="button" class="icon-button" data-step="1" title="One frame forward"><span class="material-icons">skip_next</span></button>
+                            <span id="importTime" data-no-i18n></span>
+                        </div>
+                        <div class="import-selected">
+                            <strong id="importSelected" data-no-i18n></strong>
+                            <span id="importSelectedAt"></span>
+                        </div>
+                        <div class="import-offset">
+                            <label for="importOffset">Offset</label>
+                            <button type="button" class="btn btn-secondary btn-small" data-by="-10" title="10 s less">−10s</button>
+                            <button type="button" class="btn btn-secondary btn-small" data-by="-1" title="1 s less">−1s</button>
+                            <button type="button" class="btn btn-secondary btn-small" data-by="-0.1" title="0.1 s less">−0.1s</button>
+                            <input type="text" id="importOffset" value="00:00.00" title="Minutes:seconds, e.g. +02:37.00 or -12:52.00, or just seconds. +: this video started earlier, so all comes later here." autocomplete="off" spellcheck="false">
+                            <button type="button" class="btn btn-secondary btn-small" data-by="0.1" title="0.1 s more">+0.1s</button>
+                            <button type="button" class="btn btn-secondary btn-small" data-by="1" title="1 s more">+1s</button>
+                            <button type="button" class="btn btn-secondary btn-small" data-by="10" title="10 s more">+10s</button>
+                            <button type="button" class="btn btn-secondary btn-small" id="importOffsetHere" title="Go to the right moment in the video first. Then the selected item moves there, and all others with it.">Move it to the video position</button>
+                        </div>
+                        <small class="form-hint" id="importOffsetScenes">Live scenes do not move: they are cut clips. Delete and import them again.</small>
+                    </div>
+                    <div class="import-list">
+                        <div class="import-list-head"><span>Item</span><span title="The time in the video it comes from">Other video</span><span title="The time in this video, with the offset">This video</span></div>
+                        <div id="importItems"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-secondary" id="importOffsetBack" type="button">Back</button>
+                <button class="btn btn-secondary" id="cancelImportOffset" type="button">Cancel</button>
+                <button class="btn btn-primary" id="importOffsetOk" type="button">Import</button>
             </div>
         </div>
     </div>
@@ -2556,6 +2660,10 @@
         <!-- Opened from the Studio: the Events sidebar over the video (AnalysisUI.eventsOverPlayer) -->
         <button class="fsc-studio-events hidden" id="playerStudioEvents" title="Events: the Events sidebar over the video. The video waits." aria-label="Events">
             <span class="material-icons">local_offer</span>
+        </button>
+        <!-- Opened from the Studio or QuickDraw: the "Jump to" dialog (AnalysisUI.jumpOverPlayer) -->
+        <button class="fsc-studio-events fsc-jump hidden" id="playerStudioJump" title="Jump to" aria-label="Jump to">
+            <span class="material-icons">format_list_bulleted</span>
         </button>
         <button class="fsc-close" id="closeVideoPlayer" title="Close">
             <span class="material-icons">close</span>

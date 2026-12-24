@@ -1597,6 +1597,24 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     bottom: max(20px, env(safe-area-inset-bottom));
 }
 
+/* "Jump to": in the corner, below the red button */
+.fsc-studio-events.fsc-jump {
+    background: rgba(0, 0, 0, 0.6);
+}
+
+.fsc-studio-events.fsc-jump:active {
+    background: rgba(0, 0, 0, 0.85);
+}
+
+/* The red button: above "Jump to" (72 px high, 12 px between them) */
+.fsc-studio-events:not(.fsc-jump) {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 180px);
+}
+
+:is(.fsc-wrapper.fsc-hidden, .timeshift-controls-hidden) .fsc-studio-events:not(.fsc-jump) {
+    bottom: calc(max(20px, env(safe-area-inset-bottom)) + 84px);
+}
+
 /* The Events tab of the Studio over the video, at the right */
 :is(.fsc-wrapper, .timeshift) > .analysis-panel.player-event-sheet {
     position: absolute;
@@ -4978,29 +4996,298 @@ body.editor-maximized {
 
 .item-link-state[data-state="missing"],
 .item-link-icon:has(+ .item-link-name + .item-link-state[data-state="missing"]) {
-    color: var(--error-color, #ef4444);
+    color: var(--error);
 }
 
 /* Video Settings: the offset for loading metadata of another video of the game */
-.metadata-offset {
+/* Video Settings → Metadata: the videos with the same Studio data */
+.video-links {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.video-links:empty {
+    display: none;
+}
+
+.video-link {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 14px;
+    border: 1px solid var(--primary-color);
+    border-radius: var(--border-radius-sm);
+    background: rgba(14, 165, 233, 0.12);
+}
+
+.video-link-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 140px;
+    overflow-wrap: anywhere;
+}
+
+/* Import metadata, step 1: the list to unfold */
+.import-pick-all {
+    margin: 10px 0;
+}
+
+.import-line {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 36px;
+}
+
+.import-line label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    cursor: pointer;
+}
+
+.import-name {
+    overflow-wrap: anywhere;
+}
+
+.import-line small {
+    margin-left: auto;
+    color: var(--on-surface-variant);
+    font-variant-numeric: tabular-nums;
+}
+
+.import-fold {
+    width: 32px;
+    height: 32px;
+    transition: transform 0.15s;
+}
+
+.import-fold[aria-expanded="true"] {
+    transform: rotate(90deg);
+}
+
+.import-fold.empty {
+    visibility: hidden;
+}
+
+.import-children {
+    margin-left: 18px;
+    border-left: 1px solid var(--outline);
+}
+
+/* Step 2: the video, the bars and the offset; beside it (phone: below) the list of all items */
+#importOffsetDialog .dialog {
+    max-width: 1200px;
+}
+
+.import-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+    gap: 16px;
+}
+
+.import-list {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+#importItems {
+    position: relative; /* for the scroll position of a row */
+    max-height: 66vh;
+    overflow-y: auto;
+}
+
+.import-list-head,
+.import-item-go {
     display: flex;
     align-items: center;
     gap: 8px;
+}
+
+.import-list-head {
+    padding: 0 46px 6px 8px; /* the button at the end of each row */
+    color: var(--on-surface-variant);
+    font-size: 12px;
+}
+
+.import-list-head :first-child,
+.import-item-go span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.import-list-head :not(:first-child),
+.import-item-go time {
+    flex: none;
+    width: 72px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.import-item {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--outline);
+}
+
+.import-item.selected {
+    background: rgba(14, 165, 233, 0.2);
+}
+
+.import-item.outside .import-item-go {
+    opacity: 0.75;
+}
+
+.import-item-go {
+    flex: 1;
+    min-width: 0;
+    min-height: 38px;
+    padding: 4px 8px;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.import-item-go i {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.import-item-go time:last-child {
+    font-weight: 600;
+}
+
+.import-item .icon-button {
+    flex: none;
+    width: 38px;
+    height: 38px;
+}
+
+@media (max-width: 800px) {
+    .import-columns {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    #importItems {
+        max-height: 40vh;
+    }
+}
+
+.import-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 42vh;
+    background: #000000;
+}
+
+.import-stage :is(video, img) {
+    max-width: 100%;
+    max-height: 100%;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+#importSeek {
+    width: 100%;
+    margin: 6px 0;
+}
+
+.import-lanes {
+    position: relative;
+    max-height: 24vh;
+    overflow: hidden auto;
+}
+
+.import-lanes .selected {
+    outline: 2px solid #ffffff;
+    z-index: 2;
+}
+
+/* Outside of the video: a bit pale, at the start or the end of the bar */
+.import-lanes .outside {
+    margin-left: 0;
+    opacity: 0.7;
+}
+
+.import-playhead {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #ef4444;
+    pointer-events: none;
+    z-index: 3;
+}
+
+.import-player,
+.import-offset,
+.import-selected {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
     margin-top: 8px;
 }
 
-.form-group .metadata-offset label {
-    margin: 0;
+.import-player {
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
 }
 
-.form-group .metadata-offset input {
+.import-selected {
+    min-height: 24px;
+    gap: 4px 12px;
+}
+
+.import-offset input {
     width: 110px;
     font-variant-numeric: tabular-nums;
     text-align: center;
 }
 
-.metadata-offset input.invalid {
-    border-color: var(--error-color, #ef4444);
+.import-offset input.invalid {
+    border-color: var(--error);
+}
+
+/* Import metadata: copy once, or keep in sync */
+.metadata-modes {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.form-group.metadata-modes label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0;
+    cursor: pointer;
+}
+
+.metadata-modes input {
+    flex: none;
+    width: auto;
+    margin-top: 3px;
+}
+
+.metadata-modes span {
+    display: flex;
+    flex-direction: column;
 }
 
 .item-settings-teams {
@@ -6895,11 +7182,6 @@ span.analysis-player {
     .editor-main.studio .editor-rate .btn {
         width: 34px;
     }
-}
-
-/* Jump to: only the icon. The title tells what it does. */
-.editor-main.studio #editorJumpTo {
-    font-size: 0;
 }
 
 /* A phone: 5 small buttons, and the name in one line beside them */
@@ -8843,6 +9125,18 @@ span.analysis-player {
 }
 
 /* One line per filter: Phases, Events, Players */
+/* The dialog "Jump to": folds its filters */
+.analysis-jump-fold {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 10px;
+}
+
+.analysis-jump-fold .material-icons {
+    font-size: 16px;
+}
+
 .analysis-jump-line {
     display: flex;
     align-items: flex-start;
@@ -8884,6 +9178,20 @@ span.analysis-player {
     border-color: var(--primary-color);
     background: var(--primary-color);
     color: #0b1120;
+}
+
+/* Over the videos in fullscreen (2500), below the player picker */
+#editorJumpDialog {
+    z-index: 3000;
+}
+
+/* A drawing between the other rows: the same box */
+.analysis-jump-list > .editor-drawing.analysis-drawing-item {
+    flex: none;
+    border: 1px solid var(--outline);
+    border-left: 3px solid #FFEB3B;
+    border-radius: var(--border-radius-sm);
+    background: rgba(15, 23, 42, 0.55);
 }
 
 /* Higher and wider than other dialogs. In the Studio the height is fixed,

@@ -80,6 +80,7 @@ class AnalysisUI extends SetupRows {
         this.jumpTypes = new Set(); // Jump to: the types picked (none: all). See jumpTypesIn()
         this.jumpTeams = new Set(); // Jump to: the teams picked (none: all)
         this.jumpWho = null; // Jump to: { players, where: 'involved' or 'court', match: 'one' or 'all' }, null: no player filter
+        this.jumpFolded = true; // the filters of the dialog: see foldJumpFilters()
         this.zoom = 1; // the bars: 1 = the whole video
         this.followAt = null; // where the playhead was last: follow it when it moves
         this.lookUntil = 0; // performance.now() until which the view does not follow
@@ -1486,13 +1487,12 @@ class AnalysisUI extends SetupRows {
         const controls = document.querySelector('.editor-controls');
         const transport = controls.querySelector('.editor-transport');
         const jump = document.getElementById('editorJumpTo');
-        const onOff = document.getElementById('editorOverlays');
         this.updateRateOverflow = () => {
             controls.classList.remove('rate-compact');
             if (controls.offsetParent === null) return; // not on the screen
             const right = transport.getBoundingClientRect().right;
             // The first button at the right
-            const first = (this.studio ? jump : onOff).getBoundingClientRect();
+            const first = jump.getBoundingClientRect();
             controls.classList.toggle('rate-compact', first.left - right < 6);
         };
         const observer = new ResizeObserver(this.updateRateOverflow);
@@ -1690,15 +1690,17 @@ class AnalysisUI extends SetupRows {
         return item;
     }
 
-    /** A drawing with its menu, for the List. */
-    drawingItem(drawing) {
+    /** A row for a drawing. A click anywhere goes there. */
+    drawingButton(drawing) {
         const { editor } = this;
         const row = editor.drawingRow(drawing);
         row.classList.add('analysis-drawing-item');
         row.classList.toggle('current', this.selectedDrawing() === drawing);
         // A click anywhere selects it. Its buttons do their own work.
         row.addEventListener('click', (e) => {
-            if (!e.target.closest('button')) editor.openDrawing(drawing);
+            if (e.target.closest('button')) return;
+            editor.closeJump();
+            editor.openDrawing(drawing);
         });
         // Delete is in the menu, the duration is in Info
         row.querySelectorAll('.editor-drawing-remove, .editor-drawing-duration').forEach(part => part.remove());
@@ -1706,6 +1708,13 @@ class AnalysisUI extends SetupRows {
         title.className = 'analysis-list-title';
         title.textContent = 'Drawing';
         row.querySelector('.editor-drawing-time').after(title);
+        return row;
+    }
+
+    /** A drawing with its menu, for the List. */
+    drawingItem(drawing) {
+        const { editor } = this;
+        const row = this.drawingButton(drawing);
         const { off } = drawing;
         const item = this.withMenu(row, [
             { icon: 'tune', text: 'Adjust', run: () => this.adjust.open({ drawing: drawing.time }) },
@@ -2746,6 +2755,27 @@ class AnalysisUI extends SetupRows {
     }
 
     /**
+     * The fullscreen player, opened from the Studio or QuickDraw: "Jump to" opens the dialog
+     * over the video. The video waits. Closed: it plays on if it played before.
+     */
+    jumpOverPlayer() {
+        const { app, editor } = this;
+        const controls = app.playerControls;
+        if (!controls || this.playerSheet) return;
+        const { player } = controls;
+        const playing = player.playing;
+        player.pause();
+        editor.seek(player.time);
+        const from = editor.player.time;
+        editor.openJump(() => {
+            if (app.playerControls !== controls) return; // the player closed
+            if (Math.abs(editor.player.time - from) > 0.001) player.seek(editor.player.time);
+            if (playing) player.play();
+        });
+        app.playerEnd.signal.addEventListener('abort', () => editor.closeJump());
+    }
+
+    /**
      * Put the Events tab over a video, at the right of `layer`. Returns
      * { done, end }: done() closes it after a scene, end(play) without one.
      * `closed(play)`: it is gone; `play`: the video shall play. Its X: as before (`playing`).
@@ -3324,7 +3354,7 @@ class AnalysisUI extends SetupRows {
         const voiceBox = document.getElementById('editorJumpVoices');
         const tab = this.shownTab();
         this.jumpTabs.classList.toggle('hidden', !this.studio);
-        document.getElementById('editorJumpDrawings').classList.toggle('hidden', tab !== 'all' && tab !== 'drawing');
+        document.getElementById('editorJumpDrawings').classList.toggle('hidden', tab !== 'drawing');
         box.classList.toggle('hidden', !this.studio);
         box.innerHTML = '';
         voiceBox.innerHTML = '';
@@ -3333,41 +3363,88 @@ class AnalysisUI extends SetupRows {
         document.getElementById('editorJumpScroll').scrollTop = 0;
         if (!this.studio) return;
         this.renderJumpTabs(this.jumpTabs, tab);
-        if (tab !== 'scenes') this.jumpFilters.replaceChildren(...this.jumpLines(tab));
-        if (tab !== 'drawing' && tab !== 'scenes') box.appendChild(this.jumpList(tab));
-        const scenes = tab === 'all' || tab === 'scenes' ? this.editor.videoScenes().sort((a, b) => a.time - b.time) : [];
-        if (scenes.length) {
-            if (tab === 'all') box.appendChild(this.drawingsTitle('Scenes'));
-            const list = document.createElement('div');
-            list.className = 'analysis-results-list analysis-jump-list';
-            list.append(...scenes.map(place => this.sceneButton(place, 'Go to this scene', () => {
-                this.editor.closeJump();
-                this.openScene(place.scene.id, place.time);
-            })));
-            box.appendChild(list);
-        }
-        if (tab === 'all' || tab === 'drawing') {
-            box.appendChild(this.drawingsTitle(tab === 'all' ? 'Overlays' : 'Drawings'));
-            const voiceItems = this.editor.voices.items;
-            const showVoiceBox = tab === 'drawing' || voiceItems.length > 0;
-            voiceBox.classList.toggle('hidden', !showVoiceBox);
-            if (showVoiceBox) {
-                if (tab === 'drawing') voiceBox.appendChild(this.drawingsTitle('Voice'));
-                const list = document.createElement('div');
-                list.className = 'analysis-results-list analysis-jump-list';
-                if (voiceItems.length) {
-                    list.append(...voiceItems.map((v, i) => this.voiceButton(v, i, () => {
-                        this.editor.closeJump();
-                        this.openVoice(v);
-                    })));
-                } else {
-                    list.appendChild(this.hint('No voice overlays yet. Click the microphone on the Voice bar to record one.'));
-                }
-                voiceBox.appendChild(list);
-            }
+        if (tab !== 'scenes') this.renderJumpFilters(tab);
+        if (tab === 'all') box.appendChild(this.jumpAll());
+        else if (tab === 'scenes') {
+            box.appendChild(this.jumpListOf(this.editor.videoScenes().sort((a, b) => a.time - b.time).map(place => this.jumpScene(place))));
+        } else if (tab !== 'drawing') box.appendChild(this.jumpList(tab));
+        else {
+            box.appendChild(this.drawingsTitle('Drawings'));
+            voiceBox.classList.remove('hidden');
+            voiceBox.appendChild(this.drawingsTitle('Voice'));
+            const voices = this.editor.voices.items.map((v, i) => this.jumpVoice(v, i));
+            voiceBox.appendChild(this.jumpListOf(voices.length ? voices
+                : [this.hint('No voice overlays yet. Click the microphone on the Voice bar to record one.')]));
         }
         this.renderPanelList();
     }
+
+    /** Is a filter of the dialog in use? */
+    get jumpFiltered() {
+        return this.jumpTypesIn('all').length > 0 || this.isSubstitutionPicked('all') || this.jumpTeams.size > 0 || Boolean(this.jumpWho);
+    }
+
+    /** The dialog opens: its filters are folded if none is in use. */
+    foldJumpFilters() {
+        this.jumpFolded = !this.jumpFiltered;
+    }
+
+    /** The filters of the dialog: a button that folds them, then their lines. */
+    renderJumpFilters(tab) {
+        const folded = this.jumpFolded;
+        const button = this.jumpChip('Filter', 'var(--primary-color)', this.jumpFiltered, () => {
+            this.jumpFolded = !folded;
+            this.renderJumpFilters(tab);
+            this.jumpFilters.firstElementChild.focus(); // it is a new button
+        });
+        button.classList.add('analysis-jump-fold');
+        button.setAttribute('aria-expanded', String(!folded));
+        button.title = folded ? 'Show the filters' : 'Hide the filters';
+        const icon = document.createElement('span');
+        icon.className = 'material-icons';
+        icon.textContent = folded ? 'expand_more' : 'expand_less';
+        button.prepend(icon);
+        this.jumpFilters.replaceChildren(button, ...(folded ? [] : this.jumpLines(tab)));
+    }
+
+    /** The tab "All": one flat list in time order, like the List of the sidebar. */
+    jumpAll() {
+        const { editor } = this;
+        const rows = [
+            ...this.jumpScenes('all').map(s => ({ time: s.start, make: () => this.jumpRow(s) })),
+            ...this.jumpSubstitutions('all').map(l => ({ time: l.time, make: () => this.substitutionRow(l) })),
+            ...editor.videoScenes().map(place => ({ time: editor.shownAt(place.time), make: () => this.jumpScene(place) })),
+            ...editor.shownDrawings().map(d => ({ time: editor.shownStart(d), make: () => this.drawingButton(d) })),
+            ...editor.voices.items.map((v, i) => ({ time: editor.shownStart(v), make: () => this.jumpVoice(v, i) }))
+        ].sort((a, b) => a.time - b.time).map(r => r.make());
+        return this.jumpListOf(rows.length ? rows : [this.jumpEmpty('all')]);
+    }
+
+    jumpListOf(rows) {
+        const list = document.createElement('div');
+        list.className = 'analysis-results-list analysis-jump-list';
+        list.append(...rows);
+        return list;
+    }
+
+    /** A saved scene in the dialog. */
+    jumpScene(place) {
+        return this.sceneButton(place, 'Go to this scene', () => {
+            this.editor.closeJump();
+            this.openScene(place.scene.id, place.time);
+        });
+    }
+
+    /** A voice overlay in the dialog. */
+    jumpVoice(voice, index) {
+        return this.voiceButton(voice, index, () => {
+            this.editor.closeJump();
+            this.openVoice(voice);
+        });
+    }
+
+    /** Has the video drawings and voices? Not a live camera (LiveJump). */
+    get hasDrawings() { return true; }
 
     /** The open tab. The Editor has only the drawings. Its bar is gone: all. */
     shownTab() {
@@ -3381,7 +3458,7 @@ class AnalysisUI extends SetupRows {
     renderJumpTabs(box, tab) {
         const bars = (phase) => this.analysis.groups.filter(g => (g.kind === 'phase') === phase).map(g => [g.id, g.name]);
         const scenes = this.editor.videoScenes().length ? [['scenes', 'Scenes']] : [];
-        const tabs = [['all', 'All'], ...scenes, ...bars(false), ...bars(true), ['drawing', 'Overlays']];
+        const tabs = [['all', 'All'], ...scenes, ...bars(false), ...bars(true), ...(this.hasDrawings ? [['drawing', 'Overlays']] : [])];
         const key = JSON.stringify(tabs);
         // Only new when the bars change: a tab keeps the focus
         if (box.dataset.tabs !== key) {
@@ -3829,10 +3906,7 @@ class AnalysisUI extends SetupRows {
 
     /** The list of a tab for the dialog. A tap on a row goes there. */
     jumpList(tab) {
-        const list = document.createElement('div');
-        list.className = 'analysis-results-list analysis-jump-list';
-        list.append(...this.jumpRows(tab, scene => this.jumpRow(scene, tab), lineup => this.substitutionRow(lineup)));
-        return list;
+        return this.jumpListOf(this.jumpRows(tab, scene => this.jumpRow(scene, tab), lineup => this.substitutionRow(lineup)));
     }
 
     // ── Help ───────────────────────────────────────────────────────────────

@@ -76,6 +76,46 @@ test.describe('Studio: the fullscreen player', () => {
         await expect.poll(() => player(page).then(p => p.playing)).toBe(true);
     });
 
+    test('Jump to: the dialog over the video; a row moves the player, it plays on; closed without a jump it stays there', async ({ page }) => {
+        await openStudioPlayer(page);
+        await expect(page.locator('#playerStudioJump')).toBeVisible();
+        await page.evaluate(() => {
+            const app = window.sportsDashcamApp;
+            app.editorUI.analysis.change(a => a.addEvent('goal', 'team-a', 2));
+            app.playerControls.player.pause();
+            app.playerControls.player.seek(1);
+        });
+        await page.locator('#playerStudioJump').click();
+        await expect(page.locator('#editorJumpDialog')).toHaveClass(/active/);
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
+        expect(await player(page)).toEqual({ playing: false, time: 1 });
+        await page.locator('#playerStudioJump').click();
+        await page.locator('#analysisJump .analysis-result', { hasText: 'Goal' }).click();
+        await expect.poll(() => player(page)).toEqual({ playing: false, time: 2 });
+        await page.evaluate(() => window.sportsDashcamApp.playerControls.player.play());
+        await page.locator('#playerStudioJump').click();
+        expect((await player(page)).playing).toBe(false);
+        await page.locator('#editorJumpClose').click();
+        await expect.poll(() => player(page).then(p => p.playing)).toBe(true);
+    });
+
+    test('from QuickDraw: Jump to with the drawings, no Events button', async ({ page }) => {
+        await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            await app.editorUI.open(app.fullVideoUI.playerItem(window.__video), { tab: 'editor' });
+            app.editorUI.board.addDrawing(2);
+            app.editorUI.openPlayer();
+        });
+        await expect(page.locator('#playerStudioJump')).toBeVisible();
+        await expect(page.locator('#playerStudioEvents')).toBeHidden();
+        await page.evaluate(() => window.sportsDashcamApp.playerControls.player.pause());
+        await page.locator('#playerStudioJump').click();
+        await page.locator('#editorDrawingList .editor-drawing-time').click();
+        await expect(page.locator('#editorJumpDialog')).not.toHaveClass(/active/);
+        await expect.poll(() => player(page).then(p => p.time)).toBe(2);
+    });
+
     test('no player uses browser fullscreen', async ({ page }) => {
         await openStudioPlayer(page);
         await expect.poll(() => player(page)).not.toBeNull();
