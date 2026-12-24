@@ -868,6 +868,24 @@ test('Jump to: always there; lists events, phases and scenes in one list; a tap 
     await expect(dialog).not.toHaveClass(/active/);
     await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.cameraController.timeshift.live)).toBe(false);
     await expect(page.locator('.timeshift-moment-name')).toHaveText('Goal');
+    // A saved scene is in the list too
+    await page.evaluate(() => { window.sportsDashcamApp.recordingController.addSceneToAllCameras('B', Date.now() - 1000); });
+    await expect(page.locator('.timeshift-marker', { hasText: /^B$/ })).toHaveCount(1);
+    await jump.click();
+    await expect(rows).toHaveCount(3);
+    // A filter: the list is made again
+    await page.locator('#editorJumpDialog .analysis-jump-fold').click();
+    const team = page.locator('#editorJumpDialog [data-team="team-b"]');
+    await team.click();
+    await expect(rows.filter({ hasText: 'Goal' })).toHaveCount(0);
+    await team.click();
+    await expect(rows.filter({ hasText: 'Goal' })).toHaveCount(1);
+    await rows.last().click();
+    await expect(dialog).not.toHaveClass(/active/);
+    expect(await page.evaluate(() => {
+        const app = window.sportsDashcamApp;
+        return app.cameraController.timeshift.momentId === app.sceneManager.getAllScenes()[0].id;
+    })).toBe(true);
     // Not recording: still there, with an empty list
     await page.locator('.timeshift-record').click();
     await expect(page.locator(event)).toBeHidden();

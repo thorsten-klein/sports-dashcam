@@ -711,8 +711,14 @@ class MetadataImport {
             delete placed[key];
         }
         // First keep what goes outside, then change the video
-        await this.store(clipId, this.of(clipId).map(e => (e === entry ? { ...entry, offset, items: moved } : e)));
-        await app.deviceSync.putOwn(clipId, { ...own, ...placed }, '', sounds);
+        const before = this.of(clipId);
+        await this.store(clipId, before.map(e => (e === entry ? { ...entry, offset, items: moved } : e)));
+        try {
+            await app.deviceSync.putOwn(clipId, { ...own, ...placed }, '', sounds);
+        } catch (error) {
+            await this.store(clipId, before); // the video did not change
+            throw error;
+        }
     }
 
     /** A link ends: its items are copies from now on, their offset can still be changed. */

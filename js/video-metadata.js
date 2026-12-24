@@ -49,14 +49,13 @@ class VideoMetadata {
 
     /**
      * Put `own` (see own()) on the video `clipId`, `by` seconds later (a scene
-     * cut again may start a bit earlier; another video of the game). It
-     * replaces what the video has. `duration` (s): what is later is left out.
+     * cut again may start a bit earlier). It replaces what the video has.
      */
-    static async putOwn(app, { analysis, editor, voices }, clipId, by = 0, duration = null) {
+    static async putOwn(app, { analysis, editor, voices }, clipId, by = 0) {
         const later = (time) => Math.max(0, Number(time) + by);
-        const inside = (item) => Number(item.time) + by >= 0 && (!duration || Number(item.time) + by <= duration);
+        const inside = (item) => Number(item.time) + by >= 0;
         const analyses = Analysis.readAll();
-        if (analysis) analyses[clipId] = VideoMetadata.shiftAnalysis(new Analysis(analysis), by, duration).toJSON();
+        if (analysis) analyses[clipId] = VideoMetadata.shiftAnalysis(new Analysis(analysis), by).toJSON();
         else delete analyses[clipId];
         localStorage.setItem(Analysis.STORAGE_KEY, JSON.stringify(analyses));
 

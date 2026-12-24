@@ -75,7 +75,8 @@ test.describe('Import metadata from other video', () => {
         await page.locator('#importOffset').press('Tab');
         await page.locator('#importOffsetOk').click();
         // An error of the app is shown in the result
-        await expect.poll(async () => `${await page.locator('#toast').textContent()} ${await page.locator('#modalMessage').textContent()}`).toContain('New offset');
+        const text = await page.evaluate((o) => VideoMetadata.clock(VideoMetadata.parseOffset(o)), offset);
+        await expect.poll(async () => `${await page.locator('#toast').textContent()} ${await page.locator('#modalMessage').textContent()}`).toContain(`New offset: ${text}`);
     };
     const events = async (page, video) => (await state(page))[video].events.sort();
     // Add or remove events of a video, as the Studio does
@@ -199,6 +200,223 @@ test.describe('Import metadata from other video', () => {
         await page.locator('#importPickNext').click();
         await page.locator('#modalOk').click();
         await expect.poll(async () => (await state(page)).from).toEqual({ name: 'Match', notes: '', events: [], voices: [] });
+    });
+
+    // More in "Match": phases, a substitution, a collection, a drawing and a shape without one
+    const fill = (page) => page.evaluate(() => {
+        const a = Analysis.load('fv_a');
+        const [first] = a.events;
+        a.addEvent('offense', 'team-a', 0.5);
+        a.addEvent('defense', 'team-a', 1.5);
+        a.endPhase('phases', 3);
+        a.substitute('team-b', 1, [], ['3']);
+        a.collect(a.addCollection('Best'), [first.id]);
+        a.save('fv_a');
+        const all = EditorDrawing.readStored();
+        const shape = (id, time) => ({ id, tool: 'arrow', time, color: '#FFFFFF', width: 4, points: [[0.1, 0.1], [0.5, 0.5]] });
+        all.fv_a = { freezes: [{ id: 'f1', time: 2.5, duration: 1 }], drawings: [shape('d1', 2.5), shape('d2', 3.2)], calibration: null };
+        localStorage.setItem(EditorDrawing.STORAGE_KEY, JSON.stringify(all));
+    });
+    const studio = (page, id) => page.evaluate((clip) => {
+        const a = Analysis.load(clip);
+        return {
+            events: a.events.map(e => [e.typeId, e.time]).sort((x, y) => x[1] - y[1]),
+            lineups: a.lineups.map(l => l.time),
+            best: a.collections.find(c => c.name === 'Best')?.events.map(e => a.event(e)?.time) ?? null,
+            drawings: (EditorDrawing.readStored()[clip]?.drawings || []).map(d => d.time)
+        };
+    }, id);
+
+    test('phases, substitutions, collections and drawings: a phase left out leaves a gap; Back, wheel and play', async ({ page }) => {
+        await fill(page);
+        await pick(page);
+        for (const name of ['Phases', 'Substitutions', 'Collections', 'Drawings']) await line(page, name).locator('.import-fold').click();
+        await expect(page.locator('#importTree')).toContainText('0:01.00 Substitution');
+        await expect(page.locator('#importTree')).toContainText('0:03.20 Drawing');
+        await line(page, 'Collections').locator('.import-fold').click(); // folded again
+        await expect(page.locator('#importTree').getByText('Best')).toBeHidden();
+        await line(page, 'Defense').locator('input').uncheck();
+        await expect(line(page, 'Phases').locator('small')).toHaveText('1 / 2');
+        await page.locator('#importPickNext').click();
+        await expect(page.locator('#importLanes .analysis-phase')).toHaveText(['Offense']);
+        await expect(page.locator('#importImage')).toBeVisible();
+        await page.locator('#importOffsetBack').click();
+        await expect(line(page, 'Defense').locator('input')).not.toBeChecked();
+        await page.locator('#importPickNext').click();
+        await expect(page.locator('#importImage')).toBeVisible();
+        const icon = page.locator('#importPlay .material-icons');
+        await page.locator('#importPlay').click();
+        await expect(icon).toHaveText('pause');
+        await page.locator('#importPlay').click();
+        await expect(icon).toHaveText('play_arrow');
+        await page.locator('#importSeek').fill('1');
+        await page.locator('#importOffsetDialog [data-step="1"]').click();
+        await expect(page.locator('#importTime')).toContainText('0:01.10');
+        await page.locator('#importOffset').hover();
+        await page.mouse.wheel(0, -100);
+        await expect(page.locator('#importOffset')).toHaveValue('+00:01.00');
+        await page.mouse.wheel(0, 100);
+        await expect(page.locator('#importOffset')).toHaveValue('00:00.00');
+        await page.locator('#importOffsetOk').click();
+        await expect(page.locator('#toast')).toContainText('Imported from Match');
+        const { events: got, ...rest } = await studio(page, 'fv_b');
+        expect(got.map(e => e[1])).toEqual([0.5, 1.5, 2]);
+        expect(got[0][0]).toBe('offense');
+        expect(await page.evaluate(() => Analysis.load('fv_b').events.filter(e => e.typeId === Analysis.END).length)).toBe(1);
+        expect(rest).toEqual({ lineups: [1], best: [2], drawings: [2.5, 3.2] });
+    });
+
+    test('only the notes: no offset is asked', async ({ page }) => {
+        await pick(page);
+        await page.locator('#importPickNone').click();
+        await line(page, 'Notes').locator('input').check();
+        await page.locator('#importPickNext').click();
+        await expect(page.locator('#toast')).toContainText('Imported from Match');
+        await expect(page.locator('#importOffsetDialog')).not.toHaveClass(/active/);
+        expect((await state(page)).to).toEqual({ name: 'Second camera', notes: 'Final', events: [], voices: [] });
+    });
+
+    test('Reset takes deleted events out of the collections', async ({ page }) => {
+        await fill(page);
+        await openSettings(page, 'fv_a');
+        await page.locator('#resetMetadata').click();
+        await line(page, 'Events').locator('input').check();
+        await page.locator('#importPickNext').click();
+        await page.locator('#modalOk').click();
+        await expect(page.locator('#toast')).toContainText('Metadata deleted');
+        const left = await studio(page, 'fv_a');
+        expect(left.best).toEqual([]);
+        expect(left.events.map(e => e[1])).toEqual([0.5, 1.5, 3]);
+    });
+
+    test('Edit offset: an event waits while its event type is gone', async ({ page }) => {
+        await pick(page);
+        await finish(page, '-3');
+        const id = await page.evaluate(() => Analysis.load('fv_a').events[0].typeId);
+        await change(page, 'fv_b', `a.types = a.types.filter(t => t.id !== '${id}')`);
+        await editOffset(page, '0');
+        expect((await state(page)).to).toMatchObject({ events: [], voices: [1] });
+        await change(page, 'fv_b', `a.types.push(Analysis.load('fv_a').type('${id}'))`);
+        await editOffset(page, '1');
+        expect((await state(page)).to).toMatchObject({ events: [3], voices: [2] });
+        // Outside again: the voice waits with its sound
+        await editOffset(page, '-3');
+        expect((await state(page)).to).toMatchObject({ events: [], voices: [] });
+        await editOffset(page, '0');
+        expect((await state(page)).to).toMatchObject({ events: [2], voices: [1] });
+    });
+
+    // Both videos in sync, all settings closed
+    const connect = (page, source, target, offset) => page.evaluate(([from, to, by]) => (
+        window.sportsDashcamApp.videoLinks.connect(from, to, by, { kinds: ['events', 'phases', 'lineups', 'collections'], skip: [] })
+    ), [source, target, offset]);
+
+    test('in sync: collections keep what is outside of the other video; a type still in use stays', async ({ page }) => {
+        await fill(page);
+        await change(page, 'fv_a', "a.collect(a.collections.find(c => c.name === 'Best').id, [a.addEvent('goal', 'team-a', 3.5).id])");
+        await change(page, 'fv_b', "a.addEvent('highlight', 'team-a', 0.5)"); // before the start of "Match"
+        await connect(page, 'fv_a', 'fv_b', 1);
+        expect((await studio(page, 'fv_b')).best).toEqual([3]); // the goal is after its end
+        await change(page, 'fv_b', "a.collect(a.collections.find(c => c.name === 'Best').id, [a.addEvent('foul', 'team-a', 2).id])");
+        await expect.poll(async () => (await studio(page, 'fv_a')).best.sort()).toEqual([1, 2, 3.5]);
+        const kept = await page.evaluate(() => {
+            const a = Analysis.load('fv_a');
+            a.types = a.types.filter(t => t.id !== 'highlight');
+            a.save('fv_a');
+            window.sportsDashcamApp.videoLinks.look();
+            const b = Analysis.load('fv_b');
+            return b.types.some(t => t.id === 'highlight') && b.events.some(e => e.typeId === 'highlight');
+        });
+        expect(kept).toBe(true);
+    });
+
+    test('in sync: both changed the same event, the first video wins; one is deleted, the other keeps its data', async ({ page }) => {
+        await connect(page, 'fv_a', 'fv_b', 0);
+        const times = await page.evaluate(() => {
+            const move = (id, time) => {
+                const a = Analysis.load(id);
+                a.events[0].time = time;
+                a.save(id);
+            };
+            move('fv_a', 1.5);
+            move('fv_b', 2.5);
+            window.sportsDashcamApp.videoLinks.look();
+            return ['fv_a', 'fv_b'].map(id => Analysis.load(id).events[0].time);
+        });
+        expect(times).toEqual([1.5, 1.5]);
+        // The other way round: no circle, the old link ends
+        await connect(page, 'fv_b', 'fv_a', 0);
+        expect(await page.evaluate(() => window.sportsDashcamApp.videoLinks.links.map(l => l.source))).toEqual(['fv_b']);
+        // Reset says that the other video changes too
+        await openSettings(page, 'fv_a');
+        await page.locator('#resetMetadata').click();
+        await page.locator('#importPickAll').click();
+        await page.locator('#importPickNext').click();
+        await expect(page.locator('#modalMessage')).toContainText('What is in sync is also deleted in "Second camera".');
+        await page.locator('#modalCancel').click();
+        await page.locator('#cancelImportPick').click();
+        await page.locator('#cancelItemSettings').click();
+        await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            await app.fullVideoUI.removeFullVideo(app.fullVideoManager.getAllFullVideos().find(v => v.sessionId === 'fv_b').id);
+        });
+        await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.videoLinks.links.length)).toBe(0);
+        expect(await page.evaluate(() => Analysis.load('fv_a').events.map(e => e.time))).toEqual([1.5]);
+    });
+
+    test('something fails: the app says so', async ({ page }) => {
+        const fail = (on) => page.evaluate((broken) => {
+            const { deviceSync } = window.sportsDashcamApp;
+            if (broken) deviceSync.putOwn = () => Promise.reject(new Error('Disk full'));
+            else delete deviceSync.putOwn;
+        }, on);
+        const told = async () => {
+            await expect(page.locator('#modalMessage')).toHaveText('Disk full');
+            await page.locator('#modalOk').click();
+        };
+        // The import, also without a picture of the video
+        await page.evaluate(() => { window.sportsDashcamApp.cacheManager.getPlayableClip = () => Promise.reject(new Error('gone')); });
+        await fail(true);
+        await pick(page);
+        await page.locator('#importPickNext').click();
+        await expect(page.locator('#importVideoMessage')).toContainText('The video could not be loaded.');
+        await page.locator('#importOffsetOk').click();
+        await told();
+        await fail(false);
+        await page.locator('#cancelItemSettings').click();
+        await pick(page);
+        await finish(page, '0');
+        // Edit offset
+        await fail(true);
+        await page.locator('#itemVideoLinks').getByText('Edit offset').click();
+        await page.locator('#importOffsetDialog [data-by="1"]').click();
+        await page.locator('#importOffsetOk').click();
+        await told();
+        // Reset
+        await page.locator('#resetMetadata').click();
+        await page.locator('#importPickAll').click();
+        await page.locator('#importPickNext').click();
+        await page.locator('#modalOk').click();
+        await told();
+        expect(await events(page, 'to')).toEqual([2]);
+        await page.locator('#cancelItemSettings').click();
+        // A link that cannot be saved: only a note in the console, the videos stay the same
+        await connect(page, 'fv_a', 'fv_b', 0);
+        const warned = page.waitForEvent('console', m => m.text().includes('A link of two videos was not saved'));
+        await page.evaluate(() => { window.sportsDashcamApp.cacheManager.putSync = () => Promise.reject(new Error('Disk full')); });
+        await change(page, 'fv_a', ADD(3));
+        await warned;
+        expect(await events(page, 'to')).toEqual([2, 3]);
+    });
+
+    test('the own data of a live scene: only a voice, no drawings', async ({ page }) => {
+        const got = await page.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            await VideoMetadata.putOwn(app, { analysis: null, editor: null, voices: [{ time: 1, duration: 1, type: 'audio/webm', data: btoa('voice') }] }, 'clip_x', 0.5);
+            const [voice] = await app.cacheManager.getVoices('clip_x');
+            return [voice.time, await voice.blob.text(), EditorDrawing.readStored().clip_x ?? null];
+        });
+        expect(got).toEqual([1.5, 'voice', null]);
     });
 
     test('search; nothing to import', async ({ page }) => {
