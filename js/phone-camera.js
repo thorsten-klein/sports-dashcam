@@ -591,6 +591,8 @@ class PhoneSender {
 
     constructor(targetId, { onStatus, onSettings = () => {}, onRestart = () => {}, onServer = () => {} }) {
         this.onServer = onServer; // true: the PeerJS server answered; false: it cannot be reached
+        this.onStream = () => {}; // another stream to send. true: the same camera, only turned (PhoneShare)
+        this.onLocal = () => {}; // settings changed on this phone (PhoneShare)
         this.onLinked = () => {}; // a call works now (PeerJS or offline); null: not any more
         this.offlineLink = null; // OfflineLink: calls go over it instead of PeerJS (no internet)
         this.onRestart = onRestart; // the camera was opened again: its new stream
@@ -632,6 +634,7 @@ class PhoneSender {
         this.camera = await navigator.mediaDevices.getUserMedia({ video, audio });
         this.deviceId = this.cameraTrack().getSettings().deviceId;
         this.stream = this.turnedStream();
+        this.onStream(false);
         return this.stream;
     }
 
@@ -692,11 +695,17 @@ class PhoneSender {
         this.turn = turn;
         if (!this.camera) return;
         this.stream = this.turnedStream();
+        this.onStream(true);
+        await this.replaceVideo();
+        this.onSettings(this.settings);
+    }
+
+    /** Send the video track of `stream` in the running call, and tell the PC how it is turned. */
+    async replaceVideo() {
         const pc = this.call && this.call.peerConnection;
         const sender = pc && pc.getSenders().find(s => s.track && s.track.kind === 'video');
         if (sender) await sender.replaceTrack(this.stream.getVideoTracks()[0]);
         this.sendTurned();
-        this.onSettings(this.settings);
     }
 
     /**
@@ -706,7 +715,9 @@ class PhoneSender {
     async applyLocal({ height, frameRate, rotation, mirrored, codec, audio }) {
         // First tell the PC: a new codec or sound calls again, that closes the connection
         const conn = this.control;
-        if (conn && conn.open) conn.send({ type: 'phoneSettings', height, frameRate, rotation, mirrored, codec });
+        const message = { type: 'phoneSettings', height, frameRate, rotation, mirrored, codec };
+        if (conn && conn.open) conn.send(message);
+        this.onLocal(message);
         if (audio !== this.settings.audio) await this.applySettings({ ...this.settings, audio });
         await this.setVideo({ height, frameRate });
         await this.setTurn({ rotation, mirrored });
@@ -1226,6 +1237,7 @@ class PhoneSenderPage {
         // A copy of the video on this phone (off by default)
         this.store = new PhoneStore();
         this.sender.store = this.store;
+        this.share = new PhoneShare(this.sender); // more tablets
         document.getElementById('phoneStoreClear').addEventListener('click', async () => {
             await this.store.clear();
             this.showStore();
@@ -1678,6 +1690,7 @@ class PhoneSenderPage {
 
     stop() {
         this.sender.stop();
+        this.share.stop();
         this.keepCopy(); // no stream: the copy ends
         clearInterval(this.codecTimer);
         this.preview.srcObject = null;

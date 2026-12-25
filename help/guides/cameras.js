@@ -24,16 +24,31 @@ module.exports = [
         question: { en: 'How can I use my phone as a camera?', de: 'Wie kann ich mein Handy als Kamera nutzen?' },
         answer: { en: 'Scan a QR code with the phone. You need no app on the phone.', de: 'Scanne einen QR-Code mit dem Handy. Du brauchst keine App auf dem Handy.' },
         tip: { en: 'Keep the phone plugged in, and its screen on. A long game needs much battery.', de: 'Lass das Handy am Ladekabel und den Bildschirm an. Ein langes Spiel braucht viel Akku.' },
-        more: ['add-camera', 'record-game'],
+        more: ['many-tablets', 'add-camera', 'record-game'],
         async run(g) {
             await g.step({ en: 'Click {button}.', de: 'Klicke auf {button}.' }, '#addFirstCamera');
             await g.page.locator('#phoneQr svg').waitFor();
             await g.step({ en: '{button} is already picked.', de: '{button} ist schon gewählt.' }, '#sourcePhoneBtn', { act: null });
             await g.step({ en: 'Scan this code with the camera of your phone. Open the link.', de: 'Scanne diesen Code mit der Kamera deines Handys. Öffne den Link.' }, '#phoneQr', { act: null });
-            await g.page.setViewportSize({ width: 390, height: 700 });
-            await g.page.goto('https://thorsten-klein.github.io/sports-dashcam/?send=sdc-0123456789abcdef');
-            await g.page.waitForFunction(() => window.phoneSenderPage);
+            await g.openPhone();
             await g.step({ en: 'On the phone: tap {button}. Allow the camera and the microphone. The picture then shows on your computer.', de: 'Auf dem Handy: Tippe auf {button}. Erlaube Kamera und Mikrofon. Das Bild erscheint dann auf deinem Computer.' }, '#phoneSenderStart', { act: null });
+        },
+    },
+    {
+        id: 'many-tablets',
+        question: { en: 'Can several tablets use the same phone camera?', de: 'Können mehrere Tablets dieselbe Handy-Kamera nutzen?' },
+        answer: { en: 'Yes. Link the first tablet as usual. For each other tablet, the phone shows a QR code.', de: 'Ja. Verbinde das erste Tablet wie immer. Für jedes weitere Tablet zeigt das Handy einen QR-Code.' },
+        tip: { en: 'Each tablet costs the phone more battery and Wi-Fi. The first tablet sets the size of the picture.', de: 'Jedes Tablet kostet das Handy mehr Akku und WLAN. Das erste Tablet bestimmt die Größe des Bildes.' },
+        more: ['phone-camera'],
+        async run(g) {
+            await g.openPhone();
+            await g.step({ en: 'On the phone: tap {button}.', de: 'Auf dem Handy: Tippe auf {button}.' }, '#phoneShareBtn');
+            await g.page.locator('#phoneShareQr svg').waitFor();
+            await g.step({ en: 'The phone shows its code. Keep it open.', de: 'Das Handy zeigt seinen Code. Lass ihn offen.' }, '#phoneShareQr', { act: null });
+            await g.openApp();
+            await g.step({ en: 'On the other tablet: click {button}.', de: 'Auf dem anderen Tablet: Klicke auf {button}.' }, '#addFirstCamera');
+            await g.step({ en: 'Click {button}. Hold the tablet in front of the code.', de: 'Klicke auf {button}. Halte das Tablet vor den Code.' }, '#scanPhoneCamera', { act: null });
+            await g.step({ en: 'The picture of the phone shows? Click {button}.', de: 'Du siehst das Bild des Handys? Klicke auf {button}.' }, '#confirmAddCamera', { act: null });
         },
     },
     {

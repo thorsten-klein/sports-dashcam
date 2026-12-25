@@ -166,6 +166,10 @@ Tag the game only once. Open the **Video Settings** of the second video and choo
 3. Tap **Start** on the phone and allow camera and microphone.
 4. The QR code turns into a live preview. Click **Add Camera**.
 
+**The same phone on more tablets:** tap **More tablets** on the phone. On the other tablet, choose
+**Add Camera → Phone → Scan phone** and scan the code of the phone. Each code works once.
+The first tablet sets the size of the picture. Each tablet turns the picture for itself.
+
 On the phone, **Switch camera** goes through all cameras (front, back, wide angle, ...).
 **Stop** ends streaming. Rotate or mirror the camera later in its **Camera Settings**.
 

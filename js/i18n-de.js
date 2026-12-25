@@ -1394,5 +1394,21 @@ I18n.add('de', {
     "All questions": "Alle Fragen",
     "Search the help": "Hilfe durchsuchen",
     "Nothing found. Try another word.": "Nichts gefunden. Versuche ein anderes Wort.",
-    "The help could not be loaded. Check your internet connection and try it again.": "Die Hilfe konnte nicht geladen werden. Prüfe deine Internetverbindung und versuche es noch einmal."
+    "The help could not be loaded. Check your internet connection and try it again.": "Die Hilfe konnte nicht geladen werden. Prüfe deine Internetverbindung und versuche es noch einmal.",
+    "More tablets": "Mehr Tablets",
+    "Send this camera to more tablets": "Diese Kamera an mehr Tablets senden",
+    "Phone in use by another tablet? Tap \"More tablets\" on it and scan its code.": "Filmt das Handy schon für ein anderes Tablet? Tippe dort auf \"Mehr Tablets\" und scanne den Code.",
+    "Scan phone": "Handy scannen",
+    "On the other tablet: Add Camera → Phone → Scan phone. Then scan this code.": "Auf dem anderen Tablet: Kamera hinzufügen → Handy → Handy scannen. Scanne dann diesen Code.",
+    "Phone ID:": "Handy-ID:",
+    "Needs internet to connect. Each tablet costs the phone more battery and Wi-Fi. The first tablet sets the size of the picture.": "Zum Verbinden ist Internet nötig. Jedes Tablet kostet das Handy mehr Akku und WLAN. Das erste Tablet bestimmt die Größe des Bildes.",
+    "Asking the phone...": "Das Handy wird gefragt ...",
+    "The phone is calling...": "Das Handy ruft an ...",
+    "Linked. Tap Start on the phone.": "Verbunden. Tippe am Handy auf Start.",
+    "The phone was not found. Is its code still open?": "Das Handy wurde nicht gefunden. Ist sein Code noch offen?",
+    "This code was used already. Scan the new one on the phone.": "Dieser Code wurde schon benutzt. Scanne den neuen auf dem Handy.",
+    "Ready: scan the code with the other tablet.": "Bereit: Scanne den Code mit dem anderen Tablet.",
+    "{0} is linked.": "{0} ist verbunden.",
+    "Tap Start to send.": "Tippe auf Start, um zu senden.",
+    "Stop sending to this tablet": "Nicht mehr an dieses Tablet senden"
 });
