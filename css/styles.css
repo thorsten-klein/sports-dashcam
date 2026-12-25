@@ -11625,6 +11625,13 @@ button.sync-state {
 }
 
 /* ── Phone page: more tablets ──────────────────────────────────────────── */
+/* A phone held sideways: only the icon, so the status has room */
+@media (orientation: landscape) and (max-height: 500px) {
+    .phone-share-label {
+        display: none;
+    }
+}
+
 #phoneShareDialog .dialog-content {
     display: flex;
     flex-direction: column;
