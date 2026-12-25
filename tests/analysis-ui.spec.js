@@ -3320,7 +3320,7 @@ test.describe('Studio', () => {
         // Only 1 item: still the room of 3
         await page.locator('#analysisCollectionSelect').selectOption({ label: 'One · 1' });
         await expect(page.locator('#analysisCollectionCount')).toHaveText('1 item');
-        expect(await height()).toBe(three);
+        await expect.poll(height).toBe(three); // set in the next frame, after the Full collection closed
         await page.locator('#analysisCollectionFull').click();
         await expect(page.locator('#analysisFullListTitle')).toHaveText('Full collection - One');
         await expect(page.locator('#analysisFullListCount')).toHaveText('1 item');
