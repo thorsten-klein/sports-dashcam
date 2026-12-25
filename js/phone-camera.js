@@ -591,8 +591,8 @@ class PhoneSender {
 
     constructor(targetId, { onStatus, onSettings = () => {}, onRestart = () => {}, onServer = () => {} }) {
         this.onServer = onServer; // true: the PeerJS server answered; false: it cannot be reached
-        this.onStream = () => {}; // another stream to send. true: the same camera, only turned (PhoneShare)
-        this.onLocal = () => {}; // settings changed on this phone (PhoneShare)
+        this.onStream = null; // another stream to send. true: the same camera, only turned (PhoneShare)
+        this.onLocal = null; // settings changed on this phone (PhoneShare)
         this.onLinked = () => {}; // a call works now (PeerJS or offline); null: not any more
         this.offlineLink = null; // OfflineLink: calls go over it instead of PeerJS (no internet)
         this.onRestart = onRestart; // the camera was opened again: its new stream
@@ -634,7 +634,7 @@ class PhoneSender {
         this.camera = await navigator.mediaDevices.getUserMedia({ video, audio });
         this.deviceId = this.cameraTrack().getSettings().deviceId;
         this.stream = this.turnedStream();
-        this.onStream(false);
+        this.onStream?.(false);
         return this.stream;
     }
 
@@ -695,7 +695,7 @@ class PhoneSender {
         this.turn = turn;
         if (!this.camera) return;
         this.stream = this.turnedStream();
-        this.onStream(true);
+        this.onStream?.(true);
         await this.replaceVideo();
         this.onSettings(this.settings);
     }
@@ -717,7 +717,7 @@ class PhoneSender {
         const conn = this.control;
         const message = { type: 'phoneSettings', height, frameRate, rotation, mirrored, codec };
         if (conn && conn.open) conn.send(message);
-        this.onLocal(message);
+        this.onLocal?.(message);
         if (audio !== this.settings.audio) await this.applySettings({ ...this.settings, audio });
         await this.setVideo({ height, frameRate });
         await this.setTurn({ rotation, mirrored });

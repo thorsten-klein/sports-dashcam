@@ -47,7 +47,7 @@ test.describe('More tablets: the phone', () => {
         return conn.sent[0];
     }, [message, TARGET]);
 
-    const callsTo = (page, target) => page.evaluate(t => window.__calls.filter(c => c.target === t).length, target);
+    const callsTo = (page, target) => page.evaluate(t => (window.__calls || []).filter(c => c.target === t).length, target);
 
     test('the dialog shows the code and the ID; a tablet joins; each code only once', async ({ page }) => {
         await openDialog(page);
