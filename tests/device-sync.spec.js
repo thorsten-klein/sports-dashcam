@@ -598,11 +598,52 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
         }
     });
 
+    test('a video that is deleted slowly: a sync in between deletes nothing on the other device', async ({ page, tablet }) => {
+        await linked(page, tablet);
+        const before = await records(page);
+        await tablet.evaluate(async () => {
+            const app = window.sportsDashcamApp;
+            const { cacheManager, deviceSync } = app;
+            const { deleteVoices } = cacheManager;
+            // The events are gone, the video is still in the list
+            cacheManager.deleteVoices = async function (clipId) {
+                if (clipId === 'fv') {
+                    window.__half = !Analysis.has('fv') && Boolean(deviceSync.video('fv'));
+                    await deviceSync.sync('fv', deviceSync.links.list()[0].id);
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                }
+                return deleteVoices.call(this, clipId);
+            };
+            await app.fullVideoUI.removeFullVideo(deviceSync.video('fv').id);
+        });
+        expect(await tablet.evaluate(() => window.__half)).toBe(true);
+        await page.evaluate(() => { const { deviceSync } = window.sportsDashcamApp; return deviceSync.sync('fv', deviceSync.links.list()[0].id); });
+        expect(await records(page)).toEqual(before);
+        // Copied again: all is there
+        await importMatch(tablet);
+        await equal(page, tablet);
+        expect(Object.keys(await records(page)).sort()).toEqual(Object.keys(before).sort());
+    });
+
+    test('a video that is deleted while a change comes in: its sync does not come back', async ({ page, tablet }) => {
+        await linked(page, tablet);
+        const left = await tablet.evaluate(async () => {
+            const { deviceSync } = window.sportsDashcamApp;
+            const [pair] = deviceSync.pairs('fv');
+            deviceSync.apply = async () => { deviceSync.forget('fv'); return null; };
+            await deviceSync.finish(pair, {}, {}, { base: {}, conflicts: [] }, [], 1);
+            return deviceSync.syncs.size;
+        });
+        expect(left).toBe(0);
+    });
+
     test('turned off and on while a sync runs: the sync starts again', async ({ page, tablet }) => {
         await linked(page, tablet);
         const leads = leader === 'PC' ? page : tablet;
-        await leads.evaluate(() => {
+        await leads.evaluate(async () => {
             const { deviceSync } = window.sportsDashcamApp;
+            // A sync that runs already would take the change without the ask() below
+            while (deviceSync.running.size) await Promise.all([...deviceSync.running.values()].map(r => r.done));
             const { ask } = deviceSync.links;
             deviceSync.links.ask = async function (id, type, data) {
                 const answer = await ask.call(this, id, type, data);

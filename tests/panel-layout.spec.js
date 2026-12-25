@@ -248,7 +248,8 @@ test.describe('Layout editor of the sidebar tabs', () => {
         // The holder still is a box: it can stick to the bottom
         expect(await page.locator('.analysis-marking').evaluate(el => getComputedStyle(el).display)).toBe('flex');
         await studio(page, { clear: false });
-        expect(await titles()).toEqual(['On the court', 'Phases', 'Events']);
+        // The saved order comes with the next frame
+        await expect.poll(titles).toEqual(['On the court', 'Phases', 'Events']);
     });
 
     test('Ungroup: the buttons of Phases, Events and On the court in one grid; Regroup brings the boxes back', async ({ page }) => {
