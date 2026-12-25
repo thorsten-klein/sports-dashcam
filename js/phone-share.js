@@ -2,7 +2,7 @@
  * One phone camera for more than one tablet.
  *
  * The first tablet is linked as ever: the phone scanned its QR code. For one
- * more, it goes the other way: the phone shows a code ("More tablets"), the
+ * more, it goes the other way: the phone shows a code ("Connect more"), the
  * tablet scans it in Add Camera. The code is a link with "?phone=<id>.<code>":
  * the id of the phone, and a code for this one time.
  *
@@ -42,7 +42,7 @@ class PhoneExtraSender extends PhoneSender {
     }
 }
 
-/** The dialog "More tablets" on the phone, and the senders to them. */
+/** The dialog "Connect more" on the phone, and the senders to them. */
 class PhoneShare {
     static KEY = 'sportsDashcam_phoneShare'; // { id, first, tablets: [{ target, name }] }
     static JOIN_MS = 10000; // no answer of the phone for this long: an error

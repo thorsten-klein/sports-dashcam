@@ -8,7 +8,7 @@ const TARGET = 'sdc-00000000000000aa';
 const PHONE = 'sdc-00000000000000bb';
 const CODE = '00000000000000cc';
 
-test.describe('More tablets: the phone', () => {
+test.describe('Connect more: the phone', () => {
     test.beforeEach(async ({ page }) => {
         await mockLibraries(page);
         await page.addInitScript(() => {
@@ -190,7 +190,7 @@ test.describe('More tablets: the phone', () => {
     });
 });
 
-test('More tablets on the phone without internet: messages', async ({ page }) => {
+test('Connect more on the phone without internet: messages', async ({ page }) => {
     await mockLibraries(page, { peerjs: 'fail', qrcode: 'fail' });
     await page.goto('/?send=pc-peer');
     await page.waitForFunction(() => window.phoneSenderPage);
@@ -199,7 +199,7 @@ test('More tablets on the phone without internet: messages', async ({ page }) =>
     await expect(page.locator('#phoneShareQr')).toHaveText('Could not make the QR code.');
 });
 
-test.describe('More tablets: the tablet', () => {
+test.describe('Connect more: the tablet', () => {
     async function start(page, url = '/', options = {}) {
         await mockLibraries(page, options);
         await page.goto(url);
