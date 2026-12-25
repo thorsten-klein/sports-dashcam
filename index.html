@@ -88,6 +88,7 @@
     <script defer src="js/metadata-import.js"></script>
     <script defer src="js/device-ui.js"></script>
     <script defer src="js/phone-camera.js"></script>
+    <script defer src="js/phone-share.js"></script>
     <script defer src="js/local-camera.js"></script>
     <script defer src="js/remote-layout.js"></script>
     <script defer src="js/phone-remote.js"></script>
@@ -221,6 +222,10 @@
                 <button class="btn btn-secondary hidden" id="phoneSenderStop">
                     <span class="material-icons">stop</span>
                     Stop
+                </button>
+                <button class="btn btn-secondary" id="phoneShareBtn" title="Send this camera to more tablets">
+                    <span class="material-icons">devices</span>
+                    <span class="phone-share-label">Use on additional device</span>
                 </button>
             </div>
         </div>
@@ -1308,6 +1313,29 @@
         </div>
     </div>
 
+    <!-- Phone page: send the camera to more tablets (js/phone-share.js) -->
+    <div class="dialog-overlay" id="phoneShareDialog">
+        <div class="dialog dialog-small" role="dialog" aria-modal="true" aria-labelledby="phoneShareTitle">
+            <div class="dialog-header">
+                <h2 id="phoneShareTitle">Use on additional device</h2>
+                <button class="icon-button" id="phoneShareClose" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="dialog-content">
+                <small class="form-hint">On the other tablet: Add Camera → Phone → Scan phone. Then scan this code.</small>
+                <div class="phone-qr" id="phoneShareQr"></div>
+                <p class="phone-share-id"><span>Phone ID:</span> <code id="phoneShareId" data-no-i18n></code></p>
+                <div class="phone-status" id="phoneShareStatus" role="status"></div>
+                <div class="remote-list" id="phoneShareList"></div>
+                <small class="form-hint">Needs internet to connect. Each tablet costs the phone more battery and Wi-Fi. The first tablet sets the size of the picture.</small>
+            </div>
+            <div class="dialog-actions">
+                <button class="btn btn-primary" id="phoneShareDone">Done</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Phone sender settings (phone page only) -->
     <!-- A QR code as big as the screen (a tap on the phone's code or the Add Camera code) -->
     <div class="phone-qr-full hidden" id="phoneQrFull">
@@ -1985,6 +2013,13 @@
                     <div class="phone-qr" id="phoneQr"></div>
                     <video class="phone-preview hidden" id="phonePreview" muted autoplay playsinline></video>
                     <div class="phone-status" id="phoneStatus"></div>
+                    <div class="phone-scan-row">
+                        <span>Phone in use by another tablet? Tap "Use on additional device" on it and scan its code.</span>
+                        <button type="button" class="btn btn-secondary btn-small" id="scanPhoneCamera">
+                            <span class="material-icons">qr_code_scanner</span>
+                            Scan phone
+                        </button>
+                    </div>
                     <div class="phone-scan-row hidden" id="phoneScanRow">
                         <span>Offline? Pair the phone manually by scanning the QR-code from your phone.</span>
                         <button type="button" class="btn btn-secondary btn-small phone-scan-btn">

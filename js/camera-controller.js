@@ -1812,6 +1812,40 @@ class CameraController {
         }
     }
 
+    /** Add Camera → "Scan phone": the code of a phone that films for another tablet already (PhoneShare). */
+    async scanPhoneCamera() {
+        const text = await this.app.qrScanner.scan({ facingMode: 'environment' });
+        if (!text) return;
+        const target = PhoneShare.parse(text);
+        if (target) await this.joinPhone(target);
+        else this.app.showToast('This is not the code of a phone camera.');
+    }
+
+    /** This tablet's camera app scanned the code: the page opened with it. */
+    async openPhoneCode(link) {
+        history.replaceState(null, '', location.pathname);
+        const target = PhoneShare.parse(link);
+        if (!target) return;
+        this.app.openAddCameraDialog();
+        this.setAddSource('phone');
+        await this.joinPhone(target);
+    }
+
+    /** Ask that phone to call the open Add Camera dialog. Then all is like after a scan by the phone. */
+    async joinPhone(target) {
+        const receiver = this.pendingReceiver;
+        this.setPhoneStatus('Asking the phone...');
+        let text;
+        try {
+            const { streaming } = await PhoneShare.join(target, this.pendingPeerId, this.app.deviceSync.links.state.name);
+            text = streaming ? 'The phone is calling...' : 'Linked. Tap Start on the phone.';
+        } catch (error) {
+            text = error.message;
+        }
+        // Closed, or the picture is there already
+        if (this.pendingReceiver === receiver && !this.pendingStream) this.setPhoneStatus(text);
+    }
+
     /** The phone is connected (or a device or demo camera started). Show its stream and record from it. */
     attachPhoneStream(cameraId, stream) {
         const camera = this.app.cameraManager.getCamera(cameraId);

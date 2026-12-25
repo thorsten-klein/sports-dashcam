@@ -11623,3 +11623,47 @@ button.sync-state {
         font-size: 22px;
     }
 }
+
+/* ── Phone page: more tablets ──────────────────────────────────────────── */
+/* A phone held sideways: only the icon, so the status has room */
+@media (orientation: landscape) and (max-height: 500px) {
+    .phone-share-label {
+        display: none;
+    }
+}
+
+#phoneShareDialog .dialog-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+}
+
+.phone-share-id {
+    text-align: center;
+    font-size: 13px;
+    color: var(--on-surface-variant);
+}
+
+.phone-share-id code {
+    color: var(--on-surface);
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+.phone-share-tablet {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.phone-share-tablet > div {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.phone-share-tablet small {
+    display: block;
+    color: var(--on-surface-variant);
+}

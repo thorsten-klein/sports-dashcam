@@ -33,9 +33,7 @@ class Guide {
             await context.route('**/*', route => this.serve(route));
             this.page = await context.newPage();
             this.page.setDefaultTimeout(15000);
-            await this.page.goto(APP);
-            await this.page.waitForFunction(() => window.sportsDashcamApp);
-            await this.page.evaluate(() => window.sportsDashcamApp.ready);
+            await this.openApp();
             await this.page.evaluate(() => { FullscreenControls.HIDE_AFTER = 600000; }); // the controls stay
             await this.guide.run(this);
             this.answer = await this.parts(this.guide.answer);
@@ -45,6 +43,21 @@ class Guide {
         }
         const { id, question, more = [] } = this.guide;
         return { id, question: question[this.lang], answer: this.answer, steps: this.steps, tip: this.tip, more };
+    }
+
+    /** The phone page, on a screen like a phone. */
+    async openPhone() {
+        await this.page.setViewportSize({ width: 390, height: 760 });
+        await this.page.goto(`${APP}?send=sdc-0123456789abcdef`);
+        await this.page.waitForFunction(() => window.phoneSenderPage);
+    }
+
+    /** Back to the app on a big screen. */
+    async openApp() {
+        await this.page.setViewportSize({ width: 1280, height: 720 });
+        await this.page.goto(APP);
+        await this.page.waitForFunction(() => window.sportsDashcamApp);
+        await this.page.evaluate(() => window.sportsDashcamApp.ready);
     }
 
     serve(route) {

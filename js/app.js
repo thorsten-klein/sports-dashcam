@@ -201,6 +201,7 @@ class SportsDashcamApp {
         document.getElementById('sourceUrlBtn').addEventListener('click', () => this.cameraController.setAddSource('url'));
         document.getElementById('sourcePhoneBtn').addEventListener('click', () => this.cameraController.setAddSource('phone'));
         document.getElementById('sourceDeviceBtn').addEventListener('click', () => this.cameraController.setAddSource('device'));
+        document.getElementById('scanPhoneCamera').addEventListener('click', () => this.cameraController.scanPhoneCamera());
         document.getElementById('sourceDemoBtn').addEventListener('click', () => this.cameraController.setAddSource('demo'));
         document.getElementById('deviceAllowBtn').addEventListener('click', () => this.cameraController.allowDevices());
 
@@ -1426,6 +1427,7 @@ class SportsDashcamApp {
 
 // Initialize app when DOM is ready.
 // "?send=<peerId>" means a phone scanned the QR code: show the sender page instead.
+// "?phone=<id>.<code>": a tablet scanned the QR code of a phone camera (js/phone-share.js).
 // "?remote=<peerId>": a phone remote (Settings → Remote control).
 const startApp = async () => {
     I18n.init(); // the language: also for the phone pages
@@ -1448,6 +1450,7 @@ const startApp = async () => {
     window.sportsDashcamApp = app; // Make accessible immediately for debugging/tests
     await app.ready; // Wait for initialization to complete
     if (params.has('link')) app.deviceUI.openLink(DeviceLinks.parse(location.href)); // the QR code of another device
+    if (params.has('phone')) app.cameraController.openPhoneCode(location.href); // the QR code of a phone camera
     console.log('SportsDashcamApp ready');
 };
 
