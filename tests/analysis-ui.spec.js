@@ -3230,7 +3230,8 @@ test.describe('Studio', () => {
         // Inside the joined part (1–4 s) the time never goes back
         const inside = played.times.filter(t => t >= 1 && t <= 4.1);
         expect(inside.every((t, i) => i === 0 || t >= inside[i - 1] - 0.01)).toBe(true);
-        expect(Math.max(...inside)).toBeGreaterThan(3.9);
+        // To its end (4 s), not only to the end of 2.5 (3.5 s). The times are only samples.
+        expect(Math.max(...inside)).toBeGreaterThan(3.7);
         // The export: the joined part once, for one file and for one file per scene
         await page.locator('#analysisCollectionExport').click();
         await expect(page.locator('#analysisResultsSummary')).toContainText('4 events · 2 scenes');
