@@ -29,7 +29,6 @@ const question = (page, id) => page.locator(`#helpTopics [data-guide="${id}"]`);
 
 test('help button: left of the info button; the help fills the window', async ({ page }) => {
     await start(page);
-    await expect(page.locator('#helpMenu')).toBeHidden(); // the questions always show here
     const help = await page.locator('#helpBtn').boundingBox();
     const info = await page.locator('#infoBtn').boundingBox();
     const settings = await page.locator('#settingsBtn').boundingBox();
@@ -110,6 +109,27 @@ test('no help there: a message; later it loads', async ({ page }) => {
     await page.locator('#helpBtn').click();
     await expect(page.locator('#helpAnswer h3')).toHaveText('What can I do?');
     await expect(page.locator('#helpMissing')).toBeHidden();
+});
+
+test('a PC: the menu button hides and shows the sidebar; a question leaves it open', async ({ page }) => {
+    await start(page);
+    await page.locator('#helpBtn').click();
+    const nav = page.locator('#helpNav');
+    const menu = page.locator('#helpMenu');
+    const width = async () => (await page.locator('#helpAnswer').boundingBox()).width;
+    await question(page, 'add').click();
+    await expect(nav).toBeVisible();
+    const beside = await width();
+    await menu.click();
+    await expect(nav).toBeHidden();
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    expect(await width()).toBeGreaterThan(beside); // more room for the answer
+    // A link in the answer, and the help opened again: it stays hidden
+    await page.evaluate(() => Help.open('what-is'));
+    await expect(nav).toBeHidden();
+    await menu.click();
+    await expect(nav).toBeVisible();
+    await expect(page.locator('#helpShade')).toBeHidden();
 });
 
 test('a phone: the questions slide in over the answer, from a button that stays', async ({ page }) => {

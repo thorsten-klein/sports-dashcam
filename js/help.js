@@ -9,6 +9,7 @@
  */
 const Help = {
     FOLDER: 'help/dist/',
+    PHONE: '(max-width: 760px)', // like in the CSS
     guides: null, // Map: id -> guide
 
     init() {
@@ -21,7 +22,7 @@ const Help = {
         $('helpBtn').addEventListener('click', () => this.open());
         $('helpClose').addEventListener('click', () => this.close());
         this.menu = $('helpMenu');
-        this.menu.addEventListener('click', () => this.showNav(this.box.classList.contains('reading')));
+        this.menu.addEventListener('click', () => this.showNav(this.box.classList.contains('nav-closed')));
         $('helpShade').addEventListener('click', () => this.showNav(false));
         this.search.addEventListener('input', () => this.filter());
         document.addEventListener('keydown', (e) => {
@@ -64,15 +65,15 @@ const Help = {
         return true;
     },
 
-    /** On a phone: slide the questions in over the answer, or out. On a big screen they always show. */
+    /** Show or hide the questions: beside the answer, on a phone over it. */
     showNav(on) {
-        this.box.classList.toggle('reading', !on);
+        this.box.classList.toggle('nav-closed', !on);
         this.menu.setAttribute('aria-expanded', on);
         // Where the reader is now
         if (on) this.topics.querySelector('.help-question.active').scrollIntoView({ block: 'center' });
     },
 
-    /** Show one answer. `read`: on a phone, the questions slide out. */
+    /** Show one answer. `read`: on a phone, the questions make room for it. */
     show(id, read = true) {
         const guide = this.guides.get(id);
         this.current = id;
@@ -95,7 +96,7 @@ const Help = {
             more.append(...guide.more.map(other => this.link(other)));
             this.answer.append(more);
         }
-        this.showNav(!read);
+        if (read && matchMedia(Help.PHONE).matches) this.showNav(false);
         this.answer.scrollTop = 0;
         if (read) this.answer.focus({ preventScroll: true }); // the arrow keys scroll it
     },

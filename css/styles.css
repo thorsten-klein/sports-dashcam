@@ -11391,9 +11391,17 @@ button.sync-state {
     flex: 1;
 }
 
-.help-dialog .help-menu,
+.help-dialog .help-menu {
+    flex: none;
+    width: auto;
+}
+
 .help-shade {
     display: none; /* only on a phone */
+}
+
+.help-dialog.nav-closed .help-nav {
+    display: none;
 }
 
 .help-body {
@@ -11580,10 +11588,6 @@ button.sync-state {
 
 /* A phone: the questions slide in over the answer. The button for it stays at the top. */
 @media (max-width: 760px) {
-    .help-dialog .help-menu {
-        display: inline-flex;
-    }
-
     .help-nav {
         position: absolute;
         inset: 0 auto 0 0;
@@ -11595,14 +11599,15 @@ button.sync-state {
     }
 
     /* Out of the screen, and not reachable with the keyboard */
-    .help-dialog.reading .help-nav {
+    .help-dialog.nav-closed .help-nav {
+        display: block;
         transform: translateX(-100%);
         visibility: hidden;
         box-shadow: none;
         transition: transform 0.2s ease, visibility 0s linear 0.2s;
     }
 
-    .help-dialog:not(.reading) .help-shade {
+    .help-dialog:not(.nav-closed) .help-shade {
         display: block;
         position: absolute;
         inset: 0;
