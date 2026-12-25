@@ -407,7 +407,7 @@ class RecordingController {
             startRecordingBtn.title = 'Start Recording';
             const icon = startRecordingBtn.querySelector('.material-icons');
             if (icon) icon.textContent = 'fiber_manual_record';
-            startRecordingBtn.querySelector('.record-btn-label').textContent = 'Record';
+            startRecordingBtn.querySelector('.record-btn-label').textContent = 'Rec';
 
             // Check if all cameras are ready
             if (!allReady) {
@@ -424,7 +424,7 @@ class RecordingController {
             startRecordingBtn.title = 'Start Recording';
             const icon = startRecordingBtn.querySelector('.material-icons');
             if (icon) icon.textContent = 'fiber_manual_record';
-            startRecordingBtn.querySelector('.record-btn-label').textContent = 'Record';
+            startRecordingBtn.querySelector('.record-btn-label').textContent = 'Rec';
             sceneButtonsContainer.classList.add('hidden');
         }
 

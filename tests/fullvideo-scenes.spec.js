@@ -330,7 +330,7 @@ test.describe('Record button label', () => {
         await page.waitForFunction(() => window.sportsDashcamApp);
         await page.evaluate(() => window.sportsDashcamApp.ready);
         const label = page.locator('#startRecordingBtn .record-btn-label');
-        await expect(label).toHaveText('Record');
+        await expect(label).toHaveText('Rec');
 
         await page.locator('#addFirstCamera').click();
         await page.locator('#sourceUrlBtn').click();
@@ -342,7 +342,7 @@ test.describe('Record button label', () => {
         await page.locator('#startRecordingBtn').click();
         await expect(label).toHaveText('Stop');
         await page.locator('#startRecordingBtn').click();
-        await expect(label).toHaveText('Record');
+        await expect(label).toHaveText('Rec');
     });
 });
 

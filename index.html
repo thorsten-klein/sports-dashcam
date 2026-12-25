@@ -18,6 +18,7 @@
     <script defer src="js/dev-log.js"></script>
     <script defer src="js/utils.js"></script>
     <script defer src="js/modal.js"></script>
+    <script defer src="js/help.js"></script>
     <script defer src="js/context-menu.js"></script>
     <script defer src="js/local-storage-repository.js"></script>
     <script defer src="js/cache-manager.js"></script>
@@ -160,7 +161,7 @@
                 <div class="header-actions">
                     <button class="icon-button" id="startRecordingBtn" title="Start Recording" disabled>
                         <span class="material-icons">fiber_manual_record</span>
-                        <span class="record-btn-label">Record</span>
+                        <span class="record-btn-label">Rec</span>
                     </button>
                     <button class="icon-button" id="landscapeBtn" title="Landscape: fullscreen, and the screen stays wide. The camera then sends a wide picture, so nothing has to be turned.">
                         <span class="material-icons">stay_current_landscape</span>
@@ -173,6 +174,9 @@
                     </button>
                     <button class="icon-button" id="settingsBtn" title="Settings">
                         <span class="material-icons">settings</span>
+                    </button>
+                    <button class="icon-button" id="helpBtn" title="Help">
+                        <span class="material-icons">help</span>
                     </button>
                     <button class="icon-button" id="infoBtn" title="About SportsCam">
                         <span class="material-icons">info</span>
@@ -795,6 +799,30 @@
         <!-- Scene Buttons (Bottom Center) -->
         <div class="scene-buttons-container hidden" id="sceneButtonsContainer">
             <!-- A button for each scene letter (RecordingController.renderSceneButtons) -->
+        </div>
+    </div>
+
+    <!-- Help: questions and answers with pictures (js/help.js, made by help/build.js) -->
+    <div class="dialog-overlay" id="helpDialog">
+        <div class="dialog dialog-full help-dialog" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+            <div class="dialog-header">
+                <button class="icon-button help-back" id="helpBack" title="All questions">
+                    <span class="material-icons">arrow_back</span>
+                </button>
+                <h2 id="helpTitle">Help</h2>
+                <button class="icon-button" id="helpClose" title="Close">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="help-body">
+                <nav class="help-nav" aria-label="All questions">
+                    <input type="search" id="helpSearch" placeholder="Search the help" aria-label="Search the help" autocomplete="off">
+                    <div id="helpTopics" data-no-i18n></div>
+                    <p class="form-hint hidden" id="helpNone">Nothing found. Try another word.</p>
+                </nav>
+                <article class="help-answer" id="helpAnswer" tabindex="-1" data-no-i18n></article>
+            </div>
+            <p class="help-missing hidden" id="helpMissing">The help could not be loaded. Check your internet connection and try it again.</p>
         </div>
     </div>
 
