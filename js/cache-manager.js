@@ -13,6 +13,7 @@ class CacheManager {
         this.step = ''; // what it does right now
         this.onBlocked = null; // see DatabaseNotice: another tab still has the old version open
         this.onNewer = null; // another tab wants to update it
+        this.onDelete = null; // for DeviceSync: a clip and its data are about to be deleted
         this.voiceChanges = 0; // for DeviceSync: a voice was saved or deleted
     }
 
@@ -504,6 +505,7 @@ class CacheManager {
      */
     async deleteClip(clipId) {
         if (!this.db) throw new Error('Database not initialized');
+        this.onDelete?.(clipId); // first of all: no sync may see it half deleted
         await this._req(this.db.transaction(['clips'], 'readwrite').objectStore('clips').delete(clipId));
         Analysis.remove(clipId); // its Studio events go with it
         await this.deleteVoices(clipId); // and its voice overlays

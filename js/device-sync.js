@@ -57,6 +57,7 @@ class DeviceSync {
             offer: ({ clipId, name }, device) => this.offered(clipId, name, device),
             changed: ({ clipId }, device) => this.answerChanged(clipId, device)
         });
+        this.cache.onDelete = (clipId) => this.forget(clipId);
         this.links.onConnected = (device) => this.connected(device);
         this.links.onUnlinked = (device) => {
             for (const sync of [...this.syncs.values()]) if (sync.device === device) this.disable(sync.clipId, device);
@@ -331,6 +332,14 @@ class DeviceSync {
         if (sync?.on) await this.store({ ...sync, on: false, conflicts: [] });
     }
 
+    /**
+     * The video is being deleted here. Its data goes step by step, and the video
+     * itself last. A sync in between would delete the data on the other device too.
+     */
+    forget(clipId) {
+        for (const { device } of this.pairs(clipId)) this.syncs.delete(DeviceSync.key(clipId, device));
+    }
+
     /** The other device wants to sync a video that is not here: ask the user, then copy it. */
     async offered(clipId, name, device) {
         this.askOffer(clipId, name, device); // the answer must not wait for the user
@@ -443,9 +452,9 @@ class DeviceSync {
         if (this.busy(clipId)) return this.later(clipId, device);
         const other = await this.links.ask(device, 'state', { clipId });
         if (other.busy) return this.later(clipId, device);
-        // Turned on again or off meanwhile: what both had last may be another one now
-        if (this.pair(clipId, device) !== sync) return this.later(clipId, device);
         const mine = await this.records(clipId);
+        // Turned on again or off, or deleted meanwhile: what both had last may be another one now
+        if (this.pair(clipId, device) !== sync) return this.later(clipId, device);
         const merged = SyncMerge.merge(sync.base, mine, other.records);
         const at = Date.now();
         await this.links.ask(device, 'apply', { clipId, sent: other.records, records: merged.b, base: merged.base, conflicts: merged.conflicts, teams: this.teams(mine), at });
@@ -455,12 +464,14 @@ class DeviceSync {
     async finish(sync, sent, records, { base, conflicts }, teams, at) {
         const { clipId, device } = sync;
         const before = await this.apply(clipId, device, sent, records, teams);
+        const pair = this.pair(clipId, device);
+        if (!pair) return; // the video was deleted meanwhile
         // To go back: only the first merge after a time apart. Live changes come one by one.
         const key = DeviceSync.key(clipId, device);
         const first = before && !this.merged.has(key) && sync.at;
         this.merged.add(key);
         const news = conflicts.length > sync.conflicts.length;
-        await this.store({ ...this.pair(clipId, device), base, conflicts, at, ...(first && { before: { ...before, at } }) });
+        await this.store({ ...pair, base, conflicts, at, ...(first && { before: { ...before, at } }) });
         this.seen.set(key, SyncMerge.text(records));
         if (news) this.app.showToast(`${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'} with "${this.links.name(device)}": choose what to keep`, 6000);
     }
@@ -481,6 +492,7 @@ class DeviceSync {
         this.checkOn(clipId, device);
         if (this.busy(clipId)) return { busy: true };
         const records = await this.records(clipId);
+        this.checkOn(clipId, device); // it may be deleted since the start
         return { records, teams: this.teams(records) };
     }
 
@@ -516,6 +528,7 @@ class DeviceSync {
         const other = await this.links.ask(device, 'state', { clipId });
         if (other.busy) throw new Error(DeviceSync.BUSY);
         const states = { a: await this.records(clipId), b: other.records };
+        this.checkOn(clipId, device); // it may be deleted since the start
         let { base } = sync;
         for (const conflict of conflicts) base = SyncMerge.resolve(base, conflict, side, states);
         await this.store({ ...sync, base });
