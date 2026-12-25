@@ -132,7 +132,8 @@ class Guide {
         // Nobody shall scan the codes in a picture
         document.querySelectorAll('.phone-qr').forEach(code => {
             const at = code.getBoundingClientRect();
-            if (!at.width) return;
+            // A closed dialog has a size too, but it does not show
+            if (!at.width || !code.innerHTML || code.closest('.dialog-overlay:not(.active)')) return;
             const note = document.createElement('span');
             note.textContent = example;
             note.style.cssText = `position:fixed;left:${at.left + at.width * 0.12}px;top:${at.top + at.height * 0.28}px;width:${at.width * 0.76}px;height:${at.height * 0.44}px;`
