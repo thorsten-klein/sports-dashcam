@@ -357,7 +357,7 @@ test.describe('Phone camera (PC side)', () => {
         await page.waitForTimeout(2500); // the 2 s wait is over: no second restart
         expect(await startOf()).toBe(start);
         await page.locator('#startRecordingBtn').click();
-        await expect(label).toHaveText('Record');
+        await expect(label).toHaveText('Rec');
     });
 
     test('reload while recording: the video is saved, and recording starts again when the phone is back', { tag: '@records' }, async ({ page, browserName }) => {
@@ -380,7 +380,7 @@ test.describe('Phone camera (PC side)', () => {
         await expect(label).toHaveText('Stop');
 
         await page.locator('#startRecordingBtn').click();
-        await expect(label).toHaveText('Record');
+        await expect(label).toHaveText('Rec');
     });
 
     test('dialog shows a QR code with the current page address', async ({ page }) => {
@@ -640,7 +640,7 @@ test.describe('Phone camera (PC side)', () => {
         }, camera.peerId);
 
         await expect.poll(() => page.evaluate((id) => window.sportsDashcamApp.videoRecorders.get(id).isRecording, camera.id)).toBe(false);
-        await expect(page.locator('#startRecordingBtn .record-btn-label')).toHaveText('Record');
+        await expect(page.locator('#startRecordingBtn .record-btn-label')).toHaveText('Rec');
         await expect.poll(() => page.evaluate(() => window.sportsDashcamApp.fullVideoManager.getAllFullVideos()
             .filter(v => !v.isRecording).length), { timeout: 20000 }).toBe(1); // Firefox on a busy CI machine saves slowly
     });

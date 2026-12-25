@@ -1,0 +1,73 @@
+name: Help
+
+# Build the user help from the real app: it fails when a guide does not fit the app.
+# On develop: publish the app together with its help.
+# Needs once: Settings → Pages → Source → GitHub Actions.
+on:
+  push:
+    branches: [develop]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the help
+    runs-on: ubuntu-24.04    # like test.yml
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the help
+        run: npm run help
+
+      # To look at the pictures of a PR
+      - name: Upload the help
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: help
+          path: help/dist/
+          retention-days: 7
+
+      # All files of the repo, as before, and the help
+      - name: Put the site together
+        if: github.event_name == 'push'
+        run: |
+          mkdir _site
+          git archive HEAD | tar -x -C _site
+          cp -r help/dist _site/help/dist
+
+      - name: Upload the site
+        if: github.event_name == 'push'
+        uses: actions/upload-pages-artifact@v3
+
+  publish:
+    name: Publish
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

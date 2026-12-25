@@ -1386,5 +1386,14 @@ I18n.add('de', {
     "This takes longer than usual. Please wait. Your videos are safe.": "Das dauert länger als sonst. Bitte warte. Deine Videos sind sicher.",
     "Cannot update app": "App kann nicht aktualisiert werden",
     "Close all other open tabs and windows of this app. Alternatively restart your browser or your device. Your videos are safe.": "Schließe alle anderen offenen Tabs und Fenster dieser App. Alternativ starte deinen Browser oder dein Gerät neu. Deine Videos sind sicher.",
-    "Loading the app ...": "Die App lädt ..."
+    "Loading the app ...": "Die App lädt ...",
+    "Rec": "Rec",
+    "Download (": "Herunterladen (",
+    "Who? {0} at {1}": "Wer? {0} bei {1}",
+    "Help": "Hilfe",
+    "All questions": "Alle Fragen",
+    "Questions": "Fragen",
+    "Search the help": "Hilfe durchsuchen",
+    "Nothing found. Try another word.": "Nichts gefunden. Versuche ein anderes Wort.",
+    "The help could not be loaded. Check your internet connection and try it again.": "Die Hilfe konnte nicht geladen werden. Prüfe deine Internetverbindung und versuche es noch einmal."
 });

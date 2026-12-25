@@ -1430,6 +1430,7 @@ class SportsDashcamApp {
 const startApp = async () => {
     I18n.init(); // the language: also for the phone pages
     SportsDashcamApp.initInfoDialog();
+    Help.init();
     const params = new URLSearchParams(location.search);
     const sendTo = params.get('send');
     if (sendTo) {

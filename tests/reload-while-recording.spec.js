@@ -58,7 +58,7 @@ test.describe('Reload a camera while recording', () => {
 
         // Stop works
         await page.locator('#startRecordingBtn').click();
-        await expect(label(page)).toHaveText('Record');
+        await expect(label(page)).toHaveText('Rec');
         expect(await recording(page)).toEqual({ recorder: false, start: null, saved: false });
         await expect(page.locator(`#recording-indicator-${id}`)).toBeHidden();
     });
@@ -89,6 +89,6 @@ test.describe('Reload a camera while recording', () => {
         await expect.poll(() => page.evaluate((i) => window.sportsDashcamApp.cameraReady.get(i), id), { timeout: 15000 }).toBe(true);
         await page.waitForTimeout(300);
         expect((await recording(page)).recorder).toBe(false);
-        await expect(label(page)).toHaveText('Record');
+        await expect(label(page)).toHaveText('Rec');
     });
 });

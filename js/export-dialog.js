@@ -65,7 +65,12 @@ class ExportDialog {
             ? 'The video is ready.'
             : 'The video is recorded with its drawings first. This takes as long as the video.'];
         if (!canShare) hints.push('This browser cannot share videos.');
-        this.hint.textContent = hints.join(' ');
+        // Each one in its own element: so each one is translated
+        this.hint.replaceChildren(...hints.flatMap(text => {
+            const hint = document.createElement('span');
+            hint.textContent = text;
+            return [hint, ' '];
+        }));
         this.dialog.classList.add('active');
     }
 

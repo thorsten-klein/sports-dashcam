@@ -102,10 +102,26 @@ Or serve it yourself:
 Then:
 
 1. Click **+ Add Camera** and pick a camera.
-2. Press **Record**.
+2. Press **Rec**.
 3. Press a **scene button** when something happens.
 4. Watch the clips in **Scenes**, the games in **Full Videos**.
 5. Open a video in **QuickDraw** to draw, or in the **Studio** to analyze it.
+
+## Help for users
+
+The **?** button in the top bar opens the help: questions and answers with pictures.
+A script makes it. It plays each guide in the real app and takes the pictures.
+
+```bash
+npm run help                  # all guides, English and German
+node help/build.js add-camera # only one
+```
+
+- The guides are in `help/guides/`. The result is in `help/dist/` (not in git).
+- The names of buttons in the texts come from the app.
+- The build fails when a button of a guide is gone, or when a new tab or dialog has no guide.
+- CI builds the help for each PR. On `develop` it publishes the app with the help.
+  For this, set once: **Settings → Pages → Source → GitHub Actions**.
 
 ## Cameras
 

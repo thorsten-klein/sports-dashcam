@@ -5,6 +5,7 @@
   "author": "Thorsten Klein",
   "license": "MIT",
   "scripts": {
+    "help": "node help/build.js",
     "test": "playwright test",
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed",

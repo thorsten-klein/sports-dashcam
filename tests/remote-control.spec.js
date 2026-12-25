@@ -72,6 +72,9 @@ test.describe('Remote control: gamepads', () => {
         await page.evaluate(() => window.__press(1, 3, false));
         await page.evaluate(() => window.__press(1, 12));
         await expect(rows.nth(1).locator('.remote-pressed')).toHaveText('Button 13');
+        // The list is shown again (e.g. the server answered): the button stays
+        await page.evaluate(() => window.sportsDashcamApp.remoteControl.render());
+        await expect(rows.nth(1).locator('.remote-pressed')).toHaveText('Button 13');
         await page.evaluate(() => window.__press(1, 12, false));
         await rows.nth(1).locator('.remote-name').fill('Coach');
         await rows.nth(1).locator('.remote-camera').selectOption(goal);
