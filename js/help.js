@@ -20,7 +20,9 @@ const Help = {
         this.search = $('helpSearch');
         $('helpBtn').addEventListener('click', () => this.open());
         $('helpClose').addEventListener('click', () => this.close());
-        $('helpBack').addEventListener('click', () => this.box.classList.remove('reading'));
+        this.menu = $('helpMenu');
+        this.menu.addEventListener('click', () => this.showNav(this.box.classList.contains('reading')));
+        $('helpShade').addEventListener('click', () => this.showNav(false));
         this.search.addEventListener('input', () => this.filter());
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && this.dialog.classList.contains('active')) this.close();
@@ -62,7 +64,15 @@ const Help = {
         return true;
     },
 
-    /** Show one answer. `read`: on a phone, open it over the questions. */
+    /** On a phone: slide the questions in over the answer, or out. On a big screen they always show. */
+    showNav(on) {
+        this.box.classList.toggle('reading', !on);
+        this.menu.setAttribute('aria-expanded', on);
+        // Where the reader is now
+        if (on) this.topics.querySelector('.help-question.active').scrollIntoView({ block: 'center' });
+    },
+
+    /** Show one answer. `read`: on a phone, the questions slide out. */
     show(id, read = true) {
         const guide = this.guides.get(id);
         this.current = id;
@@ -85,7 +95,7 @@ const Help = {
             more.append(...guide.more.map(other => this.link(other)));
             this.answer.append(more);
         }
-        this.box.classList.toggle('reading', read);
+        this.showNav(!read);
         this.answer.scrollTop = 0;
         if (read) this.answer.focus({ preventScroll: true }); // the arrow keys scroll it
     },
