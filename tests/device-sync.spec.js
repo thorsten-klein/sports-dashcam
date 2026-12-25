@@ -373,7 +373,8 @@ for (const leader of ['PC', 'Tablet']) test.describe(`Linked devices, the ${lead
             await cacheManager.putVoice({ id: 'v2', clipId: 'fv', time: 4, duration: 1, freeze: false, blob: new Blob(['second'], { type: 'audio/webm' }) });
             await cacheManager.deleteVoice('v1');
         });
-        await expect.poll(() => page.evaluate(async () => Promise.all((await window.sportsDashcamApp.cacheManager.getVoices('fv')).map(async v => [v.id, await v.blob.text()])))).toEqual([['v2', 'second']]);
+        // Safari cannot read a sound that the sync replaces right now: ask again
+        await expect.poll(() => page.evaluate(async () => Promise.all((await window.sportsDashcamApp.cacheManager.getVoices('fv')).map(async v => [v.id, await v.blob.text().catch(() => null)])))).toEqual([['v2', 'second']]);
         await page.evaluate(() => window.sportsDashcamApp.sceneManager.updateScene('tag_1', { notes: 'Header', filename: 'Big save' }));
         await expect.poll(() => tablet.evaluate(() => window.sportsDashcamApp.sceneManager.getScene('tag_1').notes)).toBe('Header');
         await tablet.evaluate(() => window.sportsDashcamApp.sceneManager.updateScene('tag_1', { notes: undefined }));
