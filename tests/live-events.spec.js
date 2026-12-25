@@ -839,8 +839,7 @@ test('Create event: the team below, by arrow keys, T or a click', async ({ page 
     await press('t', 'Escape');
 });
 
-test('Jump to: always there; lists events, phases and scenes in one list; a tap goes there', async ({ page }) => {
-    test.setTimeout(60000); // WebKit in CI needs almost 30 s
+test('Jump to: always there; lists events, phases and scenes in one list; a tap goes there', { tag: '@records' }, async ({ page }) => {
     await record(page);
     const jump = page.locator('.timeshift-jump');
     const dialog = page.locator('#editorJumpDialog');
