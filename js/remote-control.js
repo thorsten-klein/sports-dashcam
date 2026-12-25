@@ -52,13 +52,18 @@ class RemoteControlSettings {
         document.getElementById('remoteStatus').textContent = this.app.remoteHub.status;
         const pads = document.getElementById('gamepadList');
         const typed = this.read(true);
+        // The buttons pressed last stay on the screen
+        const pressed = {};
+        pads.querySelectorAll('.remote-row').forEach(row => { pressed[row.dataset.pad] = row.querySelector('.remote-pressed').textContent; });
 
         pads.innerHTML = '';
         const gamepads = this.app.gamepads.pads();
         document.getElementById('gamepadEmpty').classList.toggle('hidden', gamepads.length > 0);
         for (const pad of gamepads) {
             const config = { ...this.app.gamepads.config(pad.index), ...typed.gamepads[pad.index] };
-            pads.appendChild(this.row({ pad: pad.index }, pad.id, 'sports_esports', config, 'Connected'));
+            const row = this.row({ pad: pad.index }, pad.id, 'sports_esports', config, 'Connected');
+            row.querySelector('.remote-pressed').textContent = pressed[pad.index] || '';
+            pads.appendChild(row);
         }
 
         const phones = document.getElementById('phoneRemoteList');
