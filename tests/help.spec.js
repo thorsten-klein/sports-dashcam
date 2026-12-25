@@ -29,6 +29,7 @@ const question = (page, id) => page.locator(`#helpTopics [data-guide="${id}"]`);
 
 test('help button: left of the info button; the help fills the window', async ({ page }) => {
     await start(page);
+    await expect(page.locator('#helpMenu')).toBeHidden(); // the questions always show here
     const help = await page.locator('#helpBtn').boundingBox();
     const info = await page.locator('#infoBtn').boundingBox();
     const settings = await page.locator('#settingsBtn').boundingBox();
@@ -111,17 +112,30 @@ test('no help there: a message; later it loads', async ({ page }) => {
     await expect(page.locator('#helpMissing')).toBeHidden();
 });
 
-test('a phone: first the questions, then the answer, and back', async ({ page }) => {
+test('a phone: the questions slide in over the answer, from a button that stays', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     await start(page, { url: '/?send=pc-peer' }); // the phone page has the button too
     await page.locator('#helpBtn').click();
-    await expect(question(page, 'add')).toBeVisible();
-    await expect(page.locator('#helpAnswer')).toBeHidden();
+    const nav = page.locator('#helpNav');
+    const menu = page.locator('#helpMenu');
+    await expect(nav).toBeVisible(); // first: what is there
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
     await question(page, 'add').click();
-    await expect(page.locator('#helpAnswer')).toBeVisible();
-    await expect(question(page, 'add')).toBeHidden();
-    await page.locator('#helpBack').click();
-    await expect(question(page, 'add')).toBeVisible();
+    await expect(nav).toBeHidden();
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#helpAnswer h3')).toHaveText('How can I add a camera?');
+
+    // The button stays when the answer scrolls. The question of now is marked.
+    await page.locator('#helpAnswer').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await menu.click();
+    await expect(nav).toBeVisible();
+    await expect(question(page, 'add')).toHaveClass(/active/);
+    await menu.click(); // the same button closes it
+    await expect(nav).toBeHidden();
+    await menu.click();
+    await page.locator('#helpShade').click({ position: { x: 345, y: 300 } }); // beside it: closed, same answer
+    await expect(nav).toBeHidden();
+    await expect(page.locator('#helpAnswer h3')).toHaveText('How can I add a camera?');
 });
 
 test('the top bar fits a small phone', async ({ page }) => {

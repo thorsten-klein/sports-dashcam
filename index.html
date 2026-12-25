@@ -806,8 +806,10 @@
     <div class="dialog-overlay" id="helpDialog">
         <div class="dialog dialog-full help-dialog" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
             <div class="dialog-header">
-                <button class="icon-button help-back" id="helpBack" title="All questions">
-                    <span class="material-icons">arrow_back</span>
+                <!-- Only on a phone: slides the questions in -->
+                <button class="btn btn-secondary btn-small help-menu" id="helpMenu" aria-controls="helpNav" aria-expanded="true">
+                    <span class="material-icons">menu</span>
+                    Questions
                 </button>
                 <h2 id="helpTitle">Help</h2>
                 <button class="icon-button" id="helpClose" title="Close">
@@ -815,11 +817,12 @@
                 </button>
             </div>
             <div class="help-body">
-                <nav class="help-nav" aria-label="All questions">
+                <nav class="help-nav" id="helpNav" aria-label="All questions">
                     <input type="search" id="helpSearch" placeholder="Search the help" aria-label="Search the help" autocomplete="off">
                     <div id="helpTopics" data-no-i18n></div>
                     <p class="form-hint hidden" id="helpNone">Nothing found. Try another word.</p>
                 </nav>
+                <div class="help-shade" id="helpShade"></div>
                 <article class="help-answer" id="helpAnswer" tabindex="-1" data-no-i18n></article>
             </div>
             <p class="help-missing hidden" id="helpMissing">The help could not be loaded. Check your internet connection and try it again.</p>

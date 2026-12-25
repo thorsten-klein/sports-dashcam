@@ -1392,6 +1392,7 @@ I18n.add('de', {
     "Who? {0} at {1}": "Wer? {0} bei {1}",
     "Help": "Hilfe",
     "All questions": "Alle Fragen",
+    "Questions": "Fragen",
     "Search the help": "Hilfe durchsuchen",
     "Nothing found. Try another word.": "Nichts gefunden. Versuche ein anderes Wort.",
     "The help could not be loaded. Check your internet connection and try it again.": "Die Hilfe konnte nicht geladen werden. Prüfe deine Internetverbindung und versuche es noch einmal."
