@@ -24,7 +24,7 @@ module.exports = [
         question: { en: 'How can I use my phone as a camera?', de: 'Wie kann ich mein Handy als Kamera nutzen?' },
         answer: { en: 'Scan a QR code with the phone. You need no app on the phone.', de: 'Scanne einen QR-Code mit dem Handy. Du brauchst keine App auf dem Handy.' },
         tip: { en: 'Keep the phone plugged in, and its screen on. A long game needs much battery.', de: 'Lass das Handy am Ladekabel und den Bildschirm an. Ein langes Spiel braucht viel Akku.' },
-        more: ['many-tablets', 'add-camera', 'record-game'],
+        more: ['which-setup', 'many-tablets', 'add-camera', 'record-game'],
         async run(g) {
             await g.step({ en: 'Click {button}.', de: 'Klicke auf {button}.' }, '#addFirstCamera');
             await g.page.locator('#phoneQr svg').waitFor();
