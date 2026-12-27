@@ -6,10 +6,16 @@
  *
  *   Help.open();             // the first question, or the last one read
  *   Help.open('add-camera'); // this one
+ *
+ * A link to one answer: <app>?help=add-camera. The app opens it (js/app.js).
+ * Beside each question is this link, like a permalink in a wiki: right click
+ * to copy it, or click it to copy it at once.
  */
 const Help = {
     FOLDER: 'help/dist/',
     PHONE: '(max-width: 760px)', // like in the CSS
+    PARAM: 'help', // ?help=<guide>: the link to one answer
+    COPIED_MS: 2000, // so long the link shows that it copied
     guides: null, // Map: id -> guide
 
     init() {
@@ -33,12 +39,44 @@ const Help = {
     async open(id = null) {
         this.dialog.classList.add('active');
         if (!this.guides && !(await this.load())) return;
-        if (id) this.show(id);
+        if (this.guides.has(id)) this.show(id);
         else if (!this.current) this.show(this.guides.keys().next().value, false);
     },
 
     close() {
         this.dialog.classList.remove('active');
+        // A link opened the help: a reload shall not open it again
+        const url = new URL(location.href);
+        if (url.searchParams.has(this.PARAM)) {
+            url.searchParams.delete(this.PARAM);
+            history.replaceState(history.state, '', url);
+        }
+    },
+
+    /** The link to the answer `id`, for others too. */
+    url(id) {
+        const url = new URL(location.pathname, location.origin);
+        url.searchParams.set(this.PARAM, id);
+        return url.href;
+    },
+
+    /** Copy the link of `anchor`. Its icon and tooltip tell that it worked. */
+    async copyLink(anchor) {
+        const icon = anchor.firstElementChild;
+        try {
+            await navigator.clipboard.writeText(anchor.href);
+            icon.textContent = 'check';
+            anchor.title = I18n.t('Link copied');
+        } catch {
+            // No clipboard (e.g. plain HTTP): the link is in the address bar, to copy by hand
+            history.replaceState(history.state, '', anchor.href);
+            anchor.title = I18n.t('Copy it from the address bar');
+        }
+        clearTimeout(this.copiedTimer);
+        this.copiedTimer = setTimeout(() => {
+            icon.textContent = 'link';
+            anchor.title = I18n.t('Link to this answer');
+        }, this.COPIED_MS);
     },
 
     /** Get the questions. False: no internet, or the help is not built (npm run help). */
@@ -78,8 +116,21 @@ const Help = {
         const guide = this.guides.get(id);
         this.current = id;
         this.topics.querySelectorAll('.help-question').forEach(b => b.classList.toggle('active', b.dataset.guide === id));
-        const title = document.createElement('h3');
-        title.textContent = guide.question;
+        const title = document.createElement('div');
+        title.className = 'help-title';
+        const question = document.createElement('h3');
+        question.textContent = guide.question;
+        const permalink = document.createElement('a');
+        permalink.className = 'help-permalink';
+        permalink.href = this.url(id);
+        permalink.title = I18n.t('Link to this answer');
+        permalink.setAttribute('aria-label', permalink.title);
+        permalink.append(this.icon('link'));
+        permalink.addEventListener('click', (event) => {
+            event.preventDefault(); // the app stays; the link is copied
+            this.copyLink(permalink);
+        });
+        title.append(question, permalink);
         const list = document.createElement('ol');
         list.className = 'help-steps';
         list.append(...guide.steps.map((step, i) => this.step(step, i + 1)));
