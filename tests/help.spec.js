@@ -79,6 +79,47 @@ test('×, Escape: closed. Opened again: the same answer. From code: a given one'
     await expect(page.locator('#helpAnswer h3')).toHaveText('What can I do?');
 });
 
+test('link to an answer: beside the question; a click copies it; opening it opens the help there', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.copied = [];
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.copied.push(text); } } });
+    });
+    await start(page);
+    await page.locator('#helpBtn').click();
+    await question(page, 'add').click();
+    const permalink = page.locator('#helpAnswer .help-permalink');
+    const link = await permalink.getAttribute('href');
+    expect(new URL(link).searchParams.get('help')).toBe('add');
+    await permalink.click();
+    await expect(permalink).toHaveText('check');
+    expect(await page.evaluate(() => window.copied)).toEqual([link]);
+    expect(new URL(page.url()).searchParams.has('help')).toBe(false); // the app stayed
+    await expect(permalink).toHaveText('link', { timeout: 5000 }); // after a short time
+
+    await start(page, { url: link });
+    await expect(page.locator('#helpDialog')).toHaveClass(/active/);
+    await expect(page.locator('#helpAnswer h3')).toHaveText('How can I add a camera?');
+    await page.locator('#helpClose').click();
+    expect(new URL(page.url()).searchParams.has('help')).toBe(false);
+});
+
+test('link to an answer: no clipboard: the link is in the address bar', async ({ page }) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('not allowed')) } });
+    });
+    await start(page);
+    await page.locator('#helpBtn').click();
+    await page.locator('#helpAnswer .help-permalink').click();
+    await expect(page.locator('#helpAnswer .help-permalink')).toHaveAttribute('title', /address bar/);
+    expect(new URL(page.url()).searchParams.get('help')).toBe('what-is');
+});
+
+test('link to an unknown answer: the help opens at the first one', async ({ page }) => {
+    await start(page, { url: '/?help=gone' });
+    await expect(page.locator('#helpDialog')).toHaveClass(/active/);
+    await expect(page.locator('#helpAnswer h3')).toHaveText('What can I do?');
+});
+
 test('search: also the words of the steps and tips', async ({ page }) => {
     await start(page);
     await page.locator('#helpBtn').click();

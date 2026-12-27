@@ -17,6 +17,10 @@ const APP = 'https://thorsten-klein.github.io/sports-dashcam/';
  *   act:  what to do in place of the click: a function, or null for nothing
  *   name: { en, de } for a target with no name of its own
  *   link: the id of a guide that tells more
+ *
+ * No part of the app to show, e.g. how the devices connect? A drawing:
+ *
+ *   await g.picture({ en, de }, n => pictures.setup1(g.lang, ['tablet'], n));
  */
 class Guide {
     constructor({ browser, lang, guide, folder }) {
@@ -84,6 +88,31 @@ class Guide {
         await page.evaluate(() => document.getElementById('helpMark').remove());
         if (act) await act(el);
         else if (act === undefined) await el.click();
+        const { width, height } = page.viewportSize();
+        this.steps.push({ image: `${lang}/${image}`, width, height, text: parts, link });
+    }
+
+    /**
+     * A step with a drawing in place of the app, e.g. how the devices connect.
+     * draw(number) gives the SVG (help/pictures.js); number is the one of this step.
+     */
+    async picture(text, draw, { link } = {}) {
+        const { page, lang } = this;
+        const parts = await this.parts(text);
+        const number = this.steps.length + 1;
+        await page.evaluate((svg) => {
+            const box = document.createElement('div');
+            box.id = 'helpPicture';
+            box.setAttribute('data-no-i18n', '');
+            box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#f8fafc;display:flex;align-items:center;justify-content:center';
+            box.innerHTML = svg;
+            const drawing = box.firstElementChild;
+            drawing.style.cssText = 'width:100%;height:100%';
+            (document.fullscreenElement || document.body).append(box);
+        }, draw(number));
+        const image = `${this.guide.id}-${number}.jpg`;
+        await page.screenshot({ path: path.join(this.folder, image), type: 'jpeg', quality: 85 });
+        await page.evaluate(() => document.getElementById('helpPicture').remove());
         const { width, height } = page.viewportSize();
         this.steps.push({ image: `${lang}/${image}`, width, height, text: parts, link });
     }
