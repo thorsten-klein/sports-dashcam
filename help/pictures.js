@@ -18,13 +18,13 @@ const MARK = '#f97316';
 
 const WORDS = {
     en: {
-        setup1: 'Setup 1 · 2 devices', setup2: 'Setup 2 · 3 devices',
+        setup1: '2 devices · tablet as hotspot', setup1b: '2 devices · phone camera as hotspot', cameraSim: 'Phone = camera\nwith SIM card', setup2: '3 devices · with router',
         tabletSim: 'Tablet or PC\nwith SIM card', tablet: 'Tablet or PC', camera: 'Phone = camera',
         hotspot: 'Hotspot', mobile: 'Mobile data', internet: 'Internet', wifi: 'Wi-Fi', video: 'Video',
         router: 'Wi-Fi router', alt: '2nd phone\nwith hotspot', or: 'or',
     },
     de: {
-        setup1: 'Aufbau 1 · 2 Geräte', setup2: 'Aufbau 2 · 3 Geräte',
+        setup1: '2 Geräte · Tablet als Hotspot', setup1b: '2 Geräte · Handy-Kamera als Hotspot', cameraSim: 'Handy = Kamera\nmit SIM-Karte', setup2: '3 Geräte · mit Router',
         tabletSim: 'Tablet oder PC\nmit SIM-Karte', tablet: 'Tablet oder PC', camera: 'Handy = Kamera',
         hotspot: 'Hotspot', mobile: 'Mobile Daten', internet: 'Internet', wifi: 'WLAN', video: 'Video',
         router: 'WLAN-Router', alt: '2. Handy\nmit Hotspot', or: 'oder',
@@ -55,6 +55,13 @@ function field(x, y, w, h) {
         + `<circle cx="${x + w / 2}" cy="${y + h / 2}" r="${Math.min(w, h) / 6}" fill="none" stroke="#dcfce7" stroke-width="2"/>`;
 }
 
+/** A SIM card, its top left corner on (x, y), with the word beside it. */
+function simCard(x, y) {
+    return `<path d="M${x} ${y} h40 v56 h-52 v-44 z" fill="#facc15" stroke="#a16207" stroke-width="2"/>`
+        + `<rect x="${x - 2}" y="${y + 16}" width="30" height="24" rx="4" fill="#fde68a" stroke="#a16207" stroke-width="2"/>`
+        + text(x + 54, y + 34, 'SIM', { size: 18, weight: 800, color: '#a16207', anchor: 'start' });
+}
+
 function tablet(cx, cy, label, { sim = false } = {}) {
     const w = 260;
     const h = 176;
@@ -63,20 +70,14 @@ function tablet(cx, cy, label, { sim = false } = {}) {
     let svg = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="20" fill="${DEVICE}"/>`
         + field(x + 16, y + 16, w - 32, h - 32)
         + `<circle cx="${x + 34}" cy="${y + 34}" r="7" fill="#ef4444"/>`; // it records
-    if (sim) { // a SIM card on the corner
-        const sx = x + w - 34;
-        const sy = y - 22;
-        svg += `<path d="M${sx} ${sy} h40 v56 h-52 v-44 z" fill="#facc15" stroke="#a16207" stroke-width="2"/>`
-            + `<rect x="${sx - 2}" y="${sy + 16}" width="30" height="24" rx="4" fill="#fde68a" stroke="#a16207" stroke-width="2"/>`
-            + text(sx + 54, sy + 34, 'SIM', { size: 18, weight: 800, color: '#a16207', anchor: 'start' });
-    }
+    if (sim) svg += simCard(x + w - 34, y - 22);
     svg += text(cx, y + h + 42, label);
     const lines = label.split('\n').length;
     return { svg, box: [x - 10, y - (sim ? 32 : 10), w + 20 + (sim ? 70 : 0), h + 52 + lines * 31] };
 }
 
-/** A phone. `tripod`: it films. `hotspot`: it makes a Wi-Fi. */
-function phone(cx, cy, label, { tripod = false, hotspot = false, small = false } = {}) {
+/** A phone. `tripod`: it films. `hotspot`: it makes a Wi-Fi. `sim`: a SIM card on its corner. */
+function phone(cx, cy, label, { tripod = false, hotspot = false, small = false, sim = false } = {}) {
     const w = small ? 70 : 84;
     const h = small ? 130 : 156;
     const x = cx - w / 2;
@@ -93,6 +94,7 @@ function phone(cx, cy, label, { tripod = false, hotspot = false, small = false }
         + `<rect x="${x + 7}" y="${y + 18}" width="${w - 14}" height="${h - 36}" rx="4" fill="${hotspot ? '#dbeafe' : '#334155'}"/>`;
     if (tripod) svg += field(x + 7, y + 18, w - 14, h - 36) + `<circle cx="${x + w - 18}" cy="${y + 30}" r="6" fill="#ef4444"/>`;
     if (hotspot) svg += waves(cx, y + h / 2 + 22, small ? 0.55 : 0.65);
+    if (sim) svg += simCard(x + w - 24, y - 22);
     const below = y + h + (tripod ? 96 : 0) + 38;
     svg += text(cx, below, label);
     const lines = label.split('\n').length;
@@ -171,7 +173,7 @@ function draw(title, parts, focus = [], number = 0) {
 }
 
 /**
- * Setup 1: the tablet has a SIM card and makes a hotspot. The phone joins it.
+ * 2 devices, the tablet as hotspot: the tablet has a SIM card and makes a hotspot. The phone joins it.
  * Parts: internet, mobile, tablet, hotspot, camera, wifi, video.
  */
 function setup1(lang, focus, number) {
@@ -198,7 +200,7 @@ function routerOrPhone(t) {
 }
 
 /**
- * Setup 2: a router, or a second phone with its hotspot, makes the Wi-Fi.
+ * 3 devices, with router: a router, or a second phone with its hotspot, makes the Wi-Fi.
  * Parts: internet, net, router, tablet, camera, wifiTablet, wifiCamera, video.
  */
 function setup2(lang, focus, number) {
@@ -215,4 +217,21 @@ function setup2(lang, focus, number) {
     }, focus, number);
 }
 
-module.exports = { setup1, setup2 };
+/**
+ * 2 devices, the phone camera as hotspot: the phone that films has a SIM card and makes a hotspot. The tablet joins it.
+ * Parts: like setup1.
+ */
+function setup1b(lang, focus, number) {
+    const t = WORDS[lang];
+    return draw(t.setup1b, {
+        internet: cloud(640, 130, t.internet),
+        mobile: line(915, 345, 720, 185, t.mobile, NET, { dash: '4 12' }),
+        tablet: tablet(330, 470, t.tablet),
+        hotspot: { svg: waves(1150, 380, 1) + text(1150, 290, t.hotspot, { size: 24, weight: 700, color: WIFI }), box: [1070, 260, 160, 130] },
+        camera: phone(950, 440, t.cameraSim, { tripod: true, sim: true }),
+        wifi: line(890, 430, 480, 430, t.wifi, WIFI),
+        video: arrow('M890 510 L490 510', t.video, 690, 510, [470, 482, 440, 56]),
+    }, focus, number);
+}
+
+module.exports = { setup1, setup1b, setup2 };
