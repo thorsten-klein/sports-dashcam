@@ -20,8 +20,11 @@ self.addEventListener('fetch', (event) => {
     if (!own && url.hostname !== 'cdn.jsdelivr.net') return;
     // The app's own page, scripts and styles: always asked at the server, never
     // an old copy of the browser. Else an old page could run with new scripts.
-    const code = own && ['document', 'script', 'style'].includes(request.destination);
-    const load = code ? fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(request);
+    // The help too: GitHub Pages lets the browser keep it 10 minutes, so a new
+    // help came late. Unchanged, the server only answers "304 Not Modified".
+    const help = own && url.pathname.includes('/help/dist/');
+    const fresh = help || (own && ['document', 'script', 'style'].includes(request.destination));
+    const load = fresh ? fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(request);
     event.respondWith(load.then((response) => {
         // A script from the CDN without CORS is "opaque": it still works from the cache
         if (response.status === 200 || response.type === 'opaque') {
