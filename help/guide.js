@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { FAKE_PEERJS, PEERJS_URL } = require('../tests/fake-peerjs');
+const { devices, phoneIdle } = require('./devices');
 
 const ROOT = path.join(__dirname, '..');
 // The real address, so links and QR codes in the pictures look right. The files come from this folder.
@@ -21,6 +22,9 @@ const APP = 'https://thorsten-klein.github.io/sports-dashcam/';
  * No part of the app to show, e.g. how the devices connect? A drawing:
  *
  *   await g.picture({ en, de }, n => pictures.setup1(g.lang, ['tablet'], n));
+ *
+ * Two devices? After g.withPhone() each picture shows both, side by side.
+ * g.on(g.phone) and g.on(g.pc) pick the one for the next steps.
  */
 class Guide {
     constructor({ browser, lang, guide, folder }) {
@@ -47,6 +51,36 @@ class Guide {
         }
         const { id, question, more = [] } = this.guide;
         return { id, question: question[this.lang], answer: this.answer, steps: this.steps, tip: this.tip, more };
+    }
+
+    /** From now on each picture shows both devices: the app on a tablet or PC, and a phone beside it. */
+    async withPhone() {
+        this.pc = this.page;
+        await this.pc.setViewportSize({ width: 1024, height: 700 });
+        this.phone = await this.pc.context().newPage();
+        this.phone.setDefaultTimeout(15000);
+        await this.phone.setViewportSize({ width: 390, height: 760 });
+        await this.phone.setContent(phoneIdle());
+        this.stage = await this.pc.context().newPage(); // here both come together
+        await this.stage.setViewportSize({ width: 1280, height: 720 });
+    }
+
+    /** The next steps are on this device: g.pc or g.phone. */
+    on(device) {
+        this.page = device;
+    }
+
+    /** Take the picture. Returns its size. */
+    async shoot(file) {
+        const out = { path: file, type: 'jpeg', quality: 80 };
+        if (!this.phone) {
+            await this.page.screenshot(out);
+            return this.page.viewportSize();
+        }
+        const screens = await Promise.all([this.pc, this.phone].map(async p => (await p.screenshot()).toString('base64')));
+        await this.stage.setContent(devices(this.lang, ...screens));
+        await this.stage.screenshot({ ...out, quality: 88 });
+        return this.stage.viewportSize();
     }
 
     /** The phone page, on a screen like a phone. */
@@ -82,13 +116,14 @@ class Guide {
         const parts = await this.parts(text, label);
         await page.waitForTimeout(400); // animations end
         (await page.evaluate(Guide.shown)).forEach(id => this.seen.add(id));
-        await el.evaluate(Guide.mark, [this.steps.length + 1, lang === 'de' ? 'Beispiel' : 'Example']);
+        await el.evaluate(Guide.mark, this.steps.length + 1);
+        const screens = this.phone ? [this.pc, this.phone] : [page];
+        for (const screen of screens) await screen.evaluate(Guide.cover, lang === 'de' ? 'Beispiel' : 'Example');
         const image = `${this.guide.id}-${this.steps.length + 1}.jpg`;
-        await page.screenshot({ path: path.join(this.folder, image), type: 'jpeg', quality: 80 });
-        await page.evaluate(() => document.getElementById('helpMark').remove());
+        const { width, height } = await this.shoot(path.join(this.folder, image));
+        for (const screen of screens) await screen.evaluate(() => document.querySelectorAll('#helpMark, #helpCover').forEach(e => e.remove()));
         if (act) await act(el);
         else if (act === undefined) await el.click();
-        const { width, height } = page.viewportSize();
         this.steps.push({ image: `${lang}/${image}`, width, height, text: parts, link });
     }
 
@@ -152,7 +187,7 @@ class Guide {
     }
 
     /** In the page: a frame around the target, with the number of the step. */
-    static mark(el, [number, example]) {
+    static mark(el, number) {
         const box = el.getBoundingClientRect();
         const mark = document.createElement('div');
         mark.id = 'helpMark';
@@ -171,7 +206,15 @@ class Guide {
             : left + width < innerWidth - 40 ? `${beside}left:calc(100% + 5px)` : 'top:4px;left:4px';
         badge.style.cssText = `position:absolute;${side};width:28px;height:28px;border-radius:50%;background:#f97316;color:#fff;font:700 15px/28px Inter,sans-serif;text-align:center`;
         mark.append(badge);
-        // Nobody shall scan the codes in a picture
+        (document.fullscreenElement || document.body).append(mark);
+    }
+
+    /** In the page: a note on each QR code. Nobody shall scan the codes in a picture. */
+    static cover(example) {
+        const cover = document.createElement('div');
+        cover.id = 'helpCover';
+        cover.setAttribute('data-no-i18n', '');
+        cover.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none';
         document.querySelectorAll('.phone-qr').forEach(code => {
             const at = code.getBoundingClientRect();
             // A closed dialog has a size too, but it does not show
@@ -180,9 +223,9 @@ class Guide {
             note.textContent = example;
             note.style.cssText = `position:fixed;left:${at.left + at.width * 0.12}px;top:${at.top + at.height * 0.28}px;width:${at.width * 0.76}px;height:${at.height * 0.44}px;`
                 + 'display:flex;align-items:center;justify-content:center;background:#fff;color:#0f172a;border-radius:8px;font:700 22px Inter,sans-serif';
-            mark.append(note);
+            cover.append(note);
         });
-        (document.fullscreenElement || document.body).append(mark);
+        (document.fullscreenElement || document.body).append(cover);
     }
 }
 

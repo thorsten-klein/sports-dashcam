@@ -90,20 +90,37 @@ async function noToast({ page }) {
     await page.locator('#toast.show').waitFor({ state: 'hidden' });
 }
 
-/** The phone calls the open Add Camera dialog. Its picture: the demo camera. */
-async function phoneCalls({ page }) {
-    const peerId = await page.evaluate(() => window.sportsDashcamApp.cameraController.pendingPeerId);
-    await page.waitForFunction(id => window.__peers?.some(p => p.id === id), peerId);
-    await page.evaluate((id) => {
+/** The phone films the demo game. It also sends its picture to the other page, for phoneCalls(). */
+async function filmGame(phone) {
+    await phone.evaluate(() => {
+        const camera = new DemoCamera();
+        navigator.mediaDevices.getUserMedia = async () => camera.stream;
+        const channel = new BroadcastChannel('helpFilm');
+        setInterval(() => camera.canvas.toBlob(blob => channel.postMessage(blob), 'image/jpeg', 0.85), 100);
+    });
+}
+
+/** The phone calls the open Add Camera dialog on `pc`, with the picture of filmGame(). */
+async function phoneCalls(pc) {
+    await pc.evaluate(async () => {
+        const id = window.sportsDashcamApp.cameraController.pendingPeerId;
+        const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
+        const ctx = canvas.getContext('2d');
+        await new Promise(resolve => {
+            new BroadcastChannel('helpFilm').onmessage = async ({ data }) => {
+                ctx.drawImage(await createImageBitmap(data), 0, 0);
+                resolve();
+            };
+        });
         const call = new window.__FakeCall(id, null, {});
         window.__peers.find(p => p.id === id).emit('call', call);
-        call.emit('stream', new DemoCamera().stream);
-    }, peerId);
-    await page.locator('#phonePreview').waitFor();
-    await page.waitForTimeout(500);
+        call.emit('stream', canvas.captureStream(15));
+    });
+    await pc.locator('#phonePreview').waitFor();
+    await pc.waitForTimeout(500);
 }
 
 /** An item of the open menu, by its icon: the same in each language. */
 const menuItem = (icon) => `.context-menu-item:has(.material-icons:text-is("${icon}"))`;
 
-module.exports = { camera, game, openGame, seek, live, rewound, zone, removeZone, tap, noToast, phoneCalls, menuItem };
+module.exports = { camera, game, openGame, seek, live, rewound, zone, removeZone, tap, noToast, filmGame, phoneCalls, menuItem };
