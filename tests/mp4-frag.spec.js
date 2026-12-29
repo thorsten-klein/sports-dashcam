@@ -151,6 +151,53 @@ test.describe('Fragmented MP4', () => {
         expect(result.cutIndexes).toBe(1);
     });
 
+    test('join: files with other picture sizes keep the settings of each', async ({ page }) => {
+        const r = await page.evaluate(async () => {
+            // A recording with sound: a key frame and one more. `mark` is in its first frame
+            const small = [0x67, 0x42, 0xC0, 0x15, 0x8C, 0x68, 0x14, 0x19, 0x79, 0xE0, 0x1E, 0x11, 0x08, 0xD4]; // 320x180
+            const big = [0x67, 0x42, 0xC0, 0x1F, 0x8C, 0x68, 0x0C, 0x03, 0x7A, 0x01, 0xE1, 0x10, 0x8D, 0x40]; // 768x432
+            const make = (sps, mark) => {
+                const out = [];
+                const mux = new StreamMux('H264', { width: 64, height: 36 }, true, (o) => out.push(o));
+                const frame = (...units) => new Uint8Array(units.flatMap(u => [0, 0, 0, 1, ...u]));
+                mux.addVideo({ data: frame(sps, [0x68, 0xCE], [0x65, mark]), timestamp: 0, key: true, arrival: 0, wall: 0 });
+                mux.addAudio({ data: new Uint8Array([200 + mark]), timestamp: 0, arrival: 1, wall: 1 });
+                mux.addVideo({ data: frame([0x41, 9]), timestamp: 3000, key: false, arrival: 33, wall: 33 });
+                mux.finish();
+                return new Blob([out[0].header, out[0].piece.data], { type: 'video/mp4' });
+            };
+            // For each fragment: its settings, the mark in its first frame and its sound
+            const look = async (blob) => {
+                const file = await Mp4Frag.read(blob);
+                const { entries, size } = Mp4Frag.videoEntries(file.header);
+                const pieces = [];
+                for (const piece of file.pieces) {
+                    const bytes = new Uint8Array(await blob.slice(piece.pos, piece.pos + piece.moof.length + piece.mdat.size).arrayBuffer());
+                    const view = new DataView(bytes.buffer);
+                    const starts = Mp4Frag.boxes(bytes, 8, piece.moof.length).filter(b => b.type === 'traf').map(traf => {
+                        const trun = Mp4Frag.child(bytes, traf, 'trun');
+                        return { at: view.getInt32(trun.dataStart + 8), size: view.getUint32(trun.dataStart + 16) };
+                    });
+                    pieces.push([piece.fragment.parts[0].entry, bytes[starts[0].at + starts[0].size - 1], bytes[starts[1].at]]);
+                }
+                return { entries: entries.length, size: size.map(n => n / 65536), pieces };
+            };
+            const join = (...blobs) => Mp4Frag.join(blobs, 'video/mp4');
+            const mixed = await join(make(small, 1), make(big, 2), make(small, 3));
+            const other = await join(make(big, 4), make(small, 5));
+            return {
+                mixed: await look(mixed),
+                same: await look(await join(make(small, 6), make(small, 7))),
+                again: await look(await join(mixed, other)), // the same settings in another order
+                bigger: await look(await join(make(small, 8), mixed)) // named already, and not yet
+            };
+        });
+        expect(r.mixed).toEqual({ entries: 2, size: [768, 432], pieces: [[1, 1, 201], [2, 2, 202], [1, 3, 203]] });
+        expect(r.same).toEqual({ entries: 1, size: [320, 180], pieces: [[1, 6, 206], [1, 7, 207]] });
+        expect(r.again).toEqual({ entries: 2, size: [768, 432], pieces: [[1, 1, 201], [2, 2, 202], [1, 3, 203], [2, 4, 204], [1, 5, 205]] });
+        expect(r.bigger).toEqual({ entries: 2, size: [768, 432], pieces: [[1, 8, 208], [1, 1, 201], [2, 2, 202], [1, 3, 203]] });
+    });
+
     test('cut: from the key frame before the start; a wide mvhd; errors', async ({ page }) => {
         await build(page, { mvhdV1: true });
         const result = await page.evaluate(async () => {

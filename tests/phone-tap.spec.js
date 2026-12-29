@@ -13,11 +13,12 @@ test.describe('Recording the phone frames as they come', () => {
     // A call inside the page: a canvas with sound is sent, the tap is on the receiver
     const call = (page, codec, { audio = true, turned = false } = {}) => page.evaluate(async ({ codec, audio, turned }) => {
         const canvas = document.createElement('canvas');
+        window.__canvas = canvas;
         canvas.width = 320;
         canvas.height = 180;
         const ctx = canvas.getContext('2d');
         let n = 0;
-        window.__draw = setInterval(() => { ctx.fillStyle = `hsl(${n++ * 7}, 80%, 50%)`; ctx.fillRect(0, 0, 320, 180); }, 33);
+        window.__draw = setInterval(() => { ctx.fillStyle = `hsl(${n++ * 7}, 80%, 50%)`; ctx.fillRect(0, 0, canvas.width, canvas.height); }, 33);
         const stream = canvas.captureStream(30);
         if (audio) {
             const ac = new AudioContext();
@@ -167,6 +168,71 @@ test.describe('Recording the phone frames as they come', () => {
         expect(r.noStart).toBe(0);
         expect(r.tracks).toEqual([[90000, true], [48000, false]]);
         expect(r.parsed).toEqual([[0, 1100, true]]);
+    });
+
+    test('the size of the picture from its settings (SPS)', async ({ page }) => {
+        const sizes = await page.evaluate(() => {
+            const size = (hex) => StreamMux.spsSize(new Uint8Array(hex.match(/../g).map(h => parseInt(h, 16))));
+            return [
+                '6742c0158c68141979e01e1108d4', '6742c01e8c681e08fea01e1108d4', '6742c01f8c680c037a01e1108d40', // from Chrome
+                '67640028acd94078044fde0220000003002000000643e2c5b2c0', // x264: two fields, cut at the edge
+                '67f4001e919b281806fdde0220000003002000000641e2c5b2c0', // x264: 4:4:4
+                '677a0028bcd940780227a8bc0440000003004000000c83c60c6580', // x264: 4:2:2
+                '6764001eada4924924924948150ffffffffffffffffba0280bfe54', // by hand: scaling lists
+                '6742001ed1a642a0280bfe54', // by hand: pictures in another order (type 1)
+                '6742c01f' // cut short
+            ].map(hex => { const r = size(hex); return r && `${r.width}x${r.height}`; });
+        });
+        expect(sizes).toEqual(['320x180', '480x270', '768x432', '1920x1080', '766x430', '1918x1078', '640x360', '640x360', null]);
+    });
+
+    test('the phone changes the picture size: the scene plays to its end', { tag: '@records' }, async ({ page, browserName }) => {
+        test.skip(browserName === 'firefox', 'This Firefox has no H.264: the call uses VP8');
+        await call(page, 'H264', { audio: false });
+        const r = await page.evaluate(async () => {
+            const rec = window.__rec;
+            const wait = (ms) => new Promise(done => setTimeout(done, ms));
+            await rec.start();
+            await wait(2500);
+            const canvas = window.__canvas;
+            canvas.width = 640;
+            canvas.height = 360;
+            await wait(3500);
+            rec.stop();
+            await rec.stopped;
+            await rec.written;
+            clearInterval(window.__draw);
+            const app = window.sportsDashcamApp;
+            const pieces = await app.cacheManager.getRecordingChunks('tapcam', 0, Date.now());
+            await rec.createFullVideo('tap_sizes', window.__start);
+            const blob = (await app.cacheManager.getClip('tap_sizes')).data;
+            const file = await Mp4Frag.read(blob);
+            const v = document.createElement('video');
+            v.muted = true;
+            v.src = URL.createObjectURL(blob);
+            await new Promise(done => { v.onloadeddata = done; });
+            const widthAt = async (time) => {
+                v.currentTime = time;
+                await Promise.race([new Promise(done => { v.onseeked = done; }), wait(5000)]);
+                await wait(200);
+                return v.videoWidth;
+            };
+            // After a seek: before it, Chrome says the size in the file's header
+            const first = await widthAt(0.3);
+            const last = await widthAt(v.duration - 0.3);
+            return {
+                starts: new Set(pieces.map(p => p.stream)).size,
+                entries: Mp4Frag.videoEntries(file.header).entries.length,
+                used: new Set(file.pieces.map(p => p.fragment.parts[0].entry)).size,
+                error: v.error && v.error.message, seeking: v.seeking, first, last
+            };
+        });
+        expect(r.starts).toBeGreaterThan(1);
+        expect(r.entries).toBeGreaterThan(1);
+        expect(r.used).toBe(r.entries);
+        expect(r.error).toBeNull();
+        expect(r.seeking).toBe(false);
+        expect(r.last).toBeGreaterThan(r.first);
     });
 
     test('the writer: WebM with sound in time order; VP9 without sound', async ({ page }) => {

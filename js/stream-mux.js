@@ -73,6 +73,7 @@ class StreamMux {
                 if (this.sps) this.index++; // a new file start: a new part of the recording
                 this.sps = sps;
                 this.pps = pps;
+                this.size = StreamMux.spsSize(sps) || this.size;
                 this.header = null;
             }
             if (!this.sps) return; // no parameters yet: cannot be played
@@ -150,6 +151,8 @@ class StreamMux {
     /**
      * H.264 from WebRTC: NAL units with start codes (00 00 01). MP4 wants each
      * with its length in front, and the picture settings (SPS, PPS) in its header.
+     * They stay in the key frames too: Chrome does not see a change in a joined
+     * file's header.
      */
     static annexB(bytes) {
         const units = [];
@@ -169,9 +172,77 @@ class StreamMux {
             const type = unit[0] & 0x1F;
             if (type === 7) sps = unit.slice();
             else if (type === 8) pps = unit.slice();
-            else if (type !== 9) parts.push(StreamMux.u32(unit.length), unit); // 9: access unit marker, not needed
+            if (type !== 9) parts.push(StreamMux.u32(unit.length), unit); // 9: access unit marker, not needed
         }
         return { samples: StreamMux.cat(parts), sps, pps };
+    }
+
+    /**
+     * The size of the picture from its settings (SPS), or null. The phone changes
+     * it while it sends: smaller on weak Wi-Fi, other sides when it is turned.
+     */
+    static spsSize(sps) {
+        const reader = new BitReader(sps, 32); // after the type, profile and level
+        reader.ue(); // id
+        const chroma = StreamMux.HIGH_PROFILES.has(sps[1]) ? StreamMux.spsChroma(reader) : 1; // 1: 4:2:0
+        reader.ue();
+        StreamMux.skipOrder(reader);
+        reader.ue();
+        reader.bit();
+        let width = (reader.ue() + 1) * 16;
+        const rows = reader.ue() + 1;
+        const fields = reader.bit() ? 1 : 2; // 2: two fields for a picture
+        let height = rows * 16 * fields;
+        if (fields === 2) reader.bit();
+        reader.bit();
+        if (reader.bit()) { // cut off at the edges: 1080 is stored as 1088
+            const [left, right, top, bottom] = [reader.ue(), reader.ue(), reader.ue(), reader.ue()];
+            width -= (left + right) * (chroma === 1 || chroma === 2 ? 2 : 1);
+            height -= (top + bottom) * (chroma === 1 ? 2 : 1) * fields;
+        }
+        const fits = (n) => n > 0 && n <= 16384;
+        return !reader.ended && fits(width) && fits(height) ? { width, height } : null;
+    }
+
+    static HIGH_PROFILES = new Set([100, 110, 122, 244, 44, 83, 86, 118, 128]); // they tell the color format
+
+    /** The color format (0: gray, 1: 4:2:0, 2: 4:2:2, 3: 4:4:4), and past the scaling lists. */
+    static spsChroma(reader) {
+        const chroma = reader.ue();
+        const planes = chroma === 3 && reader.bit(); // three gray pictures
+        reader.ue();
+        reader.ue();
+        reader.bit();
+        if (reader.bit()) {
+            const lists = chroma === 3 ? 12 : 8;
+            for (let i = 0; i < lists; i++) {
+                if (reader.bit()) StreamMux.skipScaling(reader, i < 6 ? 16 : 64);
+            }
+        }
+        return planes ? 0 : chroma;
+    }
+
+    static skipScaling(reader, size) {
+        let last = 8;
+        for (let i = 0; i < size; i++) {
+            const next = (last + reader.se() + 256) % 256;
+            if (next === 0) return; // the rest is like the last one
+            last = next;
+        }
+    }
+
+    /** Past the fields about the order of the pictures. */
+    static skipOrder(reader) {
+        const type = reader.ue();
+        if (type === 0) {
+            reader.ue();
+        } else if (type === 1) {
+            reader.bit();
+            reader.se();
+            reader.se();
+            const count = Math.min(reader.ue(), 255);
+            for (let i = 0; i < count; i++) reader.se();
+        }
     }
 
     // ── Bytes ───────────────────────────────────────────────────────────────
@@ -304,5 +375,40 @@ class StreamMux {
             ...audio.map(s => ({ time: ms(s.time, StreamMux.AUDIO_RATE), make: (t) => block(2, t, true, s.data) }))
         ].sort((a, b) => a.time - b.time);
         return StreamMux.cat(W.element(W.ID.CLUSTER, [W.element(W.ID.TIMECODE, [W.uint(base)]), ...blocks.map(b => b.make(b.time))]));
+    }
+}
+
+/** Reads the bits of H.264 settings. After the end it gives 1, and `ended` is true. */
+class BitReader {
+    constructor(bytes, start) {
+        // Without the 03 of 00 00 03: it is not part of the data
+        this.bytes = bytes.filter((b, i) => !(b === 3 && i > 1 && bytes[i - 1] === 0 && bytes[i - 2] === 0));
+        this.pos = start;
+        this.ended = false;
+    }
+
+    bit() {
+        if (this.pos >= this.bytes.length * 8) {
+            this.ended = true;
+            return 1;
+        }
+        const value = (this.bytes[this.pos >> 3] >> (7 - (this.pos & 7))) & 1;
+        this.pos++;
+        return value;
+    }
+
+    /** A number: as many zeros in front as it has bits after the first 1. */
+    ue() {
+        let zeros = 0;
+        while (!this.bit()) zeros++;
+        let value = 1;
+        for (let i = 0; i < zeros; i++) value = value * 2 + this.bit();
+        return value - 1;
+    }
+
+    /** A number with a sign: 1, -1, 2, -2 ... */
+    se() {
+        const value = this.ue();
+        return value % 2 ? (value + 1) / 2 : -value / 2;
     }
 }

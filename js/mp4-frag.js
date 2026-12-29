@@ -62,12 +62,13 @@ const Mp4Frag = {
             const timescale = view.getUint32(mdhd.dataStart + (bytes[mdhd.dataStart] === 1 ? 20 : 12));
             const hdlr = this.child(bytes, mdia, 'hdlr');
             const handler = String.fromCharCode(...bytes.subarray(hdlr.dataStart + 8, hdlr.dataStart + 12));
-            tracks.set(id, { timescale, video: handler === 'vide', duration: 0, flags: 0 });
+            tracks.set(id, { timescale, video: handler === 'vide', duration: 0, flags: 0, entry: 1 });
         }
         const mvex = this.child(bytes, moov, 'mvex');
         for (const trex of mvex ? this.boxes(bytes, mvex.dataStart, mvex.end).filter(b => b.type === 'trex') : []) {
             const track = tracks.get(view.getUint32(trex.dataStart + 4));
             if (!track) continue;
+            track.entry = view.getUint32(trex.dataStart + 8);
             track.duration = view.getUint32(trex.dataStart + 12);
             track.flags = view.getUint32(trex.dataStart + 20);
         }
@@ -90,7 +91,9 @@ const Mp4Frag = {
             const track = tracks.get(id) || { timescale: 1000, video: false, duration: 0, flags: 0 };
             let pos = tfhd.dataStart + 8;
             if (flags & 0x1) pos += 8; // base data offset
-            if (flags & 0x2) pos += 4; // sample description index
+            const entryAt = pos; // which picture settings (stsd) it uses: written here, or goes here
+            const entry = flags & 0x2 ? view.getUint32(pos) : track.entry || 1;
+            if (flags & 0x2) pos += 4;
             let duration = track.duration;
             let sampleFlags = track.flags;
             if (flags & 0x8) { duration = view.getUint32(pos); pos += 4; }
@@ -124,7 +127,8 @@ const Mp4Frag = {
             parts.push({
                 id, track, base, length,
                 key: firstFlags !== null && !(firstFlags & this.NON_SYNC),
-                time: tfdt ? { pos: tfdt.dataStart + 4, wide } : null
+                time: tfdt ? { pos: tfdt.dataStart + 4, wide } : null,
+                entry, entryAt, hasEntry: Boolean(flags & 0x2), traf: traf.start, tfhd: tfhd.start
             });
         }
         return { parts, sequence: mfhd ? mfhd.dataStart + 4 : null };
@@ -258,27 +262,109 @@ const Mp4Frag = {
         return entries;
     },
 
+    /** The picture settings of a file (the entries of the video's stsd) and the picture size in its tkhd. */
+    videoEntries(header) {
+        const moov = this.boxes(header, 0, header.length).find(b => b.type === 'moov');
+        for (const trak of moov ? this.boxes(header, moov.dataStart, moov.end).filter(b => b.type === 'trak') : []) {
+            const path = [moov, trak];
+            for (const type of ['mdia', 'minf', 'stbl', 'stsd']) {
+                const box = path.at(-1) && this.child(header, path.at(-1), type);
+                path.push(box);
+            }
+            const stsd = path.at(-1);
+            const entries = stsd ? this.boxes(header, stsd.dataStart + 8, stsd.end) : [];
+            const tkhd = this.child(header, trak, 'tkhd');
+            const hdlr = path[2] && this.child(header, path[2], 'hdlr');
+            if (!entries.length || !hdlr || String.fromCharCode(...header.subarray(hdlr.dataStart + 8, hdlr.dataStart + 12)) !== 'vide') continue;
+            const view = this.view(header);
+            return {
+                path, sizeAt: tkhd.end - 8, // width and height are its last 8 bytes
+                size: [view.getUint32(tkhd.end - 8), view.getUint32(tkhd.end - 4)],
+                entries: entries.map(e => header.slice(e.start, e.end))
+            };
+        }
+        return null;
+    },
+
+    /**
+     * Files with other picture settings (H.264: the phone changed the size): the
+     * new file start needs all of them, and each fragment names its own. With
+     * only the first ones, the video broke at the first change.
+     * Returns { header, maps }: maps[i][n]: the new number of entry n of file i.
+     * maps null: all have the same settings, nothing to change.
+     */
+    joinHeaders(files) {
+        const same = { header: files[0].header, maps: null };
+        const infos = files.map(f => this.videoEntries(f.header));
+        if (files.length < 2 || infos.some(info => !info)) return same;
+        const all = [];
+        const equal = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+        const maps = infos.map(info => [0, ...info.entries.map(entry => {
+            const found = all.findIndex(e => equal(e, entry));
+            return found >= 0 ? found + 1 : all.push(entry);
+        })]);
+        if (all.length === infos[0].entries.length) return { ...same, maps: maps.some(map => map.some((n, i) => n !== i)) ? maps : null };
+
+        const [{ path, sizeAt }] = infos;
+        const old = files[0].header;
+        const stsd = path.at(-1);
+        const added = this.concat(all.slice(infos[0].entries.length));
+        const header = this.concat([old.subarray(0, stsd.end), added, old.subarray(stsd.end)]);
+        const view = this.view(header);
+        path.forEach(box => view.setUint32(box.start, box.end - box.start + added.length));
+        view.setUint32(stsd.dataStart + 4, all.length);
+        // Shown as big as the biggest one
+        const { size } = infos.reduce((a, b) => (b.size[0] * b.size[1] > a.size[0] * a.size[1] ? b : a));
+        size.forEach((n, i) => view.setUint32(sizeAt + 4 * i, n));
+        return { header, maps };
+    },
+
+    /**
+     * A copy of a moof whose video uses the picture settings `map[entry]`. The
+     * number may need 4 bytes more: then all after it moves.
+     * Returns { moof, shift(pos) }: where a place of the old one is now.
+     */
+    withEntry(piece, map) {
+        const main = this.mainPart(piece.fragment);
+        if (!map || !main?.track.video) return { moof: piece.moof.slice(), shift: pos => pos };
+        const { entryAt, hasEntry, traf, tfhd, entry } = main;
+        const number = new Uint8Array(4);
+        this.view(number).setUint32(0, map[entry] ?? entry);
+        const old = piece.moof;
+        const moof = this.concat([old.subarray(0, entryAt), number, old.subarray(hasEntry ? entryAt + 4 : entryAt)]);
+        if (hasEntry) return { moof, shift: pos => pos };
+        const view = this.view(moof);
+        [0, traf, tfhd].forEach(start => view.setUint32(start, view.getUint32(start) + 4));
+        view.setUint32(tfhd + 8, view.getUint32(tfhd + 8) | 0x2);
+        // The media data comes 4 bytes later
+        for (const part of this.boxes(moof, 8, moof.length).filter(b => b.type === 'traf')) {
+            for (const trun of this.boxes(moof, part.dataStart, part.end).filter(b => b.type === 'trun')) {
+                if (view.getUint32(trun.dataStart) & 0x1) view.setInt32(trun.dataStart + 8, view.getInt32(trun.dataStart + 8) + 4);
+            }
+        }
+        return { moof, shift: pos => (pos >= entryAt ? pos + 4 : pos) };
+    },
+
     /** Join files from read(). Returns the parts of the new file (bytes and Blobs). */
     joinFiles(files) {
-        let header = null;
+        const { header, maps } = this.joinHeaders(files);
         let sequence = 1;
         let offset = 0; // seconds: where the next file starts
         const parts = [];
         const index = []; // for the sidx: { size, start (s), end (s), key, track } of each fragment
-        for (const file of files) {
-            header = header || file.header;
+        for (const [n, file] of files.entries()) {
             // Each track of this file starts at `offset`
             const first = new Map();
             let end = offset;
             for (const piece of file.pieces) {
-                const moof = piece.moof.slice();
+                const { moof, shift } = this.withEntry(piece, maps?.[n]);
                 const view = this.view(moof);
                 for (const part of piece.fragment.parts) {
                     if (!first.has(part.id)) first.set(part.id, part.base);
                     const base = part.base - first.get(part.id) + Math.round(offset * part.track.timescale);
                     if (part.time) {
-                        if (part.time.wide) view.setBigUint64(part.time.pos, BigInt(base));
-                        else view.setUint32(part.time.pos, base);
+                        if (part.time.wide) view.setBigUint64(shift(part.time.pos), BigInt(base));
+                        else view.setUint32(shift(part.time.pos), base);
                     }
                     end = Math.max(end, (base + part.length) / part.track.timescale);
                 }

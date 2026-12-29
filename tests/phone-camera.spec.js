@@ -2017,6 +2017,23 @@ test.describe('Phone camera (phone side)', () => {
 });
 
 test.describe('Phone camera helpers', () => {
+    test('an iPhone turns the picture itself: no turn beside it', async ({ page }) => {
+        await page.goto('/');
+        const r = await page.evaluate(() => {
+            const turn = 'a=extmap:3 urn:3gpp:video-orientation\r\n';
+            const sdp = `m=video 9 X 96\r\na=extmap:2 other\r\n${turn}a=rtpmap:96 H264/90000\r\n`;
+            const has = (ua) => PhoneCamera.senderTransform('auto', ua)(sdp).includes(turn);
+            return {
+                iphone: has('Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1'),
+                iphoneChrome: has('Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0 Mobile/15E148 Safari/604.1'),
+                android: has('Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36'),
+                firefox: has('Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0'),
+                rest: PhoneCamera.turnedPixels(sdp) === sdp.replace(turn, '')
+            };
+        });
+        expect(r).toEqual({ iphone: false, iphoneChrome: false, android: true, firefox: true, rest: true });
+    });
+
     test('preferH264 moves H.264 first and leaves other SDP alone', async ({ page }) => {
         await page.goto('/');
         const result = await page.evaluate(() => {
