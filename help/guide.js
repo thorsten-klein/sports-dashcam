@@ -34,7 +34,7 @@ class Guide {
             this.page = await context.newPage();
             this.page.setDefaultTimeout(15000);
             await this.openApp();
-            await this.page.evaluate(() => { FullscreenControls.HIDE_AFTER = 600000; }); // the controls stay
+            await this.page.evaluate(() => { FullscreenControls.HIDE_AFTER = TimeshiftPlayer.HIDE_AFTER = 600000; }); // the controls stay
             await this.guide.run(this);
             this.answer = await this.parts(this.guide.answer);
             this.tip = this.guide.tip && await this.parts(this.guide.tip);

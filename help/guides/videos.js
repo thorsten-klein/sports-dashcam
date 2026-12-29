@@ -8,7 +8,7 @@ module.exports = [
         question: { en: 'How can I watch a game or a scene?', de: 'Wie kann ich ein Spiel oder eine Szene ansehen?' },
         answer: { en: 'Click its picture. The video opens in fullscreen.', de: 'Klicke auf das Bild. Das Video öffnet sich im Vollbild.' },
         tip: { en: 'The space key plays and pauses everywhere.', de: 'Die Leertaste startet und pausiert überall.' },
-        more: ['download-video', 'draw', 'mark-events'],
+        more: ['live-gestures', 'download-video', 'draw', 'mark-events'],
         async run(g) {
             await sample.game(g);
             await g.step({ en: 'Open {button} for whole games. Clips are in {#scenesTab}.', de: 'Öffne {button} für ganze Spiele. Clips sind unter {#scenesTab}.' }, '#fullVideosTab');
