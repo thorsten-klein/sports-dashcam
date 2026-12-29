@@ -179,6 +179,23 @@ const PhoneCamera = {
         return (sdp) => PhoneCamera.preferCodec(sdp, name);
     },
 
+    /** The SDP transform of the phone's call: the codec, and on an iPhone or iPad a picture that is turned right. */
+    senderTransform(codec, userAgent = navigator.userAgent) {
+        const pick = PhoneCamera.codecTransform(codec);
+        const safari = /AppleWebKit/.test(userAgent) && !/Chrome\//.test(userAgent);
+        return safari ? (sdp) => PhoneCamera.turnedPixels(pick(sdp)) : pick;
+    },
+
+    /**
+     * Safari sends the turn of the picture beside it (an RTP extension). PhoneTap
+     * stores only the picture: the recording was upside down. Without the
+     * extension, Safari turns the picture itself before it encodes.
+     * Not for Chrome: it then drops the frames that are not turned yet.
+     */
+    turnedPixels(sdp) {
+        return sdp.replace(/^a=extmap:.*urn:3gpp:video-orientation.*\r\n/gm, '');
+    },
+
     /** Keep only the video codec `name` in the SDP (and its repair stream "rtx"). Not in it: unchanged. */
     onlyCodec(sdp, name) {
         const lines = sdp.split('\r\n');
@@ -960,7 +977,7 @@ class PhoneSender {
         if (!this.peer) return;
         this._dropCall();
 
-        const call = this.peer.call(this.targetId, this.stream, { sdpTransform: PhoneCamera.codecTransform(this.settings.codec) });
+        const call = this.peer.call(this.targetId, this.stream, { sdpTransform: PhoneCamera.senderTransform(this.settings.codec) });
         this.call = call;
         // Keep the error on screen while it tries again
         this.onStatus(this.networkError ? PhoneCamera.PHONE_NETWORK_ERROR : 'Calling the PC...');

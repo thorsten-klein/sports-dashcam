@@ -73,6 +73,7 @@ class StreamMux {
                 if (this.sps) this.index++; // a new file start: a new part of the recording
                 this.sps = sps;
                 this.pps = pps;
+                this.size = StreamMux.spsSize(sps) || this.size;
                 this.header = null;
             }
             if (!this.sps) return; // no parameters yet: cannot be played
@@ -150,6 +151,8 @@ class StreamMux {
     /**
      * H.264 from WebRTC: NAL units with start codes (00 00 01). MP4 wants each
      * with its length in front, and the picture settings (SPS, PPS) in its header.
+     * They stay in the key frames too: Chrome does not see a change in a joined
+     * file's header.
      */
     static annexB(bytes) {
         const units = [];
@@ -169,9 +172,78 @@ class StreamMux {
             const type = unit[0] & 0x1F;
             if (type === 7) sps = unit.slice();
             else if (type === 8) pps = unit.slice();
-            else if (type !== 9) parts.push(StreamMux.u32(unit.length), unit); // 9: access unit marker, not needed
+            if (type !== 9) parts.push(StreamMux.u32(unit.length), unit); // 9: access unit marker, not needed
         }
         return { samples: StreamMux.cat(parts), sps, pps };
+    }
+
+    /**
+     * The size of the picture from its settings (SPS), or null. The phone changes
+     * it while it sends: smaller on weak Wi-Fi, other sides when it is turned.
+     */
+    static spsSize(sps) {
+        const bytes = []; // without the 03 of 00 00 03
+        sps.forEach((b, i) => { if (!(b === 3 && i > 1 && sps[i - 1] === 0 && sps[i - 2] === 0)) bytes.push(b); });
+        let pos = 32; // after the type, profile and level
+        const bit = () => {
+            if (pos >= bytes.length * 8) throw new Error('SPS too short');
+            const value = (bytes[pos >> 3] >> (7 - (pos & 7))) & 1;
+            pos++;
+            return value;
+        };
+        const bits = (n) => { let v = 0; while (n--) v = v * 2 + bit(); return v; };
+        const ue = () => { let n = 0; while (!bit()) n++; return 2 ** n - 1 + bits(n); };
+        const se = () => { const v = ue(); return v % 2 ? (v + 1) / 2 : -v / 2; };
+        try {
+            ue(); // id
+            let chroma = 1; // 4:2:0
+            let planes = false;
+            if ([100, 110, 122, 244, 44, 83, 86, 118, 128].includes(bytes[1])) {
+                chroma = ue();
+                if (chroma === 3) planes = Boolean(bit());
+                ue();
+                ue();
+                bit();
+                if (bit()) {
+                    for (let i = 0; i < (chroma === 3 ? 12 : 8); i++) {
+                        if (!bit()) continue;
+                        let last = 8;
+                        let next = 8;
+                        for (let j = 0; j < (i < 6 ? 16 : 64); j++) {
+                            if (next) next = (last + se() + 256) % 256;
+                            last = next || last;
+                        }
+                    }
+                }
+            }
+            ue();
+            const order = ue();
+            if (order === 0) {
+                ue();
+            } else if (order === 1) {
+                bit();
+                se();
+                se();
+                for (let n = ue(); n > 0; n--) se();
+            }
+            ue();
+            bit();
+            let width = (ue() + 1) * 16;
+            const rows = ue() + 1;
+            const frames = bit(); // 0: two fields for a picture
+            let height = rows * 16 * (2 - frames);
+            if (!frames) bit();
+            bit();
+            if (bit()) { // cut off at the edges: 1080 is stored as 1088
+                const flat = chroma === 0 || planes;
+                const [left, right, top, bottom] = [ue(), ue(), ue(), ue()];
+                width -= (left + right) * (!flat && chroma < 3 ? 2 : 1);
+                height -= (top + bottom) * (!flat && chroma === 1 ? 2 : 1) * (2 - frames);
+            }
+            return width > 0 && height > 0 && width <= 16384 && height <= 16384 ? { width, height } : null;
+        } catch (error) {
+            return null;
+        }
     }
 
     // ── Bytes ───────────────────────────────────────────────────────────────
