@@ -10,9 +10,11 @@ KEY="$CERT_DIR/key.pem"
 
 # Find the LAN IP that the phone can reach.
 # In WSL, Linux only has an internal NAT address. So ask Windows.
+# Start PowerShell through /init. WSL can lose its hook for .exe files,
+# and then a direct start fails with "Exec format error".
 detect_lan_ip() {
     if grep -qi microsoft /proc/version 2> /dev/null && command -v powershell.exe &> /dev/null; then
-        powershell.exe -NoProfile -Command \
+        /init "$(command -v powershell.exe)" -NoProfile -Command \
             '(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -ne $null -and $_.NetAdapter.Status -eq "Up" }).IPv4Address.IPAddress' \
             2> /dev/null | tr -d '\r' | head -n 1
     elif command -v ip &> /dev/null; then
