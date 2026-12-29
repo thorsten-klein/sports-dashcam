@@ -173,9 +173,16 @@ test.describe('Recording the phone frames as they come', () => {
     test('the size of the picture from its settings (SPS)', async ({ page }) => {
         const sizes = await page.evaluate(() => {
             const size = (hex) => StreamMux.spsSize(new Uint8Array(hex.match(/../g).map(h => parseInt(h, 16))));
-            return ['6742c0158c68141979e01e1108d4', '6742c01e8c681e08fea01e1108d4', '6742c01f8c680c037a01e1108d40', '6742c01f'].map(size);
+            return [
+                '6742c0158c68141979e01e1108d4', '6742c01e8c681e08fea01e1108d4', '6742c01f8c680c037a01e1108d40', // from Chrome
+                '67640028acd94078044fde0220000003002000000643e2c5b2c0', // x264: two fields, cut at the edge
+                '67f4001e919b281806fdde0220000003002000000641e2c5b2c0', // x264: 4:4:4 with scaling lists
+                '677a0028bcd940780227a8bc0440000003004000000c83c60c6580', // x264: 4:2:2
+                '67420028da', // pictures in another order (type 1), cut short
+                '6742c01f' // cut short
+            ].map(hex => { const r = size(hex); return r && `${r.width}x${r.height}`; });
         });
-        expect(sizes).toEqual([{ width: 320, height: 180 }, { width: 480, height: 270 }, { width: 768, height: 432 }, null]);
+        expect(sizes).toEqual(['320x180', '480x270', '768x432', '1920x1080', '766x430', '1918x1078', null, null]);
     });
 
     test('the phone changes the picture size: the scene plays to its end', { tag: '@records' }, async ({ page, browserName }) => {
@@ -203,15 +210,20 @@ test.describe('Recording the phone frames as they come', () => {
             v.muted = true;
             v.src = URL.createObjectURL(blob);
             await new Promise(done => { v.onloadeddata = done; });
-            const first = v.videoWidth;
-            v.currentTime = v.duration - 0.3;
-            await Promise.race([new Promise(done => { v.onseeked = done; }), wait(5000)]);
-            await wait(200);
+            const widthAt = async (time) => {
+                v.currentTime = time;
+                await Promise.race([new Promise(done => { v.onseeked = done; }), wait(5000)]);
+                await wait(200);
+                return v.videoWidth;
+            };
+            // After a seek: before it, Chrome says the size in the file's header
+            const first = await widthAt(0.3);
+            const last = await widthAt(v.duration - 0.3);
             return {
                 starts: new Set(pieces.map(p => p.stream)).size,
                 entries: Mp4Frag.videoEntries(file.header).entries.length,
                 used: new Set(file.pieces.map(p => p.fragment.parts[0].entry)).size,
-                error: v.error && v.error.message, seeking: v.seeking, first, last: v.videoWidth
+                error: v.error && v.error.message, seeking: v.seeking, first, last
             };
         });
         expect(r.starts).toBeGreaterThan(1);

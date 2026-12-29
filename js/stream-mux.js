@@ -182,67 +182,66 @@ class StreamMux {
      * it while it sends: smaller on weak Wi-Fi, other sides when it is turned.
      */
     static spsSize(sps) {
-        const bytes = []; // without the 03 of 00 00 03
-        sps.forEach((b, i) => { if (!(b === 3 && i > 1 && sps[i - 1] === 0 && sps[i - 2] === 0)) bytes.push(b); });
-        let pos = 32; // after the type, profile and level
-        const bit = () => {
-            if (pos >= bytes.length * 8) throw new Error('SPS too short');
-            const value = (bytes[pos >> 3] >> (7 - (pos & 7))) & 1;
-            pos++;
-            return value;
-        };
-        const bits = (n) => { let v = 0; while (n--) v = v * 2 + bit(); return v; };
-        const ue = () => { let n = 0; while (!bit()) n++; return 2 ** n - 1 + bits(n); };
-        const se = () => { const v = ue(); return v % 2 ? (v + 1) / 2 : -v / 2; };
-        try {
-            ue(); // id
-            let chroma = 1; // 4:2:0
-            let planes = false;
-            if ([100, 110, 122, 244, 44, 83, 86, 118, 128].includes(bytes[1])) {
-                chroma = ue();
-                if (chroma === 3) planes = Boolean(bit());
-                ue();
-                ue();
-                bit();
-                if (bit()) {
-                    for (let i = 0; i < (chroma === 3 ? 12 : 8); i++) {
-                        if (!bit()) continue;
-                        let last = 8;
-                        let next = 8;
-                        for (let j = 0; j < (i < 6 ? 16 : 64); j++) {
-                            if (next) next = (last + se() + 256) % 256;
-                            last = next || last;
-                        }
-                    }
-                }
+        const reader = new BitReader(sps, 32); // after the type, profile and level
+        reader.ue(); // id
+        const chroma = StreamMux.HIGH_PROFILES.has(sps[1]) ? StreamMux.spsChroma(reader) : 1; // 1: 4:2:0
+        reader.ue();
+        StreamMux.skipOrder(reader);
+        reader.ue();
+        reader.bit();
+        let width = (reader.ue() + 1) * 16;
+        const rows = reader.ue() + 1;
+        const fields = reader.bit() ? 1 : 2; // 2: two fields for a picture
+        let height = rows * 16 * fields;
+        if (fields === 2) reader.bit();
+        reader.bit();
+        if (reader.bit()) { // cut off at the edges: 1080 is stored as 1088
+            const [left, right, top, bottom] = [reader.ue(), reader.ue(), reader.ue(), reader.ue()];
+            width -= (left + right) * (chroma === 1 || chroma === 2 ? 2 : 1);
+            height -= (top + bottom) * (chroma === 1 ? 2 : 1) * fields;
+        }
+        const fits = (n) => n > 0 && n <= 16384;
+        return !reader.ended && fits(width) && fits(height) ? { width, height } : null;
+    }
+
+    static HIGH_PROFILES = new Set([100, 110, 122, 244, 44, 83, 86, 118, 128]); // they tell the color format
+
+    /** The color format (0: gray, 1: 4:2:0, 2: 4:2:2, 3: 4:4:4), and past the scaling lists. */
+    static spsChroma(reader) {
+        const chroma = reader.ue();
+        const planes = chroma === 3 && reader.bit(); // three gray pictures
+        reader.ue();
+        reader.ue();
+        reader.bit();
+        if (reader.bit()) {
+            const lists = chroma === 3 ? 12 : 8;
+            for (let i = 0; i < lists; i++) {
+                if (reader.bit()) StreamMux.skipScaling(reader, i < 6 ? 16 : 64);
             }
-            ue();
-            const order = ue();
-            if (order === 0) {
-                ue();
-            } else if (order === 1) {
-                bit();
-                se();
-                se();
-                for (let n = ue(); n > 0; n--) se();
-            }
-            ue();
-            bit();
-            let width = (ue() + 1) * 16;
-            const rows = ue() + 1;
-            const frames = bit(); // 0: two fields for a picture
-            let height = rows * 16 * (2 - frames);
-            if (!frames) bit();
-            bit();
-            if (bit()) { // cut off at the edges: 1080 is stored as 1088
-                const flat = chroma === 0 || planes;
-                const [left, right, top, bottom] = [ue(), ue(), ue(), ue()];
-                width -= (left + right) * (!flat && chroma < 3 ? 2 : 1);
-                height -= (top + bottom) * (!flat && chroma === 1 ? 2 : 1) * (2 - frames);
-            }
-            return width > 0 && height > 0 && width <= 16384 && height <= 16384 ? { width, height } : null;
-        } catch (error) {
-            return null;
+        }
+        return planes ? 0 : chroma;
+    }
+
+    static skipScaling(reader, size) {
+        let last = 8;
+        for (let i = 0; i < size; i++) {
+            const next = (last + reader.se() + 256) % 256;
+            if (next === 0) return; // the rest is like the last one
+            last = next;
+        }
+    }
+
+    /** Past the fields about the order of the pictures. */
+    static skipOrder(reader) {
+        const type = reader.ue();
+        if (type === 0) {
+            reader.ue();
+        } else if (type === 1) {
+            reader.bit();
+            reader.se();
+            reader.se();
+            const count = Math.min(reader.ue(), 255);
+            for (let i = 0; i < count; i++) reader.se();
         }
     }
 
@@ -376,5 +375,40 @@ class StreamMux {
             ...audio.map(s => ({ time: ms(s.time, StreamMux.AUDIO_RATE), make: (t) => block(2, t, true, s.data) }))
         ].sort((a, b) => a.time - b.time);
         return StreamMux.cat(W.element(W.ID.CLUSTER, [W.element(W.ID.TIMECODE, [W.uint(base)]), ...blocks.map(b => b.make(b.time))]));
+    }
+}
+
+/** Reads the bits of H.264 settings. After the end it gives 1, and `ended` is true. */
+class BitReader {
+    constructor(bytes, start) {
+        // Without the 03 of 00 00 03: it is not part of the data
+        this.bytes = bytes.filter((b, i) => !(b === 3 && i > 1 && bytes[i - 1] === 0 && bytes[i - 2] === 0));
+        this.pos = start;
+        this.ended = false;
+    }
+
+    bit() {
+        if (this.pos >= this.bytes.length * 8) {
+            this.ended = true;
+            return 1;
+        }
+        const value = (this.bytes[this.pos >> 3] >> (7 - (this.pos & 7))) & 1;
+        this.pos++;
+        return value;
+    }
+
+    /** A number: as many zeros in front as it has bits after the first 1. */
+    ue() {
+        let zeros = 0;
+        while (!this.bit()) zeros++;
+        let value = 1;
+        for (let i = 0; i < zeros; i++) value = value * 2 + this.bit();
+        return value - 1;
+    }
+
+    /** A number with a sign: 1, -1, 2, -2 ... */
+    se() {
+        const value = this.ue();
+        return value % 2 ? (value + 1) / 2 : -value / 2;
     }
 }
