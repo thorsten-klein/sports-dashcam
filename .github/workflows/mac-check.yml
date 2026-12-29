@@ -1,0 +1,46 @@
+# Temporary: plays scene files in Apple's Safari, made before and after #67. Do not merge.
+name: Mac check
+
+on:
+  pull_request:
+    paths: ['mac-check/**', '.github/workflows/mac-check.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  safari:
+    name: Safari (${{ matrix.target }})
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [mac, ipad]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Make the scenes, old and new
+        run: node mac-check/scenes.js e2d6053
+      - name: Allow Safari to be driven
+        run: sudo safaridriver --enable
+      - name: Start an iPad simulator
+        if: matrix.target == 'ipad'
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPad' in x['name']][-1])")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Play them in Safari
+        run: node mac-check/safari.js ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-check-${{ matrix.target }}
+          path: mac-check/out
+          retention-days: 7
