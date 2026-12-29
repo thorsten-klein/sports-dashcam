@@ -34,6 +34,8 @@ module.exports = [
             await g.step({ en: 'Give the camera a name.', de: 'Gib der Kamera einen Namen.' }, '#cameraName', { act: el => el.fill(name) });
             await g.step({ en: 'Scan this code with the camera of your phone. Open the link.', de: 'Scanne diesen Code mit der Kamera deines Handys. Öffne den Link.' }, '#phoneQr', { act: null });
             await g.openPhone();
+            // The phone films the demo game, not the test picture of the browser
+            await g.page.evaluate(() => { navigator.mediaDevices.getUserMedia = async () => new DemoCamera().stream; });
             await g.step({ en: 'On the phone: tap {button}. Allow the camera and the microphone.', de: 'Auf dem Handy: Tippe auf {button}. Erlaube Kamera und Mikrofon.' }, '#phoneSenderStart');
             await g.page.locator('#phoneSenderStop').waitFor();
             await g.page.waitForFunction(() => window.__calls?.length);
