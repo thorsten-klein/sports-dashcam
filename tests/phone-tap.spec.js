@@ -176,13 +176,14 @@ test.describe('Recording the phone frames as they come', () => {
             return [
                 '6742c0158c68141979e01e1108d4', '6742c01e8c681e08fea01e1108d4', '6742c01f8c680c037a01e1108d40', // from Chrome
                 '67640028acd94078044fde0220000003002000000643e2c5b2c0', // x264: two fields, cut at the edge
-                '67f4001e919b281806fdde0220000003002000000641e2c5b2c0', // x264: 4:4:4 with scaling lists
+                '67f4001e919b281806fdde0220000003002000000641e2c5b2c0', // x264: 4:4:4
                 '677a0028bcd940780227a8bc0440000003004000000c83c60c6580', // x264: 4:2:2
-                '67420028da', // pictures in another order (type 1), cut short
+                '6764001eada4924924924948150ffffffffffffffffba0280bfe54', // by hand: scaling lists
+                '6742001ed1a642a0280bfe54', // by hand: pictures in another order (type 1)
                 '6742c01f' // cut short
             ].map(hex => { const r = size(hex); return r && `${r.width}x${r.height}`; });
         });
-        expect(sizes).toEqual(['320x180', '480x270', '768x432', '1920x1080', '766x430', '1918x1078', null, null]);
+        expect(sizes).toEqual(['320x180', '480x270', '768x432', '1920x1080', '766x430', '1918x1078', '640x360', '640x360', null]);
     });
 
     test('the phone changes the picture size: the scene plays to its end', { tag: '@records' }, async ({ page, browserName }) => {
