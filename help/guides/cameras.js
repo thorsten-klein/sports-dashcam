@@ -24,7 +24,7 @@ module.exports = [
         question: { en: 'How can I connect my phone as a camera?', de: 'Wie kann ich mein Handy als Kamera verbinden?' },
         answer: { en: 'Scan a QR code with the phone. You need no app on the phone. Both devices must be in the same Wi-Fi.', de: 'Scanne einen QR-Code mit dem Handy. Du brauchst keine App auf dem Handy. Beide Geräte müssen im selben WLAN sein.' },
         tip: { en: 'Keep the phone plugged in, and the page open. A long game needs much battery.', de: 'Lass das Handy am Ladekabel und die Seite offen. Ein langes Spiel braucht viel Akku.' },
-        more: ['record-game', 'live-view', 'many-tablets', 'camera-settings'],
+        more: ['which-setup', 'record-game', 'live-view', 'many-tablets', 'camera-settings'],
         async run(g) {
             const name = g.lang === 'de' ? 'Tribüne' : 'Main stand';
             await g.step({ en: 'On your computer or tablet: open {button}.', de: 'Auf deinem Computer oder Tablet: Öffne {button}.' }, '#camerasTab');

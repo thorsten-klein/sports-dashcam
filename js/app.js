@@ -1429,6 +1429,7 @@ class SportsDashcamApp {
 // "?send=<peerId>" means a phone scanned the QR code: show the sender page instead.
 // "?phone=<id>.<code>": a tablet scanned the QR code of a phone camera (js/phone-share.js).
 // "?remote=<peerId>": a phone remote (Settings → Remote control).
+// "?help=<guide>": the help, open at this answer (js/help.js).
 const startApp = async () => {
     I18n.init(); // the language: also for the phone pages
     SportsDashcamApp.initInfoDialog();
@@ -1451,6 +1452,7 @@ const startApp = async () => {
     await app.ready; // Wait for initialization to complete
     if (params.has('link')) app.deviceUI.openLink(DeviceLinks.parse(location.href)); // the QR code of another device
     if (params.has('phone')) app.cameraController.openPhoneCode(location.href); // the QR code of a phone camera
+    if (params.has(Help.PARAM)) Help.open(params.get(Help.PARAM)); // a link to one answer
     console.log('SportsDashcamApp ready');
 };
 
