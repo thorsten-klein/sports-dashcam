@@ -10,13 +10,14 @@ permissions:
 
 jobs:
   safari:
-    name: Safari (${{ matrix.target }})
-    runs-on: macos-15
+    name: Safari (${{ matrix.target }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         target: [mac, ipad]
+        os: [macos-15, macos-15-intel] # whichever GitHub has free
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mac-check-${{ matrix.target }}
+          name: mac-check-${{ matrix.target }}-${{ matrix.os }}
           path: mac-check/out
           retention-days: 7
