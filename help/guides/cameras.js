@@ -1,4 +1,5 @@
 const sample = require('../sample');
+const { phoneScans } = require('../devices');
 
 module.exports = [
     {
@@ -21,17 +22,36 @@ module.exports = [
     },
     {
         id: 'phone-camera',
-        question: { en: 'How can I use my phone as a camera?', de: 'Wie kann ich mein Handy als Kamera nutzen?' },
-        answer: { en: 'Scan a QR code with the phone. You need no app on the phone.', de: 'Scanne einen QR-Code mit dem Handy. Du brauchst keine App auf dem Handy.' },
-        tip: { en: 'Keep the phone plugged in, and its screen on. A long game needs much battery.', de: 'Lass das Handy am Ladekabel und den Bildschirm an. Ein langes Spiel braucht viel Akku.' },
-        more: ['which-setup', 'many-tablets', 'add-camera', 'record-game'],
+        question: { en: 'How can I connect my phone as a camera?', de: 'Wie kann ich mein Handy als Kamera verbinden?' },
+        answer: { en: 'Scan a QR code with the phone. You need no app on the phone. Both devices must be in the same Wi-Fi.', de: 'Scanne einen QR-Code mit dem Handy. Du brauchst keine App auf dem Handy. Beide Geräte müssen im selben WLAN sein.' },
+        tip: { en: 'Keep the phone plugged in, and the page open. A long game needs much battery.', de: 'Lass das Handy am Ladekabel und die Seite offen. Ein langes Spiel braucht viel Akku.' },
+        more: ['which-setup', 'record-game', 'live-view', 'many-tablets', 'camera-settings'],
         async run(g) {
+            const name = g.lang === 'de' ? 'Tribüne' : 'Main stand';
+            await g.withPhone();
+            await g.step({ en: 'On your tablet or PC: open {button}.', de: 'Auf deinem Tablet oder PC: Öffne {button}.' }, '#camerasTab');
             await g.step({ en: 'Click {button}.', de: 'Klicke auf {button}.' }, '#addFirstCamera');
             await g.page.locator('#phoneQr svg').waitFor();
             await g.step({ en: '{button} is already picked.', de: '{button} ist schon gewählt.' }, '#sourcePhoneBtn', { act: null });
+            await g.step({ en: 'Give the camera a name.', de: 'Gib der Kamera einen Namen.' }, '#cameraName', { act: el => el.fill(name) });
+            const code = (await g.pc.locator('#phoneQr').screenshot()).toString('base64');
+            await g.phone.setContent(phoneScans(g.lang, code));
             await g.step({ en: 'Scan this code with the camera of your phone. Open the link.', de: 'Scanne diesen Code mit der Kamera deines Handys. Öffne den Link.' }, '#phoneQr', { act: null });
+            g.on(g.phone);
             await g.openPhone();
-            await g.step({ en: 'On the phone: tap {button}. Allow the camera and the microphone. The picture then shows on your computer.', de: 'Auf dem Handy: Tippe auf {button}. Erlaube Kamera und Mikrofon. Das Bild erscheint dann auf deinem Computer.' }, '#phoneSenderStart', { act: null });
+            await sample.filmGame(g.phone);
+            await g.step({ en: 'On the phone: tap {button}. Allow the camera and the microphone.', de: 'Auf dem Handy: Tippe auf {button}. Erlaube Kamera und Mikrofon.' }, '#phoneSenderStart');
+            await g.page.locator('#phoneSenderStop').waitFor();
+            await g.page.waitForFunction(() => window.__calls?.length);
+            await g.page.evaluate(() => window.__calls.at(-1).emit('iceStateChanged', 'connected'));
+            await sample.phoneCalls(g.pc);
+            await g.step({ en: 'The phone shows what it films. Put it on a tripod, on its side. The whole field should be in the picture.', de: 'Das Handy zeigt, was es filmt. Stelle es quer auf ein Stativ. Das ganze Spielfeld sollte im Bild sein.' }, '#phoneSenderPreview', { act: null });
+            g.on(g.pc);
+            await g.step({ en: 'On your tablet or PC: the same picture shows.', de: 'Auf deinem Tablet oder PC: Du siehst dasselbe Bild.' }, '#phonePreview', { act: null });
+            await g.step({ en: 'Click {button}.', de: 'Klicke auf {button}.' }, '#confirmAddCamera');
+            await g.page.locator('#startRecordingBtn:not([disabled])').waitFor();
+            await g.page.waitForTimeout(1000);
+            await g.step({ en: 'Done. The phone is ready to record.', de: 'Fertig. Das Handy ist bereit für die Aufnahme.' }, '.camera-card[id^="camera-"]', { act: null, link: 'record-game' });
         },
     },
     {

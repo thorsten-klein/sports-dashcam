@@ -6,7 +6,7 @@ module.exports = [
         question: { en: 'How can I record a game?', de: 'Wie kann ich ein Spiel aufnehmen?' },
         answer: { en: 'One button starts and stops all cameras.', de: 'Ein Knopf startet und stoppt alle Kameras.' },
         tip: { en: 'A long game is saved in parts. No frame is lost between them.', de: 'Ein langes Spiel wird in Teilen gespeichert. Dazwischen geht kein Bild verloren.' },
-        more: ['save-scene', 'watch-video', 'mark-events'],
+        more: ['live-view', 'save-scene', 'watch-video', 'mark-events'],
         async run(g) {
             await sample.camera(g);
             await g.step({ en: 'Click {button}.', de: 'Klicke auf {button}.' }, '#startRecordingBtn');
@@ -22,7 +22,7 @@ module.exports = [
         question: { en: 'How can I save a scene, e.g. a goal?', de: 'Wie kann ich eine Szene speichern, z. B. ein Tor?' },
         answer: { en: 'Press a scene button just after the moment. The app also saves the seconds before it. So you are never too late.', de: 'Drücke einen Szenen-Knopf kurz nach dem Moment. Die App speichert auch die Sekunden davor. So bist du nie zu spät.' },
         tip: { en: 'Hold the button to add details: the event, the team and the players.', de: 'Halte den Knopf gedrückt, um Details anzugeben: Ereignis, Team und Spieler.' },
-        more: ['scene-settings', 'phone-remote', 'watch-video'],
+        more: ['live-scenes', 'scene-settings', 'phone-remote', 'watch-video'],
         async run(g) {
             await sample.camera(g);
             await g.page.click('#startRecordingBtn');

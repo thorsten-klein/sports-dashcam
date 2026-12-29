@@ -26,7 +26,6 @@ module.exports = {
 
     // For later
     analysisFilterDialog: TODO,
-    sceneDetailsDialog: TODO,
     analysisLineupDialog: TODO,
     analysisMatrixDialog: TODO,
     analysisSquadDialog: TODO,
@@ -37,7 +36,6 @@ module.exports = {
     analysisFullListDialog: TODO,
     analysisAdjustDialog: TODO,
     createEventDialog: TODO,
-    editorJumpDialog: TODO,
     editorFieldDialog: TODO,
     metadataSourceDialog: TODO,
     importPickDialog: TODO,
