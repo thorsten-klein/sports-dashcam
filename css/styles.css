@@ -439,13 +439,13 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     /* safe: when the row scrolls, the first tab is not cut off */
     justify-content: safe center;
     gap: 6px;
-    padding: 4px 8px;
+    padding: 3px 8px;
 }
 
 .main-tab {
     flex: 1;
     max-width: 260px; /* 5 × 260px <= 1400px so tab widths stay constant when QuickDraw/Studio widens .main-content */
-    padding: 6px 12px;
+    padding: 5px 12px;
     background: linear-gradient(rgba(148, 163, 184, 0.1), rgba(148, 163, 184, 0.03));
     border: 1px solid rgba(148, 163, 184, 0.14);
     border-radius: 10px;
@@ -474,13 +474,13 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 .main-tabs.stacked .main-tab {
     flex-direction: column;
     gap: 2px;
-    padding: 6px 8px;
+    padding: 3px 8px;
     letter-spacing: 0;
 }
 
 /* Stacked and still too wide (long words): smaller */
 .main-tabs.compact .main-tab {
-    padding: 6px 4px;
+    padding: 3px 4px;
     font-size: 12px;
 }
 
@@ -9099,9 +9099,14 @@ span.analysis-player {
             bottom: -2px;
         }
 
+        .main-tabs {
+            padding-top: 1px;
+            padding-bottom: 1px;
+        }
+
         .main-tab {
-            padding-top: 4px;
-            padding-bottom: 4px;
+            padding-top: 3px;
+            padding-bottom: 3px;
         }
 
         .main-content-area {
