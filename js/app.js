@@ -70,6 +70,7 @@ class SportsDashcamApp {
         this.settings = this.settingsController.load();
         DevLog.show(this.settings.errorLogOnScreen);
         SettingsController.applyTabletMode(this.settings);
+        SettingsController.applyBackground(this.settings);
         Utils.showDialogsInFullscreen();
         this.sceneDetails = new SceneDetails(); // long press on a scene button
         this.wakeLock = null;

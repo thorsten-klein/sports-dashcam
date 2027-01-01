@@ -84,12 +84,30 @@ html:fullscreen {
 body {
     font-family: 'Inter', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     background-color: var(--background);
+    /* The futsal hall, dark enough to read on */
     background-image:
-        radial-gradient(ellipse at 20% 0%, rgba(14, 165, 233, 0.08) 0%, transparent 50%),
-        radial-gradient(ellipse at 80% 100%, rgba(129, 140, 248, 0.06) 0%, transparent 50%);
+        linear-gradient(rgba(8, 12, 24, 0.45), rgba(8, 12, 24, 0.62)),
+        url("../assets/art/hall.webp");
+    background-position: center bottom;
+    background-size: cover;
     color: var(--on-surface);
     line-height: 1.6;
     overflow-x: hidden;
+}
+
+/* Settings: "Basic Background", plain and dark */
+.basic-background body {
+    background-image:
+        radial-gradient(ellipse at 20% 0%, rgba(14, 165, 233, 0.08) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 100%, rgba(129, 140, 248, 0.06) 0%, transparent 50%);
+}
+
+.basic-background .loading-page {
+    background: var(--background);
+}
+
+.basic-background .app-header {
+    background: linear-gradient(135deg, #0c1929 0%, #0a1628 50%, #0d1f38 100%);
 }
 
 /* App Container */
@@ -105,13 +123,16 @@ body {
 
 /* Header */
 .app-header {
-    background: linear-gradient(135deg, #0c1929 0%, #0a1628 50%, #0d1f38 100%);
+    /* Slanted bands in dark blues, as slanted as the blue panel */
+    background: repeating-linear-gradient(111deg,
+        #0c1728 0 70px, #12213a 70px 190px, #0f1b30 190px 230px, #172a47 230px 244px,
+        #0f1b30 244px 330px, #13243f 330px 420px);
     color: var(--on-primary);
-    box-shadow: 0 1px 0 rgba(14, 165, 233, 0.2), var(--elevation-2);
+    box-shadow: var(--elevation-2);
     position: sticky;
     top: 0;
     z-index: 100;
-    border-bottom: 1px solid rgba(14, 165, 233, 0.2);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.18);
 }
 
 .header-content {
@@ -133,10 +154,29 @@ body {
     font-size: 18px;
     font-weight: 700;
     letter-spacing: 0.5px;
-    background: linear-gradient(90deg, #38bdf8, #818cf8);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
+    position: relative;
+    color: #ffffff;
+}
+
+/* Like on sports TV: the name on a slanted blue panel with an orange edge.
+   It starts left of the screen and is as high as the bar. */
+.app-title::before,
+.app-title::after {
+    --slant: 20px;
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: -60px;
+    right: -32px;
+    bottom: -6px; /* the padding of the bar */
+    left: -100px;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 52px), calc(100% - var(--slant)) 100%, 0 100%);
+    background: #f97316;
+}
+
+.app-title::after {
+    right: -27px;
+    background: linear-gradient(#0e7fbd, #075985);
 }
 
 .app-logo {
@@ -235,26 +275,39 @@ body {
 /* Empty State */
 .empty-state {
     text-align: center;
-    padding: 40px 24px;
+    padding: 20px 24px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 16px;
+    gap: 14px;
 }
 
 .empty-state.hidden {
     display: none;
 }
 
-.empty-icon {
-    font-size: 64px;
-    color: var(--outline);
-    opacity: 0.5;
+/* The painted picture of an empty page */
+.empty-art {
+    display: block;
+    width: min(600px, 100%);
+    max-height: 46vh;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border: 1px solid rgba(251, 191, 120, 0.28);
+    border-radius: 20px;
+    box-shadow: var(--elevation-2);
+}
+
+/* With a list of videos below it: smaller, so the list is in sight */
+.scenes-empty:has(.recent-video) .empty-art {
+    width: min(420px, 100%);
+    max-height: 30vh;
 }
 
 .empty-state h2 {
     color: var(--on-surface);
-    font-weight: 500;
+    font-size: 26px;
+    font-weight: 700;
 }
 
 .empty-state p {
@@ -385,21 +438,23 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     min-width: 0;
     /* safe: when the row scrolls, the first tab is not cut off */
     justify-content: safe center;
+    gap: 6px;
+    padding: 4px 8px;
 }
 
 .main-tab {
     flex: 1;
     max-width: 260px; /* 5 × 260px <= 1400px so tab widths stay constant when QuickDraw/Studio widens .main-content */
-    padding: 8px 12px;
-    background: transparent;
-    border: none;
-    border-bottom: 2px solid transparent;
+    padding: 6px 12px;
+    background: linear-gradient(rgba(148, 163, 184, 0.1), rgba(148, 163, 184, 0.03));
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 10px;
     color: var(--on-surface-variant);
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 8px;
     font-size: 14px;
     font-weight: 500;
     letter-spacing: 0.5px;
@@ -430,15 +485,17 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 }
 
 .main-tab:hover {
-    background: rgba(14, 165, 233, 0.06);
+    background: rgba(14, 165, 233, 0.14);
+    border-color: rgba(56, 189, 248, 0.4);
     color: var(--primary-light);
 }
 
 .main-tab.active {
-    color: var(--primary-light);
-    border-bottom-color: var(--primary-color);
-    background: rgba(14, 165, 233, 0.08);
-    text-shadow: 0 0 20px rgba(14, 165, 233, 0.5);
+    background: linear-gradient(#0e7fbd, #075985);
+    border-color: rgba(125, 211, 252, 0.55);
+    box-shadow: 0 2px 10px rgba(14, 165, 233, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+    font-weight: 600;
 }
 
 .tabs-header .icon-button {
@@ -478,22 +535,18 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 /* Scenes Empty State */
 .scenes-empty {
     text-align: center;
-    padding: 60px 20px;
+    padding: 20px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     color: var(--on-surface-variant);
 }
 
-.scenes-empty .material-icons {
-    font-size: 64px;
-    opacity: 0.3;
-}
-
 .scenes-empty p {
-    font-size: 16px;
-    font-weight: 500;
+    color: var(--on-surface);
+    font-size: 20px;
+    font-weight: 700;
 }
 
 .scenes-empty small {
@@ -1018,7 +1071,9 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 /* Add Camera Card */
 .add-camera-card {
-    background: rgba(14, 165, 233, 0.03);
+    background:
+        linear-gradient(rgba(10, 18, 36, 0.72), rgba(10, 18, 36, 0.86)),
+        url("../assets/art/cameras.webp") center / cover;
     border-radius: var(--border-radius);
     overflow: hidden;
     transition: var(--transition);
@@ -1040,7 +1095,6 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
     box-shadow: var(--elevation-2), 0 0 30px rgba(14, 165, 233, 0.12);
     transform: translateY(-3px);
     border-color: var(--primary-color);
-    background: rgba(14, 165, 233, 0.06);
 }
 
 .add-camera-card.hidden {
@@ -1049,7 +1103,7 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 
 .add-camera-card .add-icon {
     font-size: 80px;
-    opacity: 0.3;
+    opacity: 0.75;
     color: var(--primary-light);
     transition: var(--transition);
 }
@@ -2195,6 +2249,17 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
         gap: 6px;
     }
 
+    /* Less room before the first button */
+    .app-title::before {
+        --slant: 10px;
+        right: -14px;
+    }
+
+    .app-title::after {
+        --slant: 10px;
+        right: -10px;
+    }
+
 
     .record-btn-label {
         position: absolute;
@@ -3255,18 +3320,37 @@ body:has(#editorTabContent:not(.hidden), #studioTabContent:not(.hidden)) .main-c
 .source-option {
     flex: 1 1 100px;
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     padding: 10px 12px;
     border: 1px solid var(--outline-solid);
     border-radius: var(--border-radius-sm);
-    background: transparent;
+    background: rgba(255, 255, 255, 0.03);
     color: var(--on-surface-variant);
     font: inherit;
     font-size: 14px;
     cursor: pointer;
     transition: var(--transition);
+}
+
+.source-art {
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+}
+
+/* Low screens: picture beside the text */
+@media (max-height: 600px) {
+    .source-option {
+        flex-direction: row;
+    }
+
+    .source-art {
+        width: 32px;
+        height: 32px;
+    }
 }
 
 .source-option.active {
@@ -9010,6 +9094,11 @@ span.analysis-player {
             margin: -2px 0;
         }
 
+        .app-title::before,
+        .app-title::after {
+            bottom: -2px;
+        }
+
         .main-tab {
             padding-top: 4px;
             padding-bottom: 4px;
@@ -11319,7 +11408,9 @@ button.sync-state {
     justify-content: center;
     gap: 20px;
     padding: 16px;
-    background: var(--background);
+    background:
+        linear-gradient(rgba(8, 12, 24, 0.35), rgba(8, 12, 24, 0.7)),
+        url("../assets/art/hall.webp") center bottom / cover var(--background);
     color: var(--on-surface-variant);
     text-align: center;
 }

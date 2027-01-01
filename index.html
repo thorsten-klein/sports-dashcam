@@ -10,6 +10,12 @@
     <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
     <link rel="stylesheet" href="css/styles.css">
     <link rel="stylesheet" href="css/fonts.css">
+    <!-- Before the first picture of the page: else the painted hall shows for a moment -->
+    <script>
+        try {
+            if (JSON.parse(localStorage.getItem('sportsDashcam_settings'))?.basicBackground) document.documentElement.classList.add('basic-background');
+        } catch { /* no saved settings */ }
+    </script>
     <link rel="preload" href="css/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="css/fonts/material-icons.woff2" as="font" type="font/woff2" crossorigin>
     <!-- "defer": they load while the page is read, and run after it, in this order -->
@@ -292,7 +298,7 @@
                         <div class="scenes-content-scrollable">
                             <!-- Empty State -->
                             <div class="empty-state" id="emptyState">
-                                <span class="material-icons empty-icon">videocam_off</span>
+                                <img class="empty-art" src="assets/art/cameras.webp" alt="">
                                 <h2>No Cameras Added</h2>
                                 <p>Add a camera to record your game</p>
                                 <button class="btn btn-primary" id="addFirstCamera">
@@ -338,7 +344,7 @@
 
                             <!-- Empty State for Scenes -->
                             <div class="scenes-empty" id="scenesEmpty">
-                                <span class="material-icons">bookmark_border</span>
+                                <img class="empty-art" src="assets/art/scenes.webp" alt="">
                                 <p>No saved clips yet</p>
                                 <small>Press a scene button while recording. The scene shows up here.</small>
                             </div>
@@ -371,7 +377,7 @@
 
                             <!-- Empty State for Full Videos -->
                             <div class="scenes-empty" id="fullVideosEmpty">
-                                <span class="material-icons">video_library</span>
+                                <img class="empty-art" src="assets/art/videos.webp" alt="">
                                 <p>No full videos yet</p>
                                 <small>Start recording to capture full videos</small>
                             </div>
@@ -387,7 +393,7 @@
                     <div class="tab-content hidden" id="editorTabContent">
                         <div class="editor">
                             <div class="scenes-empty" id="editorEmpty">
-                                <span class="material-icons">draw</span>
+                                <img class="empty-art" src="assets/art/draw.webp" alt="">
                                 <p>No video open</p>
                                 <small id="editorEmptyText">Pick a video here, or record one first.</small>
                                 <div class="recent-videos" id="editorRecent"></div>
@@ -781,7 +787,7 @@
                     <div class="tab-content hidden" id="studioTabContent">
                         <div class="editor" id="studioHost">
                             <div class="scenes-empty" id="studioEmpty">
-                                <span class="material-icons">analytics</span>
+                                <img class="empty-art" src="assets/art/studio.webp" alt="">
                                 <p>No video open</p>
                                 <small>Pick a video here, or record one first.</small>
                                 <div class="recent-videos" id="studioRecent"></div>
@@ -1983,19 +1989,19 @@
             <div class="dialog-content">
                 <div class="source-toggle">
                     <button class="source-option active" id="sourcePhoneBtn" type="button">
-                        <span class="material-icons">qr_code_2</span>
+                        <img class="source-art" src="assets/art/source-phone.webp" alt="">
                         Phone
                     </button>
                     <button class="source-option" id="sourceUrlBtn" type="button">
-                        <span class="material-icons">link</span>
+                        <img class="source-art" src="assets/art/source-stream.webp" alt="">
                         Stream URL
                     </button>
                     <button class="source-option" id="sourceDeviceBtn" type="button">
-                        <span class="material-icons">videocam</span>
+                        <img class="source-art" src="assets/art/source-device.webp" alt="">
                         Device
                     </button>
                     <button class="source-option" id="sourceDemoBtn" type="button">
-                        <span class="material-icons">timer</span>
+                        <img class="source-art" src="assets/art/source-demo.webp" alt="">
                         Demo
                     </button>
                 </div>
@@ -2249,6 +2255,13 @@
                             <input type="checkbox" role="switch" class="toggle-switch" id="tabletMode">
                         </label>
                         <small class="form-hint" id="tabletModeHint">On at the start when this device is a tablet.</small>
+                    </div>
+                    <div class="form-group">
+                        <label class="toggle-row" for="basicBackground">
+                            <span>Basic Background</span>
+                            <input type="checkbox" role="switch" class="toggle-switch" id="basicBackground">
+                        </label>
+                        <small class="form-hint">A plain dark background, without the painted sports hall.</small>
                     </div>
                     <button type="button" class="link-button" id="showDeveloperSettings">Show developer settings</button>
                 </div>

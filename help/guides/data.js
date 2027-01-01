@@ -46,6 +46,16 @@ module.exports = [
         },
     },
     {
+        id: 'background',
+        question: { en: 'How can I get a plain background?', de: 'Wie bekomme ich einen schlichten Hintergrund?' },
+        answer: { en: 'You can turn off the painted sports hall behind the app.', de: 'Du kannst die gemalte Sporthalle hinter der App ausschalten.' },
+        async run(g) {
+            await g.step({ en: 'Click {button}.', de: 'Klicke auf {button}.' }, '#settingsBtn');
+            await g.step({ en: 'Open {button}.', de: 'Öffne {button}.' }, '#appSettingsTab');
+            await g.step({ en: 'Turn on {button}. The background is plain at once.', de: 'Schalte {button} ein. Der Hintergrund ist sofort schlicht.' }, 'label[for="basicBackground"]');
+        },
+    },
+    {
         id: 'language',
         question: { en: 'How can I change the language?', de: 'Wie kann ich die Sprache ändern?' },
         answer: { en: 'The app speaks English and German.', de: 'Die App spricht Deutsch und Englisch.' },

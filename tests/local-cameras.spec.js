@@ -53,6 +53,27 @@ test.describe('Device and demo cameras', () => {
         await open(page);
     });
 
+    test('Demo: a futsal game with painted players; all stay on the court, and there are goals', async ({ page }) => {
+        const game = await page.evaluate(async () => {
+            const demo = new DemoCamera();
+            demo.stop(); // the test makes the steps
+            const pictures = await DemoCamera.loadPictures();
+            let goals = 0;
+            let outside = 0;
+            for (let step = 0; step < 30 * 60 * 10; step++) { // 10 minutes
+                const lay = demo.ball.rest > 0;
+                demo.moveBall(1 / 30);
+                demo.movePlayers(1 / 30);
+                if (demo.ball.rest > 0 && !lay) goals++;
+                outside += [...demo.players, demo.ball].filter(t => t.x < 0 || t.x > 1280 || t.y < DemoCamera.FAR || t.y > DemoCamera.NEAR + 5).length;
+            }
+            const teams = [0, 1].map(team => demo.players.filter(p => p.team === team).length);
+            return { goals, outside, teams, court: [pictures.court.width, pictures.court.height], players: [pictures.players.width, pictures.players.height] };
+        });
+        expect(game.goals).toBeGreaterThan(0);
+        expect(game).toMatchObject({ outside: 0, teams: [5, 5], court: [1280, 720], players: [2400, 1600] });
+    });
+
     test('Demo: a clock and players; it records; disconnect, reconnect and remove stop its picture', { tag: '@records' }, async ({ page }) => {
         await page.evaluate(() => window.sportsDashcamApp.openAddCameraDialog());
         await page.locator('#sourceDemoBtn').click();
