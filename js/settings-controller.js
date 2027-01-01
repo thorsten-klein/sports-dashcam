@@ -58,6 +58,7 @@ class SettingsController {
         document.getElementById('appLoadedAt').textContent = `This version was loaded at ${new Date().toLocaleString()}.`;
         this.debugInput = document.getElementById('debugMode');
         this.tabletInput = document.getElementById('tabletMode');
+        this.basicBackgroundInput = document.getElementById('basicBackground');
         this.renderEventToggles();
         this.keepScreenFastInput = document.getElementById('keepScreenFast');
         this.liveBufferInput = document.getElementById('liveBufferMs');
@@ -159,6 +160,7 @@ class SettingsController {
             analysisPhasePost: 0,
             analysisReaction: 1, // seconds: marked this much earlier while playing
             tabletMode: null, // true / false: set by hand; null: found out (SettingsController.isTablet)
+            basicBackground: false, // true: plain and dark, no painted hall
             // Developer
             debug: false, // live fullscreen shows measurements (LiveStats)
             debugHiddenEvents: [], // kinds of events left out of its log
@@ -252,6 +254,7 @@ class SettingsController {
         const s = this.app.settings;
         this.debugInput.checked = Boolean(s.debug);
         this.tabletInput.checked = SettingsController.tabletMode(s);
+        this.basicBackgroundInput.checked = Boolean(s.basicBackground);
         document.getElementById('tabletModeHint').textContent = SettingsController.isTablet()
             ? 'On at the start when this device is a tablet. This device is a tablet.'
             : 'On at the start when this device is a tablet. This device is no tablet.';
@@ -380,6 +383,7 @@ class SettingsController {
         s.debug = this.debugInput.checked;
         // Like the device: back to automatic
         s.tabletMode = this.tabletInput.checked === SettingsController.isTablet() ? null : this.tabletInput.checked;
+        s.basicBackground = this.basicBackgroundInput.checked;
         s.debugHiddenEvents = this.eventInputs().filter(input => !input.checked).map(input => input.dataset.event);
         s.keepScreenFast = this.keepScreenFastInput.checked;
         s.liveBufferMs = Number(this.liveBufferInput.value);
@@ -393,6 +397,7 @@ class SettingsController {
     use() {
         const s = this.app.settings;
         SettingsController.applyTabletMode(s);
+        SettingsController.applyBackground(s);
         this.app.editorUI.detection.follow(); // a longer default duration: follow the players further
         DevLog.show(s.errorLogOnScreen);
         this.app.cameraController.setLiveBuffer(s.liveBufferMs);
@@ -411,6 +416,11 @@ class SettingsController {
     static isTablet() {
         const touch = navigator.maxTouchPoints > 1 && window.matchMedia('(pointer: coarse), (any-pointer: coarse)').matches;
         return touch && Math.min(screen.width, screen.height) >= 600;
+    }
+
+    /** The painted hall, or a plain background (css/styles.css). Also set in index.html, before the app starts. */
+    static applyBackground(settings) {
+        document.documentElement.classList.toggle('basic-background', Boolean(settings.basicBackground));
     }
 
     /** Tablet mode on? Set by hand, else found out. */

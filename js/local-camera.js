@@ -51,17 +51,24 @@ class DeviceCamera {
 }
 
 /**
- * DemoCamera - a test picture: a clock that counts up in milliseconds, and
- * players that run over a field. They look like people, so the player
- * detection of the Studio finds them. No camera needed.
+ * DemoCamera - a test picture: a clock that counts up in milliseconds, and a
+ * small futsal game. The players look like people, so the player detection of
+ * the Studio finds them. No camera needed.
+ *
+ * Places are in pixels of the picture; `y` is where the feet or the ball touch the floor.
  */
 class DemoCamera {
     static URL = 'demo:clock';
     static WIDTH = 1280;
     static HEIGHT = 720;
     static FPS = 30;
-    static PLAYERS = 10;
-    static TOP = 110; // px: the clock is above the field
+    static PLAYERS = 10; // two teams of 5: a goalkeeper and 4 others
+    static TOP = 110; // px: the clock is in this part
+    static FAR = 322; // y of the line at the back
+    static NEAR = 676; // y of the line in front
+    static GOAL = { x: 128, top: 405, bottom: 478 }; // the mouth of the left goal; the right one is its mirror
+    static CELL = { width: 240, height: 220, body: 200 }; // one pose in demo-players.webp
+    static PLACES = [[0.26, 0.22], [0.26, 0.8], [0.46, 0.35], [0.44, 0.68]]; // of the 4 others: part of the length and of the depth
 
     constructor() {
         const canvas = document.createElement('canvas');
@@ -71,19 +78,48 @@ class DemoCamera {
         this.ctx = canvas.getContext('2d');
         this.started = performance.now();
         this.last = this.started;
-        // Two teams of 5: position and speed (pixels per second)
-        this.players = Array.from({ length: DemoCamera.PLAYERS }, (_, i) => ({
-            x: 100 + Math.random() * (DemoCamera.WIDTH - 200),
-            y: 210 + Math.random() * (DemoCamera.HEIGHT - 270), // the feet
-            vx: (Math.random() - 0.5) * 300,
-            vy: (Math.random() - 0.5) * 300,
-            steps: Math.random() * 6, // where the legs are
-            team: i % 2
-        }));
+        this.players = Array.from({ length: DemoCamera.PLAYERS }, (_, i) => DemoCamera.newPlayer(i % 2, Math.floor(i / 2)));
+        this.kickOff();
+        DemoCamera.loadPictures().then(pictures => { this.pictures = pictures; }).catch(() => {}); // without them: only the clock
         this.draw();
         // A timer, not requestAnimationFrame: that stops when the tab is hidden
         this.timer = setInterval(() => this.draw(), 1000 / DemoCamera.FPS);
         this.stream = canvas.captureStream(DemoCamera.FPS);
+    }
+
+    /** The hall and the players. Loaded once, for all demo cameras. */
+    static loadPictures() {
+        const load = async (name) => {
+            // no-cache: ask if there is a newer picture. An old one does not fit the poses.
+            const response = await fetch(`assets/art/${name}.webp`, { cache: 'no-cache' });
+            if (!response.ok) throw new Error(`No picture: ${name}`);
+            return createImageBitmap(await response.blob());
+        };
+        DemoCamera.pictures ??= Promise.all([load('demo-court'), load('demo-players')]).then(([court, players]) => ({ court, players }));
+        DemoCamera.pictures.catch(() => { DemoCamera.pictures = null; }); // the next camera tries again
+        return DemoCamera.pictures;
+    }
+
+    /** Team 0 plays to the right, team 1 to the left. Number 0 is the goalkeeper. */
+    static newPlayer(team, number) {
+        const player = { team, number, vx: 0, vy: 0, steps: Math.random() * 6, left: team === 1 };
+        return Object.assign(player, DemoCamera.home(player, 0, 0));
+    }
+
+    /** Where a player stands when the ball is in the middle. The places move with the ball. */
+    static home({ team, number }, moveX, moveY) {
+        if (number === 0) return { x: team ? DemoCamera.WIDTH - 175 : 175, y: 445 + moveY * 0.15 };
+        const [along, deep] = DemoCamera.PLACES[number - 1];
+        const x = along * DemoCamera.WIDTH;
+        return {
+            x: (team ? DemoCamera.WIDTH - x : x) + moveX * 0.55,
+            y: DemoCamera.FAR + deep * (DemoCamera.NEAR - DemoCamera.FAR) + moveY * 0.3,
+        };
+    }
+
+    /** The side line on the left at this height. The court is wider in front. */
+    static leftLine(y) {
+        return Math.max(0, 252 - (y - DemoCamera.FAR) * 1.09);
     }
 
     /** "MM:SS.mmm" since the start; hours in front after one hour. */
@@ -99,90 +135,166 @@ class DemoCamera {
         const dt = Math.min(0.2, (now - this.last) / 1000);
         this.last = now;
         const { ctx } = this;
-        const w = DemoCamera.WIDTH;
-        const h = DemoCamera.HEIGHT;
-        const { TOP } = DemoCamera;
 
-        // The field
-        ctx.fillStyle = '#2e7d32';
-        ctx.fillRect(0, 0, w, h);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(40, TOP, w - 80, h - TOP - 40);
-        ctx.beginPath();
-        ctx.moveTo(w / 2, TOP);
-        ctx.lineTo(w / 2, h - 40);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(w / 2, (TOP + h - 40) / 2, 90, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // The players: they turn at the lines. The ones in front are drawn last.
-        this.players.sort((a, b) => a.y - b.y);
-        for (const p of this.players) {
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-            if (p.x < 80 || p.x > w - 80) { p.vx = -p.vx; p.x = Math.max(80, Math.min(w - 80, p.x)); }
-            if (p.y < TOP + 90 || p.y > h - 50) { p.vy = -p.vy; p.y = Math.max(TOP + 90, Math.min(h - 50, p.y)); }
-            p.steps += (Math.hypot(p.vx, p.vy) * dt) / 14;
-            DemoCamera.drawPlayer(ctx, p);
+        this.moveBall(dt);
+        this.movePlayers(dt);
+        if (this.pictures) this.drawGame();
+        else {
+            ctx.fillStyle = '#b9814a';
+            ctx.fillRect(0, 0, DemoCamera.WIDTH, DemoCamera.HEIGHT);
         }
 
         // The clock
-        const text = DemoCamera.clock(now - this.started);
         ctx.font = 'bold 72px monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-        ctx.fillRect(w / 2 - 260, 10, 520, TOP - 20);
+        ctx.fillStyle = 'rgba(8, 16, 30, 0.72)';
+        ctx.fillRect(DemoCamera.WIDTH / 2 - 260, 10, 520, DemoCamera.TOP - 20);
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(text, w / 2, TOP / 2);
+        ctx.fillText(DemoCamera.clock(now - this.started), DemoCamera.WIDTH / 2, DemoCamera.TOP / 2);
     }
 
-    /** A running player. `x`, `y`: the feet. Players further away (higher up) are smaller. */
-    static drawPlayer(ctx, { x, y, vx, steps, team }) {
-        const u = (60 + 60 * (y / DemoCamera.HEIGHT)) / 8; // an eighth of the body
-        const swing = Math.sin(steps) * u * 1.1;
-        const skin = '#d9a07a';
-        const shirt = team ? '#e53935' : '#1e88e5';
-        const line = (color, width, ...points) => {
-            ctx.strokeStyle = color;
-            ctx.lineWidth = width * u;
-            ctx.beginPath();
-            points.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
-            ctx.stroke();
-        };
+    /** The ball in the middle, for any team. */
+    kickOff() {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        this.ball = { x: DemoCamera.WIDTH / 2, y: 440, vx: side * 60, vy: 20, turn: 0, rest: 0, wait: 0 };
+    }
+
+    moveBall(dt) {
+        const { ball } = this;
+        ball.wait = Math.max(0, ball.wait - dt); // just kicked: nobody else kicks it at once
+        if (ball.rest > 0) { // it lies in the goal
+            ball.rest -= dt;
+            if (ball.rest <= 0) this.kickOff();
+            return;
+        }
+        const slower = Math.max(0, 1 - 0.55 * dt);
+        ball.vx *= slower;
+        ball.vy *= slower;
+        ball.x += ball.vx * dt;
+        ball.y += ball.vy * dt;
+        ball.turn += (ball.vx * dt) / 11;
+        if (this.isGoal()) {
+            ball.rest = 1.6;
+            return;
+        }
+        const { FAR, NEAR, WIDTH } = DemoCamera;
+        if (ball.y < FAR + 8 || ball.y > NEAR - 6) {
+            ball.vy = -ball.vy;
+            ball.y = Math.max(FAR + 8, Math.min(NEAR - 6, ball.y));
+        }
+        const left = DemoCamera.leftLine(ball.y) + 14;
+        if (ball.x < left || ball.x > WIDTH - left) {
+            ball.vx = -ball.vx;
+            ball.x = Math.max(left, Math.min(WIDTH - left, ball.x));
+        }
+    }
+
+    isGoal() {
+        const { x, y } = this.ball;
+        const { GOAL, WIDTH } = DemoCamera;
+        return y > GOAL.top && y < GOAL.bottom && (x < GOAL.x || x > WIDTH - GOAL.x);
+    }
+
+    movePlayers(dt) {
+        const { ball } = this;
+        const far = p => Math.hypot(p.x - ball.x, p.y - ball.y);
+        const first = [0, 1].map(team => this.players.filter(p => p.team === team && p.number).sort((a, b) => far(a) - far(b))[0]);
+        for (const p of this.players) {
+            const runs = p === first[p.team] && !ball.rest;
+            const to = runs ? ball : DemoCamera.home(p, ball.x - DemoCamera.WIDTH / 2, ball.y - 440);
+            const way = Math.hypot(to.x - p.x, to.y - p.y);
+            const speed = way < 14 ? 0 : Math.min(runs ? 230 : 150, way * 2);
+            const soft = Math.min(1, dt * 5); // players do not turn at once
+            p.vx += ((way ? (to.x - p.x) / way : 0) * speed - p.vx) * soft;
+            p.vy += ((way ? (to.y - p.y) / way : 0) * speed * 0.7 - p.vy) * soft;
+            p.y = Math.max(DemoCamera.FAR + 12, Math.min(DemoCamera.NEAR, p.y + p.vy * dt));
+            const left = DemoCamera.leftLine(p.y) + 20;
+            p.x = Math.max(left, Math.min(DemoCamera.WIDTH - left, p.x + p.vx * dt));
+            p.steps += (Math.hypot(p.vx, p.vy) * dt) / 24;
+            // Looks where it runs; who stands or keeps the goal looks at the ball
+            p.left = p.number && Math.abs(p.vx) > 25 ? p.vx < 0 : ball.x < p.x;
+            if (!ball.rest && !ball.wait && far(p) < (p.number ? 30 : 42)) this.kick(p);
+        }
+    }
+
+    /** A shot when the goal is near, else a pass to the front. */
+    kick(player) {
+        const { ball } = this;
+        const side = player.team ? -1 : 1;
+        const goal = { x: player.team ? 90 : DemoCamera.WIDTH - 90, y: 440 + (Math.random() - 0.5) * 110 };
+        const friends = this.players.filter(p => p.team === player.team && p.number && p !== player);
+        const friend = friends[Math.floor(Math.random() * friends.length)];
+        const shot = player.number && Math.abs(goal.x - ball.x) < 480;
+        const to = shot ? goal : { x: friend.x + side * 70, y: friend.y };
+        const way = Math.hypot(to.x - ball.x, to.y - ball.y) || 1;
+        const speed = shot ? 620 : Math.min(520, 220 + way * 0.6);
+        ball.vx = ((to.x - ball.x) / way) * speed;
+        ball.vy = ((to.y - ball.y) / way) * speed;
+        ball.wait = 0.35;
+    }
+
+    /** The hall, then the players and the ball: who is in front is drawn last. */
+    drawGame() {
+        const { ctx, ball } = this;
+        ctx.drawImage(this.pictures.court, 0, 0, DemoCamera.WIDTH, DemoCamera.HEIGHT);
+        for (const thing of [...this.players, ball].sort((a, b) => a.y - b.y)) {
+            if (thing === ball) this.drawBall();
+            else this.drawPlayer(thing);
+        }
+    }
+
+    /** How high a player at this place is, in pixels. At the back they are smaller. */
+    static size(y) {
+        return 92 + (88 * (y - DemoCamera.FAR)) / (DemoCamera.NEAR - DemoCamera.FAR);
+    }
+
+    /** Which of the poses in the picture: the steps of a run, or the goalkeeper's hands. */
+    pose(p) {
+        if (p.number) return Math.hypot(p.vx, p.vy) < 20 ? 1 : Math.floor(p.steps) % 6;
+        const way = Math.hypot(p.x - this.ball.x, p.y - this.ball.y);
+        if (way < 110) return 3;
+        if (way < 300) return 2;
+        return Math.floor(p.steps) % 2;
+    }
+
+    drawPlayer(p) {
+        const { ctx } = this;
+        const { width, height, body } = DemoCamera.CELL;
+        const scale = DemoCamera.size(p.y) / body;
+        const row = p.team + (p.number ? 0 : 2);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = 'rgba(40, 20, 5, 0.28)'; // shadow
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 46 * scale, 9 * scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.scale(p.left ? -scale : scale, scale);
+        ctx.drawImage(this.pictures.players, this.pose(p) * width, row * height, width, height, -width / 2, 4 - height, width, height);
+        ctx.restore();
+    }
+
+    drawBall() {
+        const { ctx } = this;
+        const { x, y, turn } = this.ball;
+        const size = DemoCamera.size(y) / 17;
         const oval = (color, ...shape) => {
             ctx.fillStyle = color;
             ctx.beginPath();
-            ctx.ellipse(...shape);
+            ctx.ellipse(...shape, 0, 0, Math.PI * 2);
             ctx.fill();
         };
         ctx.save();
-        ctx.translate(x, y);
-        ctx.scale(vx < 0 ? -1 : 1, 1); // looks where it runs
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        oval('rgba(0, 0, 0, 0.25)', 0, 0, u * 1.6, u * 0.4, 0, 0, Math.PI * 2); // shadow
-        for (const side of [-1, 1]) {
-            const hip = side * u * 0.3;
-            const foot = side * swing;
-            line(skin, 0.75, [hip, -u * 3.6], [hip + foot * 0.6 + u * 0.15, -u * 2], [foot, -u * 0.5]);
-            line('#f5f5f5', 0.7, [hip + foot * 0.45, -u * 1.3], [foot, -u * 0.45]); // sock
-            line('#111111', 0.6, [foot - u * 0.1, -u * 0.25], [foot + u * 0.5, -u * 0.25]); // shoe
-            line('#15202b', 1.05, [hip, -u * 4], [hip + foot * 0.35, -u * 2.9]); // shorts
+        ctx.translate(x, y - size);
+        oval('rgba(40, 20, 5, 0.3)', 0, size, size, size * 0.35); // shadow
+        oval('#2b2b2b', 0, 0, size + 1, size + 1);
+        oval('#fafafa', 0, 0, size, size);
+        ctx.rotate(turn);
+        oval('#1b2733', 0, 0, size * 0.34, size * 0.34);
+        for (let n = 0; n < 5; n++) {
+            const angle = (n * Math.PI * 2) / 5;
+            oval('#1b2733', Math.cos(angle) * size * 0.78, Math.sin(angle) * size * 0.78, size * 0.17, size * 0.17);
         }
-        line(skin, 0.5, [-u * 0.8, -u * 6.1], [-u * 1.1 - swing * 0.5, -u * 5], [-u * 0.8 - swing, -u * 4.1]); // arm behind
-        ctx.fillStyle = shirt;
-        ctx.beginPath();
-        ctx.roundRect(-u, -u * 6.6, u * 2, u * 2.9, u * 0.5);
-        ctx.fill();
-        line(shirt, 0.75, [u * 0.8, -u * 6.1], [u * 1.05 + swing * 0.3, -u * 5.4]); // sleeve
-        line(skin, 0.5, [u * 1.1 + swing * 0.4, -u * 5.2], [u + swing, -u * 4.1]); // arm in front
-        ctx.fillStyle = skin;
-        ctx.fillRect(-u * 0.25, -u * 7, u * 0.5, u * 0.6); // neck
-        oval(skin, 0, -u * 7.35, u * 0.55, u * 0.68, 0, 0, Math.PI * 2); // head
-        oval('#3b2417', -u * 0.08, -u * 7.6, u * 0.6, u * 0.5, 0, Math.PI * 0.95, Math.PI * 2.02); // hair
         ctx.restore();
     }
 

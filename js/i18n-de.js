@@ -1016,6 +1016,8 @@ I18n.add('de', {
     "Supported formats: MJPEG, MP4, HLS (HTTP/HTTPS)": "Unterstützte Formate: MJPEG, MP4, HLS (HTTP/HTTPS)",
     "Switch camera": "Kamera wechseln",
     "Tablet mode": "Tablet-Modus",
+    "Basic Background": "Einfacher Hintergrund",
+    "A plain dark background, without the painted sports hall.": "Ein schlichter dunkler Hintergrund, ohne die gemalte Sporthalle.",
     "Scene Button Hotkeys": "Tastenkürzel der Szenen-Knöpfe",
     "Scene Buttons": "Szenen-Knöpfe",
     "Recording and Scenes": "Aufnahme und Szenen",
