@@ -497,11 +497,11 @@ test.describe('Studio', () => {
         expect(webmList[1][1]).toBeCloseTo(webmPaused, 1);
     });
 
-    test('Editor, Studio and the top bar use the whole width of a big screen, the other tabs do not', async ({ page }) => {
+    test('the top bar and the tab bar use the whole width of a big screen on each tab, the content only in Editor and Studio', async ({ page }) => {
         await page.setViewportSize({ width: 2000, height: 1000 });
         await addMjpegVideo(page);
         await openStudio(page, 'fv_m');
-        const widths = () => page.evaluate(() => ['.header-content', '.main-content'].map(s => document.querySelector(s).offsetWidth));
+        const widths = () => page.evaluate(() => ['.header-content', '.main-tabs', '.main-content-area'].map(s => document.querySelector(s).offsetWidth));
         const tabWidths = () => page.evaluate(() => [...document.querySelectorAll('.main-tab')].map(el => Math.round(el.getBoundingClientRect().width)));
         const wide = async () => (await widths()).every(w => w > 1950); // a scrollbar may take some
         await expect.poll(wide).toBe(true);
@@ -509,10 +509,14 @@ test.describe('Studio', () => {
         await page.locator('#editorTab').click();
         await expect.poll(wide).toBe(true);
         expect(await tabWidths()).toEqual(studioTabs);
-        await page.locator('#scenesTab').click();
-        await expect.poll(async () => (await widths())[1]).toBe(1400);
-        expect(await tabWidths()).toEqual(studioTabs);
-        expect((await widths())[0]).toBeGreaterThan(1950); // the top bar: always
+        for (const tab of ['#camerasTab', '#scenesTab', '#fullVideosTab']) {
+            await page.locator(tab).click();
+            await expect.poll(async () => (await widths())[2]).toBe(1400);
+            expect(await tabWidths()).toEqual(studioTabs);
+            const [topBar, tabBar] = await widths();
+            expect(topBar).toBeGreaterThan(1950);
+            expect(tabBar).toBeGreaterThan(1950);
+        }
     });
 
     test('the panel: sections with titles, every button has a text', async ({ page }) => {
