@@ -61,15 +61,13 @@ class DemoCamera {
     static URL = 'demo:clock';
     static WIDTH = 1280;
     static HEIGHT = 720;
-    static FPS = 60;
+    static FPS = 30;
     static PLAYERS = 10; // two teams of 5: a goalkeeper and 4 others
     static TOP = 110; // px: the clock is in this part
     static FAR = 322; // y of the line at the back
     static NEAR = 676; // y of the line in front
     static GOAL = { x: 128, top: 405, bottom: 478 }; // the mouth of the left goal; the right one is its mirror
-    static CELL = { size: 200, body: 168, columns: 12 }; // one pose in demo-players.webp
-    // The poses of a team, by number: 24 of a run, 8 of a kick, 1 standing; the goalkeeper's 12 open the arms
-    static POSES = { run: 24, kick: 24, stand: 32, keeper: 36, team: 48 };
+    static CELL = { width: 240, height: 220, body: 200 }; // one pose in demo-players.webp
     static PLACES = [[0.26, 0.22], [0.26, 0.8], [0.46, 0.35], [0.44, 0.68]]; // of the 4 others: part of the length and of the depth
 
     constructor() {
@@ -84,19 +82,9 @@ class DemoCamera {
         this.kickOff();
         DemoCamera.loadPictures().then(pictures => { this.pictures = pictures; }).catch(() => {}); // without them: only the clock
         this.draw();
-        // In step with the screen, so the game runs smoothly. That stops when the
-        // tab is hidden: then the timer draws.
-        this.timer = setInterval(() => { if (document.hidden || performance.now() - this.last > 60) this.draw(); }, 1000 / 30);
-        this.nextFrame();
+        // A timer, not requestAnimationFrame: that stops when the tab is hidden
+        this.timer = setInterval(() => this.draw(), 1000 / DemoCamera.FPS);
         this.stream = canvas.captureStream(DemoCamera.FPS);
-    }
-
-    /** One picture per frame of the screen, but no more than FPS (some screens show 120). */
-    nextFrame() {
-        this.frame = requestAnimationFrame(() => {
-            if (performance.now() - this.last > 1000 / DemoCamera.FPS - 4) this.draw();
-            this.nextFrame();
-        });
     }
 
     /** The hall and the players. Loaded once, for all demo cameras. */
@@ -114,7 +102,7 @@ class DemoCamera {
 
     /** Team 0 plays to the right, team 1 to the left. Number 0 is the goalkeeper. */
     static newPlayer(team, number) {
-        const player = { team, number, vx: 0, vy: 0, steps: Math.random(), left: team === 1, turns: 0, stands: true, kicks: 0, reach: 0 };
+        const player = { team, number, vx: 0, vy: 0, steps: Math.random() * 6, left: team === 1 };
         return Object.assign(player, DemoCamera.home(player, 0, 0));
     }
 
@@ -211,12 +199,9 @@ class DemoCamera {
     movePlayers(dt) {
         const { ball } = this;
         const far = p => Math.hypot(p.x - ball.x, p.y - ball.y);
-        // The nearest player runs to the ball. Who runs already keeps on running, if about as near.
-        const near = p => far(p) - (p.runs ? 40 : 0);
-        const first = [0, 1].map(team => this.players.filter(p => p.team === team && p.number).sort((a, b) => near(a) - near(b))[0]);
+        const first = [0, 1].map(team => this.players.filter(p => p.team === team && p.number).sort((a, b) => far(a) - far(b))[0]);
         for (const p of this.players) {
             const runs = p === first[p.team] && !ball.rest;
-            p.runs = runs;
             const to = runs ? ball : DemoCamera.home(p, ball.x - DemoCamera.WIDTH / 2, ball.y - 440);
             const way = Math.hypot(to.x - p.x, to.y - p.y);
             const speed = way < 14 ? 0 : Math.min(runs ? 230 : 150, way * 2);
@@ -226,24 +211,11 @@ class DemoCamera {
             p.y = Math.max(DemoCamera.FAR + 12, Math.min(DemoCamera.NEAR, p.y + p.vy * dt));
             const left = DemoCamera.leftLine(p.y) + 20;
             p.x = Math.max(left, Math.min(DemoCamera.WIDTH - left, p.x + p.vx * dt));
-            this.moveBody(p, far(p), dt);
+            p.steps += (Math.hypot(p.vx, p.vy) * dt) / 24;
+            // Looks where it runs; who stands or keeps the goal looks at the ball
+            p.left = p.number && Math.abs(p.vx) > 25 ? p.vx < 0 : ball.x < p.x;
             if (!ball.rest && !ball.wait && far(p) < (p.number ? 30 : 42)) this.kick(p);
         }
-    }
-
-    /** Steps, turns and arms. All change softly, never at once. */
-    moveBody(p, far, dt) {
-        // Two steps are about 1.4 times as long as the player is high
-        p.steps = (p.steps + (Math.hypot(p.vx, p.vy) * dt) / (1.4 * DemoCamera.size(p.y))) % 1;
-        p.kicks = Math.max(0, p.kicks - dt / 0.35);
-        // Looks where it runs; who stands or keeps the goal looks at the ball
-        const look = p.number && Math.abs(p.vx) > 25 ? p.vx : this.ball.x - p.x;
-        p.turns = look < 0 === p.left ? 0 : p.turns + dt;
-        if (p.turns > 0.15) p.left = !p.left; // only when it lasts, so nobody flickers
-        const speed = Math.hypot(p.vx, p.vy);
-        p.stands = speed < (p.stands ? 35 : 15);
-        const reach = Math.max(0, Math.min(1, (300 - far) / 190)); // the goalkeeper's arms: open when the ball is near
-        p.reach += (reach - p.reach) * Math.min(1, dt * 8);
     }
 
     /** A shot when the goal is near, else a pass to the front. */
@@ -260,7 +232,6 @@ class DemoCamera {
         ball.vx = ((to.x - ball.x) / way) * speed;
         ball.vy = ((to.y - ball.y) / way) * speed;
         ball.wait = 0.35;
-        player.kicks = 1;
     }
 
     /** The hall, then the players and the ball: who is in front is drawn last. */
@@ -278,22 +249,20 @@ class DemoCamera {
         return 92 + (88 * (y - DemoCamera.FAR)) / (DemoCamera.NEAR - DemoCamera.FAR);
     }
 
-    /** The number of the pose in the picture. */
+    /** Which of the poses in the picture: the steps of a run, or the goalkeeper's hands. */
     pose(p) {
-        const { POSES } = DemoCamera;
-        const team = p.team * POSES.team;
-        if (!p.number) return team + POSES.keeper + Math.round(p.reach * 11);
-        // A kick starts with the foot near the ball: pose 2 of 8
-        if (p.kicks > 0) return team + POSES.kick + 2 + Math.min(5, Math.floor((1 - p.kicks) * 6));
-        if (p.stands) return team + POSES.stand;
-        return team + Math.floor(p.steps * POSES.run) % POSES.run;
+        if (p.number) return Math.hypot(p.vx, p.vy) < 20 ? 1 : Math.floor(p.steps) % 6;
+        const way = Math.hypot(p.x - this.ball.x, p.y - this.ball.y);
+        if (way < 110) return 3;
+        if (way < 300) return 2;
+        return Math.floor(p.steps) % 2;
     }
 
     drawPlayer(p) {
         const { ctx } = this;
-        const { size, body, columns } = DemoCamera.CELL;
+        const { width, height, body } = DemoCamera.CELL;
         const scale = DemoCamera.size(p.y) / body;
-        const pose = this.pose(p);
+        const row = p.team + (p.number ? 0 : 2);
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.fillStyle = 'rgba(40, 20, 5, 0.28)'; // shadow
@@ -301,7 +270,7 @@ class DemoCamera {
         ctx.ellipse(0, 0, 46 * scale, 9 * scale, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.scale(p.left ? -scale : scale, scale);
-        ctx.drawImage(this.pictures.players, (pose % columns) * size, Math.floor(pose / columns) * size, size, size, -size / 2, 8 - size, size, size);
+        ctx.drawImage(this.pictures.players, this.pose(p) * width, row * height, width, height, -width / 2, 4 - height, width, height);
         ctx.restore();
     }
 
@@ -331,7 +300,6 @@ class DemoCamera {
 
     stop() {
         clearInterval(this.timer);
-        cancelAnimationFrame(this.frame);
         this.stream.getTracks().forEach(track => track.stop());
     }
 }

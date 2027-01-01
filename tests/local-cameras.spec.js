@@ -71,7 +71,7 @@ test.describe('Device and demo cameras', () => {
             return { goals, outside, teams, court: [pictures.court.width, pictures.court.height], players: [pictures.players.width, pictures.players.height] };
         });
         expect(game.goals).toBeGreaterThan(0);
-        expect(game).toMatchObject({ outside: 0, teams: [5, 5], court: [1280, 720], players: [2400, 1600] });
+        expect(game).toMatchObject({ outside: 0, teams: [5, 5], court: [1280, 720], players: [1440, 880] });
     });
 
     test('Demo: a clock and players; it records; disconnect, reconnect and remove stop its picture', { tag: '@records' }, async ({ page }) => {
